@@ -581,6 +581,9 @@
     <Compile Include="Interface\MapQueryRulesEditor.cs">
       <SubType>UserControl</SubType>
     </Compile>
+    <Compile Include="Interface\FieldSetConfirmForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Interface\UndoRedoPanel.cs">
       <SubType>UserControl</SubType>
     </Compile>

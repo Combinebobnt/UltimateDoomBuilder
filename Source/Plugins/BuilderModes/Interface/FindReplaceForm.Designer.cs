@@ -55,6 +55,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.backbutton = new System.Windows.Forms.Button();
 			this.deletebutton = new System.Windows.Forms.Button();
 			this.editbutton = new System.Windows.Forms.Button();
+			this.setsubject = new System.Windows.Forms.ComboBox();
+			this.setkey = new System.Windows.Forms.ComboBox();
+			this.setvalue = new System.Windows.Forms.ComboBox();
+			this.setbrowse = new System.Windows.Forms.Button();
+			this.setbutton = new System.Windows.Forms.Button();
 			this.doreplace = new System.Windows.Forms.CheckBox();
 			this.tooltip = new System.Windows.Forms.ToolTip(this.components);
 			this.tabs = new System.Windows.Forms.TabControl();
@@ -384,7 +389,59 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.usagesbutton.Text = "Show usages";
 			this.usagesbutton.UseVisualStyleBackColor = true;
 			this.usagesbutton.Click += new System.EventHandler(this.usagesbutton_Click);
-			// 
+			//
+			// setsubject
+			//
+			this.setsubject.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
+			this.setsubject.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+			this.setsubject.Location = new System.Drawing.Point(9, 306);
+			this.setsubject.MaxDropDownItems = 20;
+			this.setsubject.Name = "setsubject";
+			this.setsubject.Size = new System.Drawing.Size(118, 21);
+			this.setsubject.TabIndex = 10;
+			this.setsubject.SelectedIndexChanged += new System.EventHandler(this.setsubject_SelectedIndexChanged);
+			//
+			// setkey
+			//
+			this.setkey.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
+			this.setkey.Location = new System.Drawing.Point(131, 306);
+			this.setkey.MaxDropDownItems = 20;
+			this.setkey.Name = "setkey";
+			this.setkey.Size = new System.Drawing.Size(84, 21);
+			this.setkey.TabIndex = 11;
+			this.setkey.TextChanged += new System.EventHandler(this.setinput_TextChanged);
+			//
+			// setvalue
+			//
+			this.setvalue.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
+			this.setvalue.Location = new System.Drawing.Point(219, 306);
+			this.setvalue.Name = "setvalue";
+			this.setvalue.Size = new System.Drawing.Size(150, 21);
+			this.setvalue.TabIndex = 12;
+			this.setvalue.TextChanged += new System.EventHandler(this.setinput_TextChanged);
+			//
+			// setbrowse
+			//
+			this.setbrowse.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
+			this.setbrowse.Image = global::CodeImp.DoomBuilder.BuilderModes.Properties.Resources.treeview;
+			this.setbrowse.Location = new System.Drawing.Point(373, 304);
+			this.setbrowse.Name = "setbrowse";
+			this.setbrowse.Size = new System.Drawing.Size(26, 25);
+			this.setbrowse.TabIndex = 13;
+			this.setbrowse.UseVisualStyleBackColor = true;
+			this.setbrowse.Click += new System.EventHandler(this.setbrowse_Click);
+			//
+			// setbutton
+			//
+			this.setbutton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
+			this.setbutton.Location = new System.Drawing.Point(403, 304);
+			this.setbutton.Name = "setbutton";
+			this.setbutton.Size = new System.Drawing.Size(58, 25);
+			this.setbutton.TabIndex = 14;
+			this.setbutton.Text = "Set...";
+			this.setbutton.UseVisualStyleBackColor = true;
+			this.setbutton.Click += new System.EventHandler(this.setbutton_Click);
+			//
 			// resultspanel
 			// 
 			this.resultspanel.Controls.Add(this.resultscount);
@@ -398,9 +455,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.resultspanel.Controls.Add(this.exportbutton);
 			this.resultspanel.Controls.Add(this.backbutton);
 			this.resultspanel.Controls.Add(this.usagesbutton);
+			this.resultspanel.Controls.Add(this.setsubject);
+			this.resultspanel.Controls.Add(this.setkey);
+			this.resultspanel.Controls.Add(this.setvalue);
+			this.resultspanel.Controls.Add(this.setbrowse);
+			this.resultspanel.Controls.Add(this.setbutton);
 			this.resultspanel.Location = new System.Drawing.Point(0, 166);
 			this.resultspanel.Name = "resultspanel";
-			this.resultspanel.Size = new System.Drawing.Size(470, 306);
+			this.resultspanel.Size = new System.Drawing.Size(470, 336);
 			this.resultspanel.TabIndex = 3;
 			this.resultspanel.Visible = false;
 			// 
@@ -416,7 +478,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
 			this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
 			this.CancelButton = this.closebutton;
-			this.ClientSize = new System.Drawing.Size(470, 472);
+			this.ClientSize = new System.Drawing.Size(470, 502);
 			this.Controls.Add(this.tabs);
 			this.Controls.Add(this.findbutton);
 			this.Controls.Add(this.closebutton);
@@ -469,6 +531,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private System.Windows.Forms.Button exportbutton;
 		private System.Windows.Forms.Button usagesbutton;
 		private System.Windows.Forms.Button backbutton;
+		private System.Windows.Forms.ComboBox setsubject;
+		private System.Windows.Forms.ComboBox setkey;
+		private System.Windows.Forms.ComboBox setvalue;
+		private System.Windows.Forms.Button setbrowse;
+		private System.Windows.Forms.Button setbutton;
 		private System.Windows.Forms.ToolTip tooltip;
 		private System.Windows.Forms.Label labelfind;
 		private System.Windows.Forms.TabControl tabs;

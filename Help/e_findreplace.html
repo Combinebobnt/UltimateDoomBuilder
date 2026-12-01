@@ -18,9 +18,49 @@
 	
 	<div id="contents">
 	<p>
-		Looking for something? This is the mode you want to use to quickly find specific elements in your map. This mode is accessible from any classic mode using <b>F3</b> and shows a dialog window that you can use to find items. Select the type of search you want to perform at the top of the dialog window. Then enter the value you are looking for. Depending on the type of search, you can click the browse button to select from a browser. Check the <b>Replace</b> checkbox if you want to replace the value of the found elements with another value. Click the Find / Replace button to perform the search.<br />
+		Looking for something? This is the mode you want to use to quickly find specific elements in your map. This mode is accessible from any classic mode using <b>F3</b>, or from the <b>Mode</b> menu, and shows a dialog window with two tabs. Click <b>Find</b> to search with whichever tab is showing.
+	</p>
+
+	<h2>Field tab</h2>
+	<p>
+		Select the type of search you want to perform at the top of the tab. Then enter the value you are looking for. Depending on the type of search, you can click the browse button to select from a browser. Check the <b>Replace</b> checkbox if you want to replace the value of the found elements with another value. A replace is one undo step.
+	</p>
+
+	<h2>Query tab</h2>
+	<p>
+		A query combines several rules on one kind of element: things, linedefs, sidedefs, sectors or vertices. Choose whether <b>all</b> rules or <b>any</b> rule must match, then add rules. Each rule has a subject (type, tag, action, an argument, a flag, a texture or flat, a height, a UDMF field and so on), an operator and a value. Number values take lists and ranges such as <code>3001,3004-3006</code>. Text values can be matched exactly, by substring, by wildcard (<code>*</code> and <code>?</code>) or by regular expression, ignoring case. A rule with a problem, such as an invalid regular expression, turns red and Find stays disabled until it is fixed. A query with no rules finds everything in its scope.<br />
 		<br />
-		The results will be displayed in a list that opens. Click on one of the results to zoom in on that particular element. You can also focus the main window and scroll or zoom the map to see the selected elements. Click the <b>Edit Selection</b> button to edit the selected elements.
+		The scope limits where the query looks: the whole map, the selection you had when the mode started, the elements in the sectors you had selected, or only the things the current things filter shows. Hidden things are searched too unless the scope is visible things only.<br />
+		<br />
+		The <b>Is referenced</b> and <b>References</b> subjects follow tags and thing tags (TIDs): what an action argument, a linedef tag in Doom format, or a thing argument points at. Use them to find unused tags or everything that points at a given tag. <b>Calls script number</b> and <b>Calls script named</b> find lines and things that run an ACS script; the Note column says when the script isn't in the map's SCRIPTS. References written inside script text are not seen.
+	</p>
+
+	<h2>Results</h2>
+	<p>
+		The results list opens below the tabs. Every row starts ticked, and the map selection follows the ticked rows. The buttons act on the ticked rows:
+	</p>
+	<ul>
+		<li><b>Check all</b> and <b>Check none</b> tick or untick every row.</li>
+		<li><b>Go to</b> centres the map on the highlighted row. Double-clicking a row does the same.</li>
+		<li><b>Edit...</b> opens the properties of the ticked elements. Right-clicking a row does the same.</li>
+		<li><b>Select on map</b> leaves the mode with the ticked elements selected in their own editing mode. With several kinds ticked, the kind with the most rows wins and the others are dropped.</li>
+		<li><b>Delete things</b> deletes the ticked things as one undo step. Delete sectors, linedefs and vertices in their own mode: Select on map, then delete them there.</li>
+		<li><b>Export CSV...</b> saves the ticked rows with their main properties.</li>
+		<li><b>Show usages</b> replaces the list with what points at the ticked rows' tags and thing tags; the Note column names the argument or tag that points there. <b>Back</b> returns to the previous list with its ticks.</li>
+	</ul>
+
+	<h2>Setting a value</h2>
+	<p>
+		The row at the bottom of the results sets one property on every ticked row. Pick what to set (the choices follow the kind of the ticked rows), the flag, argument, texture part or UDMF field where it needs one, and the new value, then click <b>Set...</b>. A list of numbers gives each element one of them, picked at random. Rows that can't take the value, for example a tag outside the map format's range, are left alone and the Note column says why. Changing a thing's type keeps the thing, so its thing tag and whatever points at it stay as they were. On elements with several tags, setting the tag replaces only the first.<br />
+		<br />
+		Setting a tag or thing tag can also retarget what points at the old value, so doors and switches keep working. Retargeting only follows a value when every element holding it is being changed; references to a value that other elements still hold are skipped, and <b>Show skipped</b> lists them. References inside script text are not checked. Retargeting needs a single new value.<br />
+		<br />
+		A set, with its retargeting, is one undo step. After it the list is refreshed: a query runs again, keeping your ticks.
+	</p>
+
+	<h2>Undo</h2>
+	<p>
+		Undo (<b>Ctrl+Z</b>) works while the dialog is open, but it also leaves the mode and closes the results. Press <b>F3</b> to open the dialog again; the Query tab keeps its last query.
 	</p>
 	</div>
 </body>

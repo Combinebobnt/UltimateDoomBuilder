@@ -23,6 +23,8 @@ using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Windows.Forms;
+using CodeImp.DoomBuilder.Config;
+using CodeImp.DoomBuilder.Editing;
 using CodeImp.DoomBuilder.Map;
 using CodeImp.DoomBuilder.Windows;
 
@@ -50,6 +52,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private FindReplaceType queryfinder;
 		private readonly int fieldtabsheight;
 		private readonly int querytabsheight;
+		private bool resultsfromquery;
+		private bool settingup;
+		private MapQueryKind setkind = (MapQueryKind)(-1);
 
 		// Lists that Show usages replaced, newest last, for Back
 		private sealed class SavedResults
@@ -58,8 +63,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			public bool[] Checked;
 			public string CountText;
 			public FindReplaceType Finder;
+			public bool FromQuery;
 		}
 		private readonly List<SavedResults> history = new List<SavedResults>();
+
+		// A combo entry whose value differs from its title
+		private sealed class SetItem
+		{
+			public readonly object Value;
+			private readonly string title;
+			public SetItem(object value, string title) { Value = value; this.title = title; }
+			public override string ToString() { return title; }
+		}
 
 		#endregion
 
@@ -124,6 +139,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			tooltip.SetToolTip(exportbutton, "Save the ticked rows as a CSV file");
 			tooltip.SetToolTip(usagesbutton, "List what points at the ticked rows' tags and TIDs. References in script text aren't seen.");
 			tooltip.SetToolTip(backbutton, "Return to the list before Show usages");
+			tooltip.SetToolTip(setsubject, "What to set on the ticked rows");
+			tooltip.SetToolTip(setvalue, "The new value. A number list such as 3001,3004-3006 picks one per object.");
 		}
 
 		#endregion
@@ -407,6 +424,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			history.Add(SaveResults());
 			finder = queryfinder;
+			resultsfromquery = false;
 			ShowResults(rows.ToArray(), rows.Count + (rows.Count == 1 ? " usage" : " usages") + " of " + ticked.Length + " ticked rows. Script text isn't searched.", null);
 		}
 
@@ -427,12 +445,54 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				rows.Add(saved.Rows[i]);
 				checks.Add(saved.Checked[i]);
 			}
+			resultsfromquery = saved.FromQuery;
 			ShowResults(rows.ToArray(), saved.CountText, checks.ToArray());
+		}
+
+		private void setsubject_SelectedIndexChanged(object sender, EventArgs e)
+		{
+			if(!settingup) LoadSetKeys();
+		}
+
+		private void setinput_TextChanged(object sender, EventArgs e)
+		{
+			if(!settingup) UpdateSetButton();
+		}
+
+		// Through the same browsers the Field tab's finders open
+		private void setbrowse_Click(object sender, EventArgs e)
+		{
+			if(!(setsubject.SelectedItem is SetItem)) return;
+			string value = setvalue.Text;
+			int first = FirstNumber(value);
+			string result = value;
+			switch((FieldSetSubject)((SetItem)setsubject.SelectedItem).Value)
+			{
+				case FieldSetSubject.Type: result = General.Interface.BrowseThingType(this, first).ToString(CultureInfo.InvariantCulture); break;
+				case FieldSetSubject.Action: result = General.Interface.BrowseLinedefActions(this, first).ToString(CultureInfo.InvariantCulture); break;
+				case FieldSetSubject.Effect: result = General.Interface.BrowseSectorEffect(this, first).ToString(CultureInfo.InvariantCulture); break;
+				case FieldSetSubject.Texture: result = General.Interface.BrowseTexture(this, value); break;
+				case FieldSetSubject.FloorFlat:
+				case FieldSetSubject.CeilingFlat: result = General.Interface.BrowseFlat(this, value); break;
+			}
+			if(!string.IsNullOrEmpty(result) && result != value) setvalue.Text = result;
+		}
+
+		private void setbutton_Click(object sender, EventArgs e)
+		{
+			FieldSetter setter = CurrentSetter();
+			if(setter == null || mode == null) return;
+			if(setter.Error != null)
+			{
+				General.ShowWarningMessage(setter.Error, MessageBoxButtons.OK);
+				return;
+			}
+			ApplySet(setter);
 		}
 
 		private SavedResults SaveResults()
 		{
-			SavedResults saved = new SavedResults { Rows = new FindReplaceObject[resultslist.Items.Count], Checked = new bool[resultslist.Items.Count], CountText = resultscount.Text, Finder = finder };
+			SavedResults saved = new SavedResults { Rows = new FindReplaceObject[resultslist.Items.Count], Checked = new bool[resultslist.Items.Count], CountText = resultscount.Text, Finder = finder, FromQuery = resultsfromquery };
 			for(int i = 0; i < resultslist.Items.Count; i++)
 			{
 				saved.Rows[i] = (FindReplaceObject)resultslist.Items[i].Tag;
@@ -501,6 +561,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			// Select first if none was selected
 			if(searchtypes.SelectedIndex < 0) searchtypes.SelectedIndex = 0;
+
+			// The Set row reloads its subjects, flags and fields for this map's format
+			setkind = (MapQueryKind)(-1);
 
 			// Close results part
 			resultspanel.Visible = false;
@@ -576,7 +639,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Interface.HideInfo();
 			finder = queryfinder;
 
-			MapQueryEnvironment env = MapQueryEnvironment.FromCurrentMap(mode.EngageSelection);
+			FindReplaceObject[] rows = QueryRows(MapQueryEnvironment.FromCurrentMap(mode.EngageSelection));
+			history.Clear();
+			resultsfromquery = true;
+			ShowResults(rows, rows.Length + " items found.", null);
+		}
+
+		private FindReplaceObject[] QueryRows(MapQueryEnvironment env)
+		{
 			IList<MapElement> found = queryeditor.Query.Run(General.Map.Map, env);
 			FindReplaceObject[] rows = new FindReplaceObject[found.Count];
 			for(int i = 0; i < found.Count; i++) rows[i] = new FindReplaceObject(found[i], FindQueryFinder.TitleFor(found[i]));
@@ -587,9 +657,168 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				MapReferenceIndex index = MapReferenceIndex.Build(General.Map.Map, env);
 				foreach(FindReplaceObject row in rows) row.Note = ScriptNote(index, (MapElement)row.Object, env);
 			}
+			return rows;
+		}
 
-			history.Clear();
-			ShowResults(rows, rows.Length + " items found.", null);
+		// Preflight, confirm, then one undo step for the set and its retargets, then the list again
+		private void ApplySet(FieldSetter setter)
+		{
+			MapQueryEnvironment env = MapQueryEnvironment.FromCurrentMap(mode.EngageSelection);
+			List<MapElement> targets = new List<MapElement>();
+			Dictionary<MapElement, string> refused = new Dictionary<MapElement, string>();
+			HashSet<MapElement> seen = new HashSet<MapElement>();
+			foreach(FindReplaceObject o in GetChecked())
+			{
+				MapElement el = o.Object as MapElement;
+				if(el == null || el.IsDisposed || !seen.Add(el)) continue;
+				string why = setter.Refusal(el, env);
+				if(why != null) refused[el] = why; else targets.Add(el);
+			}
+
+			if(targets.Count == 0)
+			{
+				string first = null;
+				foreach(string why in refused.Values) { first = why; break; }
+				MarkRefused(refused);
+				resultscount.Text = "Nothing set: " + (first ?? "no ticked rows") + ".";
+				return;
+			}
+
+			MapQueryKind kind = FieldSetter.KindOf(targets[0]);
+			string what = SetDescription(setter, kind);
+			string objects = targets.Count + " " + KindNoun(targets);
+			List<string> lines = new List<string>();
+			lines.Add("Set " + what + " on " + objects + "?");
+			if(refused.Count > 0) lines.Add(refused.Count + (refused.Count == 1 ? " ticked row can't take it and is" : " ticked rows can't take it and are") + " left alone; the Note column says why.");
+			if(setter.IsMultiValue) lines.Add("Each object gets one value from the list, picked at random.");
+			if(setter.IsTagSet && HasMultiTagTarget(targets)) lines.Add("Objects with several tags get only their first tag replaced.");
+			if(setter.Subject == FieldSetSubject.Type) lines.Add("Each thing keeps its TID, so whatever points at it still does.");
+			lines.Add("Edit > Undo reverts it.");
+
+			RetargetPlan plan = null;
+			if(setter.IsTagSet) plan = RetargetPlan.Build(MapReferenceIndex.Build(General.Map.Map, env), targets);
+
+			bool retarget;
+			if(!FieldSetConfirmForm.Confirm(this, string.Join("\n", lines.ToArray()), "Set", plan, setter.IsMultiValue, out retarget)) return;
+
+			General.Map.UndoRedo.CreateUndo("Find: set " + what + " on " + objects);
+			int retargeted = 0;
+			try
+			{
+				Random random = new Random();
+				foreach(MapElement el in targets) setter.Apply(el, random, env);
+				if(retarget) retargeted = plan.Apply(setter.SingleNumber);
+			}
+			catch(Exception ex)
+			{
+				General.ShowErrorMessage("Setting stopped part way: " + ex.Message + "\nEdit > Undo reverts what was written.", MessageBoxButtons.OK);
+			}
+
+			foreach(MapElement el in targets)
+				if(el is Thing) ((Thing)el).UpdateConfiguration();
+			if(setter.Subject == FieldSetSubject.Texture || setter.Subject == FieldSetSubject.FloorFlat || setter.Subject == FieldSetSubject.CeilingFlat)
+				General.Map.Data.UpdateUsedTextures();
+			General.Map.Map.Update();
+			General.Map.IsChanged = true;
+			General.Map.ThingsFilter.Update();
+
+			RefreshAfterSet(env);
+			MarkRefused(refused);
+
+			string status = "Set " + what + " on " + objects;
+			if(retargeted > 0) status += ", retargeted " + retargeted + (retargeted == 1 ? " reference" : " references");
+			if(refused.Count > 0) status += ", " + refused.Count + " refused";
+			resultscount.Text = status + ".";
+		}
+
+		// A query list runs again and keeps ticks by object; other lists refresh their rows in place
+		private void RefreshAfterSet(MapQueryEnvironment env)
+		{
+			Dictionary<object, bool> ticks = new Dictionary<object, bool>();
+			foreach(ListViewItem item in resultslist.Items) ticks[((FindReplaceObject)item.Tag).Object] = item.Checked;
+			string counttext = resultscount.Text;
+
+			FindReplaceObject[] rows;
+			if(resultsfromquery)
+			{
+				rows = QueryRows(env);
+			}
+			else
+			{
+				List<FindReplaceObject> kept = new List<FindReplaceObject>();
+				foreach(ListViewItem item in resultslist.Items)
+				{
+					FindReplaceObject o = (FindReplaceObject)item.Tag;
+					MapElement el = o.Object as MapElement;
+					if(el != null && el.IsDisposed) continue;
+					if(finder == queryfinder && el != null) o.Title = FindQueryFinder.TitleFor(el);
+					kept.Add(o);
+				}
+				rows = kept.ToArray();
+			}
+
+			bool[] checks = new bool[rows.Length];
+			for(int i = 0; i < rows.Length; i++)
+			{
+				bool c;
+				checks[i] = !ticks.TryGetValue(rows[i].Object, out c) || c;
+			}
+			ShowResults(rows, counttext, checks);
+		}
+
+		private void MarkRefused(Dictionary<MapElement, string> refused)
+		{
+			if(refused.Count == 0) return;
+			foreach(ListViewItem item in resultslist.Items)
+			{
+				FindReplaceObject o = (FindReplaceObject)item.Tag;
+				string why;
+				MapElement el = o.Object as MapElement;
+				if(el == null || !refused.TryGetValue(el, out why)) continue;
+				o.Note = "Not set: " + why;
+				item.SubItems[3].Text = o.Note;
+			}
+		}
+
+		private static bool HasMultiTagTarget(List<MapElement> targets)
+		{
+			foreach(MapElement el in targets)
+			{
+				if(el is Sector && ((Sector)el).Tags.Count > 1) return true;
+				if(el is Linedef && ((Linedef)el).Tags.Count > 1) return true;
+			}
+			return false;
+		}
+
+		private static string SetDescription(FieldSetter setter, MapQueryKind kind)
+		{
+			string title = FieldSetter.Title(setter.Subject, kind).ToLowerInvariant();
+			switch(setter.Subject)
+			{
+				case FieldSetSubject.Flag: return "flag " + setter.Key + " " + setter.Value.ToLowerInvariant();
+				case FieldSetSubject.Arg: return "arg" + setter.Key + " to " + setter.Value;
+				case FieldSetSubject.Texture: return setter.Key.ToLowerInvariant() + " texture to " + setter.Value;
+				case FieldSetSubject.Field: return "field " + setter.Key + " to " + setter.Value;
+				default: return title + " to " + setter.Value;
+			}
+		}
+
+		// "thing"/"things" and so on, or "objects" for mixed kinds
+		private static string KindNoun(List<MapElement> targets)
+		{
+			MapQueryKind kind = FieldSetter.KindOf(targets[0]);
+			foreach(MapElement el in targets)
+				if(FieldSetter.KindOf(el) != kind) return (targets.Count == 1 ? "object" : "objects");
+			string noun = MapQuerySubjects.KindTitle(kind).ToLowerInvariant();
+			if(targets.Count > 1) return noun;
+			return (noun == "vertices" ? "vertex" : noun.Substring(0, noun.Length - 1));
+		}
+
+		private static int FirstNumber(string value)
+		{
+			string error;
+			List<KeyValuePair<int, int>> ranges = ThingsFilterRule.ParseNumberList(value, out error);
+			return (ranges != null && ranges.Count > 0 ? ranges[0].Key : 0);
 		}
 
 		private void RunFieldSearch()
@@ -599,6 +828,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			// Keep the finder we used for the search
 			finder = newfinder;
+			resultsfromquery = false;
 
 			// Perform the search / replace and show the results
 			FindReplaceObject[] found;
@@ -807,6 +1037,127 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				}
 			}
 			tooltip.SetToolTip(selectbutton, tip);
+			UpdateSetRow(ticked);
+		}
+
+		// The Set row offers what the most-ticked kind can take; other kinds are refused at Set
+		private void UpdateSetRow(FindReplaceObject[] ticked)
+		{
+			MapQueryKind[] order = { MapQueryKind.Things, MapQueryKind.Linedefs, MapQueryKind.Sidedefs, MapQueryKind.Sectors, MapQueryKind.Vertices };
+			int[] counts = new int[order.Length];
+			foreach(FindReplaceObject o in ticked)
+				if(o.Object is MapElement) counts[Array.IndexOf(order, FieldSetter.KindOf((MapElement)o.Object))]++;
+			int best = -1;
+			for(int i = 0; i < order.Length; i++)
+				if(counts[i] > 0 && (best < 0 || counts[i] > counts[best])) best = i;
+			MapQueryKind kind = (best >= 0 ? order[best] : ((int)setkind >= 0 ? setkind : MapQueryKind.Things));
+
+			if(kind == setkind)
+			{
+				UpdateSetButton();
+				return;
+			}
+
+			object current = SelectedSetSubject();
+			settingup = true;
+			setkind = kind;
+			setsubject.Items.Clear();
+			int select = 0;
+			foreach(FieldSetSubject s in FieldSetter.SubjectsFor(kind))
+			{
+				if(current != null && (FieldSetSubject)current == s) select = setsubject.Items.Count;
+				setsubject.Items.Add(new SetItem(s, FieldSetter.Title(s, kind)));
+			}
+			setsubject.SelectedIndex = select;
+			settingup = false;
+			LoadSetKeys();
+		}
+
+		private object SelectedSetSubject()
+		{
+			SetItem item = setsubject.SelectedItem as SetItem;
+			return (item != null ? item.Value : null);
+		}
+
+		// Key choices for the chosen subject: flags, arg slots, texture parts or UDMF field names
+		private void LoadSetKeys()
+		{
+			object o = SelectedSetSubject();
+			settingup = true;
+			setkey.Items.Clear();
+			setvalue.Items.Clear();
+			if(o == null)
+			{
+				setkey.Enabled = setbrowse.Enabled = false;
+				settingup = false;
+				UpdateSetButton();
+				return;
+			}
+
+			FieldSetSubject s = (FieldSetSubject)o;
+			setkey.DropDownStyle = (s == FieldSetSubject.Field ? ComboBoxStyle.DropDown : ComboBoxStyle.DropDownList);
+			setkey.Text = "";
+			IDictionary<string, string> flags = null;
+			switch(s)
+			{
+				case FieldSetSubject.Arg:
+					for(int i = 0; i < Linedef.NUM_ARGS; i++) setkey.Items.Add(new SetItem(i.ToString(CultureInfo.InvariantCulture), "Arg " + i));
+					break;
+				case FieldSetSubject.Flag:
+					if(setkind == MapQueryKind.Things) flags = General.Map.Config.ThingFlags;
+					else if(setkind == MapQueryKind.Linedefs) flags = General.Map.Config.LinedefFlags;
+					else flags = General.Map.Config.SectorFlags;
+					foreach(KeyValuePair<string, string> f in flags) setkey.Items.Add(new SetItem(f.Key, f.Value));
+					setvalue.Items.Add("on");
+					setvalue.Items.Add("off");
+					if(setvalue.Text != "on" && setvalue.Text != "off") setvalue.Text = "on";
+					break;
+				case FieldSetSubject.Texture:
+					foreach(string slot in FieldSetter.TextureSlots) setkey.Items.Add(new SetItem(slot, slot));
+					break;
+				case FieldSetSubject.Field:
+					foreach(UniversalFieldInfo f in FieldsFor(setkind)) setkey.Items.Add(f.Name);
+					break;
+			}
+			if(setkey.DropDownStyle == ComboBoxStyle.DropDownList && setkey.Items.Count > 0) setkey.SelectedIndex = 0;
+			setkey.Enabled = FieldSetter.UsesKey(s);
+			setbrowse.Enabled = (s == FieldSetSubject.Type || s == FieldSetSubject.Action || s == FieldSetSubject.Effect
+				|| s == FieldSetSubject.Texture || s == FieldSetSubject.FloorFlat || s == FieldSetSubject.CeilingFlat);
+			settingup = false;
+			UpdateSetButton();
+		}
+
+		private static List<UniversalFieldInfo> FieldsFor(MapQueryKind kind)
+		{
+			switch(kind)
+			{
+				case MapQueryKind.Things: return General.Map.Config.ThingFields;
+				case MapQueryKind.Linedefs: return General.Map.Config.LinedefFields;
+				case MapQueryKind.Sidedefs: return General.Map.Config.SidedefFields;
+				case MapQueryKind.Sectors: return General.Map.Config.SectorFields;
+				default: return General.Map.Config.VertexFields;
+			}
+		}
+
+		private FieldSetter CurrentSetter()
+		{
+			object s = SelectedSetSubject();
+			if(s == null) return null;
+			SetItem key = setkey.SelectedItem as SetItem;
+			string keytext = (setkey.DropDownStyle == ComboBoxStyle.DropDownList && key != null ? (string)key.Value : setkey.Text);
+			return new FieldSetter((FieldSetSubject)s, keytext, setvalue.Text);
+		}
+
+		private void UpdateSetButton()
+		{
+			FieldSetter setter = CurrentSetter();
+			bool any = false;
+			foreach(ListViewItem item in resultslist.Items) if(item.Checked) { any = true; break; }
+			setbutton.Enabled = (any && setter != null && setter.Error == null);
+			string tip = "Set the value on the ticked rows, as one undo step";
+			if(setter != null && setter.Error != null) tip = setter.Error;
+			else if(setter != null && setter.IsTagSet) tip += ". Offers to retarget whatever points at the old value.";
+			tooltip.SetToolTip(setbutton, tip);
 		}
 
 		#endregion
