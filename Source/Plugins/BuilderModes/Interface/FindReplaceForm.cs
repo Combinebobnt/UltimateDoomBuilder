@@ -19,10 +19,12 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Windows.Forms;
-using CodeImp.DoomBuilder.Windows;
-using System.Reflection;
 using System.Globalization;
+using System.IO;
+using System.Reflection;
+using System.Windows.Forms;
+using CodeImp.DoomBuilder.Map;
+using CodeImp.DoomBuilder.Windows;
 
 #endregion
 
@@ -31,7 +33,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 	public partial class FindReplaceForm : DelayedForm
 	{
 		#region ================== Constants
-		
+
 		#endregion
 
 		#region ================== Variables
@@ -40,11 +42,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private FindReplaceType newfinder;
 		private FindReplaceType finder;
 		private List<FindReplaceType> findtypeslist;
-		private bool controlpressed;
-		private bool shiftpressed;
 		private bool suppressevents;
+		private bool inhibitcheck;
+		private ListViewItem clickeditem;
+		private bool clickedchecked;
 		private Font hintfont; //mxd
-		
+
 		#endregion
 
 		#region ================== Properties
@@ -92,13 +95,17 @@ namespace CodeImp.DoomBuilder.BuilderModes
 						General.WriteLogLine(ex.GetType().Name + ": " + ex.Message);
 						throw;
 					}
-					
+
 					// Add the finder to the list
 					findtypeslist.Add(finderinst);
 				}
 			}
+
+			tooltip.SetToolTip(gotobutton, "Centre the map on the highlighted row (or double-click it)");
+			tooltip.SetToolTip(editbutton, "Edit the ticked objects (or right-click a row)");
+			tooltip.SetToolTip(exportbutton, "Save the ticked rows as a CSV file");
 		}
-		
+
 		#endregion
 
 		#region ================== Events
@@ -116,7 +123,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		{
 			// Create instance of the selected type
 			newfinder = (FindReplaceType)searchtypes.SelectedItem;
-			
+
 			// Now setup the interface
 			browsefind.Enabled = newfinder.Attributes.BrowseButton;
 			browsefind.Image = newfinder.BrowseImage;
@@ -142,7 +149,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				labelfind.Cursor = Cursors.Default;
 			}
 		}
-		
+
 		// Browse find button clicked
 		private void browsefind_Click(object sender, EventArgs e)
 		{
@@ -158,127 +165,189 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		//mxd
 		private void findinput_TextChanged(object sender, EventArgs e)
 		{
-			findbutton.Enabled = !string.IsNullOrEmpty(findinput.Text);
+			UpdateFindButton();
+		}
+
+		private void tabs_SelectedIndexChanged(object sender, EventArgs e)
+		{
+			UpdateFindButton();
 		}
 
 		// Find / Replace clicked
 		private void findbutton_Click(object sender, EventArgs e)
 		{
-			// Reset results
-			suppressevents = true;
-			resultslist.Items.Clear();
-			
-			// Hide object information
-			General.Interface.HideInfo();
-			
-			// Keep the finder we used for the search
-			finder = newfinder;
-			
-			// Enable/disable buttons
-			editbutton.Enabled = false;
-			deletebutton.Visible = finder.AllowDelete;
-			deletebutton.Enabled = false;
-			resultslist.BeginUpdate();
-			
-			// Perform the search / replace and show the results
-			if(doreplace.Checked)
-			{
-				General.Map.UndoRedo.CreateUndo("Replace " + searchtypes.SelectedItem);
-
-				resultslist.Items.AddRange(finder.Find(findinput.Text, withinselection.Checked, true, replaceinput.Text, false));
-				resultscount.Text = resultslist.Items.Count + " items found and replaced.";
-
-				// Withdraw the undo step if nothing was replaced
-				if(resultslist.Items.Count < 1)
-				{
-					mode.Volatile = false; //mxd. Otherwice UndoManager.PerformUndo will cancel the mode...
-					General.Map.UndoRedo.WithdrawUndo();
-					mode.Volatile = true; //mxd
-				}
-			}
-			else
-			{
-				resultslist.Items.AddRange(finder.Find(findinput.Text, withinselection.Checked, false, string.Empty, false));
-				resultscount.Text = resultslist.Items.Count + " items found.";
-			}
-			
-			// Select all results
-			General.Map.Map.ClearAllSelected();
-			for(int i = 0; i < resultslist.Items.Count; i++)
-				resultslist.SelectedIndices.Add(i);
-			
-			// Let the finder know about the selection
-			FindReplaceObject[] selection = GetSelection();
-			finder.ObjectSelected(selection);
-			
-			// Open results part of window
-			this.Size = new Size(this.Width, this.Height - this.ClientSize.Height + resultspanel.Top + resultspanel.Height);
-			resultspanel.Visible = true;
-			resultslist.EndUpdate();
-			suppressevents = false;
-			
-			// Enable/disable buttons
-			editbutton.Enabled = (resultslist.SelectedIndex > -1);
-			deletebutton.Enabled = (resultslist.SelectedIndex > -1);
-			
-			// Set correct presentation mode
-			General.Map.Renderer2D.SetPresentation(finder.RenderPresentation);
-			
-			// Redraw the screen, this will show the selection
-			General.Interface.RedrawDisplay();
+			if(tabs.SelectedTab == tabfield) RunFieldSearch();
 		}
-		
-		// Found item selected
+
+		// A row was ticked or unticked
+		private void resultslist_ItemChecked(object sender, ItemCheckedEventArgs e)
+		{
+			if(!suppressevents) TickedRowsChanged();
+		}
+
+		// WinForms toggles a row's checkbox on double-click, which is Go to here
+		private void resultslist_ItemCheck(object sender, ItemCheckEventArgs e)
+		{
+			if(inhibitcheck) e.NewValue = e.CurrentValue;
+		}
+
+		// Mono toggles on double-click without that ItemCheck, so remember the state the first click saw
+		private void resultslist_MouseDown(object sender, MouseEventArgs e)
+		{
+			inhibitcheck = (e.Clicks > 1);
+			if(e.Clicks == 1)
+			{
+				clickeditem = resultslist.GetItemAt(e.X, e.Y);
+				clickedchecked = (clickeditem != null && clickeditem.Checked);
+			}
+		}
+
+		private void resultslist_KeyDown(object sender, KeyEventArgs e)
+		{
+			inhibitcheck = false;
+		}
+
+		// Highlighted row changed
 		private void resultslist_SelectedIndexChanged(object sender, EventArgs e)
 		{
-			if(!suppressevents)
-			{
-				// Let the finder know about the selection
-				FindReplaceObject[] selection = GetSelection();
-				finder.ObjectSelected(selection);
-				
-				// Enable/disable buttons
-				editbutton.Enabled = (resultslist.SelectedIndex > -1);
-				deletebutton.Enabled = (resultslist.SelectedIndex > -1);
-
-				// Redraw the screen, this will show the selection
-				General.Interface.RedrawDisplay();
-			}
+			if(suppressevents) return;
+			ShowInfo(GetHighlighted());
+			UpdateButtons();
 		}
 
-		// Mouse released
+		// Right-click edits the ticked rows when the clicked row is ticked, else just that row
 		private void resultslist_MouseUp(object sender, MouseEventArgs e)
 		{
-			// Right-clicked?
-			if(e.Button == MouseButtons.Right)
-			{
-				int index = resultslist.IndexFromPoint(e.Location);
-				if(index != ListBox.NoMatches)
-				{
-					// Select the right-clicked item, if not selected
-					if(!resultslist.SelectedIndices.Contains(index))
-					{
-						if(!controlpressed && !shiftpressed) resultslist.SelectedItems.Clear();
-						resultslist.SelectedIndices.Add(index);
-						Update();
-					}
-					
-					// Edit selected objects
-					editbutton_Click(this, EventArgs.Empty);
-				}
-			}
-			
-			// Enable/disable buttons
-			editbutton.Enabled = (resultslist.SelectedIndex > -1);
-			deletebutton.Enabled = (resultslist.SelectedIndex > -1);
+			inhibitcheck = false;
+			if(e.Button != MouseButtons.Right) return;
+
+			ListViewItem item = resultslist.GetItemAt(e.X, e.Y);
+			if(item == null) return;
+			item.Selected = true;
+			EditRows(item.Checked ? GetChecked() : new[] { (FindReplaceObject)item.Tag });
 		}
-		
+
 		// Double clicked
 		private void resultslist_MouseDoubleClick(object sender, MouseEventArgs e)
 		{
-			resultslist_MouseUp(sender, new MouseEventArgs(MouseButtons.Right, 1, e.X, e.Y, e.Delta));
+			ListViewItem item = resultslist.GetItemAt(e.X, e.Y);
+			if(item == null) return;
+			GoTo((FindReplaceObject)item.Tag);
+
+			// After the toggle, wherever the toolkit runs it
+			if(item != clickeditem) return;
+			bool wanted = clickedchecked;
+			BeginInvoke((MethodInvoker)delegate { if(item.ListView != null && item.Checked != wanted) item.Checked = wanted; });
 		}
-		
+
+		private void checkallbutton_Click(object sender, EventArgs e)
+		{
+			SetAllChecked(true);
+		}
+
+		private void checknonebutton_Click(object sender, EventArgs e)
+		{
+			SetAllChecked(false);
+		}
+
+		private void gotobutton_Click(object sender, EventArgs e)
+		{
+			GoTo(GetHighlighted());
+		}
+
+		// Edit Selection
+		private void editbutton_Click(object sender, EventArgs e)
+		{
+			EditRows(GetChecked());
+		}
+
+		// Selects the ticked rows in the mode of their kind
+		private void selectbutton_Click(object sender, EventArgs e)
+		{
+			FindReplaceObject[] items = GetChecked();
+			string modename = SelectTargetMode(items);
+			if(modename == null) return;
+
+			List<SelectableElement> elements = new List<SelectableElement>();
+			foreach(FindReplaceObject o in items)
+			{
+				if(ModeFor(o.Object) != modename) continue;
+				elements.Add((o.Object is Sidedef) ? o.Sidedef.Line : (SelectableElement)o.Object);
+			}
+
+			General.Map.Map.ClearAllSelected();
+			foreach(SelectableElement el in elements) el.Selected = true;
+
+			General.Interface.Focus();
+			General.Editing.ChangeMode(modename);
+
+			// A mode's OnEngage converts the selection; put back anything it dropped
+			bool reapplied = false;
+			foreach(SelectableElement el in elements)
+			{
+				if(!el.IsDisposed && !el.Selected) { el.Selected = true; reapplied = true; }
+			}
+			if(reapplied) General.Interface.RedrawDisplay();
+		}
+
+		// Delete things only: other kinds join or dissolve geometry inside their own modes
+		private void deletebutton_Click(object sender, EventArgs e)
+		{
+			List<Thing> things = new List<Thing>();
+			foreach(FindReplaceObject o in GetChecked())
+				if(o.Object is Thing) things.Add(o.Thing);
+			if(things.Count == 0) return;
+
+			mode.DeleteFoundThings(things);
+
+			suppressevents = true;
+			resultslist.BeginUpdate();
+			for(int i = resultslist.Items.Count - 1; i >= 0; i--)
+			{
+				FindReplaceObject o = (FindReplaceObject)resultslist.Items[i].Tag;
+				if(o.Object is MapElement && ((MapElement)o.Object).IsDisposed)
+					resultslist.Items.RemoveAt(i);
+				else
+					resultslist.Items[i].SubItems[1].Text = o.Index.ToString(CultureInfo.InvariantCulture);
+			}
+			resultslist.EndUpdate();
+			suppressevents = false;
+
+			resultscount.Text = resultslist.Items.Count + " items left after deleting " + things.Count + (things.Count == 1 ? " thing." : " things.");
+			TickedRowsChanged();
+		}
+
+		private void exportbutton_Click(object sender, EventArgs e)
+		{
+			FindReplaceObject[] items = GetChecked();
+			if(items.Length == 0) return;
+
+			using(SaveFileDialog dialog = new SaveFileDialog())
+			{
+				dialog.Title = "Export find results";
+				dialog.Filter = "CSV files (*.csv)|*.csv|All files (*.*)|*.*";
+				dialog.DefaultExt = "csv";
+				dialog.AddExtension = true;
+				dialog.OverwritePrompt = true;
+				dialog.FileName = "find-results.csv";
+				if(NativeFileDialogs.Show(dialog, this) != DialogResult.OK) return;
+
+				List<FindResultRow> rows = new List<FindResultRow>(items.Length);
+				foreach(FindReplaceObject o in items)
+					if(o.Object is MapElement) rows.Add(FindResultRow.FromElement((MapElement)o.Object, o.Summary));
+
+				try
+				{
+					FindResultCsv.WriteFile(rows, dialog.FileName);
+					General.Interface.DisplayStatus(StatusType.Info, "Exported " + rows.Count + " find results to " + Path.GetFileName(dialog.FileName));
+				}
+				catch(Exception ex)
+				{
+					General.ShowErrorMessage("Could not export the results to \"" + dialog.FileName + "\":\n" + ex.Message, MessageBoxButtons.OK);
+				}
+			}
+		}
+
 		// Window closing
 		private void FindReplaceForm_FormClosing(object sender, FormClosingEventArgs e)
 		{
@@ -301,73 +370,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Editing.CancelMode();
 		}
 
-		// Key pressed
-		private void FindReplaceForm_KeyDown(object sender, KeyEventArgs e)
-		{
-			// Keep modifiers
-			controlpressed = e.Control;
-			shiftpressed = e.Shift;
-
-			// Enable/disable buttons
-			editbutton.Enabled = (resultslist.SelectedIndex > -1);
-			deletebutton.Enabled = (resultslist.SelectedIndex > -1);
-		}
-
-		// Key released
-		private void FindReplaceForm_KeyUp(object sender, KeyEventArgs e)
-		{
-			// Keep modifiers
-			controlpressed = e.Control;
-			shiftpressed = e.Shift;
-
-			// Enable/disable buttons
-			editbutton.Enabled = (resultslist.SelectedIndex > -1);
-			deletebutton.Enabled = (resultslist.SelectedIndex > -1);
-		}
-
-		// Edit Selection
-		private void editbutton_Click(object sender, EventArgs e)
-		{
-			FindReplaceObject[] items = GetSelection();
-			if(items.Length > 0)
-			{
-				// Edit selected objects
-				suppressevents = true;
-				finder.EditObjects(items);
-				suppressevents = false;
-				resultslist_SelectedIndexChanged(sender, e);
-				
-				// Redraw the screen, this will show the selection
-				General.Interface.RedrawDisplay();
-			}
-		}
-
-		// Delete Selection
-		private void deletebutton_Click(object sender, EventArgs e)
-		{
-			// Delete selected objects
-			FindReplaceObject[] items = GetSelection();
-			if(items.Length > 0)
-			{
-				suppressevents = true;
-				finder.DeleteObjects(items);
-				foreach(FindReplaceObject obj in items)
-				{
-					resultslist.Items.Remove(obj);
-				}
-				suppressevents = false;
-				resultslist_SelectedIndexChanged(sender, e);
-				
-				// Redraw the screen, this will show the selection
-				General.Interface.RedrawDisplay();
-			}
-		}
-
 		private void FindReplaceForm_HelpRequested(object sender, HelpEventArgs hlpevent)
 		{
 			General.ShowHelp("e_findreplace.html");
 		}
-		
+
 		#endregion
 
 		#region ================== Methods
@@ -377,10 +384,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		{
 			//mxd
 			this.mode = mode;
-			
+
 			// Position at left-top of owner
 			this.Location = new Point(owner.Location.X + 20, owner.Location.Y + 90);
-			
+
 			// Re-fill the search types list
 			searchtypes.Items.Clear();
 			foreach(FindReplaceType t in findtypeslist)
@@ -391,20 +398,22 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					searchtypes.Items.Add(t);
 				}
 			}
-			
+
 			// Select previously selected item
 			for(int i = 0; i < searchtypes.Items.Count; i++)
 			{
 				if(searchtypes.Items[i] == newfinder)
 					searchtypes.SelectedIndex = i;
 			}
-			
+
 			// Select first if none was selected
 			if(searchtypes.SelectedIndex < 0) searchtypes.SelectedIndex = 0;
-			
+
 			// Close results part
 			resultspanel.Visible = false;
 			this.Size = new Size(this.Width, this.Height - this.ClientSize.Height + resultspanel.Top);
+			UpdateFindButton();
+			tooltip.Active = true;
 
 			// Show window
 			base.Show(owner);
@@ -413,25 +422,243 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		// This hides the window
 		new public void Hide()
 		{
+			// Mono leaves a showing tooltip mapped after its form hides
+			tooltip.Active = false;
 			base.Hide();
-			
+
 			// Clear search results
+			clickeditem = null;
+			suppressevents = true;
 			resultslist.Items.Clear();
+			suppressevents = false;
 		}
-		
-		// This returns the selected item(s)
+
+		// Ticked rows, which the map selection, Edit, Delete and Export act on
+		internal FindReplaceObject[] GetChecked()
+		{
+			List<FindReplaceObject> list = new List<FindReplaceObject>();
+			foreach(ListViewItem item in resultslist.Items)
+				if(item.Checked) list.Add((FindReplaceObject)item.Tag);
+			return list.ToArray();
+		}
+
+		// Kept for callers of the old list-selection API
 		internal FindReplaceObject[] GetSelection()
 		{
-			// Return selected objects
-			FindReplaceObject[] list = new FindReplaceObject[resultslist.SelectedItems.Count];
-			int index = 0;
-			foreach(object obj in resultslist.SelectedItems)
-			{
-				list[index++] = (FindReplaceObject)obj;
-			}
-			return list;
+			return GetChecked();
 		}
-		
+
+		private FindReplaceObject GetHighlighted()
+		{
+			return (resultslist.SelectedItems.Count > 0) ? (FindReplaceObject)resultslist.SelectedItems[0].Tag : null;
+		}
+
+		private void UpdateFindButton()
+		{
+			if(tabs.SelectedTab == tabfield)
+			{
+				findbutton.Enabled = !string.IsNullOrEmpty(findinput.Text);
+				findbutton.Text = (doreplace.Checked ? "Replace" : "Find");
+			}
+		}
+
+		private void RunFieldSearch()
+		{
+			// Hide object information
+			General.Interface.HideInfo();
+
+			// Keep the finder we used for the search
+			finder = newfinder;
+
+			// Perform the search / replace and show the results
+			FindReplaceObject[] found;
+			string counttext;
+			if(doreplace.Checked)
+			{
+				General.Map.UndoRedo.CreateUndo("Replace " + searchtypes.SelectedItem);
+
+				found = finder.Find(findinput.Text, withinselection.Checked, true, replaceinput.Text, false);
+				counttext = found.Length + " items found and replaced.";
+
+				// Withdraw the undo step if nothing was replaced
+				if(found.Length < 1)
+				{
+					mode.Volatile = false; //mxd. Otherwice UndoManager.PerformUndo will cancel the mode...
+					General.Map.UndoRedo.WithdrawUndo();
+					mode.Volatile = true; //mxd
+				}
+			}
+			else
+			{
+				found = finder.Find(findinput.Text, withinselection.Checked, false, string.Empty, false);
+				counttext = found.Length + " items found.";
+			}
+
+			ShowResults(found, counttext);
+		}
+
+		// Fills the list with every row ticked and selects them on the map
+		private void ShowResults(FindReplaceObject[] found, string counttext)
+		{
+			inhibitcheck = false;
+			clickeditem = null;
+			suppressevents = true;
+
+			// Open results part of window first: Mono paints a blank column header when it opens after filling
+			this.Size = new Size(this.Width, this.Height - this.ClientSize.Height + resultspanel.Top + resultspanel.Height);
+			resultspanel.Visible = true;
+
+			resultslist.BeginUpdate();
+			resultslist.Items.Clear();
+			ListViewItem[] items = new ListViewItem[found.Length];
+			for(int i = 0; i < found.Length; i++) items[i] = MakeItem(found[i]);
+			resultslist.Items.AddRange(items);
+			resultslist.EndUpdate();
+			resultscount.Text = counttext;
+			resultslist.Invalidate(true);
+			suppressevents = false;
+
+			// Set correct presentation mode
+			General.Map.Renderer2D.SetPresentation(finder.RenderPresentation);
+
+			TickedRowsChanged();
+		}
+
+		private static ListViewItem MakeItem(FindReplaceObject o)
+		{
+			ListViewItem item = new ListViewItem(o.Kind);
+			item.SubItems.Add(o.Index.ToString(CultureInfo.InvariantCulture));
+			item.SubItems.Add(o.Summary);
+			item.SubItems.Add(o.Note ?? string.Empty);
+			item.Tag = o;
+			item.Checked = true;
+			return item;
+		}
+
+		private void SetAllChecked(bool check)
+		{
+			inhibitcheck = false;
+			suppressevents = true;
+			resultslist.BeginUpdate();
+			foreach(ListViewItem item in resultslist.Items) item.Checked = check;
+			resultslist.EndUpdate();
+			suppressevents = false;
+			TickedRowsChanged();
+		}
+
+		// The map selection follows the ticked rows
+		private void TickedRowsChanged()
+		{
+			if(finder == null) return;
+			finder.ObjectSelected(GetChecked());
+			ShowInfo(GetHighlighted());
+			UpdateButtons();
+			General.Interface.RedrawDisplay();
+		}
+
+		private void EditRows(FindReplaceObject[] items)
+		{
+			if(items.Length == 0 || finder == null) return;
+			suppressevents = true;
+			finder.EditObjects(items);
+			suppressevents = false;
+			TickedRowsChanged();
+		}
+
+		private void GoTo(FindReplaceObject o)
+		{
+			if(o == null || finder == null) return;
+			finder.ZoomToSelection(new[] { o });
+			ShowInfo(o);
+		}
+
+		private static void ShowInfo(FindReplaceObject o)
+		{
+			if(o == null) return;
+			if(o.Object is Linedef) General.Interface.ShowLinedefInfo(o.Linedef);
+			else if(o.Object is Sidedef) General.Interface.ShowLinedefInfo(o.Sidedef.Line);
+			else if(o.Object is Sector) General.Interface.ShowSectorInfo(o.Sector);
+			else if(o.Object is Thing) General.Interface.ShowThingInfo(o.Thing);
+			else if(o.Object is Vertex) General.Interface.ShowVertexInfo(o.Vertex);
+		}
+
+		private static string ModeFor(object o)
+		{
+			if(o is Thing) return "ThingsMode";
+			if(o is Linedef || o is Sidedef) return "LinedefsMode";
+			if(o is Sector) return "SectorsMode";
+			if(o is Vertex) return "VerticesMode";
+			return null;
+		}
+
+		private static string ModeTitle(string modename)
+		{
+			switch(modename)
+			{
+				case "ThingsMode": return "Things";
+				case "LinedefsMode": return "Linedefs";
+				case "SectorsMode": return "Sectors";
+				case "VerticesMode": return "Vertices";
+				default: return modename;
+			}
+		}
+
+		// The mode of the kind with the most ticked rows; ties go to the first in this order
+		private static string SelectTargetMode(FindReplaceObject[] items)
+		{
+			string[] order = { "ThingsMode", "LinedefsMode", "SectorsMode", "VerticesMode" };
+			int[] counts = new int[order.Length];
+			foreach(FindReplaceObject o in items)
+			{
+				int i = Array.IndexOf(order, ModeFor(o.Object));
+				if(i >= 0) counts[i]++;
+			}
+
+			int best = -1;
+			for(int i = 0; i < order.Length; i++)
+				if(counts[i] > 0 && (best < 0 || counts[i] > counts[best])) best = i;
+			return (best < 0) ? null : order[best];
+		}
+
+		private void UpdateButtons()
+		{
+			FindReplaceObject[] ticked = GetChecked();
+			bool any = (ticked.Length > 0);
+			bool things = false;
+			bool others = false;
+			foreach(FindReplaceObject o in ticked)
+			{
+				if(o.Object is Thing) things = true; else others = true;
+			}
+
+			checkallbutton.Enabled = (resultslist.Items.Count > 0);
+			checknonebutton.Enabled = any;
+			gotobutton.Enabled = (GetHighlighted() != null);
+			editbutton.Enabled = any;
+			exportbutton.Enabled = any;
+			deletebutton.Enabled = things;
+			tooltip.SetToolTip(deletebutton, others
+				? "Deletes only the ticked things, as one undo step. Delete sectors, linedefs and vertices in their own mode: Select on map, then Delete."
+				: "Delete the ticked things, as one undo step");
+
+			string target = SelectTargetMode(ticked);
+			selectbutton.Enabled = (target != null);
+			string tip = "Select the ticked rows in their editing mode";
+			if(target != null)
+			{
+				tip = "Select the ticked rows in " + ModeTitle(target) + " mode";
+				foreach(FindReplaceObject o in ticked)
+				{
+					if(ModeFor(o.Object) != target)
+					{
+						tip += ". Rows of other kinds are dropped: each mode keeps only its own kind.";
+						break;
+					}
+				}
+			}
+			tooltip.SetToolTip(selectbutton, tip);
+		}
+
 		#endregion
 
 	}

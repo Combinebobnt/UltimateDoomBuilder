@@ -378,11 +378,18 @@ namespace CodeImp.DoomBuilder.Editing
 		// Why a rule is broken in this context, or null
 		internal string RuleError(ThingsFilterRule r, ThingsFilterContext ctx)
 		{
+			return RuleError(r, ctx, this);
+		}
+
+		// owner is the filter holding the rule, or null for a rule set outside any filter
+		internal static string RuleError(ThingsFilterRule r, ThingsFilterContext ctx, ThingsFilter owner)
+		{
 			if(!r.IsValidRule) return r.Error;
 			if(r.Subject != ThingsFilterRuleSubject.MatchesFilter) return null;
 			ThingsFilter target = ctx.Resolve(r.Key);
 			if(target == null) return "No filter named \"" + r.Key + "\"";
-			HashSet<ThingsFilter> visiting = new HashSet<ThingsFilter> { this };
+			HashSet<ThingsFilter> visiting = new HashSet<ThingsFilter>();
+			if(owner != null) visiting.Add(owner);
 			if(ReachesCycle(target, ctx, visiting)) return "Filter references form a cycle";
 			return null;
 		}
@@ -591,21 +598,27 @@ namespace CodeImp.DoomBuilder.Editing
 			bool added = ctx.Visiting.Add(this);
 			try
 			{
-				bool counted = false;
-				foreach(ThingsFilterRule r in rules)
-				{
-					ThingsFilterRuleOutcome o = r.Evaluate(t, ti, ctx);
-					if(o == ThingsFilterRuleOutcome.Skip) continue;
-					counted = true;
-					if(matchmode == ThingsFilterMatchMode.Any && o == ThingsFilterRuleOutcome.Pass) return true;
-					if(matchmode == ThingsFilterMatchMode.All && o == ThingsFilterRuleOutcome.Fail) return false;
-				}
-				return (!counted || matchmode == ThingsFilterMatchMode.All);
+				return RulesPass(rules, matchmode, t, ti, ctx);
 			}
 			finally
 			{
 				if(added) ctx.Visiting.Remove(this);
 			}
+		}
+
+		// Shared with ThingsRuleSet, so a filter and a Find query never disagree
+		internal static bool RulesPass(IList<ThingsFilterRule> rules, ThingsFilterMatchMode matchmode, Thing t, ThingTypeInfo ti, ThingsFilterContext ctx)
+		{
+			bool counted = false;
+			foreach(ThingsFilterRule r in rules)
+			{
+				ThingsFilterRuleOutcome o = r.Evaluate(t, ti, ctx);
+				if(o == ThingsFilterRuleOutcome.Skip) continue;
+				counted = true;
+				if(matchmode == ThingsFilterMatchMode.Any && o == ThingsFilterRuleOutcome.Pass) return true;
+				if(matchmode == ThingsFilterMatchMode.All && o == ThingsFilterRuleOutcome.Fail) return false;
+			}
+			return (!counted || matchmode == ThingsFilterMatchMode.All);
 		}
 
 		// String representation

@@ -39,15 +39,28 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.replaceinput = new CodeImp.DoomBuilder.Controls.AutoSelectTextbox();
 			this.findbutton = new System.Windows.Forms.Button();
 			this.closebutton = new System.Windows.Forms.Button();
-			this.resultslist = new System.Windows.Forms.ListBox();
+			this.resultslist = new System.Windows.Forms.ListView();
+			this.colelement = new System.Windows.Forms.ColumnHeader();
+			this.colindex = new System.Windows.Forms.ColumnHeader();
+			this.colsummary = new System.Windows.Forms.ColumnHeader();
+			this.colnote = new System.Windows.Forms.ColumnHeader();
 			this.resultscount = new System.Windows.Forms.Label();
 			this.resultspanel = new System.Windows.Forms.Panel();
+			this.checkallbutton = new System.Windows.Forms.Button();
+			this.checknonebutton = new System.Windows.Forms.Button();
+			this.gotobutton = new System.Windows.Forms.Button();
+			this.selectbutton = new System.Windows.Forms.Button();
+			this.exportbutton = new System.Windows.Forms.Button();
 			this.deletebutton = new System.Windows.Forms.Button();
 			this.editbutton = new System.Windows.Forms.Button();
 			this.doreplace = new System.Windows.Forms.CheckBox();
 			this.tooltip = new System.Windows.Forms.ToolTip(this.components);
+			this.tabs = new System.Windows.Forms.TabControl();
+			this.tabfield = new System.Windows.Forms.TabPage();
 			label1 = new System.Windows.Forms.Label();
 			this.resultspanel.SuspendLayout();
+			this.tabs.SuspendLayout();
+			this.tabfield.SuspendLayout();
 			this.SuspendLayout();
 			// 
 			// label1
@@ -75,7 +88,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.searchtypes.Location = new System.Drawing.Point(109, 12);
 			this.searchtypes.MaxDropDownItems = 40;
 			this.searchtypes.Name = "searchtypes";
-			this.searchtypes.Size = new System.Drawing.Size(156, 21);
+			this.searchtypes.Size = new System.Drawing.Size(230, 21);
 			this.searchtypes.Sorted = true;
 			this.searchtypes.TabIndex = 0;
 			this.searchtypes.SelectedIndexChanged += new System.EventHandler(this.searchtypes_SelectedIndexChanged);
@@ -84,14 +97,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			// 
 			this.findinput.Location = new System.Drawing.Point(109, 48);
 			this.findinput.Name = "findinput";
-			this.findinput.Size = new System.Drawing.Size(122, 20);
+			this.findinput.Size = new System.Drawing.Size(196, 20);
 			this.findinput.TabIndex = 1;
 			this.findinput.TextChanged += new System.EventHandler(this.findinput_TextChanged);
 			// 
 			// browsefind
 			// 
 			this.browsefind.Image = global::CodeImp.DoomBuilder.BuilderModes.Properties.Resources.treeview;
-			this.browsefind.Location = new System.Drawing.Point(237, 45);
+			this.browsefind.Location = new System.Drawing.Point(311, 45);
 			this.browsefind.Name = "browsefind";
 			this.browsefind.Size = new System.Drawing.Size(28, 25);
 			this.browsefind.TabIndex = 2;
@@ -112,10 +125,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			// 
 			this.browsereplace.Enabled = false;
 			this.browsereplace.Image = global::CodeImp.DoomBuilder.BuilderModes.Properties.Resources.treeview;
-			this.browsereplace.Location = new System.Drawing.Point(237, 97);
+			this.browsereplace.Location = new System.Drawing.Point(311, 97);
 			this.browsereplace.Name = "browsereplace";
 			this.browsereplace.Size = new System.Drawing.Size(28, 25);
-			this.browsereplace.TabIndex = 1;
+			this.browsereplace.TabIndex = 6;
 			this.browsereplace.UseVisualStyleBackColor = true;
 			this.browsereplace.Click += new System.EventHandler(this.browsereplace_Click);
 			// 
@@ -124,90 +137,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.replaceinput.Enabled = false;
 			this.replaceinput.Location = new System.Drawing.Point(109, 100);
 			this.replaceinput.Name = "replaceinput";
-			this.replaceinput.Size = new System.Drawing.Size(122, 20);
-			this.replaceinput.TabIndex = 0;
-			// 
-			// findbutton
-			// 
-			this.findbutton.Enabled = false;
-			this.findbutton.Location = new System.Drawing.Point(273, 10);
-			this.findbutton.Name = "findbutton";
-			this.findbutton.Size = new System.Drawing.Size(74, 25);
-			this.findbutton.TabIndex = 7;
-			this.findbutton.Text = "Find";
-			this.findbutton.UseVisualStyleBackColor = true;
-			this.findbutton.Click += new System.EventHandler(this.findbutton_Click);
-			// 
-			// closebutton
-			// 
-			this.closebutton.DialogResult = System.Windows.Forms.DialogResult.Cancel;
-			this.closebutton.Location = new System.Drawing.Point(273, 39);
-			this.closebutton.Name = "closebutton";
-			this.closebutton.Size = new System.Drawing.Size(74, 25);
-			this.closebutton.TabIndex = 8;
-			this.closebutton.Text = "Close";
-			this.closebutton.UseVisualStyleBackColor = true;
-			this.closebutton.Click += new System.EventHandler(this.closebutton_Click);
-			// 
-			// resultslist
-			// 
-			this.resultslist.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
-						| System.Windows.Forms.AnchorStyles.Left)
-						| System.Windows.Forms.AnchorStyles.Right)));
-			this.resultslist.FormattingEnabled = true;
-			this.resultslist.IntegralHeight = false;
-			this.resultslist.Location = new System.Drawing.Point(9, 31);
-			this.resultslist.Margin = new System.Windows.Forms.Padding(1);
-			this.resultslist.Name = "resultslist";
-			this.resultslist.SelectionMode = System.Windows.Forms.SelectionMode.MultiExtended;
-			this.resultslist.Size = new System.Drawing.Size(341, 212);
-			this.resultslist.TabIndex = 0;
-			this.resultslist.MouseUp += new System.Windows.Forms.MouseEventHandler(this.resultslist_MouseUp);
-			this.resultslist.MouseDoubleClick += new System.Windows.Forms.MouseEventHandler(this.resultslist_MouseDoubleClick);
-			this.resultslist.SelectedIndexChanged += new System.EventHandler(this.resultslist_SelectedIndexChanged);
-			// 
-			// resultscount
-			// 
-			this.resultscount.AutoSize = true;
-			this.resultscount.Location = new System.Drawing.Point(8, 11);
-			this.resultscount.Name = "resultscount";
-			this.resultscount.Size = new System.Drawing.Size(156, 13);
-			this.resultscount.TabIndex = 10;
-			this.resultscount.Text = "1000 items have been replaced";
-			// 
-			// resultspanel
-			// 
-			this.resultspanel.Controls.Add(this.deletebutton);
-			this.resultspanel.Controls.Add(this.editbutton);
-			this.resultspanel.Controls.Add(this.resultscount);
-			this.resultspanel.Controls.Add(this.resultslist);
-			this.resultspanel.Location = new System.Drawing.Point(-1, 133);
-			this.resultspanel.Name = "resultspanel";
-			this.resultspanel.Size = new System.Drawing.Size(362, 285);
-			this.resultspanel.TabIndex = 6;
-			this.resultspanel.Visible = false;
-			// 
-			// deletebutton
-			// 
-			this.deletebutton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
-			this.deletebutton.Location = new System.Drawing.Point(131, 250);
-			this.deletebutton.Name = "deletebutton";
-			this.deletebutton.Size = new System.Drawing.Size(109, 25);
-			this.deletebutton.TabIndex = 2;
-			this.deletebutton.Text = "Delete Selection";
-			this.deletebutton.UseVisualStyleBackColor = true;
-			this.deletebutton.Click += new System.EventHandler(this.deletebutton_Click);
-			// 
-			// editbutton
-			// 
-			this.editbutton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
-			this.editbutton.Location = new System.Drawing.Point(9, 250);
-			this.editbutton.Name = "editbutton";
-			this.editbutton.Size = new System.Drawing.Size(109, 25);
-			this.editbutton.TabIndex = 1;
-			this.editbutton.Text = "Edit Selection";
-			this.editbutton.UseVisualStyleBackColor = true;
-			this.editbutton.Click += new System.EventHandler(this.editbutton_Click);
+			this.replaceinput.Size = new System.Drawing.Size(196, 20);
+			this.replaceinput.TabIndex = 5;
 			// 
 			// doreplace
 			// 
@@ -219,6 +150,209 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.doreplace.Text = "Replace with:";
 			this.doreplace.UseVisualStyleBackColor = true;
 			this.doreplace.CheckedChanged += new System.EventHandler(this.doreplace_CheckedChanged);
+			// 
+			// tabfield
+			// 
+			this.tabfield.Controls.Add(label1);
+			this.tabfield.Controls.Add(this.searchtypes);
+			this.tabfield.Controls.Add(this.labelfind);
+			this.tabfield.Controls.Add(this.findinput);
+			this.tabfield.Controls.Add(this.browsefind);
+			this.tabfield.Controls.Add(this.withinselection);
+			this.tabfield.Controls.Add(this.doreplace);
+			this.tabfield.Controls.Add(this.replaceinput);
+			this.tabfield.Controls.Add(this.browsereplace);
+			this.tabfield.Location = new System.Drawing.Point(4, 22);
+			this.tabfield.Name = "tabfield";
+			this.tabfield.Padding = new System.Windows.Forms.Padding(3);
+			this.tabfield.Size = new System.Drawing.Size(362, 130);
+			this.tabfield.TabIndex = 0;
+			this.tabfield.Text = "Field";
+			this.tabfield.UseVisualStyleBackColor = true;
+			// 
+			// tabs
+			// 
+			this.tabs.Controls.Add(this.tabfield);
+			this.tabs.Location = new System.Drawing.Point(6, 6);
+			this.tabs.Name = "tabs";
+			this.tabs.SelectedIndex = 0;
+			this.tabs.Size = new System.Drawing.Size(370, 156);
+			this.tabs.TabIndex = 0;
+			this.tabs.SelectedIndexChanged += new System.EventHandler(this.tabs_SelectedIndexChanged);
+			// 
+			// findbutton
+			// 
+			this.findbutton.Enabled = false;
+			this.findbutton.Location = new System.Drawing.Point(386, 28);
+			this.findbutton.Name = "findbutton";
+			this.findbutton.Size = new System.Drawing.Size(74, 25);
+			this.findbutton.TabIndex = 1;
+			this.findbutton.Text = "Find";
+			this.findbutton.UseVisualStyleBackColor = true;
+			this.findbutton.Click += new System.EventHandler(this.findbutton_Click);
+			// 
+			// closebutton
+			// 
+			this.closebutton.DialogResult = System.Windows.Forms.DialogResult.Cancel;
+			this.closebutton.Location = new System.Drawing.Point(386, 57);
+			this.closebutton.Name = "closebutton";
+			this.closebutton.Size = new System.Drawing.Size(74, 25);
+			this.closebutton.TabIndex = 2;
+			this.closebutton.Text = "Close";
+			this.closebutton.UseVisualStyleBackColor = true;
+			this.closebutton.Click += new System.EventHandler(this.closebutton_Click);
+			// 
+			// colelement
+			// 
+			this.colelement.Text = "Element";
+			this.colelement.Width = 70;
+			// 
+			// colindex
+			// 
+			this.colindex.Text = "Index";
+			this.colindex.Width = 55;
+			// 
+			// colsummary
+			// 
+			this.colsummary.Text = "Summary";
+			this.colsummary.Width = 200;
+			// 
+			// colnote
+			// 
+			this.colnote.Text = "Note";
+			this.colnote.Width = 100;
+			// 
+			// resultslist
+			// 
+			this.resultslist.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
+						| System.Windows.Forms.AnchorStyles.Left)
+						| System.Windows.Forms.AnchorStyles.Right)));
+			this.resultslist.CheckBoxes = true;
+			this.resultslist.Columns.AddRange(new System.Windows.Forms.ColumnHeader[] {
+			this.colelement,
+			this.colindex,
+			this.colsummary,
+			this.colnote});
+			this.resultslist.FullRowSelect = true;
+			this.resultslist.HideSelection = false;
+			this.resultslist.Location = new System.Drawing.Point(9, 24);
+			this.resultslist.Margin = new System.Windows.Forms.Padding(1);
+			this.resultslist.MultiSelect = false;
+			this.resultslist.Name = "resultslist";
+			this.resultslist.Size = new System.Drawing.Size(452, 214);
+			this.resultslist.TabIndex = 0;
+			this.resultslist.UseCompatibleStateImageBehavior = false;
+			this.resultslist.View = System.Windows.Forms.View.Details;
+			this.resultslist.ItemChecked += new System.Windows.Forms.ItemCheckedEventHandler(this.resultslist_ItemChecked);
+			this.resultslist.SelectedIndexChanged += new System.EventHandler(this.resultslist_SelectedIndexChanged);
+			this.resultslist.ItemCheck += new System.Windows.Forms.ItemCheckEventHandler(this.resultslist_ItemCheck);
+			this.resultslist.KeyDown += new System.Windows.Forms.KeyEventHandler(this.resultslist_KeyDown);
+			this.resultslist.MouseDown += new System.Windows.Forms.MouseEventHandler(this.resultslist_MouseDown);
+			this.resultslist.MouseUp += new System.Windows.Forms.MouseEventHandler(this.resultslist_MouseUp);
+			this.resultslist.MouseDoubleClick += new System.Windows.Forms.MouseEventHandler(this.resultslist_MouseDoubleClick);
+			// 
+			// resultscount
+			// 
+			this.resultscount.AutoSize = true;
+			this.resultscount.Location = new System.Drawing.Point(8, 6);
+			this.resultscount.Name = "resultscount";
+			this.resultscount.Size = new System.Drawing.Size(156, 13);
+			this.resultscount.TabIndex = 10;
+			this.resultscount.Text = "1000 items have been replaced";
+			// 
+			// checkallbutton
+			// 
+			this.checkallbutton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
+			this.checkallbutton.Location = new System.Drawing.Point(9, 244);
+			this.checkallbutton.Name = "checkallbutton";
+			this.checkallbutton.Size = new System.Drawing.Size(80, 25);
+			this.checkallbutton.TabIndex = 1;
+			this.checkallbutton.Text = "Check all";
+			this.checkallbutton.UseVisualStyleBackColor = true;
+			this.checkallbutton.Click += new System.EventHandler(this.checkallbutton_Click);
+			// 
+			// checknonebutton
+			// 
+			this.checknonebutton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
+			this.checknonebutton.Location = new System.Drawing.Point(93, 244);
+			this.checknonebutton.Name = "checknonebutton";
+			this.checknonebutton.Size = new System.Drawing.Size(80, 25);
+			this.checknonebutton.TabIndex = 2;
+			this.checknonebutton.Text = "Check none";
+			this.checknonebutton.UseVisualStyleBackColor = true;
+			this.checknonebutton.Click += new System.EventHandler(this.checknonebutton_Click);
+			// 
+			// gotobutton
+			// 
+			this.gotobutton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
+			this.gotobutton.Location = new System.Drawing.Point(177, 244);
+			this.gotobutton.Name = "gotobutton";
+			this.gotobutton.Size = new System.Drawing.Size(80, 25);
+			this.gotobutton.TabIndex = 3;
+			this.gotobutton.Text = "Go to";
+			this.gotobutton.UseVisualStyleBackColor = true;
+			this.gotobutton.Click += new System.EventHandler(this.gotobutton_Click);
+			// 
+			// editbutton
+			// 
+			this.editbutton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
+			this.editbutton.Location = new System.Drawing.Point(261, 244);
+			this.editbutton.Name = "editbutton";
+			this.editbutton.Size = new System.Drawing.Size(80, 25);
+			this.editbutton.TabIndex = 4;
+			this.editbutton.Text = "Edit...";
+			this.editbutton.UseVisualStyleBackColor = true;
+			this.editbutton.Click += new System.EventHandler(this.editbutton_Click);
+			// 
+			// selectbutton
+			// 
+			this.selectbutton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
+			this.selectbutton.Location = new System.Drawing.Point(9, 274);
+			this.selectbutton.Name = "selectbutton";
+			this.selectbutton.Size = new System.Drawing.Size(110, 25);
+			this.selectbutton.TabIndex = 5;
+			this.selectbutton.Text = "Select on map";
+			this.selectbutton.UseVisualStyleBackColor = true;
+			this.selectbutton.Click += new System.EventHandler(this.selectbutton_Click);
+			// 
+			// deletebutton
+			// 
+			this.deletebutton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
+			this.deletebutton.Location = new System.Drawing.Point(123, 274);
+			this.deletebutton.Name = "deletebutton";
+			this.deletebutton.Size = new System.Drawing.Size(110, 25);
+			this.deletebutton.TabIndex = 6;
+			this.deletebutton.Text = "Delete things";
+			this.deletebutton.UseVisualStyleBackColor = true;
+			this.deletebutton.Click += new System.EventHandler(this.deletebutton_Click);
+			// 
+			// exportbutton
+			// 
+			this.exportbutton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
+			this.exportbutton.Location = new System.Drawing.Point(237, 274);
+			this.exportbutton.Name = "exportbutton";
+			this.exportbutton.Size = new System.Drawing.Size(104, 25);
+			this.exportbutton.TabIndex = 7;
+			this.exportbutton.Text = "Export CSV...";
+			this.exportbutton.UseVisualStyleBackColor = true;
+			this.exportbutton.Click += new System.EventHandler(this.exportbutton_Click);
+			// 
+			// resultspanel
+			// 
+			this.resultspanel.Controls.Add(this.resultscount);
+			this.resultspanel.Controls.Add(this.resultslist);
+			this.resultspanel.Controls.Add(this.checkallbutton);
+			this.resultspanel.Controls.Add(this.checknonebutton);
+			this.resultspanel.Controls.Add(this.gotobutton);
+			this.resultspanel.Controls.Add(this.editbutton);
+			this.resultspanel.Controls.Add(this.selectbutton);
+			this.resultspanel.Controls.Add(this.deletebutton);
+			this.resultspanel.Controls.Add(this.exportbutton);
+			this.resultspanel.Location = new System.Drawing.Point(0, 166);
+			this.resultspanel.Name = "resultspanel";
+			this.resultspanel.Size = new System.Drawing.Size(470, 306);
+			this.resultspanel.TabIndex = 3;
+			this.resultspanel.Visible = false;
 			// 
 			// tooltip
 			// 
@@ -232,18 +366,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
 			this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
 			this.CancelButton = this.closebutton;
-			this.ClientSize = new System.Drawing.Size(358, 417);
-			this.Controls.Add(this.browsereplace);
-			this.Controls.Add(this.replaceinput);
-			this.Controls.Add(this.doreplace);
-			this.Controls.Add(this.closebutton);
+			this.ClientSize = new System.Drawing.Size(470, 472);
+			this.Controls.Add(this.tabs);
 			this.Controls.Add(this.findbutton);
-			this.Controls.Add(this.withinselection);
-			this.Controls.Add(this.browsefind);
-			this.Controls.Add(this.findinput);
-			this.Controls.Add(this.labelfind);
-			this.Controls.Add(this.searchtypes);
-			this.Controls.Add(label1);
+			this.Controls.Add(this.closebutton);
 			this.Controls.Add(this.resultspanel);
 			this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog;
 			this.MaximizeBox = false;
@@ -254,14 +380,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.ShowInTaskbar = false;
 			this.StartPosition = System.Windows.Forms.FormStartPosition.Manual;
 			this.Text = "Find and Replace";
-			this.KeyUp += new System.Windows.Forms.KeyEventHandler(this.FindReplaceForm_KeyUp);
 			this.FormClosing += new System.Windows.Forms.FormClosingEventHandler(this.FindReplaceForm_FormClosing);
 			this.HelpRequested += new System.Windows.Forms.HelpEventHandler(this.FindReplaceForm_HelpRequested);
-			this.KeyDown += new System.Windows.Forms.KeyEventHandler(this.FindReplaceForm_KeyDown);
+			this.tabfield.ResumeLayout(false);
+			this.tabfield.PerformLayout();
+			this.tabs.ResumeLayout(false);
 			this.resultspanel.ResumeLayout(false);
 			this.resultspanel.PerformLayout();
 			this.ResumeLayout(false);
-			this.PerformLayout();
 
 		}
 
@@ -275,13 +401,24 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private CodeImp.DoomBuilder.Controls.AutoSelectTextbox replaceinput;
 		private System.Windows.Forms.Button findbutton;
 		private System.Windows.Forms.Button closebutton;
-		private System.Windows.Forms.ListBox resultslist;
+		private System.Windows.Forms.ListView resultslist;
+		private System.Windows.Forms.ColumnHeader colelement;
+		private System.Windows.Forms.ColumnHeader colindex;
+		private System.Windows.Forms.ColumnHeader colsummary;
+		private System.Windows.Forms.ColumnHeader colnote;
 		private System.Windows.Forms.Label resultscount;
 		private System.Windows.Forms.Panel resultspanel;
 		private System.Windows.Forms.CheckBox doreplace;
+		private System.Windows.Forms.Button checkallbutton;
+		private System.Windows.Forms.Button checknonebutton;
+		private System.Windows.Forms.Button gotobutton;
 		private System.Windows.Forms.Button editbutton;
+		private System.Windows.Forms.Button selectbutton;
 		private System.Windows.Forms.Button deletebutton;
+		private System.Windows.Forms.Button exportbutton;
 		private System.Windows.Forms.ToolTip tooltip;
 		private System.Windows.Forms.Label labelfind;
+		private System.Windows.Forms.TabControl tabs;
+		private System.Windows.Forms.TabPage tabfield;
 	}
 }

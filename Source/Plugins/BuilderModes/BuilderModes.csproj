@@ -158,6 +158,11 @@
     <Compile Include="FindReplace\FindReplaceAttribute.cs" />
     <Compile Include="FindReplace\FindReplaceObject.cs" />
     <Compile Include="FindReplace\FindReplaceType.cs" />
+    <Compile Include="FindReplace\FindQueryFinder.cs" />
+    <Compile Include="FindReplace\FindResultCsv.cs" />
+    <Compile Include="FindReplace\Query\MapQueryEnvironment.cs" />
+    <Compile Include="FindReplace\Query\MapQueryRule.cs" />
+    <Compile Include="FindReplace\Query\MapQuerySubjects.cs" />
     <Compile Include="FindReplace\FindSectorTags.cs" />
     <Compile Include="FindReplace\FindSectorUDMFField.cs" />
     <Compile Include="FindReplace\FindSidedefUDMFField.cs" />

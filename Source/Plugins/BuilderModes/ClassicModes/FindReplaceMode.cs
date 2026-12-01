@@ -16,6 +16,7 @@
 
 #region ================== Namespaces
 
+using System.Collections.Generic;
 using System.Windows.Forms;
 using CodeImp.DoomBuilder.Map;
 using CodeImp.DoomBuilder.Rendering;
@@ -120,11 +121,21 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Editing.ChangeMode(General.Editing.PreviousStableMode.Name);
 		}
 
+		// Deletes things found by the dialog as one undo step
+		internal void DeleteFoundThings(List<Thing> things)
+		{
+			if(things.Count == 0) return;
+			General.Map.UndoRedo.CreateUndo("Find: delete " + things.Count + (things.Count == 1 ? " thing" : " things"));
+			DeleteThings(things);
+			General.Map.IsChanged = true;
+			General.Map.ThingsFilter.Update();
+		}
+
 		// Redrawing display
 		public override void OnRedrawDisplay()
 		{
 			// Get the selection
-			FindReplaceObject[] selection = BuilderPlug.Me.FindReplaceForm.GetSelection();
+			FindReplaceObject[] selection = BuilderPlug.Me.FindReplaceForm.GetChecked();
 
 			renderer.RedrawSurface();
 

@@ -42,6 +42,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public Thing Thing { get { return (Thing)obj; } }
 		public Vertex Vertex { get { return (Vertex)obj; } }
 		public string Title { get { return title; } set { title = value; } }
+		public string Kind { get { return FindResultRow.KindOf(obj); } }
+		public int Index { get { return (obj is MapElement) ? ((MapElement)obj).Index : -1; } }
+		public string Summary { get { return FindResultRow.SummaryOf(title); } }
+		public string Note { get; set; }
 
 		#endregion
 

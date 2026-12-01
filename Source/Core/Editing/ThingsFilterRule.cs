@@ -48,6 +48,7 @@ namespace CodeImp.DoomBuilder.Editing
 		IsFalse = 11,
 		Exists = 12,
 		IsAbsent = 13,
+		Regex = 14,
 	}
 
 	// Persisted as ints: never renumber
@@ -160,6 +161,7 @@ namespace CodeImp.DoomBuilder.Editing
 		private bool valueisnumber;
 		private bool valueisbool;
 		private Regex wildcard;
+		private Regex regex;
 		private int argindex;
 
 		#endregion
@@ -259,7 +261,9 @@ namespace CodeImp.DoomBuilder.Editing
 		{
 			ThingsFilterRuleOperator.Equals, ThingsFilterRuleOperator.NotEquals,
 			ThingsFilterRuleOperator.Contains, ThingsFilterRuleOperator.Matches,
+			ThingsFilterRuleOperator.Regex,
 		};
+		private static readonly ThingsFilterRuleOperator[] CategoryOps = { ThingsFilterRuleOperator.Equals, ThingsFilterRuleOperator.NotEquals, ThingsFilterRuleOperator.Regex };
 		private static readonly ThingsFilterRuleOperator[] BoolOps = { ThingsFilterRuleOperator.IsTrue, ThingsFilterRuleOperator.IsFalse };
 		private static readonly ThingsFilterRuleOperator[] FieldOps =
 		{
@@ -267,7 +271,7 @@ namespace CodeImp.DoomBuilder.Editing
 			ThingsFilterRuleOperator.Equals, ThingsFilterRuleOperator.NotEquals,
 			ThingsFilterRuleOperator.Less, ThingsFilterRuleOperator.LessOrEqual,
 			ThingsFilterRuleOperator.Greater, ThingsFilterRuleOperator.GreaterOrEqual,
-			ThingsFilterRuleOperator.Contains,
+			ThingsFilterRuleOperator.Contains, ThingsFilterRuleOperator.Regex,
 		};
 		private static readonly ThingsFilterRuleOperator[] NoOps = new ThingsFilterRuleOperator[0];
 
@@ -281,7 +285,7 @@ namespace CodeImp.DoomBuilder.Editing
 				case ThingsFilterRuleSubject.Tag:
 				case ThingsFilterRuleSubject.Action:
 				case ThingsFilterRuleSubject.Arg: return NumberOps;
-				case ThingsFilterRuleSubject.Category: return IsOps;
+				case ThingsFilterRuleSubject.Category: return CategoryOps;
 				case ThingsFilterRuleSubject.ClassName:
 				case ThingsFilterRuleSubject.Title: return TextOps;
 				case ThingsFilterRuleSubject.Flag:
@@ -326,7 +330,8 @@ namespace CodeImp.DoomBuilder.Editing
 				case ThingsFilterRuleOperator.Equals: return (s == ThingsFilterRuleSubject.Category ? "is" : "equals");
 				case ThingsFilterRuleOperator.NotEquals: return (s == ThingsFilterRuleSubject.Category ? "is not" : "not equals");
 				case ThingsFilterRuleOperator.Contains: return "contains";
-				case ThingsFilterRuleOperator.Matches: return "matches";
+				case ThingsFilterRuleOperator.Matches: return "matches (wildcard)";
+				case ThingsFilterRuleOperator.Regex: return "matches regex";
 				case ThingsFilterRuleOperator.IsTrue: return (s == ThingsFilterRuleSubject.Flag ? "is set" : "is true");
 				case ThingsFilterRuleOperator.IsFalse: return (s == ThingsFilterRuleSubject.Flag ? "is not set" : "is false");
 				case ThingsFilterRuleOperator.Exists: return "exists";
@@ -371,6 +376,7 @@ namespace CodeImp.DoomBuilder.Editing
 			error = null;
 			ranges = null;
 			wildcard = null;
+			regex = null;
 			valueisnumber = false;
 			valueisbool = false;
 			argindex = -1;
@@ -414,12 +420,14 @@ namespace CodeImp.DoomBuilder.Editing
 					break;
 
 				case ThingsFilterRuleSubject.Category:
+					if(op == ThingsFilterRuleOperator.Regex) { regex = CompileRegex(value, out error); if(regex == null) return; break; }
 					if(value.Trim().Length == 0) { error = "Pick a category"; return; }
 					break;
 
 				case ThingsFilterRuleSubject.ClassName:
 				case ThingsFilterRuleSubject.Title:
 					if(op == ThingsFilterRuleOperator.Matches) wildcard = WildcardRegex(value);
+					if(op == ThingsFilterRuleOperator.Regex) { regex = CompileRegex(value, out error); if(regex == null) return; }
 					break;
 
 				case ThingsFilterRuleSubject.Flag:
@@ -439,6 +447,7 @@ namespace CodeImp.DoomBuilder.Editing
 					bool b;
 					valueisbool = bool.TryParse(value.Trim(), out b);
 					boolvalue = b;
+					if(op == ThingsFilterRuleOperator.Regex) { regex = CompileRegex(value, out error); if(regex == null) return; }
 					break;
 			}
 
@@ -448,7 +457,7 @@ namespace CodeImp.DoomBuilder.Editing
 		private static readonly Regex numbertoken = new Regex(@"^(-?[0-9]+)(?:\s*(?:\.\.|-)\s*(-?[0-9]+))?$", RegexOptions.CultureInvariant);
 
 		// "3001-3006, 9" or "-10..-1"; null and an error message when it doesn't parse
-		internal static List<KeyValuePair<int, int>> ParseNumberList(string text, out string error)
+		public static List<KeyValuePair<int, int>> ParseNumberList(string text, out string error)
 		{
 			error = null;
 			List<KeyValuePair<int, int>> result = new List<KeyValuePair<int, int>>();
@@ -485,7 +494,7 @@ namespace CodeImp.DoomBuilder.Editing
 		}
 
 		// The reverse of ParseNumberList: sorted, distinct, runs of three or more as ranges
-		internal static string FormatNumberList(IEnumerable<int> numbers)
+		public static string FormatNumberList(IEnumerable<int> numbers)
 		{
 			List<int> sorted = new List<int>(new SortedSet<int>(numbers));
 			List<string> parts = new List<string>();
@@ -501,7 +510,22 @@ namespace CodeImp.DoomBuilder.Editing
 			return string.Join(", ", parts.ToArray());
 		}
 
-		private static Regex WildcardRegex(string pattern)
+		// Case-insensitive like texture and class names; null and an error message when it doesn't compile
+		public static Regex CompileRegex(string pattern, out string error)
+		{
+			error = null;
+			try
+			{
+				return new Regex(pattern ?? string.Empty, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+			}
+			catch(ArgumentException e)
+			{
+				error = "Invalid regex: " + e.Message;
+				return null;
+			}
+		}
+
+		public static Regex WildcardRegex(string pattern)
 		{
 			string re = "^" + Regex.Escape(pattern).Replace(@"\*", ".*").Replace(@"\?", ".") + "$";
 			return new Regex(re, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline);
@@ -533,6 +557,7 @@ namespace CodeImp.DoomBuilder.Editing
 				case ThingsFilterRuleSubject.Category:
 				{
 					string name = (ti != null && ti.Category != null ? ti.Category.Name : string.Empty);
+					if(op == ThingsFilterRuleOperator.Regex) return regex.IsMatch(name);
 					bool incat = CategoryMatches(name, value.Trim(), includesubcategories);
 					return (op == ThingsFilterRuleOperator.Equals ? incat : !incat);
 				}
@@ -553,7 +578,7 @@ namespace CodeImp.DoomBuilder.Editing
 					return (op == ThingsFilterRuleOperator.IsTrue ? unknown : !unknown);
 				}
 
-				case ThingsFilterRuleSubject.Field: return MatchField(t);
+				case ThingsFilterRuleSubject.Field: return MatchFields(t.Fields);
 
 				case ThingsFilterRuleSubject.MatchesFilter:
 				{
@@ -605,20 +630,28 @@ namespace CodeImp.DoomBuilder.Editing
 				case ThingsFilterRuleOperator.NotEquals: return !string.Equals(s, value, StringComparison.OrdinalIgnoreCase);
 				case ThingsFilterRuleOperator.Contains: return s.IndexOf(value, StringComparison.OrdinalIgnoreCase) >= 0;
 				case ThingsFilterRuleOperator.Matches: return wildcard.IsMatch(s);
+				case ThingsFilterRuleOperator.Regex: return regex.IsMatch(s);
 				default: return false;
 			}
 		}
 
-		private bool MatchField(Thing t)
+		// A UDMF field rule applied to any element's fields, as Find and Replace queries use it
+		public bool MatchesFields(UniFields fields)
+		{
+			return isvalid && subject == ThingsFilterRuleSubject.Field && fields != null && MatchFields(fields);
+		}
+
+		private bool MatchFields(UniFields fields)
 		{
 			UniValue uv;
 			// Map loading lowercases UDMF field names
-			bool present = t.Fields.TryGetValue(key.Trim().ToLowerInvariant(), out uv) && uv != null && uv.Value != null;
+			bool present = fields.TryGetValue(key.Trim().ToLowerInvariant(), out uv) && uv != null && uv.Value != null;
 			if(op == ThingsFilterRuleOperator.Exists) return present;
 			if(op == ThingsFilterRuleOperator.IsAbsent) return !present;
 			if(!present) return (op == ThingsFilterRuleOperator.NotEquals);
 
 			object v = uv.Value;
+			if(op == ThingsFilterRuleOperator.Regex) return regex.IsMatch(Convert.ToString(v, CultureInfo.InvariantCulture));
 			bool equal;
 			if(v is bool)
 			{
@@ -659,5 +692,44 @@ namespace CodeImp.DoomBuilder.Editing
 		}
 
 		#endregion
+	}
+
+	// Thing rules outside any filter, as the Find and Replace query uses them; same Skip semantics as a filter
+	public sealed class ThingsRuleSet
+	{
+		private readonly List<ThingsFilterRule> rules;
+		private readonly ThingsFilterMatchMode matchmode;
+		private readonly ThingsFilterContext ctx;
+
+		public ThingsRuleSet(IList<ThingsFilterRule> rules, ThingsFilterMatchMode matchmode, IEnumerable<ThingsFilter> filters)
+		{
+			this.rules = new List<ThingsFilterRule>(rules);
+			this.matchmode = matchmode;
+			ctx = ThingsFilterContext.FromMap(filters);
+		}
+
+		// The caller supplies ti, so nothing here reads General.Map.Data
+		public bool Matches(Thing t, ThingTypeInfo ti)
+		{
+			return ThingsFilter.RulesPass(rules, matchmode, t, ti, ctx);
+		}
+
+		// Null when the rule is usable; a rule this map format lacks is skipped, not an error
+		public string RuleError(ThingsFilterRule r)
+		{
+			if(!ctx.IsAvailable(r)) return null;
+			return ThingsFilter.RuleError(r, ctx, null);
+		}
+
+		public bool IsAvailable(ThingsFilterRule r)
+		{
+			return ctx.IsAvailable(r);
+		}
+
+		// What "Matches filter" rules resolve against on the open map
+		public static IEnumerable<ThingsFilter> CurrentMapFilters
+		{
+			get { return (General.Map != null && General.Map.ConfigSettings != null) ? General.Map.ConfigSettings.ThingsFilters : null; }
+		}
 	}
 }
