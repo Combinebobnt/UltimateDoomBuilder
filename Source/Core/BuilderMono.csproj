@@ -461,6 +461,7 @@
     </Compile>
     <Compile Include="Controls\DockFillGuard.cs" />
     <Compile Include="Controls\MixedCheckGlyph.cs" />
+    <Compile Include="Controls\ValidationChainGuard.cs" />
     <Compile Include="Controls\ButtonsNumericTextbox.cs">
       <SubType>UserControl</SubType>
     </Compile>
