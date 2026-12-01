@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Drawing;
 using System.Windows.Forms;
 using CodeImp.DoomBuilder.Map;
 using CodeImp.DoomBuilder.Windows;
@@ -14,6 +15,14 @@ namespace CodeImp.DoomBuilder.Controls
 	// Used tags and their labels: the Map Statistics window's Tags tab
 	public partial class TagStatsPanel : UserControl
 	{
+		#region ================== Constants
+
+		private const int MIN_LABEL_WIDTH = 120;
+		private const int CELL_PADDING = 12;
+		private const int HEADER_PADDING = 24; // room for the sort glyph
+
+		#endregion
+
 		#region ================== Variables
 
 		public event EventHandler MapEdited;
@@ -26,16 +35,29 @@ namespace CodeImp.DoomBuilder.Controls
 		{
 			InitializeComponent();
 			General.ApplyDataGridViewFix(dataGridView);
-			dataGridView.SizeChanged += (s, e) => FitLabelColumn();
+			dataGridView.SizeChanged += (s, e) => FitColumns();
 		}
 
-		// Mono's Fill mode pushes the columns after Label past the grid's edge, so Label is sized here
-		private void FitLabelColumn()
+		// Tag and Label fit their widest text, Label capped at the free width (Mono's Fill mode pushes later columns off the grid)
+		private void FitColumns()
 		{
-			int others = 0;
-			foreach(DataGridViewColumn c in new[] { TagColumn, Sectors, Linedefs, Things })
-				if(c.Visible) others += c.Width;
-			LabelColumn.Width = Math.Max(80, dataGridView.ClientSize.Width - others - SystemInformation.VerticalScrollBarWidth - 2);
+			Font cellfont = dataGridView.DefaultCellStyle.Font ?? dataGridView.Font;
+			Font headerfont = dataGridView.ColumnHeadersDefaultCellStyle.Font ?? dataGridView.Font;
+			int tagwidth = TextRenderer.MeasureText(TagColumn.HeaderText, headerfont).Width + HEADER_PADDING;
+			int labelwidth = Math.Max(MIN_LABEL_WIDTH, TextRenderer.MeasureText(LabelColumn.HeaderText, headerfont).Width + HEADER_PADDING);
+			foreach(DataGridViewRow row in dataGridView.Rows)
+			{
+				tagwidth = Math.Max(tagwidth, TextRenderer.MeasureText(row.Cells[0].Value.ToString(), cellfont).Width + CELL_PADDING);
+				string label = (string)row.Cells[1].Value;
+				if(!string.IsNullOrEmpty(label)) labelwidth = Math.Max(labelwidth, TextRenderer.MeasureText(label, cellfont).Width + CELL_PADDING);
+			}
+			TagColumn.Width = tagwidth;
+
+			int used = tagwidth;
+			foreach(DataGridViewColumn c in new[] { Sectors, Linedefs, Things })
+				if(c.Visible) used += c.Width;
+			int room = dataGridView.ClientSize.Width - used - SystemInformation.VerticalScrollBarWidth - 2;
+			LabelColumn.Width = Math.Max(MIN_LABEL_WIDTH, Math.Min(labelwidth, room));
 		}
 
 		#endregion
@@ -112,7 +134,7 @@ namespace CodeImp.DoomBuilder.Controls
 			}
 
 			dataGridView.Sort(TagColumn, ListSortDirection.Ascending);
-			FitLabelColumn();
+			FitColumns();
 		}
 
 		// Writes the edited labels into the map options (the window's OK)
@@ -172,6 +194,11 @@ namespace CodeImp.DoomBuilder.Controls
 				Setup();
 				MapEdited?.Invoke(this, EventArgs.Empty);
 			}
+		}
+
+		private void dataGridView_CellEndEdit(object sender, DataGridViewCellEventArgs e)
+		{
+			if(e.ColumnIndex == 1) FitColumns();
 		}
 
 		#endregion

@@ -80,10 +80,11 @@ namespace CodeImp.DoomBuilder.Controls
 			this.dataGridView.Size = new System.Drawing.Size(490, 290);
 			this.dataGridView.TabIndex = 0;
 			this.dataGridView.CellMouseClick += new System.Windows.Forms.DataGridViewCellMouseEventHandler(this.dataGridView_CellMouseClick);
+			this.dataGridView.CellEndEdit += new System.Windows.Forms.DataGridViewCellEventHandler(this.dataGridView_CellEndEdit);
 			//
 			// TagColumn
 			//
-			this.TagColumn.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.ColumnHeader;
+			this.TagColumn.Width = 51;
 			dataGridViewCellStyle2.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleCenter;
 			this.TagColumn.DefaultCellStyle = dataGridViewCellStyle2;
 			this.TagColumn.HeaderText = "Tag";
