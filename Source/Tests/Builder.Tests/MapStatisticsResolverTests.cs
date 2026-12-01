@@ -141,7 +141,7 @@ namespace Builder.Tests
 
 		private static readonly DehackedThing[] ConfigThings = { ConfigThing(55, "Stimpack", "2011"), ConfigThing(56, "Medikit", "2012"), Base() };
 
-		private static DehackedThing Moved(int number, string ednum, params (string Key, string Value)[] extra)
+		private static DehackedThing Moved(int number, string? ednum, params (string Key, string Value)[] extra)
 		{
 			var props = new Dictionary<string, string>();
 			if(ednum != null) props["ID #"] = ednum;
