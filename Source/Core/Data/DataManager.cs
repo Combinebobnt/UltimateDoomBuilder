@@ -813,6 +813,53 @@ namespace CodeImp.DoomBuilder.Data
 		
 #region ================== Suspend / Resume
 
+		// Closes one resource's file so a write can replace it. A suspended reader is never reused, so the next
+		// incremental reload rebuilds it on the new file. Returns false when no loaded reader has that file.
+		internal bool SuspendReader(string location)
+		{
+			StopBackgroundLoader();
+			DataReader reader = FindLoadedReader(location);
+			if(reader == null) return false;
+			General.WriteLogLine("Suspended data resource \"" + reader.Location.location + "\"");
+			reader.Suspend();
+			return true;
+		}
+
+		// After a write that failed before its swap: the file is unchanged, so the reader can reopen it
+		internal void ResumeReader(string location)
+		{
+			DataReader reader = FindLoadedReader(location);
+			if(reader != null && reader.IsSuspended)
+			{
+				General.WriteLogLine("Resumed data resource \"" + reader.Location.location + "\"");
+				reader.Resume();
+			}
+			StartBackgroundLoader();
+		}
+
+		private DataReader FindLoadedReader(string location)
+		{
+			string full = MaterialEditing.FullPath(location);
+			if(full == null || containers == null) return null;
+			foreach(DataReader reader in containers)
+				if(reader.Location.type != DataLocation.RESOURCE_DIRECTORY && MaterialEditing.SamePath(MaterialEditing.FullPath(reader.Location.location), full)) return reader;
+			return null;
+		}
+
+		// Every lump name the loaded resources give the engine, except the file named by except
+		internal HashSet<string> LoadedLumpNames(string except)
+		{
+			string skip = MaterialEditing.FullPath(except);
+			HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			foreach(DataReader reader in containers)
+			{
+				if(reader.IsSuspended) continue;
+				if(skip != null && reader.Location.type != DataLocation.RESOURCE_DIRECTORY && MaterialEditing.SamePath(MaterialEditing.FullPath(reader.Location.location), skip)) continue;
+				names.UnionWith(reader.GetLumpNames());
+			}
+			return names;
+		}
+
 		// This suspends data resources
 		internal void Suspend()
 		{

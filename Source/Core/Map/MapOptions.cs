@@ -46,6 +46,7 @@ namespace CodeImp.DoomBuilder.Map
 		private readonly Configuration mapconfig;
 		private LightmapBakeMapSettings lightmapbake = new LightmapBakeMapSettings();
 		private MaterialEditMapSettings materialedits = new MaterialEditMapSettings();
+		private GeneratedTexturesMapSettings generatedtextures = new GeneratedTexturesMapSettings();
 		
 		// Game configuration
 		private string configfile;
@@ -109,6 +110,7 @@ namespace CodeImp.DoomBuilder.Map
 		internal string ScriptCompiler { get { return scriptcompiler; } set { scriptcompiler = value; } } //mxd
 		internal LightmapBakeMapSettings LightmapBake { get { return lightmapbake; } }
 		internal MaterialEditMapSettings MaterialEdits { get { return materialedits; } }
+		internal GeneratedTexturesMapSettings GeneratedTextures { get { return generatedtextures; } }
 		internal string PreviousName { get { return previousname; } set { previousname = value; } }
 		internal string CurrentName
 		{
@@ -233,6 +235,7 @@ namespace CodeImp.DoomBuilder.Map
 			scriptcompiler = this.mapconfig.ReadSetting("scriptcompiler", string.Empty);
 			lightmapbake = LightmapBakeMapSettings.Read(this.mapconfig);
 			materialedits = MaterialEditMapSettings.Read(this.mapconfig);
+			generatedtextures = GeneratedTexturesMapSettings.Read(this.mapconfig);
 
 			//mxd. Read Sector drawing options
 			defaultfloortexture = this.mapconfig.ReadSetting("defaultfloortexture", string.Empty);
@@ -354,6 +357,7 @@ namespace CodeImp.DoomBuilder.Map
 			resources.WriteToConfig(mapconfig, "resources");
 			lightmapbake.Write(mapconfig);
 			materialedits.Write(mapconfig);
+			generatedtextures.Write(mapconfig);
 
 			//mxd. Save selection groups
 			General.Map.Map.WriteSelectionGroups(mapconfig);

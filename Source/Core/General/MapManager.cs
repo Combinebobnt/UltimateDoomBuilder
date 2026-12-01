@@ -3950,6 +3950,13 @@ namespace CodeImp.DoomBuilder
 			ReloadResources(clearerrors, runprepostcommands, false);
 		}
 
+		// After UDB rewrote one of its own resources (a generated texture pack): only readers whose file
+		// changed are rebuilt, and the user's reload commands don't run, since the write was UDB's
+		internal void ReloadChangedResources()
+		{
+			ReloadResources(false, false, true);
+		}
+
 		private void ReloadResources(bool clearerrors, bool runprepostcommands, bool incremental)
 		{
 			StageTimer timing = new StageTimer("Reload");

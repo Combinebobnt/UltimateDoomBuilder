@@ -14,6 +14,10 @@ engine = "zdoom";
 // Should this configuration be initially available?
 enabledbydefault = true;
 
+// Generated textures are written as "zdoom" (PNG, TEXTURES) by ZDoom_common.cfg below.
+// Ports that only read Doom-format lumps use "boom" (loaded with -file) or "vanilla" (the default, loaded with -merge).
+// generatedtextures = "zdoom";
+
 // *******************************************************
 // *                                                     *
 // *   Note: all the elements that could be factorized   *

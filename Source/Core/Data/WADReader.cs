@@ -227,6 +227,14 @@ namespace CodeImp.DoomBuilder.Data
             file = new WAD(location.location, IsReadOnly);
         }
 
+		internal override IEnumerable<string> GetLumpNames()
+		{
+			if(issuspended) throw new Exception("Data reader is suspended");
+			List<string> names = new List<string>(file.Lumps.Count);
+			foreach(Lump lump in file.Lumps) names.Add(lump.Name);
+			return names;
+		}
+
         // This fills a ranges list
         private void FindRanges(GameConfiguration config, List<LumpRange> ranges, IDictionary rangeinfos, string rangename, string elementname)
 		{

@@ -957,6 +957,19 @@ namespace CodeImp.DoomBuilder.Data
 		// This must create an image
 		protected abstract ImageData CreateImage(string filename, int imagetype);
 
+		// ZDoom names an archive file's lump after its first 8 title characters; embedded WADs add theirs
+		internal override IEnumerable<string> GetLumpNames()
+		{
+			List<string> names = new List<string>();
+			foreach(string file in GetAllFiles("", true))
+			{
+				string title = Path.GetFileNameWithoutExtension(file).ToUpperInvariant();
+				names.Add(title.Length > 8 ? title.Substring(0, 8) : title);
+			}
+			foreach(WADReader wad in wads) names.AddRange(wad.GetLumpNames());
+			return names;
+		}
+
 		// This must return all files in a given directory
 		protected abstract string[] GetAllFiles(string path, bool subfolders);
 

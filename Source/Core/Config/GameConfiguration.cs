@@ -88,6 +88,7 @@ namespace CodeImp.DoomBuilder.Config
 		private readonly bool zandronumtextureblend;
 		private readonly bool lightmapbaking;
 		private readonly string lightmaptestparameter;
+		private readonly GeneratedOutputFormat generatedtextures;
 		private readonly bool generalizedactions;
 		private readonly bool generalizedeffects;
 		private readonly int start3dmodethingtype;
@@ -264,6 +265,7 @@ namespace CodeImp.DoomBuilder.Config
 		public bool ZandronumTextureBlend { get { return zandronumtextureblend; } }
 		public bool LightmapBaking { get { return lightmapbaking; } }
 		public string LightmapTestParameter { get { return lightmaptestparameter; } }
+		internal GeneratedOutputFormat GeneratedTextures { get { return generatedtextures; } }
 		public bool GeneralizedActions { get { return generalizedactions; } }
 		public bool GeneralizedEffects { get { return generalizedeffects; } }
 		public int Start3DModeThingType { get { return start3dmodethingtype; } }
@@ -483,6 +485,7 @@ namespace CodeImp.DoomBuilder.Config
 			zandronumtextureblend = cfg.ReadSetting("zandronumtextureblend", false);
 			lightmapbaking = cfg.ReadSetting("lightmapbaking", false);
 			lightmaptestparameter = cfg.ReadSetting("lightmaptestparameter", "");
+			generatedtextures = GeneratedFormats.ParseFormat(cfg.ReadSetting("generatedtextures", "vanilla"));
 			generalizedactions = cfg.ReadSetting("generalizedlinedefs", false);
 			generalizedeffects = cfg.ReadSetting("generalizedsectors", false);
 			start3dmodethingtype = cfg.ReadSetting("start3dmode", 0);

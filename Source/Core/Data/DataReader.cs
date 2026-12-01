@@ -168,6 +168,9 @@ namespace CodeImp.DoomBuilder.Data
             isreadonly = wasreadonly;
 		}
 
+		// Every lump name this resource gives the engine, for picking names nothing else uses
+		internal virtual IEnumerable<string> GetLumpNames() { return new string[0]; }
+
 		#endregion
 
 		#region ================== Palette

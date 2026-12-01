@@ -1,0 +1,340 @@
+#region ================== Namespaces
+
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Collections.Specialized;
+using System.Globalization;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using CodeImp.DoomBuilder.IO;
+
+#endregion
+
+namespace CodeImp.DoomBuilder.Data
+{
+	// What a generated pack writes: game configs name it with the generatedtextures key
+	internal enum GeneratedOutputFormat { Vanilla, Boom, ZDoom }
+
+	internal enum GeneratedEntryKind { Flat, Patch, Texture, Composite }
+
+	internal static class GeneratedFormats
+	{
+		private static readonly string[] FORMAT_NAMES = { "vanilla", "boom", "zdoom" };
+		private static readonly string[] KIND_NAMES = { "flat", "patch", "texture", "composite" };
+
+		// The default when a config has no key: vanilla output loads only with -merge, the safest assumption
+		internal static GeneratedOutputFormat ParseFormat(string name)
+		{
+			int index = Array.IndexOf(FORMAT_NAMES, (name ?? string.Empty).Trim().ToLowerInvariant());
+			return index < 0 ? GeneratedOutputFormat.Vanilla : (GeneratedOutputFormat)index;
+		}
+
+		internal static string Name(GeneratedOutputFormat format) { return FORMAT_NAMES[(int)format]; }
+		internal static string Name(GeneratedEntryKind kind) { return KIND_NAMES[(int)kind]; }
+
+		internal static bool TryParseKind(string name, out GeneratedEntryKind kind)
+		{
+			int index = Array.IndexOf(KIND_NAMES, name);
+			kind = index < 0 ? GeneratedEntryKind.Flat : (GeneratedEntryKind)index;
+			return index >= 0;
+		}
+	}
+
+	// One of the 8 quarter-turn and mirror transforms of a square image, as R = Q^Rotation * MX^Mirror:
+	// first mirror the texel x axis, then turn by Rotation quarter turns. Any rotation and mirror pair reduces to one.
+	internal struct FlatOrientation : IEquatable<FlatOrientation>
+	{
+		internal readonly int Rotation; // 0..3 quarter turns
+		internal readonly bool Mirror;
+
+		private FlatOrientation(int rotation, bool mirror)
+		{
+			Rotation = ((rotation % 4) + 4) % 4;
+			Mirror = mirror;
+		}
+
+		internal static readonly FlatOrientation Identity = new FlatOrientation(0, false);
+
+		// Mirroring y is mirroring x then turning half way; mirroring both is the half turn
+		internal static FlatOrientation From(int quarterturns, bool mirrorx, bool mirrory)
+		{
+			int rotation = quarterturns + (mirrory ? 2 : 0);
+			return new FlatOrientation(rotation, mirrorx != mirrory);
+		}
+
+		internal static FlatOrientation Parse(int rotation, bool mirror) { return new FlatOrientation(rotation, mirror); }
+
+		// The 2x2 integer matrix [xx xy; yx yy] acting on (u, v), with Q = [0 -1; 1 0] and MX = [-1 0; 0 1]
+		internal void Matrix(out int xx, out int xy, out int yx, out int yy)
+		{
+			xx = Mirror ? -1 : 1; xy = 0; yx = 0; yy = 1;
+			for(int i = 0; i < Rotation; i++)
+			{
+				int nxx = -yx, nxy = -yy, nyx = xx, nyy = xy;
+				xx = nxx; xy = nxy; yx = nyx; yy = nyy;
+			}
+		}
+
+		internal int Index { get { return Rotation + (Mirror ? 4 : 0); } }
+
+		public bool Equals(FlatOrientation other) { return Rotation == other.Rotation && Mirror == other.Mirror; }
+		public override bool Equals(object obj) { return obj is FlatOrientation && Equals((FlatOrientation)obj); }
+		public override int GetHashCode() { return Index; }
+		public override string ToString() { return "r" + Rotation + (Mirror ? "m" : ""); }
+	}
+
+	// How an entry was made from its source, reduced so equal results compare equal
+	internal sealed class GeneratedRecipe : IEquatable<GeneratedRecipe>
+	{
+		internal readonly string SourceName;
+		internal readonly GeneratedEntryKind SourceKind;
+		internal readonly FlatOrientation Orientation;
+		internal readonly int OffsetX;
+		internal readonly int OffsetY;
+		internal readonly GeneratedOutputFormat Format;
+
+		private GeneratedRecipe(string sourcename, GeneratedEntryKind sourcekind, FlatOrientation orientation, int offsetx, int offsety, GeneratedOutputFormat format)
+		{
+			if(string.IsNullOrEmpty(sourcename)) throw new ArgumentException("A recipe needs a source name.");
+			SourceName = sourcename.ToUpperInvariant();
+			SourceKind = sourcekind;
+			Orientation = orientation;
+			OffsetX = offsetx;
+			OffsetY = offsety;
+			Format = format;
+		}
+
+		// A flat copy: offsets are taken modulo the source size, since a 64-periodic tile shifted by 64 is itself
+		internal static GeneratedRecipe ForFlat(string sourcename, GeneratedEntryKind sourcekind, FlatOrientation orientation, int offsetx, int offsety, int width, int height, GeneratedOutputFormat format)
+		{
+			if(width < 1 || height < 1) throw new ArgumentException("The source size must be positive.");
+			return new GeneratedRecipe(sourcename, sourcekind, orientation, Mod(offsetx, width), Mod(offsety, height), format);
+		}
+
+		// As stored: already canonical when written by this class
+		internal static GeneratedRecipe Stored(string sourcename, GeneratedEntryKind sourcekind, FlatOrientation orientation, int offsetx, int offsety, GeneratedOutputFormat format)
+		{
+			return new GeneratedRecipe(sourcename, sourcekind, orientation, offsetx, offsety, format);
+		}
+
+		internal static int Mod(int value, int n) { return ((value % n) + n) % n; }
+
+		internal string Key
+		{
+			get
+			{
+				return SourceName + "|" + GeneratedFormats.Name(SourceKind) + "|" + Orientation + "|" + OffsetX.ToString(CultureInfo.InvariantCulture)
+					+ "," + OffsetY.ToString(CultureInfo.InvariantCulture) + "|" + GeneratedFormats.Name(Format);
+			}
+		}
+
+		public bool Equals(GeneratedRecipe other) { return other != null && Key == other.Key; }
+		public override bool Equals(object obj) { return Equals(obj as GeneratedRecipe); }
+		public override int GetHashCode() { return StringComparer.Ordinal.GetHashCode(Key); }
+		public override string ToString() { return Key; }
+	}
+
+	// A map that uses an entry: the map file and the map's lump name inside it
+	internal struct GeneratedUser : IEquatable<GeneratedUser>
+	{
+		internal readonly string File;
+		internal readonly string Map;
+
+		internal GeneratedUser(string file, string map)
+		{
+			File = file ?? string.Empty;
+			Map = (map ?? string.Empty).ToUpperInvariant();
+		}
+
+		public bool Equals(GeneratedUser other) { return string.Equals(File, other.File, StringComparison.Ordinal) && Map == other.Map; }
+		public override bool Equals(object obj) { return obj is GeneratedUser && Equals((GeneratedUser)obj); }
+		public override int GetHashCode() { return StringComparer.Ordinal.GetHashCode(File) ^ Map.GetHashCode(); }
+	}
+
+	internal sealed class GeneratedEntry
+	{
+		internal string Name;
+		internal GeneratedEntryKind Kind;
+		internal GeneratedRecipe Recipe;
+		internal string PaletteHash = string.Empty;
+		internal string SourceHash = string.Empty;
+		internal readonly List<GeneratedUser> Users = new List<GeneratedUser>();
+
+		internal bool AddUser(GeneratedUser user)
+		{
+			if(Users.Contains(user)) return false;
+			Users.Add(user);
+			return true;
+		}
+	}
+
+	// The pack's UDBGEN lump, in UDB's configuration syntax: which lumps UDB owns and how each was made
+	internal sealed class GeneratedManifest
+	{
+		#region ================== Constants
+
+		internal const string LUMP_NAME = "UDBGEN";
+		internal const int VERSION = 1;
+
+		#endregion
+
+		#region ================== Properties
+
+		internal int Version { get; private set; }
+		internal bool IsKnownVersion { get { return Version == VERSION; } }
+		internal readonly List<GeneratedEntry> Entries = new List<GeneratedEntry>();
+		// Names given up by removed entries, never handed to another recipe
+		internal readonly SortedSet<string> Retired = new SortedSet<string>(StringComparer.Ordinal);
+
+		#endregion
+
+		#region ================== Constructor
+
+		internal GeneratedManifest() { Version = VERSION; }
+
+		#endregion
+
+		#region ================== Methods
+
+		internal GeneratedEntry Find(string name)
+		{
+			return Entries.FirstOrDefault(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase));
+		}
+
+		internal GeneratedEntry FindByRecipe(GeneratedRecipe recipe)
+		{
+			return Entries.FirstOrDefault(e => recipe.Equals(e.Recipe));
+		}
+
+		internal bool Owns(string name)
+		{
+			return Find(name) != null;
+		}
+
+		// Throws FormatException when the text isn't a manifest. An unknown version parses its version only.
+		internal static GeneratedManifest Parse(string text)
+		{
+			Configuration cfg = new Configuration(true);
+			if(!cfg.InputConfiguration(text ?? string.Empty, true) || cfg.ErrorResult)
+				throw new FormatException("The " + LUMP_NAME + " lump doesn't parse: " + cfg.ErrorDescription + " (line " + cfg.ErrorLine + ")");
+			int version = cfg.ReadSetting("version", 0);
+			if(version < 1) throw new FormatException("The " + LUMP_NAME + " lump has no version.");
+
+			GeneratedManifest manifest = new GeneratedManifest { Version = version };
+			if(!manifest.IsKnownVersion) return manifest;
+
+			foreach(string name in cfg.ReadSetting("retired", string.Empty).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+				manifest.Retired.Add(name.ToUpperInvariant());
+
+			IDictionary entries = cfg.ReadSetting("entries", new ListDictionary());
+			foreach(DictionaryEntry item in entries)
+			{
+				IDictionary fields = item.Value as IDictionary;
+				if(fields == null) throw new FormatException("Manifest entry " + item.Key + " is not a structure.");
+				manifest.Entries.Add(ParseEntry(item.Key.ToString(), fields));
+			}
+			return manifest;
+		}
+
+		private static GeneratedEntry ParseEntry(string key, IDictionary fields)
+		{
+			string name = Text(fields, "name").ToUpperInvariant();
+			if(name.Length == 0 || name.Length > 8) throw new FormatException("Manifest entry " + key + " has no valid name.");
+			GeneratedEntryKind kind, sourcekind;
+			if(!GeneratedFormats.TryParseKind(Text(fields, "kind"), out kind)) throw new FormatException("Manifest entry " + name + " has an unknown kind.");
+			if(!GeneratedFormats.TryParseKind(Text(fields, "sourcekind"), out sourcekind)) throw new FormatException("Manifest entry " + name + " has an unknown source kind.");
+			string source = Text(fields, "source");
+			if(source.Length == 0) throw new FormatException("Manifest entry " + name + " has no source.");
+
+			GeneratedEntry entry = new GeneratedEntry
+			{
+				Name = name,
+				Kind = kind,
+				Recipe = GeneratedRecipe.Stored(source, sourcekind, FlatOrientation.Parse(Int(fields, "rotation"), Bool(fields, "mirror")),
+					Int(fields, "offsetx"), Int(fields, "offsety"), GeneratedFormats.ParseFormat(Text(fields, "format"))),
+				PaletteHash = Text(fields, "palette"),
+				SourceHash = Text(fields, "sourcehash"),
+			};
+
+			IDictionary users = fields["users"] as IDictionary;
+			if(users != null)
+			{
+				foreach(DictionaryEntry user in users)
+				{
+					IDictionary userfields = user.Value as IDictionary;
+					if(userfields != null) entry.AddUser(new GeneratedUser(Text(userfields, "file"), Text(userfields, "map")));
+				}
+			}
+			return entry;
+		}
+
+		internal string ToText()
+		{
+			Configuration cfg = new Configuration(true);
+			cfg.WriteSetting("version", VERSION);
+			if(Retired.Count > 0) cfg.WriteSetting("retired", string.Join(" ", Retired));
+
+			ListDictionary entries = new ListDictionary();
+			int counter = 1;
+			foreach(GeneratedEntry entry in Entries.OrderBy(e => e.Name, StringComparer.Ordinal))
+			{
+				ListDictionary fields = new ListDictionary
+				{
+					{ "name", entry.Name },
+					{ "kind", GeneratedFormats.Name(entry.Kind) },
+					{ "source", entry.Recipe.SourceName },
+					{ "sourcekind", GeneratedFormats.Name(entry.Recipe.SourceKind) },
+					{ "rotation", entry.Recipe.Orientation.Rotation },
+					{ "mirror", entry.Recipe.Orientation.Mirror },
+					{ "offsetx", entry.Recipe.OffsetX },
+					{ "offsety", entry.Recipe.OffsetY },
+					{ "format", GeneratedFormats.Name(entry.Recipe.Format) },
+					{ "palette", entry.PaletteHash ?? string.Empty },
+					{ "sourcehash", entry.SourceHash ?? string.Empty },
+				};
+				if(entry.Users.Count > 0)
+				{
+					ListDictionary users = new ListDictionary();
+					int usercounter = 1;
+					foreach(GeneratedUser user in entry.Users.OrderBy(u => u.File, StringComparer.Ordinal).ThenBy(u => u.Map, StringComparer.Ordinal))
+						users.Add("user" + usercounter++, new ListDictionary { { "file", user.File }, { "map", user.Map } });
+					fields.Add("users", users);
+				}
+				entries.Add("entry" + counter++, fields);
+			}
+			if(entries.Count > 0) cfg.WriteSetting("entries", entries);
+			return cfg.OutputConfiguration("\n", true);
+		}
+
+		internal static string Sha256(byte[] data)
+		{
+			using(SHA256 sha = SHA256.Create())
+			{
+				StringBuilder hex = new StringBuilder(64);
+				foreach(byte b in sha.ComputeHash(data ?? new byte[0])) hex.Append(b.ToString("x2", CultureInfo.InvariantCulture));
+				return hex.ToString();
+			}
+		}
+
+		internal static string PaletteHash(Playpal palette)
+		{
+			if(palette == null) return string.Empty;
+			byte[] rgb = new byte[palette.Length * 3];
+			for(int i = 0; i < palette.Length; i++)
+			{
+				rgb[i * 3] = palette[i].r;
+				rgb[i * 3 + 1] = palette[i].g;
+				rgb[i * 3 + 2] = palette[i].b;
+			}
+			return Sha256(rgb);
+		}
+
+		private static string Text(IDictionary fields, string key) { return fields.Contains(key) && fields[key] != null ? fields[key].ToString() : string.Empty; }
+		private static int Int(IDictionary fields, string key) { return fields[key] is int ? (int)fields[key] : 0; }
+		private static bool Bool(IDictionary fields, string key) { return fields[key] is bool && (bool)fields[key]; }
+
+		#endregion
+	}
+}

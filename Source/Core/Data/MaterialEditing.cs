@@ -223,14 +223,14 @@ namespace CodeImp.DoomBuilder.Data
 				shader = "void SetupMaterial(inout Material material)\n{\n\tmaterial.Base = getTexel(vTexCoord.st);\n\tmaterial.Normal = ApplyNormalMap(vTexCoord.st);\n}\n";
 		}
 
-		private static string FullPath(string path)
+		internal static string FullPath(string path)
 		{
 			if(string.IsNullOrEmpty(path)) return null;
 			try { return Path.GetFullPath(path); }
 			catch(Exception e) when(e is ArgumentException || e is NotSupportedException || e is PathTooLongException) { return null; }
 		}
 
-		private static bool SamePath(string a, string b)
+		internal static bool SamePath(string a, string b)
 		{
 			return a != null && string.Equals(a, b, Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 		}
