@@ -3911,7 +3911,6 @@ namespace CodeImp.DoomBuilder.Windows
 			itemtestmap.ToolTipText = (supported ? Launcher.MATERIAL_EDITS_TOOLTIP : null);
 		}
 		
-		// Errors and Warnings
 		[BeginAction("managegeneratedtextures")]
 		internal void ShowGeneratedTextures()
 		{
@@ -3919,6 +3918,7 @@ namespace CodeImp.DoomBuilder.Windows
 			using(GeneratedTexturesForm form = new GeneratedTexturesForm()) form.ShowDialog(this);
 		}
 
+		// Errors and Warnings
 		[BeginAction("showerrors")]
 		internal void ShowErrors()
 		{

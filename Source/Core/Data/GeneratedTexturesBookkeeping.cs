@@ -91,6 +91,15 @@ namespace CodeImp.DoomBuilder.Data
 				if(!found.Contains(name) && Contains(data, name)) found.Add(name);
 		}
 
+		// Which of names an unfinished recording has written, from its serializer's string table
+		internal static void FindNames(ICollection<string> strings, IEnumerable<string> names, HashSet<string> found)
+		{
+			if(strings == null) return;
+			HashSet<string> upper = new HashSet<string>(strings, StringComparer.OrdinalIgnoreCase);
+			foreach(string name in names)
+				if(upper.Contains(name)) found.Add(name);
+		}
+
 		private static bool Contains(byte[] data, string name)
 		{
 			int n = name.Length;

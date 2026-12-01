@@ -1531,7 +1531,8 @@ namespace CodeImp.DoomBuilder
 				}
 
 				// The saved map now uses exactly the generated textures it shows
-				AlignedFlatBaker.UpdateUsersAfterSave();
+				try { AlignedFlatBaker.UpdateUsersAfterSave(); }
+				catch(Exception e) { General.ErrorLogger.Add(ErrorType.Warning, "Generated texture users weren't updated. " + e.GetType().Name + ": " + e.Message); }
 
 				try 
 				{

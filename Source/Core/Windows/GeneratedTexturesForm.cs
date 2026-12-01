@@ -56,7 +56,7 @@ namespace CodeImp.DoomBuilder.Windows
 			messagelabel = new Label
 			{
 				Location = new Point(12, 322), Size = new Size(736, 52), Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
-				Text = "Users are updated by each bake and when a map is saved. Remove Unused keeps anything the open map shows or its undo history mentions; removed names are never reused.",
+				Text = "Users are updated by each bake and when a map is saved. Remove Unused keeps anything the open map shows or its undo history mentions; removed names are never reused. Only sector and sidedef textures count: a name used only in scripts or MAPINFO, or by a map that loads this pack as a plain resource, looks unused.",
 			};
 
 			removebutton = new Button { Text = "Remove Unused...", Location = new Point(12, 384), Width = 130, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };

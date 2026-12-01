@@ -188,7 +188,7 @@ namespace CodeImp.DoomBuilder.Data
 			GeneratedManifest manifest = GeneratedManifest.Parse(pack.Manifest.ToText());
 			HashSet<string> taken = General.Map.Data.LoadedLumpNames(pack.Path);
 			Dictionary<string, GeneratedLump> lumps = new Dictionary<string, GeneratedLump>(StringComparer.OrdinalIgnoreCase);
-			GeneratedUser user = new GeneratedUser(General.Map.FilePathName, General.Map.Options.CurrentName);
+			GeneratedUser user = OpenMapUser;
 			string palettehash = GeneratedManifest.PaletteHash(General.Map.Data.Palette);
 
 			int baking = 0;
@@ -312,7 +312,16 @@ namespace CodeImp.DoomBuilder.Data
 			return HasPack ? OpenForRead(General.Map.Options.GeneratedTextures.PackPath) : null;
 		}
 
-		internal static GeneratedUser OpenMapUser { get { return new GeneratedUser(General.Map.FilePathName, General.Map.Options.CurrentName); } }
+		// A map opened from an archive works on a temporary copy, so it is named by the archive and its entry
+		internal static GeneratedUser OpenMapUser
+		{
+			get
+			{
+				ArchiveMapSource archive = General.Map.ArchiveSource;
+				string file = archive != null ? Path.Combine(archive.ArchivePath, archive.EntryName) : General.Map.FilePathName;
+				return new GeneratedUser(file, General.Map.Options.CurrentName);
+			}
+		}
 
 		// Each entry's state against the loaded sources, the open map and its undo history
 		internal static List<GeneratedEntryStatus> Statuses(GeneratedPack pack)

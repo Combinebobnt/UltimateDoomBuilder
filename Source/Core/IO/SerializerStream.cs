@@ -44,6 +44,9 @@ namespace CodeImp.DoomBuilder.IO
 
 		public bool IsWriting { get { return true; } }
 
+		// Every string written so far: an unfinished recording's data holds only their indexes
+		internal ICollection<string> Strings { get { return stringstable.Keys; } }
+
 		#endregion
 
 		#region ================== Constructor / Destructor

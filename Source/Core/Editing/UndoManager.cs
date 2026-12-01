@@ -649,10 +649,21 @@ namespace CodeImp.DoomBuilder.Editing
 			{
 				for(int i = 0; i < branch.Count; i++) levels.Add(branch[i]);
 			}
+			// The level being recorded and a parked one keep their strings in the serializer until they finish
+			if(snapshot != null && ss != null) Data.GeneratedTexturesBookkeeping.FindNames(ss.Strings, names, found);
+			if(parkedsnapshot != null && parkedss != null) Data.GeneratedTexturesBookkeeping.FindNames(parkedss.Strings, names, found);
 			foreach(UndoSnapshot level in levels)
 			{
 				if(found.Count == names.Count) break;
-				Data.GeneratedTexturesBookkeeping.FindNames(level.CopyData(), names, found);
+				byte[] data;
+				try { data = level.CopyData(); }
+				catch(Exception e) when(e is IOException || e is InvalidDataException || e is UnauthorizedAccessException)
+				{
+					// An unreadable level might hold any of them
+					found.UnionWith(names);
+					break;
+				}
+				Data.GeneratedTexturesBookkeeping.FindNames(data, names, found);
 			}
 			return found;
 		}

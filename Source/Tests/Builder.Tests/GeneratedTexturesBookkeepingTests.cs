@@ -102,8 +102,29 @@ namespace Builder.Tests
 			HashSet<string> found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 			GeneratedTexturesBookkeeping.FindNames(data, new[] { "FLOOR_01", "FLOOR_02", "STARTAN3" }, found);
 			Assert.Equal(new[] { "FLOOR_01", "STARTAN3" }, found.OrderBy(s => s));
-			GeneratedTexturesBookkeeping.FindNames(null, new[] { "FLOOR_02" }, found);
+			GeneratedTexturesBookkeeping.FindNames((byte[])null, new[] { "FLOOR_02" }, found);
 			Assert.Equal(2, found.Count);
+		}
+
+		// The level still being recorded holds only string indexes until End, so its names come from the serializer
+		[Fact]
+		public void HistoryScanFindsNamesOfAnUnfinishedRecording()
+		{
+			using(MemoryStream stream = new MemoryStream())
+			{
+				SerializerStream ss = new SerializerStream(stream);
+				ss.Begin();
+				ss.wString("floor_01");
+				string[] names = { "FLOOR_01", "FLOOR_02" };
+
+				HashSet<string> fromdata = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+				GeneratedTexturesBookkeeping.FindNames(stream.ToArray(), names, fromdata);
+				Assert.Empty(fromdata);
+
+				HashSet<string> found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+				GeneratedTexturesBookkeeping.FindNames(ss.Strings, names, found);
+				Assert.Equal(new[] { "FLOOR_01" }, found);
+			}
 		}
 
 		[Fact]
