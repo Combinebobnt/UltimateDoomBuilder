@@ -406,5 +406,19 @@ namespace Builder.Tests
 			Assert.Equal("3001 2035", PlacementMix.Format(mix));
 			Assert.Equal("3002", PlacementMix.Format(dropped));
 		}
+
+		// The toolbar strip vanishes whole when a long type label pushes it past the menu bar's row
+		[Fact]
+		public void ShortLabelFitsAndKeepsTheTypeNumber()
+		{
+			Assert.Equal("Cyberdemon (16)", PlacementMix.ShortLabel("Cyberdemon (16)", 20));
+			foreach(string label in new[] { "Hanging victim, guts and brain removed (74)", "Some very long title without a number" })
+			{
+				string s = PlacementMix.ShortLabel(label, 20);
+				Assert.True(s.Length <= 20, s);
+				Assert.Contains("...", s);
+			}
+			Assert.True(PlacementMix.ShortLabel("Hanging victim, guts and brain removed (74)", 20).EndsWith(" (74)"));
+		}
 	}
 }

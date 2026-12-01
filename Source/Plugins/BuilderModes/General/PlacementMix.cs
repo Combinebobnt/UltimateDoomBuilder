@@ -37,6 +37,16 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			return string.Join(" ", parts.ToArray());
 		}
 
+		// Shortens a "Title (number)" label to at most max characters, cutting the title and keeping the number
+		public static string ShortLabel(string label, int max)
+		{
+			if(label.Length <= max) return label;
+			int open = label.LastIndexOf(" (", StringComparison.Ordinal);
+			string suffix = (open > 0 && label.EndsWith(")", StringComparison.Ordinal)) ? label.Substring(open) : "";
+			int keep = Math.Max(1, max - suffix.Length - 3);
+			return label.Substring(0, Math.Min(keep, label.Length - suffix.Length)).TrimEnd() + "..." + suffix;
+		}
+
 		// Removes the types known rejects from types and returns them
 		public static List<int> DropUnknown(List<int> types, Func<int, bool> known)
 		{

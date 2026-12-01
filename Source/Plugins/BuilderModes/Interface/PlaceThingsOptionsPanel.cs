@@ -20,6 +20,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		private static readonly string[] ANGLE_MODES = { "Preview", "Random", "Face 2D cursor", "Away from 2D cursor", "Face centre", "Face outward" };
 		private static readonly string[] SHAPES = { "Rectangle", "Ellipse", "Triangle", "Right triangle" };
+		private const int TYPE_TEXT_MAX = 20; // The Brush strip only fits beside the menu bar with a short type label
 
 		private readonly ToolStripButton[] toolbuttons;
 		private readonly ToolStripMenuItem menu;
@@ -29,7 +30,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public PlaceThingsTool Tool { get { return tool; } set { SetTool(value, false); } }
 		public PlaceThingsAngle AngleMode { get { return (PlaceThingsAngle)Math.Max(0, anglemode.SelectedIndex); } set { blockevents = true; anglemode.SelectedIndex = (int)value; blockevents = false; } }
 		public bool FreePlacement { get { return freeplacement.Checked; } set { blockevents = true; freeplacement.Checked = value; blockevents = false; } }
-		public string TypeText { set { typebutton.Text = (value.Length > 28) ? value.Substring(0, 27) + "..." : value; typebutton.ToolTipText = "Choose the type of thing to place: " + value; } }
+		public string TypeText { set { typebutton.Text = PlacementMix.ShortLabel(value, TYPE_TEXT_MAX); typebutton.ToolTipText = "Choose the type of thing to place: " + value; } }
 		public int BrushRadius { get { return (int)radius.Value; } set { blockevents = true; radius.Value = Clamp(value, radius); blockevents = false; } }
 		public int Spacing { get { return (int)spacing.Value; } set { blockevents = true; spacing.Value = Clamp(value, spacing); blockevents = false; } }
 		public int Density { get { return (int)density.Value; } set { blockevents = true; density.Value = Clamp(value, density); blockevents = false; } }
@@ -48,6 +49,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			toolshape.Image = LoadIcon("PlaceThingsShape.png");
 			brushsmaller.Image = BrushIcon(false);
 			brushbigger.Image = BrushIcon(true);
+			freeplacement.Image = FreePlacementIcon();
 			toolbuttons = new[] { toolplace, toolbrush, toolline, toolshape };
 			anglemode.Items.AddRange(ANGLE_MODES);
 			anglemode.SelectedIndex = 0;
@@ -113,6 +115,22 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			return b;
 		}
 
+		// A thing's box overlapping a wall, icon only on the toolbar to keep the Brush strip beside the menu bar
+		private static Image FreePlacementIcon()
+		{
+			Bitmap b = new Bitmap(16, 16);
+			using(Graphics g = Graphics.FromImage(b))
+			using(Pen wall = new Pen(Color.FromArgb(255, 60, 60, 60), 3f))
+			using(Pen box = new Pen(Color.FromArgb(255, 200, 120, 30), 1.5f))
+			{
+				g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+				g.DrawLine(wall, 10, 0, 10, 16);
+				g.DrawRectangle(box, 3, 4, 10, 8);
+				g.DrawEllipse(box, 6, 6, 4, 4);
+			}
+			return b;
+		}
+
 		private static decimal Clamp(int value, CodeImp.DoomBuilder.Controls.ToolStripNumericUpDown field)
 		{
 			return Math.Max(field.Minimum, Math.Min(field.Maximum, value));
@@ -158,6 +176,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		public void Unregister()
 		{
+			// Mono's dropdown paint throws once its menu item is removed, so close it first
+			menu.HideDropDown();
 			General.Interface.RemoveMenu(menu);
 			General.Interface.BeginToolbarUpdate();
 			General.Interface.RemoveButton(filled);

@@ -173,18 +173,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			//
 			this.anglemode.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
 			this.anglemode.Name = "anglemode";
-			this.anglemode.Size = new System.Drawing.Size(160, 25);
+			this.anglemode.Size = new System.Drawing.Size(164, 25);
 			this.anglemode.ToolTipText = "&Angle";
 			this.anglemode.SelectedIndexChanged += new System.EventHandler(this.ValueChanged);
 			//
 			// freeplacement
 			//
 			this.freeplacement.CheckOnClick = true;
-			this.freeplacement.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Text;
+			this.freeplacement.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
 			this.freeplacement.Name = "freeplacement";
-			this.freeplacement.Size = new System.Drawing.Size(90, 22);
+			this.freeplacement.Size = new System.Drawing.Size(23, 22);
 			this.freeplacement.Text = "&Free Placement";
-			this.freeplacement.ToolTipText = "Also place things where they would be stuck in a wall, another thing or the void";
+			this.freeplacement.ToolTipText = "Free Placement: also place things where they would be stuck in a wall, another thing or the void";
 			this.freeplacement.CheckedChanged += new System.EventHandler(this.ValueChanged);
 			//
 			// toolStripSeparator3
@@ -213,7 +213,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
             0,
             0});
 			this.radius.Name = "radius";
-			this.radius.Size = new System.Drawing.Size(60, 20);
+			this.radius.Size = new System.Drawing.Size(55, 20);
 			this.radius.Text = "128";
 			this.radius.ToolTipText = "Brush radius in map units";
 			this.radius.Value = new decimal(new int[] {
@@ -262,7 +262,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
             0,
             0});
 			this.spacing.Name = "spacing";
-			this.spacing.Size = new System.Drawing.Size(60, 20);
+			this.spacing.Size = new System.Drawing.Size(55, 20);
 			this.spacing.Text = "0";
 			this.spacing.ToolTipText = "Distance between things in map units; at least 16; 0 is Auto (the largest placed type's diameter)";
 			this.spacing.Value = new decimal(new int[] {
@@ -293,7 +293,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
             0,
             0});
 			this.density.Name = "density";
-			this.density.Size = new System.Drawing.Size(50, 20);
+			this.density.Size = new System.Drawing.Size(46, 20);
 			this.density.Text = "50";
 			this.density.ToolTipText = "Percentage of the brush's cells that get a thing";
 			this.density.Value = new decimal(new int[] {
