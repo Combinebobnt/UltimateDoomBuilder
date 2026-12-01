@@ -532,6 +532,26 @@ macros
 		}
 
 		[Fact]
+		public void LaterImportedMacrosNeverReplaceEarlierOnes()
+		{
+			// "fill" is added as "fill (2)", which the third macro's name then matches
+			Configuration local = Parse(@"macros { m1 { name = ""A""; steps = ""a""; } }");
+			Configuration source = Parse(@"macros { m1 { name = ""Fill""; steps = ""one""; } m2 { name = ""fill""; steps = ""two""; } m3 { name = ""fill (2)""; steps = ""three""; } }");
+			Assert.Equal(3, MergeMacros(local, source, "m1", "m2", "m3"));
+			MacroStore merged = LoadMacros(local);
+			Assert.Equal("A,Fill,fill (2),fill (2) (2)", Names(merged));
+			Assert.Equal("a,one,two,three", string.Join(",", merged.Macros.ConvertAll(Steps)));
+
+			// A nameless macro is added as "Macro", which the next one's name matches
+			local = Parse(@"macros { m1 { name = ""A""; steps = ""a""; } }");
+			source = Parse(@"macros { m1 { name = """"; steps = ""x""; } m2 { name = ""Macro""; steps = ""y""; } }");
+			Assert.Equal(2, MergeMacros(local, source, "m1", "m2"));
+			merged = LoadMacros(local);
+			Assert.Equal("A,Macro,Macro (2)", Names(merged));
+			Assert.Equal("a,x,y", string.Join(",", merged.Macros.ConvertAll(Steps)));
+		}
+
+		[Fact]
 		public void MalformedImportNeverReplacesARunnableMacro()
 		{
 			Configuration local = Parse(@"macros { m1 { name = ""Fill""; steps = ""good""; } }");

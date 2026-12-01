@@ -599,6 +599,7 @@ namespace CodeImp.DoomBuilder.Config
 			MacroStore local = new MacroStore();
 			local.Load(target);
 			HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			HashSet<Macro> added = new HashSet<Macro>();
 			int count = 0;
 
 			foreach(string key in keys)
@@ -625,10 +626,17 @@ namespace CodeImp.DoomBuilder.Config
 				Macro m = one.Macros[0];
 				string raw = MacroName(block);
 				bool matchable = (raw.Length > 0) && names.Add(raw);
-				Macro existing = null;
+				Macro existing = matchable ? local.ByName(raw) : null;
+
+				// A macro this import already added is never replaced by a later one
+				if(existing != null && added.Contains(existing))
+				{
+					matchable = false;
+					existing = null;
+				}
+
 				if(matchable)
 				{
-					existing = local.ByName(raw);
 					if(existing != null && m.MalformedSteps != null && existing.MalformedSteps == null)
 					{
 						log.Add("Macro import: kept the local macro '" + existing.Name + "', the imported one has unreadable steps.");
@@ -643,7 +651,11 @@ namespace CodeImp.DoomBuilder.Config
 					log.Add("Macro import: " + key + " was added as '" + m.Name + "', its name was " + ((raw.Length > 0) ? "already imported" : "empty") + ".");
 				}
 
-				if(local.Put(m, existing)) count++;
+				if(local.Put(m, existing))
+				{
+					added.Add(m);
+					count++;
+				}
 				else log.Add("Macro import: could not add the macro '" + m.Name + "'.");
 			}
 
