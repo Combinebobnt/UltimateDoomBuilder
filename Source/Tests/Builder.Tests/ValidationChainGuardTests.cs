@@ -140,6 +140,29 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void OnlyDockerRemovedWhileItsFieldHasFocus()
+		{
+			if(!ValidationChainGuard.Enabled) return;
+			using(Harness h = new Harness())
+			{
+				NumericUpDown field = new NumericUpDown();
+				Docker docker = MakeDocker("portalalign", field);
+				h.Dockers.Add(docker, false);
+				h.Form.Show();
+				Pump(200);
+
+				// No other docker to select, so focus is still in the page when it is cleared
+				h.Form.ActiveControl = field;
+				Assert.True(h.Dockers.ContainsFocus, "the field did not take focus");
+
+				Control page = docker.Control.Parent;
+				h.Dockers.Remove(docker);
+				Assert.False(Holds(Chain(h.Form), page), "a removed control is still pending");
+				Assert.False(Holds(Chain(h.Form), docker.Control), "a removed control is still pending");
+			}
+		}
+
+		[Fact]
 		public void ForgetDropsOnlyTheSubtreeAndClearsAnEmptiedChain()
 		{
 			if(!ValidationChainGuard.Enabled) return;
