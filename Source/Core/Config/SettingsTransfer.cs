@@ -4,10 +4,12 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Specialized;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 using CodeImp.DoomBuilder.IO;
+using CodeImp.DoomBuilder.Macros;
 
 #endregion
 
@@ -18,6 +20,7 @@ namespace CodeImp.DoomBuilder.Config
 		Preferences,
 		Colors,
 		Shortcuts,
+		Macros,
 		GameConfigurations,
 		Plugins,
 		WindowLayout
@@ -150,6 +153,7 @@ namespace CodeImp.DoomBuilder.Config
 				case SettingsGroup.Preferences: return "Preferences";
 				case SettingsGroup.Colors: return "Colors";
 				case SettingsGroup.Shortcuts: return "Keyboard shortcuts";
+				case SettingsGroup.Macros: return "Macros";
 				case SettingsGroup.GameConfigurations: return "Game configurations";
 				case SettingsGroup.Plugins: return "Plugin settings";
 				case SettingsGroup.WindowLayout: return "Window layout";
@@ -182,7 +186,19 @@ namespace CodeImp.DoomBuilder.Config
 				if(IsExcluded(key)) continue;
 
 				SettingsGroup group;
-				if(PER_SUBKEY.TryGetValue(key, out group) && (e.Value is IDictionary))
+				if(key == MacroStore.SETTING)
+				{
+					// One unit per macro the store would load, named by the macro
+					if(!(e.Value is IDictionary)) continue;
+					foreach(DictionaryEntry se in (IDictionary)e.Value)
+					{
+						string sub = se.Key.ToString();
+						if(!(se.Value is IDictionary) || !MacroStore.IsMacroKey(sub)) continue;
+						string name = MacroName((IDictionary)se.Value);
+						units.Add(new SettingsUnit(SettingsGroup.Macros, key + "." + sub, (name.Length > 0) ? name : sub));
+					}
+				}
+				else if(PER_SUBKEY.TryGetValue(key, out group) && (e.Value is IDictionary))
 				{
 					// Both shortcut trees share one unit per action
 					string prefix = (key == SHORTCUTS_ALT) ? SHORTCUTS : key;
@@ -251,6 +267,14 @@ namespace CodeImp.DoomBuilder.Config
 		private static string[] SplitList(string list)
 		{
 			return string.IsNullOrEmpty(list) ? new string[0] : list.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+		}
+
+		// A macro block's name value, trimmed; empty when missing or a block
+		private static string MacroName(IDictionary macro)
+		{
+			object v = macro.Contains("name") ? macro["name"] : null;
+			if(v == null || v is IDictionary) return "";
+			return Convert.ToString(v, CultureInfo.InvariantCulture).Trim();
 		}
 
 		private static void RemoveEmptySection(Configuration cfg, string path)
@@ -510,16 +534,27 @@ namespace CodeImp.DoomBuilder.Config
 			return pending;
 		}
 
-		// Replaces each listed unit of the target with the pending one; returns the unit count
 		internal static int Merge(Configuration target, Configuration pending)
+		{
+			return Merge(target, pending, new List<string>());
+		}
+
+		// Replaces each listed unit of the target with the pending one, merges macros by name; returns the unit count
+		internal static int Merge(Configuration target, Configuration pending, List<string> log)
 		{
 			string[] units = SplitList(pending.ReadSetting(HEADER + ".units", ""));
 			string[] preserve = SplitList(pending.ReadSetting(HEADER + ".preserve", ""));
+			List<string> macrokeys = new List<string>();
 			int count = 0;
 
 			foreach(string unit in units)
 			{
 				if(IsExcluded(unit) || IsExcluded(unit.Split('.')[0])) continue;
+				if(unit.StartsWith(MacroStore.SETTING + ".", StringComparison.Ordinal))
+				{
+					macrokeys.Add(unit.Substring(MacroStore.SETTING.Length + 1));
+					continue;
+				}
 
 				// Keep the target's values under preserved keys inside this unit
 				Dictionary<string, object> kept = new Dictionary<string, object>(StringComparer.Ordinal);
@@ -554,6 +589,70 @@ namespace CodeImp.DoomBuilder.Config
 			}
 
 			RemoveEmptySection(target, SHORTCUTS_ALT);
+			if(macrokeys.Count > 0) count += MergeMacros(target, pending, macrokeys, log);
+			return count;
+		}
+
+		// Merges the listed pending macros into the target's by unique name; returns the merged count
+		internal static int MergeMacros(Configuration target, Configuration pending, List<string> keys, List<string> log)
+		{
+			MacroStore local = new MacroStore();
+			local.Load(target);
+			HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			int count = 0;
+
+			foreach(string key in keys)
+			{
+				string path = MacroStore.SETTING + "." + key;
+				IDictionary block = pending.SettingExists(path) ? pending.ReadSettingObject(path, null) as IDictionary : null;
+				if(block == null || !MacroStore.IsMacroKey(key))
+				{
+					log.Add("Macro import: " + key + " is missing from the import file, nothing merged.");
+					continue;
+				}
+
+				// Each macro is loaded alone, so it stays tied to its key and its written name
+				Configuration single = new Configuration(true);
+				single.WriteSetting(path, Clone(block));
+				MacroStore one = new MacroStore();
+				one.Load(single);
+				if(one.Macros.Count == 0)
+				{
+					log.Add("Macro import: skipped an unreadable macro (" + string.Join("; ", one.LoadErrors.ToArray()) + ").");
+					continue;
+				}
+
+				Macro m = one.Macros[0];
+				string raw = MacroName(block);
+				bool matchable = (raw.Length > 0) && names.Add(raw);
+				Macro existing = null;
+				if(matchable)
+				{
+					existing = local.ByName(raw);
+					if(existing != null && m.MalformedSteps != null && existing.MalformedSteps == null)
+					{
+						log.Add("Macro import: kept the local macro '" + existing.Name + "', the imported one has unreadable steps.");
+						continue;
+					}
+					if(existing != null && m.Slot == 0) m.Slot = existing.Slot;
+				}
+				else
+				{
+					// A name Load made up never replaces a local macro
+					m.Name = local.UniqueName((raw.Length > 0) ? raw : "Macro");
+					log.Add("Macro import: " + key + " was added as '" + m.Name + "', its name was " + ((raw.Length > 0) ? "already imported" : "empty") + ".");
+				}
+
+				if(local.Put(m, existing)) count++;
+				else log.Add("Macro import: could not add the macro '" + m.Name + "'.");
+			}
+
+			if(count > 0)
+			{
+				foreach(string error in local.LoadErrors)
+					log.Add("WARNING: skipped an unreadable saved macro (" + error + "); it was dropped when the imported macros were saved.");
+				local.Save(target);
+			}
 			return count;
 		}
 
@@ -579,9 +678,11 @@ namespace CodeImp.DoomBuilder.Config
 				if(hasbackup) File.Copy(settingsfile, newbackup, true);
 
 				Configuration merged = CloneConfiguration(cfg);
-				int count = Merge(merged, pending);
+				List<string> log = new List<string>();
+				int count = Merge(merged, pending, log);
 				WriteFile(merged, settingsfile);
 				cfg = merged;
+				foreach(string line in log) General.WriteLogLine(line);
 
 				try
 				{

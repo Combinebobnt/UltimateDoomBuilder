@@ -133,6 +133,8 @@ namespace CodeImp.DoomBuilder.Windows
 			if(cfg.SettingExists("plugins.udbscript") && !SettingsTransfer.KeepsUDBScriptPaths(info, General.AppPath))
 				lines.Add("UDBScript script slots and per-script options are skipped: they refer to scripts by their path in another install.");
 			lines.Add("Imported settings replace the matching ones here and are applied the next time Ultimate Doom Builder starts.");
+			if(SettingsTransfer.EnumerateUnits(cfg).Exists(u => u.Group == SettingsGroup.Macros))
+				lines.Add("Macros are merged by name: a macro with the same name here is replaced, the others are kept.");
 			return string.Join("\n", lines.ToArray());
 		}
 
@@ -152,8 +154,8 @@ namespace CodeImp.DoomBuilder.Windows
 				groupunits[node] = paths;
 				tree.Nodes.Add(node);
 
-				// One entry per game configuration or plugin, so a single one can be taken
-				if(importing && (g == SettingsGroup.GameConfigurations || g == SettingsGroup.Plugins))
+				// One entry per macro, game configuration or plugin, so a single one can be taken
+				if(importing && (g == SettingsGroup.Macros || g == SettingsGroup.GameConfigurations || g == SettingsGroup.Plugins))
 				{
 					foreach(SettingsUnit u in units)
 					{
