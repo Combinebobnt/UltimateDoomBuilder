@@ -435,6 +435,21 @@ namespace CodeImp.DoomBuilder.Windows
 			if(!st.AutoSize) item.Size = st.Size;
 		}
 
+		// A Mono layout that moves an item back from the overflow lets the overflow's stale list stamp it with
+		// dropdown bounds; the next layout keeps the placement and repositions it
+		public static void RepairOverflowBounds(ToolStrip strip)
+		{
+			Rectangle area = strip.DisplayRectangle;
+			foreach(ToolStripItem item in strip.Items)
+			{
+				if(item.Available && item.Placement == ToolStripItemPlacement.Main && !area.Contains(item.Bounds))
+				{
+					strip.PerformLayout();
+					return;
+				}
+			}
+		}
+
 		// Positions the strips of each row along an edge
 		private void PlaceStrips(int edge)
 		{
@@ -469,6 +484,7 @@ namespace CodeImp.DoomBuilder.Windows
 #if MONO_WINFORMS
 					// Mono can leave an item where an earlier, narrower layout put it, painting over its neighbours
 					s.Strip.PerformLayout();
+					RepairOverflowBounds(s.Strip);
 #endif
 				}
 			}

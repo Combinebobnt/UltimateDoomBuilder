@@ -2124,7 +2124,13 @@ namespace CodeImp.DoomBuilder.Windows
 		//mxd
 		public void EndToolbarUpdate()
 		{
-			foreach(ToolStrip strip in toolbardock.Strips) strip.ResumeLayout(true);
+			foreach(ToolStrip strip in toolbardock.Strips)
+			{
+				strip.ResumeLayout(true);
+#if MONO_WINFORMS
+				ToolbarDock.RepairOverflowBounds(strip);
+#endif
+			}
 			modecontrolsloolbar.ResumeLayout(true);
 			toolbardock.EndUpdate();
 		}
@@ -2262,6 +2268,9 @@ namespace CodeImp.DoomBuilder.Windows
 				strip.SuspendLayout();
 				UpdateToolStripSeparators(strip.Items, strip == modestoolbar);
 				strip.ResumeLayout(true);
+#if MONO_WINFORMS
+				ToolbarDock.RepairOverflowBounds(strip);
+#endif
 			}
 			UpdateToolStripSeparators(menumode.DropDownItems, true);
 
