@@ -552,6 +552,18 @@ macros
 		}
 
 		[Fact]
+		public void MacrosMergeInKeyNumberOrder()
+		{
+			// m2 comes before m10 in the source's own list, so it is the first "fill" and replaces the local one
+			Configuration local = Parse(@"macros { m1 { name = ""Fill""; steps = ""old""; } }");
+			Configuration source = Parse(@"macros { m10 { name = ""Fill""; steps = ""ten""; } m2 { name = ""fill""; steps = ""two""; } }");
+			Assert.Equal(2, MergeMacros(local, source, "m10", "m2"));
+			MacroStore merged = LoadMacros(local);
+			Assert.Equal("fill,Fill (2)", Names(merged));
+			Assert.Equal("two,ten", string.Join(",", merged.Macros.ConvertAll(Steps)));
+		}
+
+		[Fact]
 		public void MalformedImportNeverReplacesARunnableMacro()
 		{
 			Configuration local = Parse(@"macros { m1 { name = ""Fill""; steps = ""good""; } }");

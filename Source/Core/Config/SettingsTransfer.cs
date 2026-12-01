@@ -602,8 +602,19 @@ namespace CodeImp.DoomBuilder.Config
 			HashSet<Macro> added = new HashSet<Macro>();
 			int count = 0;
 
+			// Source display order (Load sorts by key number), whatever order the file lists them in
+			List<KeyValuePair<long, string>> ordered = new List<KeyValuePair<long, string>>();
 			foreach(string key in keys)
 			{
+				long n;
+				if(!(MacroStore.IsMacroKey(key) && long.TryParse(key.Substring(1), NumberStyles.None, CultureInfo.InvariantCulture, out n))) n = long.MaxValue;
+				ordered.Add(new KeyValuePair<long, string>(n, key));
+			}
+			ordered.Sort((a, b) => (a.Key != b.Key) ? a.Key.CompareTo(b.Key) : keys.IndexOf(a.Value).CompareTo(keys.IndexOf(b.Value)));
+
+			foreach(KeyValuePair<long, string> entry in ordered)
+			{
+				string key = entry.Value;
 				string path = MacroStore.SETTING + "." + key;
 				IDictionary block = pending.SettingExists(path) ? pending.ReadSettingObject(path, null) as IDictionary : null;
 				if(block == null || !MacroStore.IsMacroKey(key))
@@ -624,9 +635,10 @@ namespace CodeImp.DoomBuilder.Config
 				}
 
 				Macro m = one.Macros[0];
+				// The written name only decides whether a name was given; matching uses the name Load read
 				string raw = MacroName(block);
-				bool matchable = (raw.Length > 0) && names.Add(raw);
-				Macro existing = matchable ? local.ByName(raw) : null;
+				bool matchable = (raw.Length > 0) && names.Add(m.Name);
+				Macro existing = matchable ? local.ByName(m.Name) : null;
 
 				// A macro this import already added is never replaced by a later one
 				if(existing != null && added.Contains(existing))
@@ -646,9 +658,10 @@ namespace CodeImp.DoomBuilder.Config
 				}
 				else
 				{
-					// A name Load made up never replaces a local macro
-					m.Name = local.UniqueName((raw.Length > 0) ? raw : "Macro");
-					log.Add("Macro import: " + key + " was added as '" + m.Name + "', its name was " + ((raw.Length > 0) ? "already imported" : "empty") + ".");
+					// An empty, repeated or already-imported name is added under a unique name, never replacing
+					string given = (raw.Length > 0) ? m.Name : "Macro";
+					m.Name = local.UniqueName(given);
+					log.Add("Macro import: " + key + " was added as '" + m.Name + "', " + ((raw.Length > 0) ? "its name repeats one already imported" : "its name was empty") + ".");
 				}
 
 				if(local.Put(m, existing))
