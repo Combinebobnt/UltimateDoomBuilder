@@ -58,10 +58,10 @@ namespace CodeImp.DoomBuilder.Controls
 			panel.PreviewMaterialTab(this);
 		}
 
-		// Marks a line; link errors and the "showing last good" note have none
+		// Marks a line; link errors and the "showing last good" note have none, and an error from older, longer text is skipped
 		public override bool VerifyErrorForScript(CompilerError e)
 		{
-			return e.linenumber != CompilerError.NO_LINE_NUMBER && e.filename == state.Id.ToString();
+			return e.linenumber != CompilerError.NO_LINE_NUMBER && e.linenumber < LineCount && e.filename == state.Id.ToString();
 		}
 
 		public override bool Save()

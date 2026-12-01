@@ -242,6 +242,13 @@ namespace CodeImp.DoomBuilder.Controls
 			autopreviewtab = null;
 		}
 
+		// ClearErrors keeps the error list's data, which a tab switch shows again: a passed preview drops it too
+		private void ClearMaterialErrors()
+		{
+			compilererrors = null;
+			ClearErrors();
+		}
+
 		private void ShowPreviewResult(List<CompilerError> errors, MaterialSourceDocumentTab tab)
 		{
 			if(errors.Count > 0)
@@ -253,7 +260,7 @@ namespace CodeImp.DoomBuilder.Controls
 			}
 			else
 			{
-				ClearErrors();
+				ClearMaterialErrors();
 				string notice = tab.State.Kind == MaterialSourceKind.Shader ? MaterialEditing.PassthroughNotice(tab.Editor.Text, CurrentDialect) : null;
 				if(notice != null) DisplayStatus(ScriptStatusType.Warning, notice + ".");
 				else DisplayStatus(ScriptStatusType.Info, "Previewed \"" + tab.Title + "\".");
@@ -280,7 +287,7 @@ namespace CodeImp.DoomBuilder.Controls
 			}
 			else
 			{
-				ClearErrors();
+				ClearMaterialErrors();
 				DisplayStatus(ScriptStatusType.Info, "\"" + tab.Title + "\" compiles under both the UZDoom and Zandronum dialects.");
 			}
 		}
@@ -293,7 +300,7 @@ namespace CodeImp.DoomBuilder.Controls
 			List<CompilerError> errors = SafePreview(() => General.Map.Data.RevertMaterialOverlays(new[] { tab.State.Id }));
 			tab.ShowLoadedText();
 			if(errors.Count > 0) ShowErrors(errors, false);
-			else ClearErrors();
+			else ClearMaterialErrors();
 			DisplayStatus(ScriptStatusType.Info, "Reverted \"" + tab.Title + "\" to the loaded version.");
 			General.Interface.RedrawDisplay();
 			UpdateInterface(true);
