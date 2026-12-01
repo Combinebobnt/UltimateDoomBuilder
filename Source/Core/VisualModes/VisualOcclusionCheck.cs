@@ -15,6 +15,7 @@ namespace CodeImp.DoomBuilder.VisualModes
 	internal sealed class OcclusionCheckResult
 	{
 		public int Views, Off, OffInSlab, Above, Rays, Misses, MissedSurfaces, Dropped, NoHit, Unsealed;
+		public int OffNoSector, OffCamUnsealed, OffSlab, OffClosed, OffTripped;
 		public double Seconds;
 		public readonly List<string> MissLines = new List<string>();
 
@@ -24,7 +25,9 @@ namespace CodeImp.DoomBuilder.VisualModes
 			{
 				return "Occlusion check: " + Views + " views, " + Off + " off, " + Rays + " rays, " + Misses + " misses ("
 					+ MissedSurfaces + " surfaces; " + Above + " above the map, " + OffInSlab + " off in slab, " + Dropped
-					+ " dropped, " + NoHit + " rays hit nothing, " + Unsealed + " unsealed sectors, " + Seconds.ToString("0.0") + " s)";
+					+ " dropped, " + NoHit + " rays hit nothing, " + Unsealed + " unsealed sectors, " + Seconds.ToString("0.0") + " s; off in slab: "
+					+ OffNoSector + " no sector, " + OffCamUnsealed + " camera sector unsealed, " + OffSlab + " near a plane (" + OffClosed + " in closed sectors), "
+					+ OffTripped + " breaker)";
 			}
 		}
 	}
@@ -102,7 +105,19 @@ namespace CodeImp.DoomBuilder.VisualModes
 					if(!occluding)
 					{
 						result.Off++;
-						if(!above) result.OffInSlab++;
+						if(!above)
+						{
+							result.OffInSlab++;
+							Sector cs = blockmap.GetSectorAt(camera.Position);
+							if(cs == null) result.OffNoSector++;
+							else if(occlusion.Tripped) result.OffTripped++;
+							else if(!occlusion.IsSealed(cs.Index)) result.OffCamUnsealed++;
+							else
+							{
+								result.OffSlab++;
+								if(cs.CeilHeight <= cs.FloorHeight) result.OffClosed++;
+							}
+						}
 						continue;
 					}
 

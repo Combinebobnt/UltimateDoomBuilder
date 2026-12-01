@@ -606,6 +606,68 @@ namespace Builder.Tests
 			Assert.False(pillar.Sealed(s, 10000), "triangulation area that doesn't match");
 		}
 
+		// The containment half against every side, unindexed: a proper crossing or the midpoint inside (even-odd) unseals
+		private static bool ContainmentOracle(List<SealSide> sides, Vector2D p, Vector2D q)
+		{
+			Vector2D m = (p + q) * 0.5;
+			bool inside = false;
+			foreach(SealSide s in sides)
+			{
+				Vector2D a = s.P1, b = s.P2;
+				if((a.y > m.y) != (b.y > m.y) && m.x < a.x + (m.y - a.y) * (b.x - a.x) / (b.y - a.y)) inside = !inside;
+				double o1 = Line2D.GetSideOfLine(a, b, p), o2 = Line2D.GetSideOfLine(a, b, q);
+				double o3 = Line2D.GetSideOfLine(p, q, a), o4 = Line2D.GetSideOfLine(p, q, b);
+				if(((o1 < 0 && o2 > 0) || (o1 > 0 && o2 < 0)) && ((o3 < 0 && o4 > 0) || (o3 > 0 && o4 < 0))) return false;
+			}
+			return !inside;
+		}
+
+		// Integer star polygons from 3 to 300 sides, and foreign lines including horizontals at vertex heights (band edges)
+		[Fact]
+		public void SealTestContainmentMatchesUnindexedOracle()
+		{
+			Random rng = new Random(7);
+			List<string> failures = new List<string>();
+			foreach(int n in new[] { 3, 4, 7, 16, 50, 120, 300 })
+			{
+				for(int poly = 0; poly < 4; poly++)
+				{
+					List<SealSide> sides = new List<SealSide>();
+					Vector2D[] v = new Vector2D[n];
+					for(int k = 0; k < n; k++)
+					{
+						double angle = -Math.PI * 2 * k / n, radius = 200 + rng.Next(800);
+						v[k] = new Vector2D(Math.Round(Math.Cos(angle) * radius), Math.Round(Math.Sin(angle) * radius));
+					}
+					double area2 = 0;
+					for(int k = 0; k < n; k++)
+					{
+						Vector2D a = v[k], b = v[(k + 1) % n];
+						area2 += a.x * b.y - b.x * a.y;
+						sides.Add(new SealSide { V1 = k, V2 = (k + 1) % n, P1 = a, P2 = b, IsFront = true });
+					}
+					if(area2 >= 0) continue; // rounding folded the star
+					Assert.True(VisualOcclusion.IsTopologySealed(sides, -area2 * 0.5, new List<Vector2D>(), new Dictionary<int, int>()), "star " + n);
+
+					for(int t = 0; t < 300; t++)
+					{
+						Vector2D p = new Vector2D(rng.Next(-1100, 1100), rng.Next(-1100, 1100)), q;
+						switch(t % 3)
+						{
+							case 0: q = new Vector2D(rng.Next(-1100, 1100), rng.Next(-1100, 1100)); break;
+							case 1: q = p + new Vector2D(rng.Next(-40, 41), rng.Next(-40, 41)); break;
+							default: p = new Vector2D(p.x, v[rng.Next(n)].y); q = new Vector2D(rng.Next(-1100, 1100), p.y); break;
+						}
+						if(p == q) continue;
+						bool expect = ContainmentOracle(sides, p, q);
+						bool got = VisualOcclusion.IsTopologySealed(sides, -area2 * 0.5, new List<Vector2D> { p, q }, new Dictionary<int, int>());
+						if(got != expect) failures.Add("n " + n + " poly " + poly + " line " + p + " " + q + " expected " + expect);
+					}
+				}
+			}
+			Assert.True(failures.Count == 0, string.Join("\n", failures));
+		}
+
 		#endregion
 	}
 }

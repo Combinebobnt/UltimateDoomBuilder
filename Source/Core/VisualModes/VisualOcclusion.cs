@@ -511,20 +511,62 @@ namespace CodeImp.DoomBuilder.VisualModes
 			if(area <= 1.0) return false;
 			if(Math.Abs(area - trianglearea) > area * 1e-3 + 1.0) return false;
 
+			if(foreignlines.Count < 2) return true;
+
+			// Sides bucketed into y bands: a proper crossing or a parity flip of the ray at m.y needs a side whose y range
+			// reaches the foreign line's, so each foreign line only meets the sides of the bands it spans
+			double ymin = double.MaxValue, ymax = double.MinValue;
+			foreach(SealSide s in sides)
+			{
+				if(s.SameSector) continue;
+				ymin = Math.Min(ymin, Math.Min(s.P1.y, s.P2.y));
+				ymax = Math.Max(ymax, Math.Max(s.P1.y, s.P2.y));
+			}
+			int bands = Math.Max(1, (int)Math.Sqrt(edges));
+			double bandheight = (ymax - ymin) / bands;
+			if(!(bandheight > 0)) { bands = 1; bandheight = 1; }
+			List<int>[] bandsides = new List<int>[bands];
+			for(int k = 0; k < bands; k++) bandsides[k] = new List<int>();
+			for(int j = 0; j < sides.Count; j++)
+			{
+				if(sides[j].SameSector) continue;
+				int lo = Band(Math.Min(sides[j].P1.y, sides[j].P2.y), ymin, bandheight, bands);
+				int hi = Band(Math.Max(sides[j].P1.y, sides[j].P2.y), ymin, bandheight, bands);
+				for(int k = lo; k <= hi; k++) bandsides[k].Add(j);
+			}
+			int[] tested = new int[sides.Count];
+
 			for(int i = 0; i + 1 < foreignlines.Count; i += 2)
 			{
 				Vector2D p = foreignlines[i], q = foreignlines[i + 1], m = (p + q) * 0.5;
-				bool inside = false;
-				foreach(SealSide s in sides)
+				if(Math.Max(p.y, q.y) < ymin || Math.Min(p.y, q.y) > ymax) continue;
+				int stamp = i / 2 + 1;
+				int lo = Band(Math.Min(p.y, q.y), ymin, bandheight, bands), hi = Band(Math.Max(p.y, q.y), ymin, bandheight, bands);
+				for(int k = lo; k <= hi; k++)
 				{
-					if(s.SameSector) continue;
-					Vector2D a = s.P1, b = s.P2;
+					foreach(int j in bandsides[k])
+					{
+						if(tested[j] == stamp) continue;
+						tested[j] = stamp;
+						if(CrossesProperly(sides[j].P1, sides[j].P2, p, q)) return false;
+					}
+				}
+
+				bool inside = false;
+				foreach(int j in bandsides[Band(m.y, ymin, bandheight, bands)])
+				{
+					Vector2D a = sides[j].P1, b = sides[j].P2;
 					if((a.y > m.y) != (b.y > m.y) && m.x < a.x + (m.y - a.y) * (b.x - a.x) / (b.y - a.y)) inside = !inside;
-					if(CrossesProperly(a, b, p, q)) return false;
 				}
 				if(inside) return false;
 			}
 			return true;
+		}
+
+		private static int Band(double y, double ymin, double bandheight, int bands)
+		{
+			int k = (int)Math.Floor((y - ymin) / bandheight);
+			return k < 0 ? 0 : (k >= bands ? bands - 1 : k);
 		}
 
 		// Segments crossing at a point interior to both; touching at an end doesn't count
