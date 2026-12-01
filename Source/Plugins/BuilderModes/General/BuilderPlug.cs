@@ -175,6 +175,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public override string Name { get { return "Ultimate Doom Builder"; } } //mxd
 		public static BuilderPlug Me { get { return me; } }
 
+		// Where the palette key puts a freed cursor: the strip's first entry, else its center
+		internal Point TextureStripCursorTarget
+		{
+			get
+			{
+				Point? first = texturestrippanel.FirstEntryScreenLocation;
+				if(first.HasValue) return first.Value;
+				Rectangle rect = texturestrippanel.RectangleToScreen(texturestrippanel.ClientRectangle);
+				return new Point(rect.Left + rect.Width / 2, rect.Top + rect.Height / 2);
+			}
+		}
+
 		//mxd. BuilderModes.dll revision should always match the main module revision
 		public override bool StrictRevisionMatching { get { return true; } }
 		public override int MinimumRevision { get { return Assembly.GetExecutingAssembly().GetName().Version.Revision; } }

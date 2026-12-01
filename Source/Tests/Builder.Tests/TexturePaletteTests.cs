@@ -135,6 +135,18 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void PinnedPaletteKeyTogglesTheCursorBeforeAnyActionSetup()
+		{
+			MethodInfo decide = typeof(BaseVisualMode).GetMethod("PaletteKeyAction", Methods);
+			string[,] expected = { { "Popup", "Popup" }, { "Free", "Resume" } };
+			for(int pinned = 0; pinned < 2; pinned++)
+				for(int free = 0; free < 2; free++)
+					Assert.Equal(expected[pinned, free], decide.Invoke(null, new object[] { pinned == 1, free == 1 }).ToString());
+			var calls = Calls(typeof(BaseVisualMode).GetMethod("ShowTexturePalette", Methods));
+			Assert.True(Offset(calls, "PaletteKeyAction") < Offset(calls, "PreAction"));
+		}
+
+		[Fact]
 		public void EscapeInVisualModeChecksTheFreeCursorBeforeTogglingIt()
 		{
 			var calls = Calls(typeof(BaseVisualMode).GetMethod("OnCancel", Methods));
