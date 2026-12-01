@@ -750,6 +750,7 @@
     <Compile Include="Map\MapSet.cs" />
     <Compile Include="Data\DataLocation.cs" />
     <Compile Include="Data\MaterialEditing.cs" />
+    <Compile Include="Data\MaterialDrafts.cs" />
     <Compile Include="Data\MaterialOverlayStore.cs" />
     <Compile Include="Data\MaterialTestPackage.cs" />
     <Compile Include="Map\Sector.cs" />

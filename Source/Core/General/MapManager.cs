@@ -100,6 +100,9 @@ namespace CodeImp.DoomBuilder
 		private GameConfiguration config;
 		private DataManager data;
 		private MaterialOverlayStore materialoverlays;
+		// Unsaved material edits are mirrored to this map's drafts; drafts kept for a later open ride along in every write
+		private List<MaterialDraft> materialdraftskept = new List<MaterialDraft>();
+		private string materialdraftkey;
 		private RenderDevice graphics;
 		private Renderer2D renderer2d;
 		private Renderer3D renderer3d;
@@ -799,6 +802,7 @@ namespace CodeImp.DoomBuilder
 			this.maploading = false; //mxd
 			DeleteRestoredBackup();
 			General.WriteLogLine("Map loading done");
+			OfferMaterialDrafts();
 			General.MainWindow.UpdateMapChangedStatus(); //mxd
 			return true;
 		}
@@ -3470,6 +3474,53 @@ namespace CodeImp.DoomBuilder
 				return;
 			}
 			OpenScriptEditorWindow().Editor.EditMaterial(image, kind);
+		}
+
+		private string MaterialDraftKey { get { return string.IsNullOrEmpty(filepathname) || options == null ? null : MaterialDrafts.MapKey(filepathname, options.LevelName); } }
+
+		// Writes the script editor's unsaved material files, plus drafts kept for later, as this map's drafts
+		internal void SyncMaterialDrafts(ICollection<MaterialDraft> drafts)
+		{
+			try
+			{
+				// Save As moves the drafts to the new file's key
+				string key = MaterialDraftKey;
+				if(materialdraftkey != null && materialdraftkey != key) MaterialDrafts.Delete(MaterialDrafts.DefaultRoot, materialdraftkey);
+				materialdraftkey = key;
+				if(key == null) return;
+				List<MaterialDraft> all = drafts.Concat(materialdraftskept.Where(kept => !drafts.Any(d => d.Id.Equals(kept.Id)))).ToList();
+				MaterialDrafts.Write(MaterialDrafts.DefaultRoot, key, filepathname, options.LevelName, all);
+			}
+			catch(Exception e) when(e is IOException || e is UnauthorizedAccessException)
+			{
+				General.WriteLogLine("Unable to write material drafts: " + e.Message);
+			}
+		}
+
+		// At map open: unsaved material edits left by a session that ended without closing this map
+		private void OfferMaterialDrafts()
+		{
+			materialdraftskept = new List<MaterialDraft>();
+			materialdraftkey = MaterialDraftKey;
+			if(materialdraftkey == null) return;
+			List<MaterialDraft> drafts;
+			try
+			{
+				drafts = MaterialDrafts.Read(MaterialDrafts.DefaultRoot, materialdraftkey);
+			}
+			catch(Exception e) when(e is IOException || e is UnauthorizedAccessException)
+			{
+				General.WriteLogLine("Unable to read material drafts: " + e.Message);
+				return;
+			}
+			if(drafts.Count == 0) return;
+
+			string files = string.Join("\n", drafts.Select(d => "    " + d.Id.Path + (d.Id.IsVirtual ? " (unsaved)" : string.Empty)));
+			DialogResult result = General.ShowWarningMessage("Unsaved material edits from an earlier session were found for this map:\n" + files
+				+ "\n\nYes restores them in the script editor and previews them. No deletes them. Cancel keeps them for the next time this map opens.", MessageBoxButtons.YesNoCancel);
+			if(result == DialogResult.Yes) OpenScriptEditorWindow().Editor.RestoreMaterialDrafts(drafts);
+			else if(result == DialogResult.No) SyncMaterialDrafts(new MaterialDraft[0]);
+			else materialdraftskept = drafts;
 		}
 
 		// This asks the user to save changes in script files

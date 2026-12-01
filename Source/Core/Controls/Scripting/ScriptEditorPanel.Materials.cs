@@ -22,6 +22,7 @@ namespace CodeImp.DoomBuilder.Controls
 		#region ================== Constants
 
 		private const int AUTO_PREVIEW_DELAY = 750;
+		private const int DRAFT_DELAY = 2000;
 		private const string NEW_MATERIAL_GLDEFS = "GLDEFS";
 		private const string PREVIEW_FAILED = "Preview failed: ";
 
@@ -38,6 +39,8 @@ namespace CodeImp.DoomBuilder.Controls
 		private ToolStripMenuItem menumaterialsaveas;
 		private Timer autopreviewtimer;
 		private MaterialSourceDocumentTab autopreviewtab;
+		// Mirrors unsaved material files to disk once typing stops, so a crash keeps them
+		private Timer drafttimer;
 		// Files inside a loaded directory resource the user agreed to write, by full path
 		private readonly HashSet<string> directorywritesallowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -68,6 +71,8 @@ namespace CodeImp.DoomBuilder.Controls
 
 			autopreviewtimer = new Timer { Interval = AUTO_PREVIEW_DELAY };
 			autopreviewtimer.Tick += autopreviewtimer_Tick;
+			drafttimer = new Timer { Interval = DRAFT_DELAY };
+			drafttimer.Tick += drafttimer_Tick;
 		}
 
 		private static ScriptConfiguration MaterialScriptConfiguration(MaterialSourceKind kind)
@@ -265,11 +270,14 @@ namespace CodeImp.DoomBuilder.Controls
 				if(notice != null) DisplayStatus(ScriptStatusType.Warning, notice + ".");
 				else DisplayStatus(ScriptStatusType.Info, "Previewed \"" + tab.Title + "\".");
 			}
+			SyncMaterialDrafts();
 			General.Interface.RedrawDisplay();
 		}
 
 		internal void OnMaterialTextChanged(MaterialSourceDocumentTab tab)
 		{
+			drafttimer.Stop();
+			drafttimer.Start();
 			if(!menumaterialautopreview.Checked || !tab.State.HasOverlay) return;
 			autopreviewtimer.Stop();
 			autopreviewtab = tab;
@@ -302,6 +310,7 @@ namespace CodeImp.DoomBuilder.Controls
 			if(errors.Count > 0) ShowErrors(errors, false);
 			else ClearMaterialErrors();
 			DisplayStatus(ScriptStatusType.Info, "Reverted \"" + tab.Title + "\" to the loaded version.");
+			SyncMaterialDrafts();
 			General.Interface.RedrawDisplay();
 			UpdateInterface(true);
 		}
@@ -313,6 +322,7 @@ namespace CodeImp.DoomBuilder.Controls
 			if(list.Count == 0 || General.Map == null || General.Map.Data == null) return;
 			List<CompilerError> errors = SafePreview(() => General.Map.Data.RevertMaterialOverlays(list));
 			foreach(CompilerError error in errors) General.ErrorLogger.Add(ErrorType.Warning, error.description);
+			SyncMaterialDrafts();
 			General.Interface.RedrawDisplay();
 		}
 
@@ -320,9 +330,46 @@ namespace CodeImp.DoomBuilder.Controls
 		internal void DropMaterialOverlays(bool revert)
 		{
 			autopreviewtimer.Stop();
+			drafttimer.Stop();
 			List<MaterialSourceId> ids = MaterialTabs.Select(t => t.State.Id).ToList();
 			if(revert) RevertMaterialOverlays(ids);
 			else if(General.Map != null) foreach(MaterialSourceId id in ids) General.Map.MaterialOverlays.Remove(id);
+			// The close prompt has run, so whatever was not saved was discarded
+			if(General.Map != null) General.Map.SyncMaterialDrafts(new MaterialDraft[0]);
+		}
+
+		// Unsaved material files go to the map's drafts; saved, reverted and closed ones leave them
+		private void SyncMaterialDrafts()
+		{
+			drafttimer.Stop();
+			if(General.Map == null) return;
+			General.Map.SyncMaterialDrafts(MaterialTabs.Where(t => t.IsChanged && t.State.HasOverlay)
+				.Select(t => new MaterialDraft(t.State.Id, t.State.Kind, t.Editor.Text)).ToList());
+		}
+
+		// At map open: reopens drafts left by a session that ended without closing the map, then previews them
+		internal void RestoreMaterialDrafts(IEnumerable<MaterialDraft> drafts)
+		{
+			var ids = new List<MaterialSourceId>();
+			MaterialSourceDocumentTab last = null;
+			foreach(MaterialDraft draft in drafts)
+			{
+				// A file gone from the loaded resources comes back as an unsaved one, as after Reload Resources
+				MaterialSourceId id = draft.Id;
+				if(!id.IsVirtual && General.Map.Data.LoadMaterialSourceText(id) == null) id = MaterialSourceId.Virtual(id.Path);
+				if(ids.Contains(id)) continue;
+				MaterialSourceDocumentTab tab = OpenMaterialSource(id, draft.Kind, draft.Text);
+				if(tab == null) continue;
+				if(!MaterialEditState.SameText(tab.Editor.Text, draft.Text)) tab.ReplaceText(draft.Text);
+				if(!tab.State.HasOverlay) continue;
+				ids.Add(id);
+				last = tab;
+			}
+			if(last == null) return;
+			autopreviewtimer.Stop();
+			ShowPreviewResult(SafePreview(() => General.Map.Data.PreviewMaterials(ids)), last);
+			DisplayStatus(ScriptStatusType.Info, "Restored " + ids.Count + " unsaved material files.");
+			UpdateInterface(true);
 		}
 
 		#endregion
@@ -375,6 +422,7 @@ namespace CodeImp.DoomBuilder.Controls
 
 			General.Map.Options.MaterialEdits.SetFile(id, file);
 			tab.MarkSaved(file);
+			SyncMaterialDrafts();
 			DisplayStatus(ScriptStatusType.Info, "Saved \"" + Path.GetFileName(id.Path) + "\" to \"" + file + "\".");
 			return true;
 		}
@@ -409,6 +457,7 @@ namespace CodeImp.DoomBuilder.Controls
 				foreach(CompilerError error in errors) General.ErrorLogger.Add(ErrorType.Warning, error.description);
 				General.Interface.RedrawDisplay();
 			}
+			SyncMaterialDrafts();
 		}
 
 		// An Errors and Warnings item in an open material file
@@ -451,6 +500,11 @@ namespace CodeImp.DoomBuilder.Controls
 			MaterialSourceDocumentTab tab = autopreviewtab;
 			autopreviewtab = null;
 			if(tab != null && !tab.IsDisposed && tabs.TabPages.Contains(tab)) PreviewMaterialTab(tab);
+		}
+
+		private void drafttimer_Tick(object sender, EventArgs e)
+		{
+			SyncMaterialDrafts();
 		}
 
 		#endregion

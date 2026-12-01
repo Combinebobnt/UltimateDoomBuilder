@@ -104,6 +104,12 @@ namespace CodeImp.DoomBuilder.Controls
 			editor.Scintilla.InsertText(editor.Scintilla.TextLength, text);
 		}
 
+		// Replaces the whole text, as an edit
+		internal void ReplaceText(string text)
+		{
+			editor.Text = text;
+		}
+
 		internal int LineCount { get { return editor.Scintilla.Lines.Count; } }
 
 		internal void UpdateLabels()

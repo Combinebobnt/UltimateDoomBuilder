@@ -80,6 +80,12 @@
 		<li>A GLDEFS <code>#include</code> only reaches files in the loaded resources, never an unsaved file.</li>
 	</ul>
 
+	<h2>Crash recovery</h2>
+	<p>
+		Unsaved material tabs are copied to a drafts folder for the map, <code>material-drafts</code> in Doom Builder's settings folder, two seconds after typing stops and after every preview. Saving, reverting or discarding an edit removes its draft, so drafts only remain when Doom Builder stops without closing the map, for example after a crash.<br />
+		The next time the same map opens, Doom Builder lists the drafts it found. <b>Yes</b> reopens them in the script editor and previews them, <b>No</b> deletes them, and <b>Cancel</b> keeps them for the next time the map opens. A draft of a file that is no longer in the loaded resources comes back as an unsaved file. A map that was never saved has no drafts.
+	</p>
+
 	<h2>Engine dialects</h2>
 	<p>
 		The preview compiles shaders the way the configuration's engine expects them: UZDoom and GZDoom configurations use the UZDoom shader interface, Zandronum configurations the Zandronum one. <b>Materials -&gt; Check Both Dialects</b> compiles the current shader under both without previewing it and lists the errors of each.
