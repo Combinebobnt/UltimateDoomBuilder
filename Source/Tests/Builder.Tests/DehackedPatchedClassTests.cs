@@ -15,9 +15,9 @@ namespace Builder.Tests
 
 		private static readonly Dictionary<int, string> Classes = new Dictionary<int, string> { { 2011, "Stimpack" }, { 2012, "Medikit" }, { 2014, "HealthBonus" } };
 
-		// A patch as DehackedParser leaves it: missing fields, ID # included, copied from its base thing
 		private static DehackedThing Patch(int number, string? ednum)
 		{
+			// As DehackedParser leaves it: missing fields, ID # included, copied from its base thing
 			var props = new Dictionary<string, string>();
 			if(ednum != null) props["ID #"] = ednum;
 			var patch = new DehackedThing(number, "Patched", props);

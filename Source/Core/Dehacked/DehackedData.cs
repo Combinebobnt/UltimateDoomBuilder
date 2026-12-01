@@ -155,9 +155,9 @@ namespace CodeImp.DoomBuilder.Dehacked
 			return new DehackedFrame(frameid, props);
 		}
 
-		// Per destination doomednum, the class each patch thing spawns as: its base thing's class at the base's config number
 		internal static Dictionary<int, PatchedThingClass> PatchedThingClasses(IEnumerable<DehackedThing> configthings, IEnumerable<DehackedThing> patches, IReadOnlyDictionary<int, string> classbyednum)
 		{
+			// A patch thing spawns as its base thing's class, the one at the base's config number
 			Dictionary<int, PatchedThingClass> result = new Dictionary<int, PatchedThingClass>();
 			if(configthings == null || patches == null) return result;
 
@@ -182,7 +182,6 @@ namespace CodeImp.DoomBuilder.Dehacked
 		#endregion
 	}
 
-	// The class a patch thing spawns as at its doomednum, and whether the patch moved it there
 	internal struct PatchedThingClass
 	{
 		public readonly string ClassName;

@@ -2229,8 +2229,10 @@ namespace CodeImp.DoomBuilder.Data
 				ThingCategory tc = GetThingCategory(null, thingcategories, GetCategoryInfo(actor));
 
 				// Remove the existing ThingTypeInfo and create a new one (with the new DoomEdNum)
-				thingtypes.Remove(thingtypesbyclass[actor.ReplacesClass].Index);
-				thingtypes[i] = new ThingTypeInfo(i, thingtypesbyclass[actor.ReplacesClass]);
+				ThingTypeInfo replaced = thingtypesbyclass[actor.ReplacesClass];
+				thingtypes.Remove(replaced.Index);
+				thingtypes[i] = new ThingTypeInfo(i, replaced);
+				if(replaced.DehackedMoved) thingtypes[i].SetDehackedClass(thingtypes[i].ClassName, true);
 
 				// Re-add the ThingTypeInfo to the ThingCategory
 				tc.AddThing(thingtypes[i]);

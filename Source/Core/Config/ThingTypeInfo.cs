@@ -731,9 +731,9 @@ namespace CodeImp.DoomBuilder.Config
 			spriteframe = new[] { new SpriteFrameInfo { Sprite = sprite, SpriteLongName = Lump.MakeLongName(sprite, true) } };
 		}
 
-		// Sets the class a DEHACKED patch thing spawns as here; the actor stays as it is (unset at patch time)
 		internal void SetDehackedClass(string classname, bool moved)
 		{
+			// The actor stays as it is, unset at patch time
 			this.classname = classname ?? string.Empty;
 			dehackedmoved = moved;
 		}
