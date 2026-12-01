@@ -1006,7 +1006,7 @@ namespace CodeImp.DoomBuilder.Data
 			return pname =>
 			{
 				if(issuspended) throw new Exception("Data reader is suspended");
-				if(pname.Length == 0 || pname.IndexOfAny(spriteprobefallback) >= 0) return GetSpriteExists(pname);
+				if(pname.Trim().Length == 0 || pname.IndexOfAny(spriteprobefallback) >= 0) return GetSpriteExists(pname);
 				for(int i = wadprobes.Count - 1; i >= 0; i--)
 					if(wadprobes[i](pname)) return true;
 				string filename = first(pname);

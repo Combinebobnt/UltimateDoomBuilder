@@ -632,9 +632,9 @@ namespace CodeImp.DoomBuilder.Data
 			return files.GetFirstFile(beginswith, subfolders);
 		}
 
-		// This finds the first file that has the specific name, regardless of file extension
 		protected override Func<string, string> CreateFirstFileIndex(string path) { return files.CreateFirstFileIndex(path); }
 
+		// This finds the first file that has the specific name, regardless of file extension
 		protected override string FindFirstFile(string path, string beginswith, bool subfolders)
 		{
 			return files.GetFirstFile(path, beginswith, subfolders);

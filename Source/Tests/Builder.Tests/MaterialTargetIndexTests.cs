@@ -109,9 +109,12 @@ namespace Builder.Tests
 			AssertIndexMatchesOracle(data, ProbeNames);
 		}
 
-		[Fact]
-		public void IndexedTargetsEqualTheUnindexedLookupOnRegistrationFixtures()
+		[Theory]
+		[InlineData("gzdoom")]
+		[InlineData("zandronum")]
+		public void IndexedTargetsEqualTheUnindexedLookupOnRegistrationFixtures(string engine)
 		{
+			Configure(engine);
 			string old = Wad("WallTexture MATCH, 32, 32 {}");
 			var oldreader = new WADReader(new DataLocation(DataLocation.RESOURCE_WAD, old, false, false, false, null), General.Map.Config, true);
 			readers.Add(oldreader);

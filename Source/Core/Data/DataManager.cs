@@ -3041,8 +3041,6 @@ namespace CodeImp.DoomBuilder.Data
 			if(stages != null)
 			{
 				stages.Mark("material loop");
-				targettiming.Log(containers);
-				General.WriteLogLine(StageTimer.FormatLine("Gldefs", "merge", merge.Elapsed.TotalMilliseconds));
 			}
 			if(GldefsMaterial.IsGZDoom(General.Map.Config.MaterialEngineName))
 			{
@@ -3051,7 +3049,12 @@ namespace CodeImp.DoomBuilder.Data
 			}
 			if(stages != null) stages.Mark("auto materials");
 			DeclareMaterialPrograms();
-			if(stages != null) stages.Mark("material programs");
+			if(stages != null)
+			{
+				stages.Mark("material programs");
+				targettiming.Log(containers);
+				General.WriteLogLine(StageTimer.FormatLine("Gldefs", "merge", merge.Elapsed.TotalMilliseconds));
+			}
 		}
 
 		// Per-part cost of FindMaterialTargetIn across one commit, logged as Gldefs timing lines
