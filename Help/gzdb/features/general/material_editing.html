@@ -61,10 +61,12 @@
 
 	<h2>Testing the map</h2>
 	<p>
-		<b>Test Map</b> runs unsaved material edits without saving them. The last version of each open edit that previewed without errors goes into a temporary pk3, which is added after every other resource in the test parameters' <code>%AP</code> list and deleted when the test ends. A shader keeps its path there, so the engine uses it in place of the loaded file. The engines let a later GLDEFS block for a texture replace an earlier one, so an edited block wins over the loaded one.
+		<b>Test Map</b> runs unsaved material edits without saving them. The last version of each open edit that previewed without errors goes into a temporary pk3, which is added after every other resource in the test parameters' <code>%AP</code> list and deleted when the last running test ends or the map closes. A shader, and a GLDEFS file other files <code>#include</code>, keeps its path there, so the engine uses it in place of the loaded file. The engines let a later GLDEFS block for a texture replace an earlier one, so an edited block wins over the loaded one.
 	</p>
 	<ul>
-		<li>An edited copy of an existing GLDEFS file is read in addition to the original, so a block deleted in the editor still applies in the test.</li>
+		<li>An edited copy of a top-level GLDEFS file is read in addition to the original, so a block deleted in the editor still applies in the test.</li>
+		<li>Because the edits load after every resource, an edit to an early resource also wins over a later resource that defines the same texture, which the editor's preview does not do.</li>
+		<li>Edits to a resource marked to be excluded from testing are left out.</li>
 		<li><code>%AP</code> usually comes before the map file (<code>%F</code>), so a GLDEFS lump in the map's own WAD still wins over an edit.</li>
 		<li>A test parameter set without <code>%AP</code> gets no edits.</li>
 		<li>A <code>brightmap</code> or <code>material</code> block marked <code>thiswad</code> only applies to textures from its own file, so its edited copy no longer matches them.</li>

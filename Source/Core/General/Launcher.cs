@@ -40,7 +40,8 @@ namespace CodeImp.DoomBuilder
 		private const string STALE_LIGHTMAP_REBAKE = "\n\nRebake before testing?\nYes: bake, then test.\nNo: test without the lightmap.\nCancel: don't test.";
 		private const string STALE_LIGHTMAP_NO_REBAKE = "\n\nOK: test without the lightmap.\nCancel: don't test.";
 		internal const string MATERIAL_EDITS_TOOLTIP = "Unsaved material edits (last good preview) are tested from a temporary pk3 loaded after the resources.\n" +
-			"Edited GLDEFS files load in addition to the originals, so a block deleted in the editor still applies.\n" +
+			"Edited top-level GLDEFS files load in addition to the originals, so a block deleted in the editor still applies.\n" +
+			"An edit also wins over later resources that define the same texture, unlike in the editor.\n" +
 			"A GLDEFS lump in the map's own WAD still wins, and test parameters without %AP get no edits.";
 
 		#endregion
@@ -175,13 +176,6 @@ namespace CodeImp.DoomBuilder
 			return STALE_LIGHTMAP_QUESTION + (canbake ? STALE_LIGHTMAP_REBAKE : STALE_LIGHTMAP_NO_REBAKE);
 		}
 
-		// Adds one file to the %AP and %APQ lists, which keep a trailing space until trimmed
-		internal static void AppendResource(ref string ap, ref string apq, string path)
-		{
-			ap += path + " ";
-			apq += "\"" + path + "\" ";
-		}
-
 		// This takes the unconverted parameters (with placeholders) and converts it
 		// to parameters with full paths, names and numbers where placeholders were put.
 		// The tempfile must be the full path and filename to the PWAD file to test.
@@ -260,7 +254,8 @@ namespace CodeImp.DoomBuilder
 			if(!string.IsNullOrEmpty(materialpackage))
 			{
 				string package = (shortpaths ? General.GetShortFilePath(materialpackage) : (linuxpaths ? General.GetLinuxFilePath(materialpackage) : materialpackage));
-				AppendResource(ref p_ap, ref p_apq, package);
+				p_ap += package + " ";
+				p_apq += "\"" + package + "\" ";
 			}
 
 			// Trim last space from resource file locations
@@ -468,7 +463,8 @@ namespace CodeImp.DoomBuilder
 						materialpackage = null;
 						try
 						{
-							materialpackage = MaterialTestPackage.Create(General.Map.MaterialOverlays, General.Map.Data, General.Map.TempPath);
+							if (General.Map.ConfigSettings.TestParameters.IndexOf("%AP", StringComparison.OrdinalIgnoreCase) != -1)
+								materialpackage = MaterialTestPackage.Create(General.Map.MaterialOverlays, General.Map.Data, General.Map.TempPath);
 							if (materialpackage != null)
 							{
 								materialpackages.Add(materialpackage);
@@ -481,8 +477,9 @@ namespace CodeImp.DoomBuilder
 						}
 
 						// Make arguments
-						string args = ConvertParameters(General.Map.ConfigSettings.TestParameters, skill, General.Map.ConfigSettings.TestShortPaths, General.Map.ConfigSettings.TestLinuxPaths);
-						materialpackage = null;
+						string args;
+						try { args = ConvertParameters(General.Map.ConfigSettings.TestParameters, skill, General.Map.ConfigSettings.TestShortPaths, General.Map.ConfigSettings.TestLinuxPaths); }
+						finally { materialpackage = null; }
 
 						// Add additional parameters
 						if (!string.IsNullOrWhiteSpace(General.Map.ConfigSettings.TestAdditionalParameters))
