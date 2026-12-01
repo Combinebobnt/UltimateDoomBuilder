@@ -370,6 +370,7 @@
     </Compile>
     <Compile Include="VisualModes\VisualBlockMap.cs" />
     <Compile Include="VisualModes\VisualMode.cs" />
+    <Compile Include="VisualModes\VisualOcclusion.cs" />
     <Compile Include="General\Clock.cs" />
     <Compile Include="Compilers\Compiler.cs" />
     <Compile Include="Compilers\CompilerError.cs" />
