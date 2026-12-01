@@ -146,6 +146,12 @@ namespace Builder.Tests
 				q.Rules.Add(Rule(MapQuerySubject.Brightness, ThingsFilterRuleOperator.GreaterOrEqual, "", "150"));
 				Assert.Equal("1", Indices(q.Run(r.Map, Env())));
 				Assert.Null(q.Error(Env()));
+
+				// A result list reruns its own copy after the editor moves on
+				MapQuery copy = q.Clone();
+				q.Kind = MapQueryKind.Things;
+				q.Rules[0].Value = "0";
+				Assert.Equal("1", Indices(copy.Run(r.Map, Env())));
 			}
 		}
 

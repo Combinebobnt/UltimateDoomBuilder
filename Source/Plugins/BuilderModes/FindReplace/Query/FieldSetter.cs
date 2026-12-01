@@ -210,17 +210,20 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			{
 				case FieldSetSubject.Tag:
 					if(e is Thing && !env.HasThingTag) return "this map format has no thing tags";
+					if(e is Linedef && !env.HasLinedefTag) return "this map format has no linedef tags";
 					return OutOfRange("tag", env.MinTag, env.MaxTag);
 				case FieldSetSubject.Type:
 					return OutOfRange("thing type", env.MinThingType, env.MaxThingType);
 				case FieldSetSubject.Action:
 					if(e is Thing && !env.HasActionArgs) return "this map format has no thing actions";
-					return OutOfRange("action", 0, int.MaxValue);
+					return OutOfRange("action", env.MinAction, env.MaxAction);
 				case FieldSetSubject.Arg:
 					if(!env.HasActionArgs) return "this map format has no action arguments";
 					return OutOfRange("argument", env.MinArgument, env.MaxArgument);
 				case FieldSetSubject.Effect:
-					return OutOfRange("effect", 0, int.MaxValue);
+					return OutOfRange("effect", env.MinEffect, env.MaxEffect);
+				case FieldSetSubject.Angle:
+					return OutOfRange("angle", env.MinThingAngle, env.MaxThingAngle);
 				case FieldSetSubject.Flag:
 					return (env.FlagExists(kind, key) ? null : "flag " + key + " doesn't exist in this map format");
 				case FieldSetSubject.Field:
@@ -303,8 +306,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			else if(double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out d)) { v = d; if(type < 0) type = (int)UniversalType.Float; }
 			else { v = value; if(type < 0) type = (int)UniversalType.String; }
 
+			// Loading lowercases field names, and UniFields keys are case-sensitive
 			e.Fields.BeforeFieldsChange();
-			e.Fields[key] = new UniValue(type, v);
+			e.Fields[key.ToLowerInvariant()] = new UniValue(type, v);
 		}
 
 		#endregion

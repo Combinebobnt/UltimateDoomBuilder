@@ -53,6 +53,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private readonly int fieldtabsheight;
 		private readonly int querytabsheight;
 		private bool resultsfromquery;
+		private MapQuery lastquery;
 		private bool settingup;
 		private MapQueryKind setkind = (MapQueryKind)(-1);
 
@@ -599,12 +600,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			return list.ToArray();
 		}
 
-		// Kept for callers of the old list-selection API
-		internal FindReplaceObject[] GetSelection()
-		{
-			return GetChecked();
-		}
-
 		private FindReplaceObject GetHighlighted()
 		{
 			return (resultslist.SelectedItems.Count > 0) ? (FindReplaceObject)resultslist.SelectedItems[0].Tag : null;
@@ -639,20 +634,21 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Interface.HideInfo();
 			finder = queryfinder;
 
-			FindReplaceObject[] rows = QueryRows(MapQueryEnvironment.FromCurrentMap(mode.EngageSelection));
+			lastquery = queryeditor.Query.Clone();
+			FindReplaceObject[] rows = QueryRows(lastquery, MapQueryEnvironment.FromCurrentMap(mode.EngageSelection));
 			history.Clear();
 			resultsfromquery = true;
 			ShowResults(rows, rows.Length + " items found.", null);
 		}
 
-		private FindReplaceObject[] QueryRows(MapQueryEnvironment env)
+		private static FindReplaceObject[] QueryRows(MapQuery query, MapQueryEnvironment env)
 		{
-			IList<MapElement> found = queryeditor.Query.Run(General.Map.Map, env);
+			IList<MapElement> found = query.Run(General.Map.Map, env);
 			FindReplaceObject[] rows = new FindReplaceObject[found.Count];
 			for(int i = 0; i < found.Count; i++) rows[i] = new FindReplaceObject(found[i], FindQueryFinder.TitleFor(found[i]));
 
 			// A script-call query notes which script each row calls and whether the map has it
-			if(queryeditor.Query.CallsScripts)
+			if(query.CallsScripts)
 			{
 				MapReferenceIndex index = MapReferenceIndex.Build(General.Map.Map, env);
 				foreach(FindReplaceObject row in rows) row.Note = ScriptNote(index, (MapElement)row.Object, env);
@@ -696,10 +692,15 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			lines.Add("Edit > Undo reverts it.");
 
 			RetargetPlan plan = null;
-			if(setter.IsTagSet) plan = RetargetPlan.Build(MapReferenceIndex.Build(General.Map.Map, env), targets);
+			string noretarget = null;
+			if(setter.IsTagSet)
+			{
+				plan = RetargetPlan.Build(MapReferenceIndex.Build(General.Map.Map, env), targets);
+				noretarget = RetargetBlock(plan, setter, env);
+			}
 
 			bool retarget;
-			if(!FieldSetConfirmForm.Confirm(this, string.Join("\n", lines.ToArray()), "Set", plan, setter.IsMultiValue, out retarget)) return;
+			if(!FieldSetConfirmForm.Confirm(this, string.Join("\n", lines.ToArray()), "Set", plan, setter.IsMultiValue, noretarget, out retarget)) return;
 
 			General.Map.UndoRedo.CreateUndo("Find: set " + what + " on " + objects);
 			int retargeted = 0;
@@ -731,7 +732,21 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			resultscount.Text = status + ".";
 		}
 
-		// A query list runs again and keeps ticks by object; other lists refresh their rows in place
+		// Why a single new value can't be retargeted, or null when it can
+		private static string RetargetBlock(RetargetPlan plan, FieldSetter setter, MapQueryEnvironment env)
+		{
+			if(setter.IsMultiValue || plan.RetargetCount == 0) return null;
+			int n = setter.SingleNumber;
+			if(n == 0) return "Retargeting to 0 is off: in an argument or a Doom line tag, 0 means no tag or something else entirely.";
+			foreach(RetargetEntry e in plan.Entries)
+			{
+				if(e.Tier == RetargetTier.Exclusive && e.Reference.ArgIndex >= 0 && (n < env.MinArgument || n > env.MaxArgument))
+					return "Retargeting is off: " + n + " doesn't fit an action argument in this map format (" + env.MinArgument + " to " + env.MaxArgument + ").";
+			}
+			return null;
+		}
+
+		// The query that made a list runs again and keeps ticks by object; other lists refresh their rows in place
 		private void RefreshAfterSet(MapQueryEnvironment env)
 		{
 			Dictionary<object, bool> ticks = new Dictionary<object, bool>();
@@ -739,9 +754,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			string counttext = resultscount.Text;
 
 			FindReplaceObject[] rows;
-			if(resultsfromquery)
+			if(resultsfromquery && lastquery != null)
 			{
-				rows = QueryRows(env);
+				rows = QueryRows(lastquery, env);
 			}
 			else
 			{
@@ -766,6 +781,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			ShowResults(rows, counttext, checks);
 		}
 
+		// Shown on the row only, so Back still has the row's own Note
 		private void MarkRefused(Dictionary<MapElement, string> refused)
 		{
 			if(refused.Count == 0) return;
@@ -775,8 +791,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				string why;
 				MapElement el = o.Object as MapElement;
 				if(el == null || !refused.TryGetValue(el, out why)) continue;
-				o.Note = "Not set: " + why;
-				item.SubItems[3].Text = o.Note;
+				item.SubItems[3].Text = "Not set: " + why;
 			}
 		}
 

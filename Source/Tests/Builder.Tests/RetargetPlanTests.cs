@@ -37,6 +37,21 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void Tiers_SharedTidStaysHeadless()
+		{
+			using(new FakeMap())
+			{
+				World w = new World();
+				Thing a = w.Thing(1, 7);
+				Thing b = w.Thing(1, 7);
+				w.Thing(2, 0, 11, 7);
+				RetargetPlan plan = RetargetPlan.Build(w.Build(), new MapElement[] { a });
+				Assert.Equal("Shared:arg0 \u2192 thing TID 7", Tiers(plan));
+				Assert.Contains("Thing " + b.Index, plan.Entries[0].Reason);
+			}
+		}
+
+		[Fact]
 		public void Apply_WritesArgSlotsAndDoomLineTags()
 		{
 			using(new FakeMap())
@@ -109,6 +124,10 @@ namespace Builder.Tests
 					if((r != null) != c.refused) failures.Add(c.setter.Subject + " " + c.setter.Value + ": " + (r ?? "accepted"));
 				}
 
+				w.Env.MaxAction = 255;
+				if(new FieldSetter(FieldSetSubject.Action, "", "300").Refusal(onesided, w.Env) == null) failures.Add("action over the format's range");
+				w.Env.HasLinedefTag = false;
+				if(new FieldSetter(FieldSetSubject.Tag, "", "3").Refusal(onesided, w.Env) == null) failures.Add("linedef tag without linedef tags");
 				w.Env.HasThingTag = false;
 				if(new FieldSetter(FieldSetSubject.Tag, "", "3").Refusal(t, w.Env) == null) failures.Add("thing tag without thing tags");
 				w.Env.FlagExists = (k, f) => false;
@@ -143,6 +162,11 @@ namespace Builder.Tests
 				Assert.Equal(3, l.Fields.GetValue("user_i", 0));
 				Assert.Equal(3.0, l.Fields.GetValue("user_f", 0.0), 6);
 				Assert.Equal("abc", l.Fields.GetValue("user_s", ""));
+
+				// Loaded field names are lowercase, so a typed name must not add a second key
+				new FieldSetter(FieldSetSubject.Field, "User_I", "4").Apply(l, random, w.Env);
+				Assert.Equal(4, l.Fields.GetValue("user_i", 0));
+				Assert.False(l.Fields.ContainsKey("User_I"));
 			}
 		}
 

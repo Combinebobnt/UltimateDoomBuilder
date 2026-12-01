@@ -79,13 +79,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					if(!set.Contains(h))
 					{
 						tier = RetargetTier.Shared;
-						reason = FindQueryFinder.TitleFor(h) + " also has " + ValueTitle(target, old) + " and isn't being changed";
+						reason = TitleOf(h) + " also has " + ValueTitle(target, old) + " and isn't being changed";
 						break;
 					}
 					if(hfirst != old)
 					{
 						tier = RetargetTier.MultiTag;
-						reason = FindQueryFinder.TitleFor(h) + " keeps " + ValueTitle(target, old) + " as another of its tags";
+						reason = TitleOf(h) + " keeps " + ValueTitle(target, old) + " as another of its tags";
 					}
 				}
 
@@ -112,6 +112,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private static bool Holds(MapElement e, MapReferenceTarget target)
 		{
 			return (e is Linedef && target == MapReferenceTarget.LinedefTag) || (e is Thing && target == MapReferenceTarget.ThingTag);
+		}
+
+		// Kind and index only: a thing's type title needs the map's data, and this stays headless
+		private static string TitleOf(MapElement e)
+		{
+			return MapQuerySubjects.KindTitle(FieldSetter.KindOf(e)).TrimEnd('s').Replace("Vertice", "Vertex") + " " + e.Index;
 		}
 
 		private static string ValueTitle(MapReferenceTarget target, int value)

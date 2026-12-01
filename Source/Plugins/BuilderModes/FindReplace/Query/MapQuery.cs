@@ -24,6 +24,19 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		#endregion
 
+		#region ================== Copying
+
+		// A detached copy, so a result list can rerun the query that made it after the editor moves on
+		public MapQuery Clone()
+		{
+			MapQuery q = new MapQuery { Kind = Kind, MatchMode = MatchMode, Scope = Scope };
+			foreach(ThingsFilterRule r in ThingRules) q.ThingRules.Add(new ThingsFilterRule(r));
+			foreach(MapQueryRule r in Rules) q.Rules.Add(new MapQueryRule(r.Subject, r.Operator, r.Key, r.Value));
+			return q;
+		}
+
+		#endregion
+
 		#region ================== Validation
 
 		// Null when the query can run; otherwise the first problem, for the UI to show

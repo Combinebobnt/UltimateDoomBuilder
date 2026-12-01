@@ -37,7 +37,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		#region ================== Constructor
 
-		private FieldSetConfirmForm(string message, string settext, RetargetPlan plan, bool multivalue)
+		private FieldSetConfirmForm(string message, string settext, RetargetPlan plan, bool multivalue, string noretarget)
 		{
 			Text = "Find and Replace";
 			FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -61,15 +61,16 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			retargetcheck = new CheckBox { AutoSize = true, Checked = true, Location = new Point(12, 0) };
 			retargetcheck.Text = "Retarget " + retargets + (retargets == 1 ? " reference" : " references") + " to the new value";
-			hasretarget = (plan != null && !multivalue && retargets > 0);
+			hasretarget = (plan != null && !multivalue && noretarget == null && retargets > 0);
 			retargetcheck.Visible = hasretarget;
 			Controls.Add(retargetcheck);
 
 			List<string> notes = new List<string>();
 			if(plan != null)
 			{
-				if(multivalue && plan.Entries.Count > 0) notes.Add("Retargeting needs a single new value, so " + plan.Entries.Count + (plan.Entries.Count == 1 ? " reference keeps" : " references keep") + " the old one.");
-				else if(skipped.Count > 0) notes.Add(skipped.Count + (skipped.Count == 1 ? " reference is" : " references are") + " skipped: the old value stays on objects that aren't being changed.");
+				if(noretarget != null) notes.Add(noretarget);
+				else if(multivalue && plan.Entries.Count > 0) notes.Add("Retargeting needs a single new value, so " + plan.Entries.Count + (plan.Entries.Count == 1 ? " reference keeps" : " references keep") + " the old one.");
+				else if(skipped.Count > 0) notes.Add(skipped.Count + (skipped.Count == 1 ? " reference is" : " references are") + " skipped: the old value is still used outside this change.");
 				notes.Add("References in scripts aren't checked.");
 			}
 			noteslabel = new Label { AutoSize = true, MaximumSize = new Size(396, 0), Location = new Point(12, 0), Text = string.Join("\n", notes.ToArray()) };
@@ -101,9 +102,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		#region ================== Methods
 
 		// True to go ahead; retarget says whether the references follow
-		public static bool Confirm(IWin32Window owner, string message, string settext, RetargetPlan plan, bool multivalue, out bool retarget)
+		public static bool Confirm(IWin32Window owner, string message, string settext, RetargetPlan plan, bool multivalue, string noretarget, out bool retarget)
 		{
-			using(FieldSetConfirmForm form = new FieldSetConfirmForm(message, settext, plan, multivalue))
+			using(FieldSetConfirmForm form = new FieldSetConfirmForm(message, settext, plan, multivalue, noretarget))
 			{
 				bool ok = (form.ShowDialog(owner) == DialogResult.OK);
 				retarget = ok && form.Retarget;

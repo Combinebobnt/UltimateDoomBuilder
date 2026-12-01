@@ -231,13 +231,15 @@ namespace Builder.Tests
 			{
 				World w = new World(doom: true);
 				Sector s = w.Sector(5);
-				Sector orphan = w.Sector(8);
+				Sector untriggered = w.Sector(8);
+				Sector orphan = w.Sector(9);
 				Linedef trigger = w.Line(10, new[] { 8 }, 5);
-				w.Line(0, new int[0], 8);  // a tag without an action points nowhere
+				w.Line(0, new int[0], 8);  // no action, but Association still pairs its tag with sectors
 				MapReferenceIndex index = w.Build();
 
 				Assert.Equal("Linedef0:tag \u2192 sector tag 5", Notes(index.ReferencesTo(s)));
 				Assert.Equal(-1, index.ReferencesFrom(trigger).Single().ArgIndex);
+				Assert.Equal("Linedef1:tag \u2192 sector tag 8", Notes(index.ReferencesTo(untriggered)));
 				Assert.False(index.IsReferenced(orphan));
 			}
 		}

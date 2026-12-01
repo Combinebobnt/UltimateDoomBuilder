@@ -94,8 +94,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		private void AddLinedefReferences(Linedef l, MapQueryEnvironment env)
 		{
-			if(l.Action <= 0) return;
-			LinedefActionInfo action = env.ActionInfo(l.Action);
+			LinedefActionInfo action = (l.Action > 0 ? env.ActionInfo(l.Action) : null);
 
 			// Linedef.IsAssociatedWith: a line-to-line action's own tags point at other lines
 			if(action != null && action.LineToLineTag)
@@ -109,6 +108,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					Add(new MapReference { Referrer = l, Target = MapReferenceTarget.SectorTag, Value = tag });
 				return;
 			}
+			if(l.Action <= 0) return;
 
 			AddScriptReference(l, l.Action, l.Args, env);
 			if(action != null) AddArgReferences(l, action.Args, l.Args);

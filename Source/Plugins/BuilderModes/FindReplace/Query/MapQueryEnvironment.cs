@@ -39,10 +39,17 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		// What a field set may write in this map format
 		public bool HasThingTag = true;
+		public bool HasLinedefTag = true;
 		public bool HasActionArgs = true;
 		public bool IsUdmf = true;
 		public int MinArgument = int.MinValue;
 		public int MaxArgument = int.MaxValue;
+		public int MinAction = 0;
+		public int MaxAction = int.MaxValue;
+		public int MinEffect = 0;
+		public int MaxEffect = int.MaxValue;
+		public int MinThingAngle = int.MinValue;
+		public int MaxThingAngle = int.MaxValue;
 		public Func<MapQueryKind, string, bool> FlagExists = delegate { return true; };
 
 		// The configured UniversalType of a UDMF field on this kind, or -1 when the config doesn't list it
@@ -77,10 +84,17 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			env.ScriptNumberExists = General.Map.ScriptNumberExists;
 			env.ScriptNameExists = General.Map.ScriptNameExists;
 			env.HasThingTag = General.Map.FormatInterface.HasThingTag;
+			env.HasLinedefTag = General.Map.FormatInterface.HasLinedefTag;
 			env.HasActionArgs = General.Map.FormatInterface.HasActionArgs;
 			env.IsUdmf = General.Map.UDMF;
 			env.MinArgument = General.Map.FormatInterface.MinArgument;
 			env.MaxArgument = General.Map.FormatInterface.MaxArgument;
+			env.MinAction = General.Map.FormatInterface.MinAction;
+			env.MaxAction = General.Map.FormatInterface.MaxAction;
+			env.MinEffect = General.Map.FormatInterface.MinEffect;
+			env.MaxEffect = General.Map.FormatInterface.MaxEffect;
+			env.MinThingAngle = General.Map.FormatInterface.MinThingAngle;
+			env.MaxThingAngle = General.Map.FormatInterface.MaxThingAngle;
 			env.FlagExists = delegate(MapQueryKind kind, string flag)
 			{
 				switch(kind)

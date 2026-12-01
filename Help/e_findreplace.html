@@ -42,7 +42,7 @@
 	<ul>
 		<li><b>Check all</b> and <b>Check none</b> tick or untick every row.</li>
 		<li><b>Go to</b> centres the map on the highlighted row. Double-clicking a row does the same.</li>
-		<li><b>Edit...</b> opens the properties of the ticked elements. Right-clicking a row does the same.</li>
+		<li><b>Edit...</b> opens the properties of the ticked elements. Right-clicking a ticked row does the same; right-clicking an unticked row edits only that row.</li>
 		<li><b>Select on map</b> leaves the mode with the ticked elements selected in their own editing mode. With several kinds ticked, the kind with the most rows wins and the others are dropped.</li>
 		<li><b>Delete things</b> deletes the ticked things as one undo step. Delete sectors, linedefs and vertices in their own mode: Select on map, then delete them there.</li>
 		<li><b>Export CSV...</b> saves the ticked rows with their main properties.</li>
@@ -53,9 +53,9 @@
 	<p>
 		The row at the bottom of the results sets one property on every ticked row. Pick what to set (the choices follow the kind of the ticked rows), the flag, argument, texture part or UDMF field where it needs one, and the new value, then click <b>Set...</b>. A list of numbers gives each element one of them, picked at random. Rows that can't take the value, for example a tag outside the map format's range, are left alone and the Note column says why. Changing a thing's type keeps the thing, so its thing tag and whatever points at it stay as they were. On elements with several tags, setting the tag replaces only the first.<br />
 		<br />
-		Setting a tag or thing tag can also retarget what points at the old value, so doors and switches keep working. Retargeting only follows a value when every element holding it is being changed; references to a value that other elements still hold are skipped, and <b>Show skipped</b> lists them. References inside script text are not checked. Retargeting needs a single new value.<br />
+		Setting a tag or thing tag can also retarget what points at the old value, so doors and switches keep working. Retargeting only follows a value when every element holding it is being changed; references to a value that other elements still hold are skipped, and <b>Show skipped</b> lists them. References inside script text are not checked. Retargeting needs a single new value other than 0, and one that fits an action argument when an argument points at the old value.<br />
 		<br />
-		A set, with its retargeting, is one undo step. After it the list is refreshed: a query runs again, keeping your ticks.
+		A set, with its retargeting, is one undo step. After it the list is refreshed: a Query tab list runs the query that made it again, keeping your ticks, so rows that no longer match drop out.
 	</p>
 
 	<h2>Undo</h2>

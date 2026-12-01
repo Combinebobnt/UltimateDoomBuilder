@@ -853,7 +853,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private string ValueTitle(ThingsFilterRule r)
 		{
 			if(!ThingsFilterRule.UsesValue(r.Subject, r.Operator)) return "";
-			if(r.Subject == ThingsFilterRuleSubject.Category)
+			if(r.Subject == ThingsFilterRuleSubject.Category && r.Operator != ThingsFilterRuleOperator.Regex)
 			{
 				ThingCategoryData data = FindCategory(r.Value);
 				string title = (data != null ? data.FullName : r.Value);
@@ -929,8 +929,17 @@ namespace CodeImp.DoomBuilder.Windows
 				ruleoperator.Items.Add(new RuleItem(o, ThingsFilterRule.OperatorTitle(r.Subject, o)));
 			ruleoperator.SelectedIndex = FindItem(ruleoperator, r.Operator);
 
-			// Value editor
-			bool category = (r.Subject == ThingsFilterRuleSubject.Category);
+			ShowValueEditor(r);
+
+			string error = f.RuleError(r, DialogContext());
+			ruleerror.Text = (error ?? "");
+			settingrule = false;
+		}
+
+		// Category picks from a list, except a regex, which is typed and ignores subcategories
+		private void ShowValueEditor(ThingsFilterRule r)
+		{
+			bool category = (r.Subject == ThingsFilterRuleSubject.Category && r.Operator != ThingsFilterRuleOperator.Regex);
 			rulevaluecategory.Visible = category;
 			rulesubcategories.Visible = category;
 			rulevaluetext.Visible = !category;
@@ -946,10 +955,6 @@ namespace CodeImp.DoomBuilder.Windows
 				if(rulevaluetext.Text != r.Value) rulevaluetext.Text = r.Value;
 				rulevaluetext.Enabled = ThingsFilterRule.UsesValue(r.Subject, r.Operator);
 			}
-
-			string error = f.RuleError(r, DialogContext());
-			ruleerror.Text = (error ?? "");
-			settingrule = false;
 		}
 
 		private List<RuleItem> KeyItems(ThingsFilter f, ThingsFilterRuleSubject subject)
@@ -1093,7 +1098,9 @@ namespace CodeImp.DoomBuilder.Windows
 			RuleItem item = ruleoperator.SelectedItem as RuleItem;
 			if(settingrule || r == null || item == null) return;
 			r.Operator = (ThingsFilterRuleOperator)item.Value;
-			rulevaluetext.Enabled = ThingsFilterRule.UsesValue(r.Subject, r.Operator);
+			settingrule = true;
+			ShowValueEditor(r);
+			settingrule = false;
 			RuleChanged();
 		}
 
