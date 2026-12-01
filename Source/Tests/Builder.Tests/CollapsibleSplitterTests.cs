@@ -59,5 +59,27 @@ namespace Builder.Tests
 
 		[Fact]
 		public void HorizontalCollapseRestoresSize() { Check(Orientation.Horizontal); }
+
+		// Older builds saved just the splitter width while collapsed on Mono
+		[Fact]
+		public void TinySavedSizeRestoresAtMinimum()
+		{
+			using(Form form = new Form { ClientSize = new Size(600, 400), StartPosition = FormStartPosition.Manual })
+			{
+				CollapsibleSplitContainer splitter = new CollapsibleSplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel2 };
+				splitter.Panel2MinSize = 100;
+				splitter.SetSizes();
+				form.Controls.Add(splitter);
+				form.Show();
+				splitter.IsCollapsed = true;
+				splitter.SplitPosition = 8;
+
+				ClickHandle(splitter);
+				string state = "distance=" + splitter.SplitterDistance + " panel2=" + splitter.Panel2.Bounds;
+				Assert.True(splitter.Panel2.Visible, "click did not restore: " + state);
+				Assert.True(splitter.SplitterDistance <= 600 - ((SplitContainer)splitter).SplitterWidth - 100, "panel2 squeezed: " + state);
+				Assert.True(splitter.Panel2.Right <= 600, "panel2 off the control: " + state);
+			}
+		}
 	}
 }
