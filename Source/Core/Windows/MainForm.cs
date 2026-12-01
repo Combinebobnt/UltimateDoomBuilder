@@ -3902,6 +3902,7 @@ namespace CodeImp.DoomBuilder.Windows
 			separatortoolsscreenshots.Visible = enabled;
 			itemtestmap.Visible = enabled;
 			itembakelightmaps.Visible = (enabled && General.Map.Config.LightmapBaking);
+			itemgeneratedtextures.Visible = enabled;
 
 			bool supported = (enabled && !string.IsNullOrEmpty(General.Map.Config.DecorateGames));
 			itemReloadGldefs.Visible = supported;
@@ -3911,6 +3912,13 @@ namespace CodeImp.DoomBuilder.Windows
 		}
 		
 		// Errors and Warnings
+		[BeginAction("managegeneratedtextures")]
+		internal void ShowGeneratedTextures()
+		{
+			if(General.Map == null) return;
+			using(GeneratedTexturesForm form = new GeneratedTexturesForm()) form.ShowDialog(this);
+		}
+
 		[BeginAction("showerrors")]
 		internal void ShowErrors()
 		{

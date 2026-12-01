@@ -1,0 +1,155 @@
+#region ================== Namespaces
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using CodeImp.DoomBuilder.Map;
+
+#endregion
+
+namespace CodeImp.DoomBuilder.Data
+{
+	internal enum GeneratedEntryState { Current, Stale, SourceMissing, NotChecked }
+
+	// What the manager knows about one entry right now
+	internal sealed class GeneratedEntryStatus
+	{
+		internal GeneratedEntry Entry;
+		internal GeneratedEntryState State;
+		// Why it's stale, missing or not checked
+		internal string Reason;
+		// The open map uses it, or its undo/redo history mentions it
+		internal bool UsedByOpenMap;
+		internal bool InHistory;
+
+		internal bool IsUnused { get { return Entry.Users.Count == 0 && !UsedByOpenMap && !InHistory; } }
+	}
+
+	// Users, unused and stale entries of a generated pack's manifest
+	internal static class GeneratedTexturesBookkeeping
+	{
+		#region ================== Users
+
+		// Every texture and flat name the map shows, uppercase
+		internal static HashSet<string> UsedNames(MapSet map)
+		{
+			HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			if(map == null) return names;
+			foreach(Sector s in map.Sectors)
+			{
+				names.Add(s.FloorTexture);
+				names.Add(s.CeilTexture);
+			}
+			foreach(Sidedef sd in map.Sidedefs)
+			{
+				names.Add(sd.HighTexture);
+				names.Add(sd.MiddleTexture);
+				names.Add(sd.LowTexture);
+			}
+			return names;
+		}
+
+		// Makes user a user of exactly the entries it uses; returns true when anything changed
+		internal static bool SetUsers(GeneratedManifest manifest, GeneratedUser user, ICollection<string> used)
+		{
+			bool changed = false;
+			foreach(GeneratedEntry entry in manifest.Entries)
+			{
+				if(used.Contains(entry.Name)) changed |= entry.AddUser(user);
+				else changed |= entry.Users.Remove(user);
+			}
+			return changed;
+		}
+
+		#endregion
+
+		#region ================== Remove Unused
+
+		internal static List<GeneratedEntry> Unused(IEnumerable<GeneratedEntryStatus> statuses)
+		{
+			return statuses.Where(s => s.IsUnused).Select(s => s.Entry).ToList();
+		}
+
+		// Drops the entries and retires their names, so no later recipe gets them
+		internal static void Remove(GeneratedManifest manifest, IEnumerable<string> names)
+		{
+			foreach(string name in names.ToList())
+			{
+				GeneratedEntry entry = manifest.Find(name);
+				if(entry == null) continue;
+				manifest.Entries.Remove(entry);
+				manifest.Retired.Add(entry.Name);
+			}
+		}
+
+		// Which of names appear in an undo snapshot's data. Its string table holds every name it records, so a
+		// plain byte search over-reports at worst, which only keeps an entry.
+		internal static void FindNames(byte[] data, IEnumerable<string> names, HashSet<string> found)
+		{
+			if(data == null) return;
+			foreach(string name in names)
+				if(!found.Contains(name) && Contains(data, name)) found.Add(name);
+		}
+
+		private static bool Contains(byte[] data, string name)
+		{
+			int n = name.Length;
+			if(n == 0) return false;
+			for(int i = 0; i + n <= data.Length; i++)
+			{
+				int k = 0;
+				while(k < n && Upper(data[i + k]) == Upper((byte)name[k])) k++;
+				if(k == n) return true;
+			}
+			return false;
+		}
+
+		private static byte Upper(byte b) { return b >= 'a' && b <= 'z' ? (byte)(b - 32) : b; }
+
+		#endregion
+
+		#region ================== Stale
+
+		// sourcehash is the source's current hash, or null when it isn't loaded. rawsource: the source is a raw
+		// Doom flat, whose indices are copied, so only a quantized bake depends on the palette.
+		internal static GeneratedEntryState Staleness(GeneratedEntry entry, string sourcehash, bool rawsource, string palettehash, out string reason)
+		{
+			reason = null;
+			if(sourcehash == null)
+			{
+				reason = entry.Recipe.SourceName + " isn't loaded";
+				return GeneratedEntryState.SourceMissing;
+			}
+			if(!string.Equals(sourcehash, entry.SourceHash, StringComparison.OrdinalIgnoreCase))
+			{
+				reason = entry.Recipe.SourceName + " changed";
+				return GeneratedEntryState.Stale;
+			}
+			bool quantized = !rawsource && entry.Recipe.Format != GeneratedOutputFormat.ZDoom;
+			if(quantized && !string.Equals(palettehash ?? string.Empty, entry.PaletteHash ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+			{
+				reason = "the palette changed";
+				return GeneratedEntryState.Stale;
+			}
+			return GeneratedEntryState.Current;
+		}
+
+		// The recipe as text for the list: "rotated 90, mirrored, offset 13,0"
+		internal static string DescribeRecipe(GeneratedRecipe recipe)
+		{
+			List<string> parts = new List<string>();
+			if(recipe.Orientation.Rotation != 0) parts.Add("turned " + (recipe.Orientation.Rotation * 90));
+			if(recipe.Orientation.Mirror) parts.Add("mirrored");
+			if(recipe.OffsetX != 0 || recipe.OffsetY != 0) parts.Add("offset " + recipe.OffsetX + "," + recipe.OffsetY);
+			if(parts.Count == 0) parts.Add("copy");
+			return string.Join(", ", parts) + " (" + GeneratedFormats.Name(recipe.Format) + ")";
+		}
+
+		internal static string DescribeUsers(GeneratedEntry entry, GeneratedUser openmap)
+		{
+			return string.Join("; ", entry.Users.Select(u => System.IO.Path.GetFileName(u.File) + ":" + u.Map + (u.Equals(openmap) ? " (this map)" : "")));
+		}
+
+		#endregion
+	}
+}

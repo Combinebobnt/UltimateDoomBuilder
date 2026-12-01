@@ -1530,6 +1530,9 @@ namespace CodeImp.DoomBuilder
 					ReloadResources(true, false);
 				}
 
+				// The saved map now uses exactly the generated textures it shows
+				AlignedFlatBaker.UpdateUsersAfterSave();
+
 				try 
 				{
 					// Open or create the map settings

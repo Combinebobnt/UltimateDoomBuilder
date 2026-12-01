@@ -639,6 +639,24 @@ namespace CodeImp.DoomBuilder.Editing
 			return list;
 		}
 		
+		// Which of names any undo, redo or stashed branch level records, so removing them couldn't break an undo
+		internal HashSet<string> NamesInHistory(ICollection<string> names)
+		{
+			HashSet<string> found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			List<UndoSnapshot> levels = GetUndoList();
+			levels.AddRange(GetRedoList());
+			lock(branch)
+			{
+				for(int i = 0; i < branch.Count; i++) levels.Add(branch[i]);
+			}
+			foreach(UndoSnapshot level in levels)
+			{
+				if(found.Count == names.Count) break;
+				Data.GeneratedTexturesBookkeeping.FindNames(level.CopyData(), names, found);
+			}
+			return found;
+		}
+
 		// This makes a list of the redo levels in order they will be undone
 		public List<UndoSnapshot> GetRedoList()
 		{

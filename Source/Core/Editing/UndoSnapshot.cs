@@ -100,6 +100,19 @@ namespace CodeImp.DoomBuilder.Editing
 			}
 		}
 		
+		// A copy of the recorded data, read without moving the snapshot between memory and disk
+		internal byte[] CopyData()
+		{
+			lock(this)
+			{
+				if(isdisposed) return null;
+				if(!isondisk) return recstream != null ? recstream.ToArray() : null;
+				using(MemoryStream instream = new MemoryStream(File.ReadAllBytes(filename)))
+				using(MemoryStream outstream = SharpCompressHelper.DecompressStream(instream))
+					return outstream.ToArray();
+			}
+		}
+
 		// This moves the snapshot from memory to harddisk
 		internal void WriteToFile()
 		{

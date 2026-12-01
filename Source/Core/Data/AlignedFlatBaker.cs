@@ -246,23 +246,7 @@ namespace CodeImp.DoomBuilder.Data
 				&& MaterialEditing.SamePath(MaterialEditing.FullPath(General.Map.Options.GeneratedTextures.PackPath), pack.Path)
 				&& General.Map.Data.IsLoadedResource(pack.Path)) return true;
 
-			bool suspended = General.Map.Data.SuspendReader(pack.Path);
-			bool wrote = false;
-			try
-			{
-				pack.Write(manifest, lumps.Values);
-				wrote = true;
-			}
-			catch(Exception e) when(e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is InvalidOperationException)
-			{
-				error = "The generated texture pack wasn't written: " + e.Message;
-				return false;
-			}
-			finally
-			{
-				// A false SuspendReader already restarted the loader
-				if(!wrote && suspended) General.Map.Data.ResumeReader(pack.Path);
-			}
+			if(!WritePack(pack, manifest, lumps.Values, out error)) return false;
 			General.WriteLogLine("Wrote " + lumps.Count + " generated flat(s) to \"" + pack.Path + "\"");
 
 			General.Map.Options.GeneratedTextures.PackPath = pack.Path;
@@ -292,6 +276,136 @@ namespace CodeImp.DoomBuilder.Data
 			request.PanX = panx;
 			request.PanY = pany;
 			return square;
+		}
+
+		// One pack write with its reader suspended; the caller reloads the changed resources after a true
+		private static bool WritePack(GeneratedPack pack, GeneratedManifest manifest, IEnumerable<GeneratedLump> lumps, out string error)
+		{
+			error = null;
+			bool suspended = General.Map.Data.SuspendReader(pack.Path);
+			bool wrote = false;
+			try
+			{
+				pack.Write(manifest, lumps);
+				wrote = true;
+				return true;
+			}
+			catch(Exception e) when(e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is InvalidOperationException)
+			{
+				error = "The generated texture pack wasn't written: " + e.Message;
+				return false;
+			}
+			finally
+			{
+				// A false SuspendReader already restarted the loader
+				if(!wrote && suspended) General.Map.Data.ResumeReader(pack.Path);
+			}
+		}
+
+		#endregion
+
+		#region ================== Manager
+
+		// The map's pack as it is on disk, or null when it has none yet
+		internal static GeneratedPack OpenMapPack()
+		{
+			return HasPack ? OpenForRead(General.Map.Options.GeneratedTextures.PackPath) : null;
+		}
+
+		internal static GeneratedUser OpenMapUser { get { return new GeneratedUser(General.Map.FilePathName, General.Map.Options.CurrentName); } }
+
+		// Each entry's state against the loaded sources, the open map and its undo history
+		internal static List<GeneratedEntryStatus> Statuses(GeneratedPack pack)
+		{
+			List<GeneratedEntryStatus> result = new List<GeneratedEntryStatus>();
+			HashSet<string> used = GeneratedTexturesBookkeeping.UsedNames(General.Map.Map);
+			List<string> names = pack.Manifest.Entries.Select(e => e.Name).ToList();
+			HashSet<string> history = General.Map.UndoRedo.NamesInHistory(names);
+			string palettehash = GeneratedManifest.PaletteHash(General.Map.Data.Palette);
+			foreach(GeneratedEntry entry in pack.Manifest.Entries.OrderBy(e => e.Name, StringComparer.Ordinal))
+			{
+				GeneratedEntryStatus status = new GeneratedEntryStatus { Entry = entry, UsedByOpenMap = used.Contains(entry.Name), InHistory = history.Contains(entry.Name) };
+				if(entry.Kind != GeneratedEntryKind.Flat || entry.Recipe.SourceKind != GeneratedEntryKind.Flat)
+				{
+					status.State = GeneratedEntryState.NotChecked;
+					status.Reason = "only flats are checked";
+				}
+				else
+				{
+					string error;
+					FlatSource source = LoadSource(entry.Recipe.SourceName, out error);
+					status.State = GeneratedTexturesBookkeeping.Staleness(entry, source == null ? null : source.Hash, source != null && source.Indices != null, palettehash, out status.Reason);
+					if(source == null && error != null) status.Reason = error;
+				}
+				result.Add(status);
+			}
+			return result;
+		}
+
+		// Drops the named entries and their lumps, retiring the names
+		internal static bool RemoveEntries(GeneratedPack pack, ICollection<string> names, out string error)
+		{
+			if(!pack.IsWritable) { error = pack.ReadOnlyReason; return false; }
+			GeneratedManifest manifest = GeneratedManifest.Parse(pack.Manifest.ToText());
+			GeneratedTexturesBookkeeping.Remove(manifest, names);
+			if(!WritePack(pack, manifest, null, out error)) return false;
+			General.WriteLogLine("Removed " + names.Count + " unused generated texture(s) from \"" + pack.Path + "\"");
+			General.Map.ReloadChangedResources();
+			return true;
+		}
+
+		// Rebakes the named flats from their recipes and current sources. A refused one fails the whole write.
+		internal static bool Regenerate(GeneratedPack pack, ICollection<string> names, out string error)
+		{
+			if(!pack.IsWritable) { error = pack.ReadOnlyReason; return false; }
+			GeneratedManifest manifest = GeneratedManifest.Parse(pack.Manifest.ToText());
+			string palettehash = GeneratedManifest.PaletteHash(General.Map.Data.Palette);
+			List<GeneratedLump> lumps = new List<GeneratedLump>();
+			foreach(string name in names)
+			{
+				GeneratedEntry entry = manifest.Find(name);
+				if(entry == null || entry.Kind != GeneratedEntryKind.Flat) continue;
+				FlatSource source = LoadSource(entry.Recipe.SourceName, out error);
+				if(source == null) { error = name + ": " + error; return false; }
+				BakedFlat baked = Bake(source, new FlatTransform(entry.Recipe.Orientation, entry.Recipe.OffsetX, entry.Recipe.OffsetY), entry.Recipe.Format, out error);
+				if(baked == null) { error = name + ": " + error; return false; }
+				if(!baked.Recipe.Equals(entry.Recipe))
+				{
+					GeneratedEntry other = manifest.FindByRecipe(baked.Recipe);
+					if(other != null) { error = name + ": its source changed size, and the result would equal " + other.Name + "."; return false; }
+					entry.Recipe = baked.Recipe;
+				}
+				entry.SourceHash = baked.SourceHash;
+				entry.PaletteHash = palettehash;
+				lumps.Add(new GeneratedLump(entry.Name, GeneratedNamespace.Flats, baked.Lump));
+			}
+			error = null;
+			if(lumps.Count == 0) return true;
+			if(!WritePack(pack, manifest, lumps, out error)) return false;
+			General.WriteLogLine("Regenerated " + lumps.Count + " generated flat(s) in \"" + pack.Path + "\"");
+			General.Map.ReloadChangedResources();
+			return true;
+		}
+
+		// After a save into a file: the saved map becomes a user of exactly the entries it shows. Writes only on a
+		// change, and a failure is a warning, never a failed save.
+		internal static void UpdateUsersAfterSave()
+		{
+			GeneratedPack pack;
+			try { pack = OpenMapPack(); }
+			catch(Exception e) when(e is IOException || e is UnauthorizedAccessException) { pack = null; }
+			if(pack == null || !pack.Exists || !pack.IsWritable || !General.Map.Data.IsLoadedResource(pack.Path)) return;
+
+			GeneratedManifest manifest = GeneratedManifest.Parse(pack.Manifest.ToText());
+			if(!GeneratedTexturesBookkeeping.SetUsers(manifest, OpenMapUser, GeneratedTexturesBookkeeping.UsedNames(General.Map.Map))) return;
+			string error;
+			if(!WritePack(pack, manifest, null, out error))
+			{
+				General.ErrorLogger.Add(ErrorType.Warning, "Generated texture users weren't updated. " + error);
+				return;
+			}
+			General.WriteLogLine("Updated the generated texture users of \"" + pack.Path + "\"");
+			General.Map.ReloadChangedResources();
 		}
 
 		#endregion
@@ -370,7 +484,12 @@ namespace CodeImp.DoomBuilder.Data
 		private static BakedFlat Bake(FlatSource source, AlignedFlatRequest request, GeneratedOutputFormat format, out string error)
 		{
 			FlatTransform transform = FlatTransform.FromSettings(request.QuarterTurns, request.MirrorX, request.MirrorY, request.PanX, request.PanY);
-			transform = transform.After(source.Base).Normalized(source.Width, source.Height);
+			return Bake(source, transform.After(source.Base), format, out error);
+		}
+
+		private static BakedFlat Bake(FlatSource source, FlatTransform transform, GeneratedOutputFormat format, out string error)
+		{
+			transform = transform.Normalized(source.Width, source.Height);
 
 			BakedFlat baked = new BakedFlat { SourceHash = source.Hash };
 			byte[] indices = null;
