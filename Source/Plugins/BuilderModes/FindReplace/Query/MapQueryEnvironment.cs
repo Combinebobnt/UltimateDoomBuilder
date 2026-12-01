@@ -31,6 +31,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public int MinThingType = 0;
 		public int MaxThingType = int.MaxValue;
 
+		// Doom format: a linedef's tag points at sectors (GameConfiguration.LineTagIndicatesSectors)
+		public bool LineTagIndicatesSectors;
+		public Func<int, bool> IsScriptSpecial = delegate(int action) { return Array.IndexOf(GZBuilder.GZGeneral.ACS_SPECIALS, action) >= 0; };
+		public Func<int, bool> ScriptNumberExists = delegate { return false; };
+		public Func<string, bool> ScriptNameExists = delegate { return false; };
+
 		#endregion
 
 		#region ================== Methods
@@ -56,6 +62,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			env.MaxTag = General.Map.FormatInterface.MaxTag;
 			env.MinThingType = General.Map.FormatInterface.MinThingType;
 			env.MaxThingType = General.Map.FormatInterface.MaxThingType;
+			env.LineTagIndicatesSectors = General.Map.Config.LineTagIndicatesSectors;
+			env.ScriptNumberExists = General.Map.ScriptNumberExists;
+			env.ScriptNameExists = General.Map.ScriptNameExists;
 			return env;
 		}
 

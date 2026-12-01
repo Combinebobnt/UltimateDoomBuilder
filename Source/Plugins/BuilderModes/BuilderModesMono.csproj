@@ -161,6 +161,7 @@
     <Compile Include="FindReplace\Query\MapQuery.cs" />
     <Compile Include="FindReplace\Query\MapQueryEnvironment.cs" />
     <Compile Include="FindReplace\Query\MapQueryRule.cs" />
+    <Compile Include="FindReplace\Query\MapReferenceIndex.cs" />
     <Compile Include="FindReplace\Query\MapQuerySubjects.cs" />
     <Compile Include="FindReplace\FindSectorTags.cs" />
     <Compile Include="FindReplace\FindSectorUDMFField.cs" />

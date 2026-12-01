@@ -47,7 +47,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public MapQuery Query { get { return query; } }
 		public event EventHandler QueryChanged;
 
-		private int RuleCount { get { return (query.Kind == MapQueryKind.Things ? query.ThingRules.Count : query.Rules.Count); } }
+		private int RuleCount { get { return (query.Kind == MapQueryKind.Things ? query.ThingRules.Count : 0) + query.Rules.Count; } }
 		private int SelectedIndex { get { return (grid.SelectedRows.Count > 0 ? grid.SelectedRows[0].Index : -1); } }
 
 		#endregion
@@ -89,7 +89,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			grid = new DataGridView();
 			grid.Location = new Point(0, 57);
 			grid.Size = new Size(356, 108);
-			grid.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
+			grid.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
 			grid.AllowUserToAddRows = false;
 			grid.AllowUserToDeleteRows = false;
 			grid.AllowUserToResizeRows = false;
@@ -105,28 +105,30 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			grid.Columns.Add("operator", "Operator");
 			grid.Columns.Add("value", "Value");
 			foreach(DataGridViewColumn c in grid.Columns) c.SortMode = DataGridViewColumnSortMode.NotSortable;
+			grid.Columns[1].FillWeight = 60;
+			grid.Columns[2].FillWeight = 130;
 			grid.SelectionChanged += delegate { if(!settingup) LoadEditor(); };
 			Controls.Add(grid);
 
 			subjectcombo = MakeCombo(0, 170, 124, ComboBoxStyle.DropDownList);
-			subjectcombo.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
+			subjectcombo.Anchor = AnchorStyles.Top | AnchorStyles.Left;
 			subjectcombo.SelectedIndexChanged += subjectcombo_SelectedIndexChanged;
 			keycombo = MakeCombo(128, 170, 100, ComboBoxStyle.DropDownList);
-			keycombo.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
+			keycombo.Anchor = AnchorStyles.Top | AnchorStyles.Left;
 			keycombo.SelectedIndexChanged += delegate { KeyEdited(); };
 			keycombo.TextUpdate += delegate { KeyEdited(); };
 			operatorcombo = MakeCombo(232, 170, 124, ComboBoxStyle.DropDownList);
-			operatorcombo.Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+			operatorcombo.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
 			operatorcombo.SelectedIndexChanged += operatorcombo_SelectedIndexChanged;
 
 			valuecombo = MakeCombo(0, 197, 326, ComboBoxStyle.DropDown);
-			valuecombo.Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+			valuecombo.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
 			valuecombo.TextChanged += delegate { ValueEdited(); };
 			tooltip.SetToolTip(valuecombo, "Numbers: a list with ranges, like 3001-3006, 9. Text: case-insensitive.");
 			browsebutton = new Button();
 			browsebutton.Location = new Point(330, 196);
 			browsebutton.Size = new Size(26, 23);
-			browsebutton.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
+			browsebutton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
 			browsebutton.Text = "...";
 			browsebutton.UseVisualStyleBackColor = true;
 			browsebutton.Click += browsebutton_Click;
@@ -140,10 +142,29 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			errorlabel = new Label();
 			errorlabel.Location = new Point(162, 224);
 			errorlabel.Size = new Size(194, 32);
-			errorlabel.Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+			errorlabel.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
 			errorlabel.ForeColor = UITheme.Pick(Color.Red, UITheme.DarkWarningText);
 			Controls.Add(errorlabel);
 			ResumeLayout(false);
+		}
+
+		// Rows stack up from the bottom by their real heights and the grid takes what's left; with
+		// bottom anchors, Mono let the grid grow over the edit row
+		protected override void OnLayout(LayoutEventArgs e)
+		{
+			base.OnLayout(e);
+			if(grid == null) return;
+			const int gap = 4;
+			int y = ClientSize.Height - addbutton.Height;
+			addbutton.Top = removebutton.Top = y;
+			errorlabel.Top = y - 2;
+			errorlabel.Height = addbutton.Height + 7;
+			y -= gap + Math.Max(valuecombo.Height, browsebutton.Height);
+			valuecombo.Top = y;
+			browsebutton.Top = y + (valuecombo.Height - browsebutton.Height) / 2;
+			y -= gap + subjectcombo.Height;
+			subjectcombo.Top = keycombo.Top = operatorcombo.Top = y;
+			grid.Height = Math.Max(48, y - gap - grid.Top);
 		}
 
 		private Label MakeLabel(string text, int x, int y)
@@ -171,7 +192,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			Button b = new Button();
 			b.Location = new Point(x, y);
 			b.Size = new Size(76, 25);
-			b.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
+			b.Anchor = AnchorStyles.Top | AnchorStyles.Left;
 			b.Text = text;
 			b.UseVisualStyleBackColor = true;
 			Controls.Add(b);
@@ -182,47 +203,60 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		#region ================== Rule access
 
-		// Thing rules and other rules share the editor through these
-		private object SubjectOf(int i) { return (query.Kind == MapQueryKind.Things ? (object)query.ThingRules[i].Subject : query.Rules[i].Subject); }
-		private ThingsFilterRuleOperator OperatorOf(int i) { return (query.Kind == MapQueryKind.Things ? query.ThingRules[i].Operator : query.Rules[i].Operator); }
-		private string KeyOf(int i) { return (query.Kind == MapQueryKind.Things ? query.ThingRules[i].Key : query.Rules[i].Key); }
-		private string ValueOf(int i) { return (query.Kind == MapQueryKind.Things ? query.ThingRules[i].Value : query.Rules[i].Value); }
+		// Thing rules and other rules share the editor through these. A thing query lists its
+		// ThingsFilterRules first, then its reference rules
+		private bool IsThingRow(int i) { return (query.Kind == MapQueryKind.Things && i < query.ThingRules.Count); }
+		private int OtherIndex(int i) { return (query.Kind == MapQueryKind.Things ? i - query.ThingRules.Count : i); }
+		private object SubjectOf(int i) { return (IsThingRow(i) ? (object)query.ThingRules[i].Subject : query.Rules[OtherIndex(i)].Subject); }
+		private ThingsFilterRuleOperator OperatorOf(int i) { return (IsThingRow(i) ? query.ThingRules[i].Operator : query.Rules[OtherIndex(i)].Operator); }
+		private string KeyOf(int i) { return (IsThingRow(i) ? query.ThingRules[i].Key : query.Rules[OtherIndex(i)].Key); }
+		private string ValueOf(int i) { return (IsThingRow(i) ? query.ThingRules[i].Value : query.Rules[OtherIndex(i)].Value); }
 
-		private void SetSubject(int i, object s)
+		// Moving a thing rule to a reference subject (or back) moves it between the lists; returns its new row
+		private int SetSubject(int i, object s)
 		{
-			if(query.Kind == MapQueryKind.Things) query.ThingRules[i].Subject = (ThingsFilterRuleSubject)s;
-			else query.Rules[i].Subject = (MapQuerySubject)s;
+			if(IsThingRow(i) && s is ThingsFilterRuleSubject) { query.ThingRules[i].Subject = (ThingsFilterRuleSubject)s; return i; }
+			if(!IsThingRow(i) && s is MapQuerySubject) { query.Rules[OtherIndex(i)].Subject = (MapQuerySubject)s; return i; }
+
+			string value = ValueOf(i);
+			if(IsThingRow(i))
+			{
+				query.ThingRules.RemoveAt(i);
+				query.Rules.Add(new MapQueryRule((MapQuerySubject)s, MapQuerySubjects.OperatorsFor((MapQuerySubject)s)[0], "", value));
+				return RuleCount - 1;
+			}
+			query.Rules.RemoveAt(OtherIndex(i));
+			ThingsFilterRuleSubject ts = (ThingsFilterRuleSubject)s;
+			query.ThingRules.Add(new ThingsFilterRule(ts, ThingsFilterRule.OperatorsFor(ts)[0], "", value));
+			return query.ThingRules.Count - 1;
 		}
 
 		private void SetOperator(int i, ThingsFilterRuleOperator o)
 		{
-			if(query.Kind == MapQueryKind.Things) query.ThingRules[i].Operator = o;
-			else query.Rules[i].Operator = o;
+			if(IsThingRow(i)) query.ThingRules[i].Operator = o;
+			else query.Rules[OtherIndex(i)].Operator = o;
 		}
 
 		private void SetKey(int i, string k)
 		{
-			if(query.Kind == MapQueryKind.Things) query.ThingRules[i].Key = k;
-			else query.Rules[i].Key = k;
+			if(IsThingRow(i)) query.ThingRules[i].Key = k;
+			else query.Rules[OtherIndex(i)].Key = k;
 		}
 
 		private void SetValue(int i, string v)
 		{
-			if(query.Kind == MapQueryKind.Things) query.ThingRules[i].Value = v;
-			else query.Rules[i].Value = v;
+			if(IsThingRow(i)) query.ThingRules[i].Value = v;
+			else query.Rules[OtherIndex(i)].Value = v;
 		}
 
 		private IEnumerable<Item> Subjects()
 		{
 			if(query.Kind == MapQueryKind.Things)
-			{
 				foreach(ThingsFilterRuleSubject s in ThingsFilterRule.AllSubjects) yield return new Item(s, ThingsFilterRule.SubjectTitle(s));
-			}
-			else
-			{
-				foreach(MapQuerySubject s in MapQuerySubjects.SubjectsFor(query.Kind)) yield return new Item(s, MapQuerySubjects.SubjectTitle(s));
-			}
+			foreach(MapQuerySubject s in MapQuerySubjects.SubjectsFor(query.Kind)) yield return new Item(s, MapQuerySubjects.SubjectTitle(s));
 		}
+
+		private const string ScriptTextHint = "References in script text, like Thing_Activate(5) in ACS, aren't seen";
 
 		private string SubjectTitle(object s)
 		{
@@ -284,6 +318,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					case MapQuerySubject.BackTexture:
 						foreach(string slot in MapQuerySubjects.TextureSlots) items.Add(new Item(slot, slot));
 						break;
+					case MapQuerySubject.References:
+						foreach(string slot in MapQuerySubjects.TargetSlots) items.Add(new Item(slot, slot));
+						break;
 				}
 			}
 			if(flags != null)
@@ -301,13 +338,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		private string RuleError(int i)
 		{
-			if(query.Kind != MapQueryKind.Things) return query.Rules[i].ErrorFor(query.Kind);
+			if(!IsThingRow(i)) return query.Rules[OtherIndex(i)].ErrorFor(query.Kind);
 			return new ThingsRuleSet(query.ThingRules, query.MatchMode, ThingsRuleSet.CurrentMapFilters).RuleError(query.ThingRules[i]);
 		}
 
 		private bool RuleSkipped(int i)
 		{
-			if(query.Kind != MapQueryKind.Things) return false;
+			if(!IsThingRow(i)) return false;
 			return !new ThingsRuleSet(query.ThingRules, query.MatchMode, ThingsRuleSet.CurrentMapFilters).IsAvailable(query.ThingRules[i]);
 		}
 
@@ -355,7 +392,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				row.Cells[3].Value = (UsesValue(s, o) ? ValueOf(i) : "");
 
 				string error = RuleError(i);
-				string tip = "";
+				string tip = (s is MapQuerySubject && MapQuerySubjects.NeedsReferences((MapQuerySubject)s) ? ScriptTextHint : "");
 				Color color = SystemColors.WindowText;
 				if(RuleSkipped(i))
 				{
@@ -404,6 +441,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			object s = SubjectOf(i);
 			subjectcombo.SelectedIndex = FindItem(subjectcombo, s);
+			tooltip.SetToolTip(subjectcombo, (s is MapQuerySubject && MapQuerySubjects.NeedsReferences((MapQuerySubject)s) ? ScriptTextHint : ""));
 
 			// Key
 			keycombo.Items.Clear();
@@ -483,7 +521,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(kind == query.Kind) return;
 			if(query.Kind == MapQueryKind.Things) query.ThingRules.Clear();
 			query.Kind = kind;
-			query.Rules.RemoveAll(r => kind == MapQueryKind.Things || !MapQuerySubjects.AppliesTo(r.Subject, kind));
+			query.Rules.RemoveAll(r => !MapQuerySubjects.AppliesTo(r.Subject, kind));
 			FillScopes();
 			ShowRules(0);
 			OnQueryChanged();
@@ -497,10 +535,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(Equals(s, SubjectOf(i))) return;
 
 			// A new subject starts with its first operator and an empty key
-			SetSubject(i, s);
+			i = SetSubject(i, s);
 			SetKey(i, "");
 			SetOperator(i, OperatorsFor(s)[0]);
-			LoadEditor();
+			ShowRules(i);
 			RuleEdited();
 		}
 
@@ -536,11 +574,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		private void addbutton_Click(object sender, EventArgs e)
 		{
+			int row;
 			if(query.Kind == MapQueryKind.Things)
+			{
 				query.ThingRules.Add(new ThingsFilterRule(ThingsFilterRuleSubject.Type, ThingsFilterRuleOperator.IsOneOf, "", ""));
+				row = query.ThingRules.Count - 1;
+			}
 			else
+			{
 				query.Rules.Add(new MapQueryRule(MapQuerySubjects.SubjectsFor(query.Kind)[0], ThingsFilterRuleOperator.IsOneOf, "", ""));
-			ShowRules(RuleCount - 1);
+				row = RuleCount - 1;
+			}
+			ShowRules(row);
 			valuecombo.Focus();
 			OnQueryChanged();
 		}
@@ -549,7 +594,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		{
 			int i = SelectedIndex;
 			if(i < 0 || i >= RuleCount) return;
-			if(query.Kind == MapQueryKind.Things) query.ThingRules.RemoveAt(i); else query.Rules.RemoveAt(i);
+			if(IsThingRow(i)) query.ThingRules.RemoveAt(i); else query.Rules.RemoveAt(OtherIndex(i));
 			ShowRules(i);
 			OnQueryChanged();
 		}

@@ -51,6 +51,16 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private readonly int fieldtabsheight;
 		private readonly int querytabsheight;
 
+		// Lists that Show usages replaced, newest last, for Back
+		private sealed class SavedResults
+		{
+			public FindReplaceObject[] Rows;
+			public bool[] Checked;
+			public string CountText;
+			public FindReplaceType Finder;
+		}
+		private readonly List<SavedResults> history = new List<SavedResults>();
+
 		#endregion
 
 		#region ================== Properties
@@ -112,6 +122,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			tooltip.SetToolTip(gotobutton, "Centre the map on the highlighted row (or double-click it)");
 			tooltip.SetToolTip(editbutton, "Edit the ticked objects (or right-click a row)");
 			tooltip.SetToolTip(exportbutton, "Save the ticked rows as a CSV file");
+			tooltip.SetToolTip(usagesbutton, "List what points at the ticked rows' tags and TIDs. References in script text aren't seen.");
+			tooltip.SetToolTip(backbutton, "Return to the list before Show usages");
 		}
 
 		#endregion
@@ -363,6 +375,72 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 		}
 
+		// Replaces the list with whatever points at the ticked rows, one row per referrer
+		private void usagesbutton_Click(object sender, EventArgs e)
+		{
+			FindReplaceObject[] ticked = GetChecked();
+			if(ticked.Length == 0 || queryfinder == null) return;
+
+			MapQueryEnvironment env = MapQueryEnvironment.FromCurrentMap(mode.EngageSelection);
+			MapReferenceIndex index = MapReferenceIndex.Build(General.Map.Map, env);
+			List<FindReplaceObject> rows = new List<FindReplaceObject>();
+			Dictionary<MapElement, FindReplaceObject> byreferrer = new Dictionary<MapElement, FindReplaceObject>();
+			foreach(FindReplaceObject o in ticked)
+			{
+				MapElement target = (o.Object is Sidedef ? o.Sidedef.Line : o.Object as MapElement);
+				if(target == null) continue;
+				foreach(MapReference r in index.ReferencesTo(target))
+				{
+					FindReplaceObject row;
+					string note = r.Describe();
+					if(byreferrer.TryGetValue(r.Referrer, out row))
+					{
+						if(!row.Note.Contains(note)) row.Note += "; " + note;
+						continue;
+					}
+					row = new FindReplaceObject(r.Referrer, FindQueryFinder.TitleFor(r.Referrer)) { Note = note };
+					byreferrer[r.Referrer] = row;
+					rows.Add(row);
+				}
+			}
+			rows.Sort((a, b) => (a.Kind == b.Kind ? a.Index.CompareTo(b.Index) : string.CompareOrdinal(a.Kind, b.Kind)));
+
+			history.Add(SaveResults());
+			finder = queryfinder;
+			ShowResults(rows.ToArray(), rows.Count + (rows.Count == 1 ? " usage" : " usages") + " of " + ticked.Length + " ticked rows. Script text isn't searched.", null);
+		}
+
+		private void backbutton_Click(object sender, EventArgs e)
+		{
+			if(history.Count == 0) return;
+			SavedResults saved = history[history.Count - 1];
+			history.RemoveAt(history.Count - 1);
+			finder = saved.Finder;
+
+			// Drop rows whose element was deleted since
+			List<FindReplaceObject> rows = new List<FindReplaceObject>();
+			List<bool> checks = new List<bool>();
+			for(int i = 0; i < saved.Rows.Length; i++)
+			{
+				MapElement el = saved.Rows[i].Object as MapElement;
+				if(el != null && el.IsDisposed) continue;
+				rows.Add(saved.Rows[i]);
+				checks.Add(saved.Checked[i]);
+			}
+			ShowResults(rows.ToArray(), saved.CountText, checks.ToArray());
+		}
+
+		private SavedResults SaveResults()
+		{
+			SavedResults saved = new SavedResults { Rows = new FindReplaceObject[resultslist.Items.Count], Checked = new bool[resultslist.Items.Count], CountText = resultscount.Text, Finder = finder };
+			for(int i = 0; i < resultslist.Items.Count; i++)
+			{
+				saved.Rows[i] = (FindReplaceObject)resultslist.Items[i].Tag;
+				saved.Checked[i] = resultslist.Items[i].Checked;
+			}
+			return saved;
+		}
+
 		// Window closing
 		private void FindReplaceForm_FormClosing(object sender, FormClosingEventArgs e)
 		{
@@ -446,6 +524,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			suppressevents = true;
 			resultslist.Items.Clear();
 			suppressevents = false;
+			history.Clear();
 		}
 
 		// Ticked rows, which the map selection, Edit, Delete and Export act on
@@ -501,7 +580,16 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			IList<MapElement> found = queryeditor.Query.Run(General.Map.Map, env);
 			FindReplaceObject[] rows = new FindReplaceObject[found.Count];
 			for(int i = 0; i < found.Count; i++) rows[i] = new FindReplaceObject(found[i], FindQueryFinder.TitleFor(found[i]));
-			ShowResults(rows, rows.Length + " items found.");
+
+			// A script-call query notes which script each row calls and whether the map has it
+			if(queryeditor.Query.CallsScripts)
+			{
+				MapReferenceIndex index = MapReferenceIndex.Build(General.Map.Map, env);
+				foreach(FindReplaceObject row in rows) row.Note = ScriptNote(index, (MapElement)row.Object, env);
+			}
+
+			history.Clear();
+			ShowResults(rows, rows.Length + " items found.", null);
 		}
 
 		private void RunFieldSearch()
@@ -536,11 +624,25 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				counttext = found.Length + " items found.";
 			}
 
-			ShowResults(found, counttext);
+			history.Clear();
+			ShowResults(found, counttext, null);
 		}
 
-		// Fills the list with every row ticked and selects them on the map
-		private void ShowResults(FindReplaceObject[] found, string counttext)
+		private static string ScriptNote(MapReferenceIndex index, MapElement e, MapQueryEnvironment env)
+		{
+			List<string> notes = new List<string>();
+			foreach(MapReference r in index.ReferencesFrom(e))
+			{
+				if(r.Target == MapReferenceTarget.ScriptNumber)
+					notes.Add(r.Describe() + (env.ScriptNumberExists(r.Value) ? "" : " (not in SCRIPTS)"));
+				else if(r.Target == MapReferenceTarget.ScriptName)
+					notes.Add(r.Describe() + (env.ScriptNameExists(r.Name) ? "" : " (not in SCRIPTS)"));
+			}
+			return string.Join("; ", notes.ToArray());
+		}
+
+		// Fills the list, every row ticked unless checks says otherwise, and selects the ticked rows on the map
+		private void ShowResults(FindReplaceObject[] found, string counttext, bool[] checks)
 		{
 			inhibitcheck = false;
 			clickeditem = null;
@@ -553,7 +655,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			resultslist.BeginUpdate();
 			resultslist.Items.Clear();
 			ListViewItem[] items = new ListViewItem[found.Length];
-			for(int i = 0; i < found.Length; i++) items[i] = MakeItem(found[i]);
+			for(int i = 0; i < found.Length; i++)
+			{
+				items[i] = MakeItem(found[i]);
+				if(checks != null && i < checks.Length) items[i].Checked = checks[i];
+			}
 			resultslist.Items.AddRange(items);
 			resultslist.EndUpdate();
 			resultscount.Text = counttext;
@@ -678,6 +784,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			gotobutton.Enabled = (GetHighlighted() != null);
 			editbutton.Enabled = any;
 			exportbutton.Enabled = any;
+			usagesbutton.Enabled = any && queryfinder != null;
+			backbutton.Enabled = (history.Count > 0);
 			deletebutton.Enabled = things;
 			tooltip.SetToolTip(deletebutton, others
 				? "Deletes only the ticked things, as one undo step. Delete sectors, linedefs and vertices in their own mode: Select on map, then Delete."

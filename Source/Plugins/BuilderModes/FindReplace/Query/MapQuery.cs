@@ -18,7 +18,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public ThingsFilterMatchMode MatchMode = ThingsFilterMatchMode.All;
 		public MapQueryScope Scope = MapQueryScope.WholeMap;
 
-		// Thing queries read ThingRules, every other kind reads Rules
+		// Thing queries read ThingRules plus reference Rules, every other kind reads Rules
 		public readonly List<ThingsFilterRule> ThingRules = new List<ThingsFilterRule>();
 		public readonly List<MapQueryRule> Rules = new List<MapQueryRule>();
 
@@ -40,7 +40,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					string e = set.RuleError(r);
 					if(e != null) return e;
 				}
-				return null;
 			}
 
 			foreach(MapQueryRule r in Rules)
@@ -62,6 +61,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(Array.IndexOf(MapQuerySubjects.ScopesFor(Kind), Scope) < 0) return result;
 
 			HashSet<Sector> sectors = (Scope == MapQueryScope.InSelectedSectors ? SelectedSectors(env) : null);
+			MapReferenceIndex refs = (NeedsReferences ? MapReferenceIndex.Build(map, env) : null);
 
 			switch(Kind)
 			{
@@ -70,40 +70,69 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					foreach(Thing t in map.Things)
 					{
 						if(!ThingInScope(t, env, sectors)) continue;
-						if(set.Matches(t, env.ThingInfo(t.Type))) result.Add(t);
+						if(ThingPasses(t, set, env, refs)) result.Add(t);
 					}
 					break;
 
 				case MapQueryKind.Linedefs:
 					foreach(Linedef l in map.Linedefs)
-						if(LinedefInScope(l, env, sectors) && RulesPass(l)) result.Add(l);
+						if(LinedefInScope(l, env, sectors) && RulesPass(l, refs)) result.Add(l);
 					break;
 
 				case MapQueryKind.Sidedefs:
 					foreach(Sidedef sd in map.Sidedefs)
-						if(SidedefInScope(sd, env, sectors) && RulesPass(sd)) result.Add(sd);
+						if(SidedefInScope(sd, env, sectors) && RulesPass(sd, refs)) result.Add(sd);
 					break;
 
 				case MapQueryKind.Sectors:
 					foreach(Sector s in map.Sectors)
-						if((Scope == MapQueryScope.WholeMap || env.Selection.Contains(s)) && RulesPass(s)) result.Add(s);
+						if((Scope == MapQueryScope.WholeMap || env.Selection.Contains(s)) && RulesPass(s, refs)) result.Add(s);
 					break;
 
 				case MapQueryKind.Vertices:
 					foreach(Vertex v in map.Vertices)
-						if(VertexInScope(v, env, sectors) && RulesPass(v)) result.Add(v);
+						if(VertexInScope(v, env, sectors) && RulesPass(v, refs)) result.Add(v);
 					break;
 			}
 			return result;
 		}
 
+		public bool NeedsReferences
+		{
+			get
+			{
+				foreach(MapQueryRule r in Rules) if(MapQuerySubjects.NeedsReferences(r.Subject)) return true;
+				return false;
+			}
+		}
+
+		public bool CallsScripts
+		{
+			get
+			{
+				foreach(MapQueryRule r in Rules)
+					if(r.Subject == MapQuerySubject.CallsScriptNumber || r.Subject == MapQuerySubject.CallsScriptName) return true;
+				return false;
+			}
+		}
+
+		// Thing rules and reference rules combine under the one match mode
+		private bool ThingPasses(Thing t, ThingsRuleSet set, MapQueryEnvironment env, MapReferenceIndex refs)
+		{
+			bool hasthing = (ThingRules.Count > 0), hasother = (Rules.Count > 0);
+			if(!hasthing && !hasother) return true;
+			if(MatchMode == ThingsFilterMatchMode.All)
+				return (!hasthing || set.Matches(t, env.ThingInfo(t.Type))) && (!hasother || RulesPass(t, refs));
+			return (hasthing && set.Matches(t, env.ThingInfo(t.Type))) || (hasother && RulesPass(t, refs));
+		}
+
 		// Same combining as ThingsFilter.RulesPass, minus the skips: no rules passes
-		private bool RulesPass(MapElement e)
+		private bool RulesPass(MapElement e, MapReferenceIndex refs)
 		{
 			if(Rules.Count == 0) return true;
 			foreach(MapQueryRule r in Rules)
 			{
-				bool pass = r.Matches(e);
+				bool pass = r.Matches(e, refs);
 				if(MatchMode == ThingsFilterMatchMode.Any && pass) return true;
 				if(MatchMode == ThingsFilterMatchMode.All && !pass) return false;
 			}

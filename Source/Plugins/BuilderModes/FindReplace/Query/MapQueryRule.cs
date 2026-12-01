@@ -90,6 +90,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					return;
 				}
 			}
+			else if(subject == MapQuerySubject.References)
+			{
+				if(key.Trim().Length > 0 && Array.IndexOf(MapQuerySubjects.TargetSlots, key.Trim().ToLowerInvariant()) < 0)
+				{
+					error = "Target must be any, sector, line or thing";
+					return;
+				}
+			}
 			else if(subject == MapQuerySubject.Flag && key.Trim().Length == 0)
 			{
 				error = "Pick a flag";
@@ -126,7 +134,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		// Null when the rule can run on elements of this kind
 		public string ErrorFor(MapQueryKind kind)
 		{
-			if(kind == MapQueryKind.Things) return "Thing queries use thing rules";
 			if(!MapQuerySubjects.AppliesTo(subject, kind))
 				return MapQuerySubjects.SubjectTitle(subject) + " doesn't apply to " + MapQuerySubjects.KindTitle(kind).ToLowerInvariant();
 			return error;
@@ -139,7 +146,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		// An invalid rule never matches
 		public bool Matches(MapElement e)
 		{
+			return Matches(e, null);
+		}
+
+		// Reference subjects need the index and never match without one
+		public bool Matches(MapElement e, MapReferenceIndex refs)
+		{
 			if(error != null || e == null) return false;
+			if(MapQuerySubjects.NeedsReferences(subject)) return (refs != null && MatchReferences(e, refs));
 
 			if(subject == MapQuerySubject.Field) return fieldrule.MatchesFields(e.Fields);
 			if(subject == MapQuerySubject.Index) return MatchNumber(e.Index);
@@ -208,6 +222,37 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				case MapQuerySubject.Y: return MatchNumber(v.Position.y);
 				default: return false;
 			}
+		}
+
+		// An element without a reference of the asked kind never matches, "is not one of" included
+		private bool MatchReferences(MapElement e, MapReferenceIndex refs)
+		{
+			if(subject == MapQuerySubject.Referenced) return MatchBool(refs.IsReferenced(e));
+
+			List<int> numbers = new List<int>();
+			List<string> names = new List<string>();
+			string slot = key.Trim().ToLowerInvariant();
+			foreach(MapReference r in refs.ReferencesFrom(e))
+			{
+				switch(subject)
+				{
+					case MapQuerySubject.References:
+						if(r.Target == MapReferenceTarget.ScriptNumber || r.Target == MapReferenceTarget.ScriptName) break;
+						if((slot == "sector" && r.Target != MapReferenceTarget.SectorTag) || (slot == "line" && r.Target != MapReferenceTarget.LinedefTag)
+							|| (slot == "thing" && r.Target != MapReferenceTarget.ThingTag)) break;
+						numbers.Add(r.Value);
+						break;
+					case MapQuerySubject.CallsScriptNumber:
+						if(r.Target == MapReferenceTarget.ScriptNumber) numbers.Add(r.Value);
+						break;
+					case MapQuerySubject.CallsScriptName:
+						if(r.Target == MapReferenceTarget.ScriptName) names.Add(r.Name);
+						break;
+				}
+			}
+
+			if(subject == MapQuerySubject.CallsScriptName) return (names.Count > 0 && MatchAnyText(names.ToArray()));
+			return (numbers.Count > 0 && MatchAnyNumber(numbers));
 		}
 
 		// A missing side has no textures, so it matches nothing, "not equals" included

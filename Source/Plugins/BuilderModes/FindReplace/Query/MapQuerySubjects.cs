@@ -54,6 +54,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		Brightness = 24,
 		X = 25,
 		Y = 26,
+		Referenced = 27,
+		References = 28,
+		CallsScriptNumber = 29,
+		CallsScriptName = 30,
 	}
 
 	public enum MapQueryValueType
@@ -69,6 +73,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		#region ================== Tables
 
 		public static readonly string[] TextureSlots = { "any", "upper", "middle", "lower" };
+		public static readonly string[] TargetSlots = { "any", "sector", "line", "thing" };
+
+		// Thing queries combine these with their ThingsFilterRules
+		private static readonly MapQuerySubject[] ThingSubjects =
+		{
+			MapQuerySubject.Referenced, MapQuerySubject.References, MapQuerySubject.CallsScriptNumber, MapQuerySubject.CallsScriptName,
+		};
 
 		private static readonly MapQuerySubject[] LinedefSubjects =
 		{
@@ -77,6 +88,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			MapQuerySubject.FrontTexture, MapQuerySubject.BackTexture,
 			MapQuerySubject.FrontSector, MapQuerySubject.BackSector,
 			MapQuerySubject.Length, MapQuerySubject.OneSided,
+			MapQuerySubject.Referenced, MapQuerySubject.References, MapQuerySubject.CallsScriptNumber, MapQuerySubject.CallsScriptName,
 		};
 
 		private static readonly MapQuerySubject[] SidedefSubjects =
@@ -90,7 +102,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			MapQuerySubject.Index, MapQuerySubject.Tag, MapQuerySubject.Effect,
 			MapQuerySubject.FloorHeight, MapQuerySubject.CeilingHeight,
 			MapQuerySubject.FloorFlat, MapQuerySubject.CeilingFlat, MapQuerySubject.AnyFlat,
-			MapQuerySubject.Brightness, MapQuerySubject.Flag, MapQuerySubject.Field,
+			MapQuerySubject.Brightness, MapQuerySubject.Flag, MapQuerySubject.Field, MapQuerySubject.Referenced,
 		};
 
 		private static readonly MapQuerySubject[] VertexSubjects =
@@ -135,6 +147,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				case MapQueryKind.Sidedefs: return SidedefSubjects;
 				case MapQueryKind.Sectors: return SectorSubjects;
 				case MapQueryKind.Vertices: return VertexSubjects;
+				case MapQueryKind.Things: return ThingSubjects;
 				default: return new MapQuerySubject[0];
 			}
 		}
@@ -150,6 +163,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			{
 				case MapQuerySubject.Flag:
 				case MapQuerySubject.OneSided:
+				case MapQuerySubject.Referenced:
 					return MapQueryValueType.Bool;
 
 				case MapQuerySubject.Field:
@@ -163,6 +177,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				case MapQuerySubject.FloorFlat:
 				case MapQuerySubject.CeilingFlat:
 				case MapQuerySubject.AnyFlat:
+				case MapQuerySubject.CallsScriptName:
 					return MapQueryValueType.Text;
 
 				default:
@@ -184,7 +199,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public static bool UsesKey(MapQuerySubject s)
 		{
 			return s == MapQuerySubject.Arg || s == MapQuerySubject.Flag || s == MapQuerySubject.Field
-				|| s == MapQuerySubject.FrontTexture || s == MapQuerySubject.BackTexture;
+				|| s == MapQuerySubject.FrontTexture || s == MapQuerySubject.BackTexture || s == MapQuerySubject.References;
 		}
 
 		public static bool UsesValue(MapQuerySubject s, ThingsFilterRuleOperator o)
@@ -228,14 +243,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				case MapQuerySubject.Brightness: return "Brightness";
 				case MapQuerySubject.X: return "X";
 				case MapQuerySubject.Y: return "Y";
+				case MapQuerySubject.Referenced: return "Is referenced";
+				case MapQuerySubject.References: return "References";
+				case MapQuerySubject.CallsScriptNumber: return "Calls script number";
+				case MapQuerySubject.CallsScriptName: return "Calls script named";
 				default: return "Unknown subject " + (int)s;
 			}
 		}
 
 		public static string OperatorTitle(MapQuerySubject s, ThingsFilterRuleOperator o)
 		{
-			if(o == ThingsFilterRuleOperator.IsTrue) return (s == MapQuerySubject.Flag ? "is set" : "is true");
-			if(o == ThingsFilterRuleOperator.IsFalse) return (s == MapQuerySubject.Flag ? "is not set" : "is false");
+			if(o == ThingsFilterRuleOperator.IsTrue) return (s == MapQuerySubject.Flag ? "is set" : (s == MapQuerySubject.Referenced ? "yes" : "is true"));
+			if(o == ThingsFilterRuleOperator.IsFalse) return (s == MapQuerySubject.Flag ? "is not set" : (s == MapQuerySubject.Referenced ? "no" : "is false"));
 			return ThingsFilterRule.OperatorTitle(ThingsFilterRuleSubject.Title, o);
 		}
 
@@ -269,6 +288,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(k == MapQueryKind.Things) return new[] { MapQueryScope.WholeMap, MapQueryScope.Selection, MapQueryScope.InSelectedSectors, MapQueryScope.VisibleThingsOnly };
 			if(k == MapQueryKind.Sectors) return new[] { MapQueryScope.WholeMap, MapQueryScope.Selection };
 			return new[] { MapQueryScope.WholeMap, MapQueryScope.Selection, MapQueryScope.InSelectedSectors };
+		}
+
+		// Rules on these read the reference index
+		public static bool NeedsReferences(MapQuerySubject s)
+		{
+			return s == MapQuerySubject.Referenced || s == MapQuerySubject.References
+				|| s == MapQuerySubject.CallsScriptNumber || s == MapQuerySubject.CallsScriptName;
 		}
 
 		#endregion

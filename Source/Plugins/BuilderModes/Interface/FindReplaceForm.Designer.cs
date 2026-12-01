@@ -51,6 +51,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.gotobutton = new System.Windows.Forms.Button();
 			this.selectbutton = new System.Windows.Forms.Button();
 			this.exportbutton = new System.Windows.Forms.Button();
+			this.usagesbutton = new System.Windows.Forms.Button();
+			this.backbutton = new System.Windows.Forms.Button();
 			this.deletebutton = new System.Windows.Forms.Button();
 			this.editbutton = new System.Windows.Forms.Button();
 			this.doreplace = new System.Windows.Forms.CheckBox();
@@ -361,6 +363,28 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.exportbutton.UseVisualStyleBackColor = true;
 			this.exportbutton.Click += new System.EventHandler(this.exportbutton_Click);
 			// 
+			// backbutton
+			// 
+			this.backbutton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
+			this.backbutton.Location = new System.Drawing.Point(345, 244);
+			this.backbutton.Name = "backbutton";
+			this.backbutton.Size = new System.Drawing.Size(116, 25);
+			this.backbutton.TabIndex = 8;
+			this.backbutton.Text = "Back";
+			this.backbutton.UseVisualStyleBackColor = true;
+			this.backbutton.Click += new System.EventHandler(this.backbutton_Click);
+			// 
+			// usagesbutton
+			// 
+			this.usagesbutton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
+			this.usagesbutton.Location = new System.Drawing.Point(345, 274);
+			this.usagesbutton.Name = "usagesbutton";
+			this.usagesbutton.Size = new System.Drawing.Size(116, 25);
+			this.usagesbutton.TabIndex = 9;
+			this.usagesbutton.Text = "Show usages";
+			this.usagesbutton.UseVisualStyleBackColor = true;
+			this.usagesbutton.Click += new System.EventHandler(this.usagesbutton_Click);
+			// 
 			// resultspanel
 			// 
 			this.resultspanel.Controls.Add(this.resultscount);
@@ -372,6 +396,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.resultspanel.Controls.Add(this.selectbutton);
 			this.resultspanel.Controls.Add(this.deletebutton);
 			this.resultspanel.Controls.Add(this.exportbutton);
+			this.resultspanel.Controls.Add(this.backbutton);
+			this.resultspanel.Controls.Add(this.usagesbutton);
 			this.resultspanel.Location = new System.Drawing.Point(0, 166);
 			this.resultspanel.Name = "resultspanel";
 			this.resultspanel.Size = new System.Drawing.Size(470, 306);
@@ -441,6 +467,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private System.Windows.Forms.Button selectbutton;
 		private System.Windows.Forms.Button deletebutton;
 		private System.Windows.Forms.Button exportbutton;
+		private System.Windows.Forms.Button usagesbutton;
+		private System.Windows.Forms.Button backbutton;
 		private System.Windows.Forms.ToolTip tooltip;
 		private System.Windows.Forms.Label labelfind;
 		private System.Windows.Forms.TabControl tabs;
