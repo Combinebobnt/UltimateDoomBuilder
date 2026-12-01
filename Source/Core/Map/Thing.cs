@@ -720,6 +720,13 @@ namespace CodeImp.DoomBuilder.Map
 
 		#region ================== Methods
 		
+		// Args returns the bare array, so writing an element skips undo; this records it first
+		public void SetArg(int index, int value)
+		{
+			BeforePropsChange();
+			args[index] = value;
+		}
+
 		// This checks and returns a flag without creating it
 		public bool IsFlagSet(string flagname)
 		{

@@ -204,6 +204,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			return (holders.TryGetValue(Key(target, value), out list) ? list : new List<MapElement>());
 		}
 
+		// Every reference to a tag or TID value, whatever extra conditions it puts on its target
+		public IList<MapReference> ReferencesToValue(MapReferenceTarget target, int value)
+		{
+			List<MapReference> list;
+			return (bytarget.TryGetValue(Key(target, value), out list) ? list : new List<MapReference>());
+		}
+
 		// The references a linedef or thing makes
 		public IList<MapReference> ReferencesFrom(MapElement e)
 		{

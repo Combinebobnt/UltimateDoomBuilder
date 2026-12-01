@@ -15,7 +15,7 @@ namespace Builder.Tests
 	[Collection("GeneralStatics")]
 	public class MapReferenceIndexTests
 	{
-		private sealed class FakeMap : IDisposable
+		internal sealed class FakeMap : IDisposable
 		{
 			private readonly object previousmap;
 
@@ -37,7 +37,7 @@ namespace Builder.Tests
 			}
 		}
 
-		private static void SetField(object o, string name, object value)
+		internal static void SetField(object o, string name, object value)
 		{
 			Type? t = o.GetType();
 			while(t != null)
@@ -83,7 +83,7 @@ namespace Builder.Tests
 
 		// Actions: 10 sector tag in arg0, 11 TID in arg0 and sector tag in arg2, 12 line-to-line,
 		// 13 line-to-line same action only, 80 ACS_Execute (script in arg0)
-		private sealed class World
+		internal sealed class World
 		{
 			public readonly MapSet Map = new MapSet();
 			public readonly MapQueryEnvironment Env = new MapQueryEnvironment();
