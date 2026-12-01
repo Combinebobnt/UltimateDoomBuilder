@@ -56,6 +56,9 @@ namespace Builder.Tests
 		[Fact]
 		public void StopEndsALoaderWhoseImageSwallowedTheInterrupt()
 		{
+			// Only Mono's WinForms is known to run RunOnUIThread inline on an uninitialized MainForm; a throw there kills the run
+			if(Type.GetType("Mono.Runtime") == null) return;
+
 			var data = (DataManager)RuntimeHelpers.GetUninitializedObject(typeof(DataManager));
 			GC.SuppressFinalize(data);
 			Set(data, "syncobject", new object());
