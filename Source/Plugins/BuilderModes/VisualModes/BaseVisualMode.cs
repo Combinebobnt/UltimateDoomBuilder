@@ -3708,14 +3708,47 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				}
 				var pick = TexturePaletteForm.Choose(targets.Any(i => i is BaseVisualGeometrySidedef), targets.Any(i => i is BaseVisualGeometrySector), true);
 				if(pick == null) return;
-				TexturePalette.SetBrush(pick.Name, pick.Kind);
-				foreach(IVisualEventReceiver target in targets)
-					if(TexturePalette.Accepts(target, pick.Kind, TexturePalette.Mixed)) target.OnPasteTexture();
-				General.Map.Data.UpdateUsedTextures();
-				General.Map.TextureHistory.Touch(pick.Name, pick.Kind);
-				SetActionResult(actionresult.displaystatus + " Brush set to \"" + pick.Name + "\".");
+				ApplyPick(pick, targets);
 			}
 			finally { PostAction(); }
+		}
+
+		// A pick from the Textures docker or the quick menu strip, made with the cursor freed
+		internal void ApplyFromPalette(CodeImp.DoomBuilder.Controls.TextureHistoryClickEventArgs pick)
+		{
+			PreAction(UndoGroup.None);
+			try
+			{
+				List<IVisualEventReceiver> targets = GetSelectedObjects(true, true, false, false, false);
+				if(targets.Count == 0)
+				{
+					General.Interface.DisplayStatus(StatusType.Info, "Highlight or select a surface first.");
+					return;
+				}
+				ApplyPick(pick, targets);
+			}
+			finally
+			{
+				PostAction();
+				if(General.Interface.VisualCursorFree) General.Actions.InvokeAction("builder_togglevisualcursor");
+			}
+		}
+
+		private void ApplyPick(CodeImp.DoomBuilder.Controls.TextureHistoryClickEventArgs pick, List<IVisualEventReceiver> targets)
+		{
+			TexturePalette.SetBrush(pick.Name, pick.Kind);
+			foreach(IVisualEventReceiver target in targets)
+				if(TexturePalette.Accepts(target, pick.Kind, TexturePalette.Mixed)) target.OnPasteTexture();
+			General.Map.Data.UpdateUsedTextures();
+			General.Map.TextureHistory.Touch(pick.Name, pick.Kind);
+			SetActionResult(actionresult.displaystatus + " Brush set to \"" + pick.Name + "\".");
+		}
+
+		// Escape takes a freed cursor back into mouse look
+		public override void OnCancel()
+		{
+			if(General.Interface.VisualCursorFree) General.Actions.InvokeAction("builder_togglevisualcursor");
+			else base.OnCancel();
 		}
 
 		[BeginAction("textureselect")]

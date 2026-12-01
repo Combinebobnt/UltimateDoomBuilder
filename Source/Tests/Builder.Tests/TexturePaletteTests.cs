@@ -105,12 +105,40 @@ namespace Builder.Tests
 			var calls = Calls(method);
 			Assert.True(Offset(calls, "PreAction") < Offset(calls, "GetSelectedObjects"));
 			Assert.True(Offset(calls, "GetSelectedObjects") < Offset(calls, "Choose"));
-			Assert.True(Offset(calls, "Choose") < Offset(calls, "Accepts"));
+			Assert.True(Offset(calls, "Choose") < Offset(calls, "ApplyPick"));
+			Assert.True(InFinally(method, Offset(calls, "PostAction")));
+			Assert.Equal(1, calls.Count(call => call.Value.Name == "GetSelectedObjects"));
+		}
+
+		[Fact]
+		public void VisualPickPastesAcceptedTargetsAndTouchesHistoryWithoutRecordingUse()
+		{
+			var calls = Calls(typeof(BaseVisualMode).GetMethod("ApplyPick", Methods));
+			Assert.True(Offset(calls, "SetBrush") < Offset(calls, "Accepts"));
 			Assert.True(Offset(calls, "Accepts") < Offset(calls, "OnPasteTexture"));
 			Assert.True(Offset(calls, "OnPasteTexture") < Offset(calls, "Touch"));
 			Assert.False(calls.Any(call => call.Value.Name == "RecordTextureUse"));
+		}
+
+		[Fact]
+		public void DockerPickInVisualModeAlwaysPostActionsThenResumesMouseLook()
+		{
+			MethodInfo method = typeof(BaseVisualMode).GetMethod("ApplyFromPalette", Methods);
+			var calls = Calls(method);
+			Assert.True(Offset(calls, "PreAction") < Offset(calls, "GetSelectedObjects"));
+			Assert.True(Offset(calls, "GetSelectedObjects") < Offset(calls, "ApplyPick"));
 			Assert.True(InFinally(method, Offset(calls, "PostAction")));
-			Assert.Equal(1, calls.Count(call => call.Value.Name == "GetSelectedObjects"));
+			Assert.True(InFinally(method, Offset(calls, "InvokeAction")));
+			Assert.True(Offset(calls, "PostAction") < Offset(calls, "InvokeAction"));
+			Assert.True(Calls(typeof(TextureHistoryPanel).GetMethod("EntryClicked", Methods))
+				.Any(call => call.Value.Name == "ApplyFromPalette" && call.Value.DeclaringType == typeof(BaseVisualMode)));
+		}
+
+		[Fact]
+		public void EscapeInVisualModeChecksTheFreeCursorBeforeTogglingIt()
+		{
+			var calls = Calls(typeof(BaseVisualMode).GetMethod("OnCancel", Methods));
+			Assert.True(Offset(calls, "get_VisualCursorFree") < Offset(calls, "InvokeAction"));
 		}
 
 		[Theory]

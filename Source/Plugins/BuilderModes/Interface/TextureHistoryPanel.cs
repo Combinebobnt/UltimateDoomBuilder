@@ -41,6 +41,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(history == null || General.Map == null || General.Map.IsDisposed) return;
 			try
 			{
+				BaseVisualMode visual = General.Editing.Mode as BaseVisualMode;
+				if(visual != null)
+				{
+					if(e.Button == MouseButtons.Left || e.Button == MouseButtons.Right) visual.ApplyFromPalette(e);
+					return;
+				}
 				TexturePalette.SetBrush(e.Name, e.Kind);
 				LinedefsMode lines = General.Editing.Mode as LinedefsMode;
 				SectorsMode sectors = General.Editing.Mode as SectorsMode;
