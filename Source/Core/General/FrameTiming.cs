@@ -15,6 +15,7 @@ namespace CodeImp.DoomBuilder
 		Input,
 		Move,
 		Cull,
+		Occlude,
 		Start,
 		Gather,
 		Lights,
@@ -62,9 +63,14 @@ namespace CodeImp.DoomBuilder
 			if(intick) timer.NoteCamera(position, anglexy, anglez);
 		}
 
-		internal static void NoteVisible(int geometry, int things)
+		internal static void NoteVisible(int geometry, int things, int candidates)
 		{
-			if(intick) timer.NoteVisible(geometry, things);
+			if(intick) timer.NoteVisible(geometry, things, candidates);
+		}
+
+		internal static void NoteOcclusion(bool on, bool tripped)
+		{
+			if(intick) timer.NoteOcclusion(on, tripped);
 		}
 
 		internal static void NoteChained()
@@ -132,7 +138,8 @@ namespace CodeImp.DoomBuilder
 		private Vector3D lastpos;
 		private double lastanglexy, lastanglez;
 		private double distance, turn;
-		private int maxgeometry = -1, maxthings = -1;
+		private int maxgeometry = -1, maxthings = -1, maxcandidates = -1;
+		private int occlusionframes, occlusionoff, occlusionbreaks;
 		private int maxlights = -1, maxlit = -1, maxuploads = -1;
 
 		// Draw counters, per window: maxima, plus sums for the run fraction
@@ -237,10 +244,20 @@ namespace CodeImp.DoomBuilder
 			else if(result == ChainIdle.Unwanted) blockother++;
 		}
 
-		internal void NoteVisible(int geometry, int things)
+		// candidates is the geometry the frustum alone would draw, before occlusion culling
+		internal void NoteVisible(int geometry, int things, int candidates)
 		{
 			maxgeometry = Math.Max(maxgeometry, geometry);
 			maxthings = Math.Max(maxthings, things);
+			maxcandidates = Math.Max(maxcandidates, candidates);
+		}
+
+		// Once per culled frame: whether occlusion culling ran, and whether its breaker switched it off
+		internal void NoteOcclusion(bool on, bool tripped)
+		{
+			occlusionframes++;
+			if(!on) occlusionoff++;
+			if(tripped) occlusionbreaks++;
 		}
 
 		internal void NoteLights(int lights, int litsurfaces, int uploads)
@@ -287,6 +304,12 @@ namespace CodeImp.DoomBuilder
 			{
 				f.Add("vis_geo"); f.Add(Num(maxgeometry));
 				f.Add("vis_things"); f.Add(Num(maxthings));
+				f.Add("vis_cand"); f.Add(Num(maxcandidates));
+			}
+			if(occlusionframes > 0)
+			{
+				f.Add("occl_off"); f.Add(Num(occlusionoff));
+				f.Add("occl_break"); f.Add(Num(occlusionbreaks));
 			}
 			if(maxlights >= 0)
 			{
@@ -319,6 +342,8 @@ namespace CodeImp.DoomBuilder
 			windowcamera = false;
 			maxgeometry = -1;
 			maxthings = -1;
+			maxcandidates = -1;
+			occlusionframes = occlusionoff = occlusionbreaks = 0;
 			maxlights = maxlit = maxuploads = -1;
 			hasdraws = false;
 			Array.Clear(maxcounters, 0, maxcounters.Length);

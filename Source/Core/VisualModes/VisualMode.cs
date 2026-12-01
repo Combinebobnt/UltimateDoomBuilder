@@ -673,6 +673,13 @@ namespace CodeImp.DoomBuilder.VisualModes
 
         int lastProcessed = 0;
 
+		// Occlusion culling state for the current frame
+		private readonly VisualOcclusion occlusion = new VisualOcclusion();
+		private MapOcclusionTopology occlusiontopology;
+		private bool occluding;
+		private bool occlusionforcedoff;
+		private int visiblecandidates;
+
 		private double lowestsurface;
 		private bool lowestsurfacevalid;
 
@@ -680,6 +687,7 @@ namespace CodeImp.DoomBuilder.VisualModes
 		protected void InvalidateLowestSurface()
 		{
 			lowestsurfacevalid = false;
+			if(occlusiontopology != null) occlusiontopology.Invalidate();
 		}
 
 		// A height no sector geometry is drawn below, so geometry culling can leave out the view under it.
@@ -745,7 +753,15 @@ namespace CodeImp.DoomBuilder.VisualModes
             lastProcessed++;
 			List<Linedef> visiblelines = new List<Linedef>();
 			Vector2D campos2d = General.Map.VisualCamera.Position;
-			
+			visiblecandidates = 0;
+
+			// What walls hide, worked out first so the frustum walk below can filter on it
+			Sector camsector = processgeometry ? blockmap.GetSectorAt(campos2d) : null;
+			bool tripped = false;
+			occluding = camsector != null && General.Settings.VisualOcclusionCulling && !occlusionforcedoff && RunOcclusion(camsector, out tripped);
+			if(processgeometry) FrameTiming.NoteOcclusion(occluding, tripped);
+			FrameTiming.Lap(FrameBucket.Occlude);
+
 			// Make collections
 			visiblesectors = new List<VisualSector>(visiblesectors.Count * 2);
 			visiblegeometry = new List<VisualGeometry>(visiblegeometry.Count * 2);
@@ -825,8 +841,6 @@ namespace CodeImp.DoomBuilder.VisualModes
 
 			if(processgeometry)
 			{
-                // Find camera sector
-                Sector camsector = blockmap.GetSectorAt(campos2d);
                 if (camsector != null)
                 {
                     General.Map.VisualCamera.Sector = camsector;
@@ -901,9 +915,46 @@ namespace CodeImp.DoomBuilder.VisualModes
 			{
 				s.LastProcessed = lastProcessed;
 				visiblesectors.Add(vs);
-				visiblegeometry.AddRange(vs.FixedGeometry);
+				visiblecandidates += vs.FixedGeometry.Count;
+				if(!occluding || occlusion.IsSectorReached(s.Index) || !occlusion.IsSealed(s.Index) || occlusion.BoxTouchesUnoccluded(s.BBox))
+					visiblegeometry.AddRange(vs.FixedGeometry);
+				else
+					AddTranslucentGeometry(vs.FixedGeometry);
 			}
 			return vs;
+		}
+
+		// Translucent geometry is never occluded, so the translucent sort sees the same surfaces either way
+		private void AddTranslucentGeometry(List<VisualGeometry> geometry)
+		{
+			foreach(VisualGeometry g in geometry)
+				if(g.RenderPass == RenderPass.Alpha || g.RenderPass == RenderPass.Additive) visiblegeometry.Add(g);
+		}
+
+		// Runs the occlusion flood for this frame's view, false when occlusion is off for it
+		private bool RunOcclusion(Sector camsector, out bool tripped)
+		{
+			if(occlusiontopology == null) occlusiontopology = new MapOcclusionTopology(GetOcclusionSectorPlanes);
+			occlusiontopology.Begin(General.Map.Map, blockmap);
+
+			// Walls closer than the near plane's corners may be clipped away, so they hide nothing
+			ProjectedFrustum2D f = renderer.GeometryFrustum2D;
+			Vector2D[] hull = new Vector2D[f.Lines.Length];
+			for(int i = 0; i < hull.Length; i++) hull[i] = f.Lines[i].v1;
+			double tx = Math.Tan(f.Fov * 0.5), ty = Math.Tan(f.FovY * 0.5);
+			double nearrange = 2.0 * f.Near * Math.Sqrt(1.0 + tx * tx + ty * ty);
+
+			bool on = occlusion.Run(occlusiontopology, camsector.Index, General.Map.VisualCamera.Position, General.Map.VisualCamera.Position.z, hull, nearrange);
+			tripped = occlusion.Tripped;
+			return on;
+		}
+
+		// Flat floor and ceiling heights of a sector nothing but its own walls and planes is drawn in (no slopes, no 3D
+		// floors), false otherwise. Occlusion culling treats every sector as leaking unless a mode overrides this.
+		protected virtual bool GetOcclusionSectorPlanes(Sector s, out double floor, out double ceiling)
+		{
+			floor = ceiling = 0;
+			return false;
 		}
 
 		// This finds and adds visible sectors
@@ -918,8 +969,14 @@ namespace CodeImp.DoomBuilder.VisualModes
 			VisualSector vs = ProcessSectorCulling(sd.Sector);
 			if(vs != null)
 			{
-				// Add sidedef geometry
-				visiblegeometry.AddRange(vs.GetSidedefGeometry(sd));
+				// Add sidedef geometry, unless walls hide it
+				List<VisualGeometry> geometry = vs.GetSidedefGeometry(sd);
+				visiblecandidates += geometry.Count;
+				if(!occluding || occlusion.IsSideVisible(sd.Index) || !occlusion.IsSealed(sd.Sector.Index)
+					|| occlusion.SegmentTouchesUnoccluded(sd.Line.Start.Position, sd.Line.End.Position))
+					visiblegeometry.AddRange(geometry);
+				else
+					AddTranslucentGeometry(geometry);
 			}
 		}
 
@@ -1449,7 +1506,7 @@ namespace CodeImp.DoomBuilder.VisualModes
 
 			// Visibility culling
 			DoCulling();
-			FrameTiming.NoteVisible(visiblegeometry.Count, visiblethings.Count);
+			FrameTiming.NoteVisible(visiblegeometry.Count, visiblethings.Count, visiblecandidates);
 			FrameTiming.Lap(FrameBucket.Cull);
 
 			// Update labels in main window

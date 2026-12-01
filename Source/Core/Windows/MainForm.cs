@@ -3473,6 +3473,7 @@ namespace CodeImp.DoomBuilder.Windows
 			itemtogglematerials.Checked = General.Settings.GZDrawMaterials;
 			itemtogglelightmappreview.Checked = General.Settings.LightmapPreview;
 			itemtogglesky.Checked = General.Settings.GZDrawSky;
+			itemtoggleocclusionculling.Checked = General.Settings.VisualOcclusionCulling;
 			itemtoggleclassicrendering.Checked = General.Settings.ClassicRendering;
 			foreach (ToolStripMenuItem item in itemtoggleeventlines.DropDownItems) //Check mark to show which Event Lines mode is currently active
 				{
@@ -3592,6 +3593,16 @@ namespace CodeImp.DoomBuilder.Windows
 			General.MainWindow.DisplayStatus(StatusType.Action, "Sky rendering is " + (General.Settings.GZDrawSky ? "ENABLED" : "DISABLED"));
 			General.MainWindow.RedrawDisplay();
 			General.MainWindow.UpdateGZDoomPanel();
+		}
+
+		[BeginAction("toggleocclusionculling")]
+		internal void ToggleOcclusionCulling()
+		{
+			General.Settings.VisualOcclusionCulling = !General.Settings.VisualOcclusionCulling;
+			itemtoggleocclusionculling.Checked = General.Settings.VisualOcclusionCulling;
+
+			General.MainWindow.DisplayStatus(StatusType.Action, "Occlusion culling is " + (General.Settings.VisualOcclusionCulling ? "ENABLED" : "DISABLED"));
+			General.MainWindow.RedrawDisplay();
 		}
 		
 		//mxd

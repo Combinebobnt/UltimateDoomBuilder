@@ -1046,6 +1046,20 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			return (n.x == 0 && n.y == 0) ? l.plane.GetZ(0, 0) : LowestOnSector(l.plane, s);
 		}
 
+		// Occlusion culling trusts a sector's walls only when its planes are flat and it has no 3D floors
+		protected override bool GetOcclusionSectorPlanes(Sector s, out double floor, out double ceiling)
+		{
+			floor = ceiling = 0;
+			SectorData sd = GetSectorData(s);
+			if(!sd.Updated) sd.Update(); // effects only shape the levels once updated
+			if(sd.ExtraFloors.Count > 0 || sd.Floor == null || sd.Ceiling == null) return false;
+			Vector3D fn = sd.Floor.plane.Normal, cn = sd.Ceiling.plane.Normal;
+			if(fn.x != 0 || fn.y != 0 || cn.x != 0 || cn.y != 0 || fn.z == 0 || cn.z == 0) return false;
+			floor = sd.Floor.plane.GetZ(0, 0);
+			ceiling = sd.Ceiling.plane.GetZ(0, 0);
+			return !double.IsNaN(floor) && !double.IsNaN(ceiling);
+		}
+
 		// This requests a things's extra data
 		internal ThingData GetThingData(Thing t)
 		{

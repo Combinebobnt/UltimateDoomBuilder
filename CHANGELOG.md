@@ -35,6 +35,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 - **Visual mode placeholders:** the missing, unknown and still-loading texture placeholders are 64x64 grids labelled MISSING, UNKNOWN and LOADING.
 - **Visual mode gravity:** falls move at the same speed at any frame rate.
 - **Visual mode culling:** the 3D view gathers walls and flats only from the view it actually draws, down to the map's lowest surface, so views pitched down submit fewer surfaces. Things and their lights are still gathered from the whole view.
+- **Visual mode occlusion culling:** walls and flats hidden behind solid walls and closed doors are no longer drawn, which cuts the surfaces submitted per frame on dense maps. Sectors with slopes, 3D floors or broken outlines, translucent surfaces and things are always drawn, and it switches itself off while the camera is outside a closed sector. View > Occlusion culling (Visual mode) switches it off.
 
 ### Lightmaps
 

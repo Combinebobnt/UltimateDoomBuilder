@@ -165,7 +165,8 @@ namespace Builder.Tests
 				double start = r.Time;
 				r.Timer.TickBegin("VisualMode");
 				r.Timer.NoteCamera(new Vector3D(i * 2.0, 0, 0), i * Angle2D.DegToRad(1.0), 0);
-				r.Timer.NoteVisible(100 + i, 5);
+				r.Timer.NoteVisible(100 + i, 5, 400 + i);
+				r.Timer.NoteOcclusion(i % 3 != 0, i % 6 == 0);
 				r.Timer.NoteLights(12, 300 - i, 40 + i);
 				r.Timer.TickEnd();
 				r.Time = start + 16;
@@ -176,6 +177,9 @@ namespace Builder.Tests
 			Assert.Equal((n - 1.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture), first["cam_turn_deg"]);
 			Assert.Equal((100 + n - 1).ToString(), first["vis_geo"]);
 			Assert.Equal("5", first["vis_things"]);
+			Assert.Equal((400 + n - 1).ToString(), first["vis_cand"]);
+			Assert.Equal(((n + 2) / 3).ToString(), first["occl_off"]);
+			Assert.Equal(((n + 5) / 6).ToString(), first["occl_break"]);
 			Assert.Equal("12", first["dyn_lights"]);
 			Assert.Equal("300", first["lit_surfaces"]);
 			Assert.Equal((40 + n - 1).ToString(), first["light_uploads"]);
@@ -195,6 +199,7 @@ namespace Builder.Tests
 			}
 			Assert.True(r.Lines[0].ContainsKey("dyn_lights"));
 			Assert.False(r.Lines[1].ContainsKey("dyn_lights"));
+			Assert.False(r.Lines[1].ContainsKey("occl_off"));
 		}
 
 		[Fact]

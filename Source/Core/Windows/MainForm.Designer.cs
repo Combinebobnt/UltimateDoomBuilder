@@ -211,6 +211,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.itemtogglematerials = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemtogglelightmappreview = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemtogglesky = new System.Windows.Forms.ToolStripMenuItem();
+			this.itemtoggleocclusionculling = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemtoggleclassicrendering = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemtoggleeventlines = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemtogglevisualverts = new System.Windows.Forms.ToolStripMenuItem();
@@ -888,6 +889,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.itemtogglematerials,
 			this.itemtogglelightmappreview,
 			this.itemtogglesky,
+			this.itemtoggleocclusionculling,
 			this.itemtoggleclassicrendering,
 			this.itemtoggleeventlines,
 			this.itemtogglevisualverts,
@@ -2024,6 +2026,15 @@ namespace CodeImp.DoomBuilder.Windows
 			this.itemtogglesky.Tag = "builder_gztogglesky";
 			this.itemtogglesky.Text = "Render sky (Visual mode)";
 			this.itemtogglesky.Click += new System.EventHandler(this.InvokeTaggedAction);
+			// 
+			// itemtoggleocclusionculling
+			// 
+			this.itemtoggleocclusionculling.CheckOnClick = true;
+			this.itemtoggleocclusionculling.Name = "itemtoggleocclusionculling";
+			this.itemtoggleocclusionculling.Size = new System.Drawing.Size(273, 22);
+			this.itemtoggleocclusionculling.Tag = "builder_toggleocclusionculling";
+			this.itemtoggleocclusionculling.Text = "Occlusion culling (Visual mode)";
+			this.itemtoggleocclusionculling.Click += new System.EventHandler(this.InvokeTaggedAction);
 			// 
 			// itemclassicrendering
 			// 
@@ -3447,6 +3458,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private System.Windows.Forms.ToolStripMenuItem itemtogglematerials;
 		private System.Windows.Forms.ToolStripMenuItem itemtogglelightmappreview;
 		private System.Windows.Forms.ToolStripMenuItem itemtogglesky;
+		private System.Windows.Forms.ToolStripMenuItem itemtoggleocclusionculling;
 		private System.Windows.Forms.ToolStripMenuItem itemtoggleclassicrendering;
 		private System.Windows.Forms.ToolStripMenuItem itemtoggleeventlines;
 		private System.Windows.Forms.ToolStripMenuItem itemtogglevisualverts;
