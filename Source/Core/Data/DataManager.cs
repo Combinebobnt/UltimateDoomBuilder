@@ -2821,8 +2821,8 @@ namespace CodeImp.DoomBuilder.Data
 
 			//mxd. Add to text resources collection; the previous materials, programs and light bindings stay
 			scriptresources[parse.Parser.ScriptType] = new HashSet<ScriptResource>(parse.Parser.ScriptResources.Values);
-			parse.Parser.LogError();
 			ReleaseGldefsMessages(parse);
+			parse.Parser.LogError();
 		}
 
 		// One GLDEFS parse, its warnings and unresolved classes held back until it is committed
@@ -2992,6 +2992,11 @@ namespace CodeImp.DoomBuilder.Data
 					enginefold.Emit();
 				}
 			}
+			catch(ArgumentNullException)
+			{
+				errors.Add(new CompilerError("GLDEFS preview failed. Try Reload Resources instead; the Errors and Warnings window has details"));
+				return errors;
+			}
 			finally { StartBackgroundLoader(false); }
 
 			if(!parse.Success)
@@ -3028,21 +3033,15 @@ namespace CodeImp.DoomBuilder.Data
 			}
 			if(staged.Count == 0) staged.Add(new KeyValuePair<string, UserShaderProgram>(null, UserShaderBuilder.Build(new GldefsMaterial { Shader = overlay.Id.Path }, dialect, overlay.Current)));
 
-			foreach(KeyValuePair<string, UserShaderProgram> entry in staged)
+			try
 			{
-				UserShaderProgram program = entry.Value;
-				program.Index = (ShaderName)MaterialSlots.Allocate();
-				MaterialDevice.DeclareShader(program.Index, program.Path, program.VertexSource, program.FragmentSource);
-				string log;
-				program.Compiled = true;
-				program.Usable = MaterialDevice.TryCompileShader(program.Index, out log);
-				if(program.Usable) continue;
-				foreach(ShaderDiagnostic diagnostic in ShaderLogParser.Parse(log))
-				{
-					var error = new CompilerError(diagnostic.Message, file, diagnostic.Line);
-					if(!errors.Any(other => other.Equals(error))) errors.Add(error);
-				}
-				if(errors.Count == 0) errors.Add(new CompilerError("Hardware shader " + program.Path + " did not compile", file));
+				CompileStaged(staged, file, errors);
+			}
+			catch
+			{
+				foreach(KeyValuePair<string, UserShaderProgram> entry in staged)
+					if(entry.Value.Compiled) ReleaseMaterialSlot(entry.Value.Index);
+				throw;
 			}
 
 			foreach(KeyValuePair<string, UserShaderProgram> entry in staged)
@@ -3063,11 +3062,33 @@ namespace CodeImp.DoomBuilder.Data
 			return errors;
 		}
 
-		// The overlay identity of the file GetMaterialShaderSource reads for a path; a virtual one when an overlay or nothing else has it
+		// Declares and compiles each staged program in a fresh slot; Compiled marks a program holding a slot
+		private void CompileStaged(List<KeyValuePair<string, UserShaderProgram>> staged, string file, List<CompilerError> errors)
+		{
+			foreach(KeyValuePair<string, UserShaderProgram> entry in staged)
+			{
+				UserShaderProgram program = entry.Value;
+				program.Index = (ShaderName)MaterialSlots.Allocate();
+				program.Compiled = true;
+				MaterialDevice.DeclareShader(program.Index, program.Path, program.VertexSource, program.FragmentSource);
+				string log;
+				program.Usable = MaterialDevice.TryCompileShader(program.Index, out log);
+				if(program.Usable) continue;
+				foreach(ShaderDiagnostic diagnostic in ShaderLogParser.Parse(log))
+				{
+					var error = new CompilerError(diagnostic.Message, file, diagnostic.Line);
+					if(!errors.Any(other => other.Equals(error))) errors.Add(error);
+				}
+				if(errors.Count == 0) errors.Add(new CompilerError("Hardware shader " + program.Path + " did not compile", file));
+			}
+		}
+
+		// The overlay identity of the file GetMaterialShaderSource reads for a path; virtual when a good virtual file or nothing else has it
 		private MaterialSourceId ShaderSourceId(string path)
 		{
 			MaterialSourceId virtualid = MaterialSourceId.Virtual(path);
-			if(materialoverlays != null && materialoverlays.Get(virtualid) != null) return virtualid;
+			string text;
+			if(materialoverlays != null && materialoverlays.TryGetLastGood(virtualid, out text)) return virtualid;
 			try
 			{
 				if(Path.IsPathRooted(path)) return new MaterialSourceId(path, path, -1);
