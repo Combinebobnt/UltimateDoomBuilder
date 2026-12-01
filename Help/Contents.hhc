@@ -132,6 +132,10 @@
 			<param name="Local" value="e_mapanalysis.html">
 			</OBJECT>
 		<LI> <OBJECT type="text/sitemap">
+			<param name="Name" value="Place Things Mode">
+			<param name="Local" value="e_placethings.html">
+			</OBJECT>
+		<LI> <OBJECT type="text/sitemap">
 			<param name="Name" value="Sectors Mode">
 			<param name="Local" value="e_sectors.html">
 			</OBJECT>

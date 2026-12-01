@@ -1,0 +1,97 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en">
+<head>
+
+	<title>Place Things Mode</title>
+
+	<meta http-equiv="content-type" content="text/html; charset=iso-8859-1" />
+	<link rel="stylesheet" type="text/css" href="default.css" media="screen" title="Default" />
+	<script type="text/javascript" src="scripts.js"></script>
+</head>
+<body>
+
+	<object type="application/x-oleobject" classid="clsid:1e2a7bd0-dab9-11d0-b93a-00c04fc99f9e">
+	<param name="keyword" value="Place Things Mode">
+	<param name="keyword" value="Things Brush">
+	<param name="keyword" value="Scatter Things">
+	</object>
+
+	<div id="title"><h1>Place Things Mode</h1></div>
+
+	<div id="contents">
+	<p>
+		This editing mode places things quickly, with a live preview of every thing before it lands. It has four tools: <b>Place</b> puts one thing down per click, <b>Brush</b> scatters things over an area in one drag (decorations, gore, debris, item clutter), <b>Line</b> places a row of things along a drag (bonus rows, barrels, a firing line of monsters) and <b>Shape</b> places things on the outline of a rectangle, ellipse or triangle, or fills it (monster formations, rings of torches, item fields).<br />
+		<br />
+		Every click or drag is one undo step, and the things just placed become the selection, so Things mode can then edit them as a group. No edit dialog opens: placing is meant to be repeated quickly. The status bar says how many things landed, how many spots were refused and how many of the new things the active things filter hides.<br />
+		<br />
+		This editing mode is one of the classic (2D) editing modes. You can access it from the Mode menu or its toolbar button, from the <b>Place Things</b> submenu of the Things menu (which enters a chosen tool), or with the Place Things Mode action, which has no default key. Pressing <b>Escape</b> with no drag in progress returns to Things mode.
+
+		<h2>Choosing what to place</h2>
+		Things are placed from a <b>template</b>, which starts as the thing type, angle and flags new things get in Things mode. <b>Type...</b> opens the thing type browser and sets the template's type, with that type's default arguments. <b>Pick from Map</b> copies a thing on the map: its type, angle, flags, action, arguments, tag, height and UDMF fields. Click the button and then a thing (or use it with one thing selected), or simply right-click a thing. The toolbar shows the template's type. The template is reset when you open another map or change the game configuration or map format.<br />
+		<br />
+		<b>Mix</b> adds more types to place alongside the template, up to 16. Place takes the template and the mix types in turn, one per click, and the preview shows the type the next click places. Brush, Line and Shape pick one at random for each thing. A mix type gets its own default arguments, not the template's. The Mix dropdown lists the types and has <b>Add Type...</b>, <b>Add from Map</b> (every selected thing's type, or the next thing you click), <b>Remove</b> and <b>Clear</b>. The mix is saved in the program settings and shared by every game configuration; types the current configuration doesn't know are listed as kept for other configurations and are not placed.
+
+		<h2>Angle</h2>
+		The <b>Angle</b> list sets which way placed things face:
+		<ul>
+			<li><b>Preview</b>: the preview's angle. The Rotate Clockwise and Rotate Counterclockwise actions (<b>Control+Shift+mouse wheel</b> by default) turn the preview before you place it, in 45 degree steps for games whose sprites have 8 rotations, else 5 degrees, and switch the list back to Preview.</li>
+			<li><b>Random</b>: a random angle per thing, in the same steps.</li>
+			<li><b>Face 2D cursor</b> and <b>Away from 2D cursor</b>: toward or away from the 2D cursor. Without a placed 2D cursor the preview's angle is used and the status bar says so.</li>
+			<li><b>Face centre</b> and <b>Face outward</b>: Shape faces the centre of the dragged box, Line faces to the left of the drag direction (outward faces right), Brush faces the brush centre at the moment of placing, and Place uses the preview's angle.</li>
+		</ul>
+
+		<h2>Blocked spots</h2>
+		A spot is refused when the thing would be stuck: outside the map, in the void outside every sector, touching an impassable or one-sided line, or overlapping another blocking thing that appears on the same skills and game modes. This is the same rule Map Analysis uses for stuck things, and things hidden by the things filter still count. The preview shows a refused spot in red with a cross, and a refused spot is skipped. Things placed in one click or drag never overlap each other.<br />
+		<br />
+		<b>Free Placement</b> places things on refused spots anyway, except outside the map, and still keeps one drag's things apart.
+
+		<h2>Place</h2>
+		Click to place one thing at the cursor. The preview follows the cursor and snaps to the grid when grid snapping is on; hold <b>Shift</b> to invert that.
+
+		<h2>Brush</h2>
+		Hold the left mouse button and drag to paint things inside the brush circle. The map is divided into square cells of <b>Spacing</b> map units, aligned with the grid (including a rotated grid). During one drag each cell the brush passes over is rolled once against <b>Density</b> (1 to 100 percent of cells get a thing), so going over the same area again in the same drag adds nothing, and a fast drag leaves no gaps. A Spacing of 0 means Auto, the diameter of the largest type being placed; a typed spacing is at least 16. <b>Radius</b> (8 to 1024) sets the brush size; <b>Brush Bigger</b> and <b>Brush Smaller</b> change it in steps.<br />
+		<br />
+		With grid snapping on (or Shift held at the start of the drag while it is off), things sit on grid points and the spacing rounds up to a multiple of the grid size, so a coarse grid gives a sparse brush: use a fine grid or turn snapping off for a dense one. With snapping off each thing is moved randomly inside its cell, never close enough to touch its neighbours. One drag places at most 4096 things. Right-click or press Escape during a drag to cancel it.
+
+		<h2>Line and Shape</h2>
+		Drag from where the line or shape starts to where it ends. The ends snap to the grid when grid snapping is on (Shift inverts it), never to nearby geometry. While dragging, the preview shows every spot, refused ones in red, and the status bar counts them.<br />
+		<br />
+		<b>Line</b> places a thing at both ends and evenly between them, about Spacing apart, so the last gap is never short. Hold <b>Shift+Alt</b> to lock the line to 45 degree steps.<br />
+		<br />
+		<b>Shape</b> places things on the outline of a <b>Rectangle</b>, <b>Ellipse</b>, <b>Triangle</b> (its base on the edge where the drag starts and its tip at the middle of the far edge) or <b>Right triangle</b> (the right angle where the drag starts). Corners always get a thing, and edges are split evenly. With <b>Filled</b> on, a lattice of things at Spacing fills the inside too. Hold <b>Shift+Alt</b> for a square, circle or 45 degree triangle.<br />
+		<br />
+		Gaps are never shorter than a thing's size, so a spot that would overlap its neighbour is dropped, and large things get fewer spots around the diagonals of an ellipse or near sharp corners. A drag over 2048 spots shows the first 2048 and places nothing. Right-click or press Escape during a drag to cancel it.
+
+		<h2>Toolbar and menu</h2>
+		The toolbar shows only the active tool's options, so they fit beside the menu bar. On a window narrower than about 1600 pixels some options can be cut off; the <b>Place</b> menu has every option except the Radius, Spacing and Density number fields. The tool, angle, Free Placement, brush, spacing, density, shape, Filled and mix settings are saved in the program settings.
+
+		<h2>Default Controls</h2>
+		<table border="0" cellspacing="6" width="90%">
+		<tr>
+			<td width="150" valign="top"><b title="Left Mouse Button">LMB</b></td>
+			<td>Place: places one thing. Brush, Line and Shape: hold and drag to place.</td>
+		</tr>
+		<tr>
+			<td valign="top"><b title="Right Mouse Button">RMB</b></td>
+			<td>Cancels a drag. With no drag, copies the highlighted thing into the template (Pick from Map).</td>
+		</tr>
+		<tr>
+			<td valign="top"><b>Escape</b></td>
+			<td>Cancels a drag or a pick. With neither, returns to Things mode.</td>
+		</tr>
+		<tr>
+			<td valign="top"><b>Control+Shift+Wheel</b></td>
+			<td>Turns the preview (Rotate Clockwise and Rotate Counterclockwise).</td>
+		</tr>
+		<tr>
+			<td valign="top"><b>Shift</b></td>
+			<td>Inverts grid snapping.</td>
+		</tr>
+		<tr>
+			<td valign="top"><b>Shift+Alt</b></td>
+			<td>Line: 45 degree steps. Shape: square, circle or 45 degree triangle.</td>
+		</tr>
+		</table>
+	</p>
+	</div>
+</body>
