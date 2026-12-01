@@ -68,7 +68,7 @@ namespace CodeImp.DoomBuilder.Data
 	}
 
 	// The WAD UDB writes generated flats, patches and TEXTURES into. UDB only rewrites the lumps its
-	// UDBGEN manifest lists; every other lump is copied through byte for byte and its name stays taken.
+	// UDBGEN manifest lists; every other lump keeps its data byte for byte (its name as WAD normalizes it) and stays taken.
 	internal sealed class GeneratedPack
 	{
 		#region ================== Constants
@@ -147,6 +147,9 @@ namespace CodeImp.DoomBuilder.Data
 
 			if(!pack.Manifest.IsKnownVersion)
 				pack.ReadOnlyReason = "\"" + pack.Path + "\" was written by a newer UDB (" + GeneratedManifest.LUMP_NAME + " version " + pack.Manifest.Version + "), so this one only reads it.";
+			GeneratedEntry missing = pack.Manifest.Entries.FirstOrDefault(e => !pack.lumpnames.Contains(e.Name));
+			if(pack.ReadOnlyReason == null && missing != null)
+				pack.ReadOnlyReason = "\"" + pack.Path + "\" lists " + missing.Name + " in its " + GeneratedManifest.LUMP_NAME + " lump, but the lump itself was removed outside UDB.";
 			pack.openedmanifest = text;
 			return pack;
 		}
@@ -194,7 +197,7 @@ namespace CodeImp.DoomBuilder.Data
 
 		internal static bool IsValidName(string name)
 		{
-			if(string.IsNullOrEmpty(name) || name.Length > 8) return false;
+			if(string.IsNullOrEmpty(name) || name.Length > 8 || GeneratedManifest.IsReservedName(name)) return false;
 			foreach(char c in name) if(NAME_CHARS.IndexOf(c) < 0) return false;
 			return true;
 		}
@@ -282,7 +285,8 @@ namespace CodeImp.DoomBuilder.Data
 				string text;
 				try { text = ReadLumps(Path, current); }
 				catch(FileNotFoundException) { text = null; current = null; }
-				if(current == null || text != openedmanifest) throw new IOException("\"" + Path + "\" changed on disk since it was opened. Try again.");
+				// A lump added outside UDB could carry a name the allocator thought was free
+				if(current == null || text != openedmanifest || !current.SetEquals(lumpnames)) throw new IOException("\"" + Path + "\" changed on disk since it was opened. Try again.");
 			}
 			else if(File.Exists(Path))
 			{
@@ -293,7 +297,9 @@ namespace CodeImp.DoomBuilder.Data
 				if(!lumps.ContainsKey(entry.Name) && !(Manifest.Owns(entry.Name) && lumpnames.Contains(entry.Name)))
 					throw new ArgumentException(entry.Name + " has no lump to write.");
 
-			byte[] manifestdata = Encoding.UTF8.GetBytes(manifest.ToText());
+			string manifesttext = manifest.ToText();
+			byte[] manifestdata = Encoding.UTF8.GetBytes(manifesttext);
+			HashSet<string> newnames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 			using(WadSaveTransaction transaction = new WadSaveTransaction(Path, null))
 			{
 				WAD target = transaction.Wad;
@@ -336,15 +342,18 @@ namespace CodeImp.DoomBuilder.Data
 				InsertNew(target, lumps, written, GeneratedNamespace.Global);
 
 				target.WriteHeaders();
+				foreach(Lump lump in target.Lumps)
+					if(lump.Name != GeneratedManifest.LUMP_NAME) newnames.Add(lump.Name);
 				transaction.Seal();
 				transaction.Swap();
 			}
 
-			// The new file is what this pack now is
+			// The new file is what this pack now is. Nothing reads it back, so once Swap returns the write has landed.
 			Exists = true;
-			Manifest = manifest;
+			Manifest = GeneratedManifest.Parse(manifesttext);
 			lumpnames.Clear();
-			openedmanifest = ReadLumps(Path, lumpnames);
+			lumpnames.UnionWith(newnames);
+			openedmanifest = manifesttext;
 		}
 
 		private static void InsertNew(WAD target, Dictionary<string, GeneratedLump> lumps, HashSet<string> written, GeneratedNamespace ns)
@@ -386,6 +395,16 @@ namespace CodeImp.DoomBuilder.Data
 				if(magic != "PWAD" && magic != "IWAD") throw new IOException("no WAD header");
 				long count = BitConverter.ToInt32(header, 4), directory = BitConverter.ToInt32(header, 8);
 				if(count < 0 || directory < 0 || directory + count * 16 > file.Length) throw new IOException("the lump directory is outside the file");
+
+				// Each lump too, or reading one would allocate whatever length it claims
+				byte[] entries = new byte[count * 16];
+				file.Seek(directory, SeekOrigin.Begin);
+				if(file.Read(entries, 0, entries.Length) != entries.Length) throw new IOException("the lump directory is cut short");
+				for(int i = 0; i < count; i++)
+				{
+					long offset = BitConverter.ToInt32(entries, i * 16), length = BitConverter.ToInt32(entries, i * 16 + 4);
+					if(length < 0 || (length > 0 && (offset < 12 || offset + length > file.Length))) throw new IOException("lump " + i + " is outside the file");
+				}
 			}
 		}
 

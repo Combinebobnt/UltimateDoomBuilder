@@ -485,7 +485,10 @@ namespace CodeImp.DoomBuilder.Config
 			zandronumtextureblend = cfg.ReadSetting("zandronumtextureblend", false);
 			lightmapbaking = cfg.ReadSetting("lightmapbaking", false);
 			lightmaptestparameter = cfg.ReadSetting("lightmaptestparameter", "");
-			generatedtextures = GeneratedFormats.ParseFormat(cfg.ReadSetting("generatedtextures", "vanilla"));
+			string generatedformat = cfg.ReadSetting("generatedtextures", "vanilla");
+			if(!GeneratedFormats.IsKnownFormat(generatedformat))
+				General.ErrorLogger.Add(ErrorType.Warning, "Unknown generatedtextures value \"" + generatedformat + "\" in the game configuration, using \"vanilla\".");
+			generatedtextures = GeneratedFormats.ParseFormat(generatedformat);
 			generalizedactions = cfg.ReadSetting("generalizedlinedefs", false);
 			generalizedeffects = cfg.ReadSetting("generalizedsectors", false);
 			start3dmodethingtype = cfg.ReadSetting("start3dmode", 0);

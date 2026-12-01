@@ -103,7 +103,7 @@ namespace CodeImp.DoomBuilder.Data
 
 		public int FindClosestColor(PixelColor match)
 		{
-			// Squared RGB distance reaches 195075, so any finite start would leave far colours at index 0
+			// Squared RGB distance reaches 195075; a start below that left colours far from every entry at index 0
 			float minDist = float.MaxValue;
 			int minIndex = 0;
 			for (int i = 0; i < colors.Length; i++)

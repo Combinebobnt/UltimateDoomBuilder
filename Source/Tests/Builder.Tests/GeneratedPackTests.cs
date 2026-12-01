@@ -191,9 +191,54 @@ namespace Builder.Tests
 			File.WriteAllBytes(hostile, header);
 			Assert.Contains("outside the file", GeneratedPack.Open(hostile).ReadOnlyReason);
 
-			string damaged = Path.Combine(dir, "damaged.wad");
-			WriteWad(damaged, (GeneratedManifest.LUMP_NAME, Encoding.UTF8.GetBytes("entries { e { name = \"X\"; } }")));
-			Assert.Contains("damaged", GeneratedPack.Open(damaged).ReadOnlyReason);
+			// A lump claiming more bytes than the file holds
+			string longlump = Path.Combine(dir, "longlump.wad");
+			WriteWad(longlump, (GeneratedManifest.LUMP_NAME, Encoding.UTF8.GetBytes("version = 1;")));
+			byte[] bytes = File.ReadAllBytes(longlump);
+			BitConverter.GetBytes(0x7FFFFFF0).CopyTo(bytes, BitConverter.ToInt32(bytes, 8) + 4);
+			File.WriteAllBytes(longlump, bytes);
+			Assert.Contains("outside the file", GeneratedPack.Open(longlump).ReadOnlyReason);
+
+			foreach(string manifest in new[]
+			{
+				"entries { e { name = \"X\"; } }",
+				"version = 3000000000;",
+				"version = 1; entries = 5;",
+				"version { }",
+				"version = 1; entries { a { name = \"UDBGEN\"; kind = \"flat\"; sourcekind = \"flat\"; source = \"S\"; } }",
+				"version = 1; entries { a { name = \"FF_END\"; kind = \"flat\"; sourcekind = \"flat\"; source = \"S\"; } }",
+				"version = 1; entries { a { name = \"A_01\"; kind = \"flat\"; sourcekind = \"flat\"; source = \"S\"; } b { name = \"A_01\"; kind = \"flat\"; sourcekind = \"flat\"; source = \"T\"; } }",
+			})
+			{
+				string damaged = Path.Combine(dir, "damaged.wad");
+				WriteWad(damaged, (GeneratedManifest.LUMP_NAME, Encoding.UTF8.GetBytes(manifest)), ("FF_START", new byte[0]), ("A_01", Data("a", 4096)), ("FF_END", new byte[0]));
+				GeneratedPack pack = GeneratedPack.Open(damaged);
+				Assert.True(pack.ReadOnlyReason != null && pack.ReadOnlyReason.Contains("damaged"), manifest + ": " + pack.ReadOnlyReason);
+			}
+
+			// An entry whose lump was deleted outside UDB
+			string orphan = NewPack("orphan.wad");
+			WriteWad(orphan, ReadWad(orphan).Where(l => l.name != "FLOOR_01").ToArray());
+			Assert.Contains("removed outside UDB", GeneratedPack.Open(orphan).ReadOnlyReason);
+		}
+
+		[Fact]
+		public void WriteRefusesALumpAddedSinceItWasOpened()
+		{
+			string path = NewPack();
+			GeneratedPack pack = GeneratedPack.Open(path);
+			Assert.Equal("FLOOR_02", pack.AllocateName("FLOOR0_1", Recipe("FLOOR0_1", 2), null));
+
+			// SLADE adds the very name the allocator just picked, leaving UDBGEN alone
+			var lumps = ReadWad(path);
+			lumps.Insert(3, ("FLOOR_02", Data("user", 4096)));
+			WriteWad(path, lumps.ToArray());
+			byte[] before = File.ReadAllBytes(path);
+
+			GeneratedManifest manifest = GeneratedManifest.Parse(pack.Manifest.ToText());
+			manifest.Entries.Add(Entry("FLOOR_02", Recipe("FLOOR0_1", 2)));
+			Assert.Throws<IOException>(() => pack.Write(manifest, new[] { new GeneratedLump("FLOOR_02", GeneratedNamespace.Flats, Data("two", 4096)) }));
+			Assert.Equal(before, File.ReadAllBytes(path));
 		}
 
 		#endregion
@@ -449,7 +494,24 @@ namespace Builder.Tests
 			Assert.False(Launcher.IsMergedPack(Wad(pack), GeneratedOutputFormat.ZDoom, pack));
 			Assert.False(Launcher.IsMergedPack(Wad(Path.Combine(dir, "other.wad")), GeneratedOutputFormat.Vanilla, pack));
 			Assert.False(Launcher.IsMergedPack(Wad(pack), GeneratedOutputFormat.Vanilla, null));
-			Assert.Equal("-file \"a.wad\" -merge \"" + pack + "\"", Launcher.AddMergeParameter("-file \"a.wad\"", pack));
+
+			string other = Path.Combine(dir, "a.wad");
+			var locations = new DataLocationList { Wad(other), Wad(pack) };
+			string merge;
+			Assert.Equal(new[] { other }, Launcher.WithoutMergedPack(locations, GeneratedOutputFormat.Vanilla, pack, out merge).Select(l => l.location).ToArray());
+			Assert.Equal(pack, merge);
+			Assert.Equal(new[] { other, pack }, Launcher.WithoutMergedPack(locations, GeneratedOutputFormat.Boom, pack, out merge).Select(l => l.location).ToArray());
+			Assert.Null(merge);
+
+			// Not for testing: neither %AP nor -merge
+			DataLocation off = Wad(pack);
+			off.notfortesting = true;
+			Assert.Equal(new[] { other }, Launcher.WithoutMergedPack(new DataLocationList { Wad(other), off }, GeneratedOutputFormat.Vanilla, pack, out merge).Select(l => l.location).ToArray());
+			Assert.Null(merge);
+
+			Assert.Equal("-file \"a.wad\" -merge \"" + pack + "\"", Launcher.AddMergeParameter("-file \"a.wad\"", "-file %ap", pack));
+			Assert.Equal("-warp 1", Launcher.AddMergeParameter("-warp 1", "-warp %L1", pack));
+			Assert.Equal("-file \"a.wad\"", Launcher.AddMergeParameter("-file \"a.wad\"", "-file %AP", null));
 		}
 
 		[Theory]
@@ -521,7 +583,8 @@ namespace Builder.Tests
 				Assert.DoesNotContain("FLOOR_01", names);
 
 				Assert.True(manager.SuspendReader(pack));
-				Assert.False(manager.SuspendReader(Path.Combine(dir, "missing.wad")));
+				Assert.True(packreader.IsSuspended);
+				Assert.False(otherreader.IsSuspended);
 				GeneratedPack generated = GeneratedPack.Open(pack);
 				GeneratedManifest manifest = GeneratedManifest.Parse(generated.Manifest.ToText());
 				manifest.Entries.Add(Entry("FLOOR_02", Recipe("FLOOR0_1", 2)));

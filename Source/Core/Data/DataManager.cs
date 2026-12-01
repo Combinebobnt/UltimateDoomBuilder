@@ -819,7 +819,11 @@ namespace CodeImp.DoomBuilder.Data
 		{
 			StopBackgroundLoader();
 			DataReader reader = FindLoadedReader(location);
-			if(reader == null) return false;
+			if(reader == null)
+			{
+				StartBackgroundLoader();
+				return false;
+			}
 			General.WriteLogLine("Suspended data resource \"" + reader.Location.location + "\"");
 			reader.Suspend();
 			return true;
@@ -851,6 +855,7 @@ namespace CodeImp.DoomBuilder.Data
 		{
 			string skip = MaterialEditing.FullPath(except);
 			HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			if(containers == null) return names;
 			foreach(DataReader reader in containers)
 			{
 				if(reader.IsSuspended) continue;

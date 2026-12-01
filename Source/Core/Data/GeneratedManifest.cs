@@ -31,6 +31,7 @@ namespace CodeImp.DoomBuilder.Data
 			return index < 0 ? GeneratedOutputFormat.Vanilla : (GeneratedOutputFormat)index;
 		}
 
+		internal static bool IsKnownFormat(string name) { return Array.IndexOf(FORMAT_NAMES, (name ?? string.Empty).Trim().ToLowerInvariant()) >= 0; }
 		internal static string Name(GeneratedOutputFormat format) { return FORMAT_NAMES[(int)format]; }
 		internal static string Name(GeneratedEntryKind kind) { return KIND_NAMES[(int)kind]; }
 
@@ -216,6 +217,13 @@ namespace CodeImp.DoomBuilder.Data
 		// Throws FormatException when the text isn't a manifest. An unknown version parses its version only.
 		internal static GeneratedManifest Parse(string text)
 		{
+			// Configuration's typed reads cast, so a wrongly typed or oversized value is a damaged manifest too
+			try { return ParseUnchecked(text); }
+			catch(Exception e) when(e is InvalidCastException || e is OverflowException) { throw new FormatException("A setting in the " + LUMP_NAME + " lump has the wrong type.", e); }
+		}
+
+		private static GeneratedManifest ParseUnchecked(string text)
+		{
 			Configuration cfg = new Configuration(true);
 			if(!cfg.InputConfiguration(text ?? string.Empty, true) || cfg.ErrorResult)
 				throw new FormatException("The " + LUMP_NAME + " lump doesn't parse: " + cfg.ErrorDescription + " (line " + cfg.ErrorLine + ")");
@@ -233,15 +241,23 @@ namespace CodeImp.DoomBuilder.Data
 			{
 				IDictionary fields = item.Value as IDictionary;
 				if(fields == null) throw new FormatException("Manifest entry " + item.Key + " is not a structure.");
-				manifest.Entries.Add(ParseEntry(item.Key.ToString(), fields));
+				GeneratedEntry entry = ParseEntry(item.Key.ToString(), fields);
+				if(manifest.Find(entry.Name) != null) throw new FormatException("Manifest entry " + entry.Name + " appears twice.");
+				manifest.Entries.Add(entry);
 			}
 			return manifest;
+		}
+
+		// Markers and the manifest's own lump can never be entries: dropping one would break the pack
+		internal static bool IsReservedName(string name)
+		{
+			return name == LUMP_NAME || name.EndsWith("_START", StringComparison.Ordinal) || name.EndsWith("_END", StringComparison.Ordinal);
 		}
 
 		private static GeneratedEntry ParseEntry(string key, IDictionary fields)
 		{
 			string name = Text(fields, "name").ToUpperInvariant();
-			if(name.Length == 0 || name.Length > 8) throw new FormatException("Manifest entry " + key + " has no valid name.");
+			if(!GeneratedPack.IsValidName(name) || IsReservedName(name)) throw new FormatException("Manifest entry " + key + " has no valid name.");
 			GeneratedEntryKind kind, sourcekind;
 			if(!GeneratedFormats.TryParseKind(Text(fields, "kind"), out kind)) throw new FormatException("Manifest entry " + name + " has an unknown kind.");
 			if(!GeneratedFormats.TryParseKind(Text(fields, "sourcekind"), out sourcekind)) throw new FormatException("Manifest entry " + name + " has an unknown source kind.");

@@ -221,19 +221,13 @@ namespace CodeImp.DoomBuilder
 				locations.Add(maplocation); 
 			}
 
-			string mergepack = null;
-			string generatedpack = General.Map.Options.GeneratedTextures.PackPath;
+			// A vanilla generated pack only loads through -merge, so it leaves %AP for its own parameter
+			string mergepack;
+			locations = WithoutMergedPack(locations, General.Map.Config.GeneratedTextures, General.Map.Options.GeneratedTextures.PackPath, out mergepack);
 
 			// Go for all data locations
 			foreach(DataLocation dl in locations)
 			{
-				// A vanilla generated pack only loads through -merge, so it leaves %AP for its own parameter
-				if(IsMergedPack(dl, General.Map.Config.GeneratedTextures, generatedpack))
-				{
-					if(!dl.notfortesting) mergepack = dl.location;
-					continue;
-				}
-
 				// Location not the IWAD file?
 				if((dl.location != iwadloc.location))
 				{
@@ -339,9 +333,11 @@ namespace CodeImp.DoomBuilder
 			outp = outp.Replace("%S", skill.ToString());
 			outp = outp.Replace("%NM", p_nm);
 
-			// Only parameters that pass resources pass the pack
-			if(mergepack != null && parameters.IndexOf("%AP", StringComparison.OrdinalIgnoreCase) != -1)
-				outp = AddMergeParameter(outp, shortpaths ? General.GetShortFilePath(mergepack) : (linuxpaths ? General.GetLinuxFilePath(mergepack) : mergepack));
+			if(mergepack != null)
+			{
+				outp = AddMergeParameter(outp, parameters, shortpaths ? General.GetShortFilePath(mergepack) : (linuxpaths ? General.GetLinuxFilePath(mergepack) : mergepack));
+				General.WriteLogLine("Generated texture pack passed with -merge (vanilla format): " + mergepack);
+			}
 
 			// Return result
 			return outp;
@@ -353,8 +349,23 @@ namespace CodeImp.DoomBuilder
 			return MaterialEditing.SamePath(MaterialEditing.FullPath(location.location), MaterialEditing.FullPath(pack));
 		}
 
-		internal static string AddMergeParameter(string args, string pack)
+		// The locations %AP passes; mergepack is the pack -merge passes instead, null when none (or not for testing)
+		internal static DataLocationList WithoutMergedPack(DataLocationList locations, GeneratedOutputFormat format, string pack, out string mergepack)
 		{
+			mergepack = null;
+			DataLocationList result = new DataLocationList();
+			foreach(DataLocation location in locations)
+			{
+				if(!IsMergedPack(location, format, pack)) result.Add(location);
+				else if(!location.notfortesting) mergepack = location.location;
+			}
+			return result;
+		}
+
+		// Only parameters that pass resources pass the pack
+		internal static string AddMergeParameter(string args, string parameters, string pack)
+		{
+			if(string.IsNullOrEmpty(pack) || parameters == null || parameters.IndexOf("%AP", StringComparison.OrdinalIgnoreCase) == -1) return args;
 			return args + " -merge \"" + pack + "\"";
 		}
 

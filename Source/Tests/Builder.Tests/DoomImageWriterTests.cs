@@ -136,8 +136,28 @@ namespace Builder.Tests
 						opaque[y * width + x] = on;
 					}
 				}
-				AssertPicture(DoomPictureWriter.Write(indices, opaque, width, height, -7, 9), indices, opaque, width, height, -7, 9);
+				byte[] lump = DoomPictureWriter.Write(indices, opaque, width, height, -7, 9);
+				AssertPicture(lump, indices, opaque, width, height, -7, 9);
+				Assert.Equal(opaque, EngineDecode(lump, width, height));
 			}
+		}
+
+		// The engines' rule (ZDoom, Woof): a top delta no greater than the previous post's start is relative to it
+		private static bool[] EngineDecode(byte[] lump, int width, int height)
+		{
+			bool[] opaque = new bool[width * height];
+			for(int x = 0; x < width; x++)
+			{
+				int p = BitConverter.ToInt32(lump, 8 + 4 * x), top = -1;
+				while(lump[p] != 0xFF)
+				{
+					int delta = lump[p], count = lump[p + 1];
+					top = delta <= top ? top + delta : delta;
+					for(int i = 0; i < count; i++) opaque[(top + i) * width + x] = true;
+					p += count + 4;
+				}
+			}
+			return opaque;
 		}
 
 		[Fact]
