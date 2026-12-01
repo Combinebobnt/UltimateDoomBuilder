@@ -937,6 +937,7 @@ namespace CodeImp.DoomBuilder
 			this.maploading = false;
 			DeleteRestoredBackup();
 			General.WriteLogLine("Map switching done");
+			OfferMaterialDrafts();
 			General.MainWindow.UpdateMapChangedStatus();
 			return true;
 		}
@@ -3476,24 +3477,35 @@ namespace CodeImp.DoomBuilder
 			OpenScriptEditorWindow().Editor.EditMaterial(image, kind);
 		}
 
-		private string MaterialDraftKey { get { return string.IsNullOrEmpty(filepathname) || options == null ? null : MaterialDrafts.MapKey(filepathname, options.LevelName); } }
+		// An archive map's working copy is in a new temp folder every session, so it is keyed by the archive and entry
+		private string MaterialDraftKey
+		{
+			get
+			{
+				if(string.IsNullOrEmpty(filepathname) || options == null) return null;
+				return archivesource != null ? MaterialDrafts.MapKey(archivesource.ArchivePath, archivesource.EntryName, options.LevelName)
+					: MaterialDrafts.MapKey(filepathname, null, options.LevelName);
+			}
+		}
 
-		// Writes the script editor's unsaved material files, plus drafts kept for later, as this map's drafts
-		internal void SyncMaterialDrafts(ICollection<MaterialDraft> drafts)
+		// Writes the script editor's unsaved material files, plus drafts kept for later, as this map's drafts.
+		// A kept draft is superseded once its file is open in a tab.
+		internal void SyncMaterialDrafts(ICollection<MaterialDraft> drafts, ICollection<MaterialSourceId> open)
 		{
 			try
 			{
+				materialdraftskept.RemoveAll(kept => open.Contains(kept.Id) || drafts.Any(d => d.Id.Equals(kept.Id)));
+
 				// Save As moves the drafts to the new file's key
 				string key = MaterialDraftKey;
 				if(materialdraftkey != null && materialdraftkey != key) MaterialDrafts.Delete(MaterialDrafts.DefaultRoot, materialdraftkey);
 				materialdraftkey = key;
 				if(key == null) return;
-				List<MaterialDraft> all = drafts.Concat(materialdraftskept.Where(kept => !drafts.Any(d => d.Id.Equals(kept.Id)))).ToList();
-				MaterialDrafts.Write(MaterialDrafts.DefaultRoot, key, filepathname, options.LevelName, all);
+				MaterialDrafts.Write(MaterialDrafts.DefaultRoot, key, SourcePathName, options.LevelName, drafts.Concat(materialdraftskept).ToList());
 			}
-			catch(Exception e) when(e is IOException || e is UnauthorizedAccessException)
+			catch(Exception e)
 			{
-				General.WriteLogLine("Unable to write material drafts: " + e.Message);
+				General.WriteLogLine("Unable to write material drafts: " + e.GetType().Name + ": " + e.Message);
 			}
 		}
 
@@ -3508,9 +3520,9 @@ namespace CodeImp.DoomBuilder
 			{
 				drafts = MaterialDrafts.Read(MaterialDrafts.DefaultRoot, materialdraftkey);
 			}
-			catch(Exception e) when(e is IOException || e is UnauthorizedAccessException)
+			catch(Exception e)
 			{
-				General.WriteLogLine("Unable to read material drafts: " + e.Message);
+				General.WriteLogLine("Unable to read material drafts: " + e.GetType().Name + ": " + e.Message);
 				return;
 			}
 			if(drafts.Count == 0) return;
@@ -3518,8 +3530,23 @@ namespace CodeImp.DoomBuilder
 			string files = string.Join("\n", drafts.Select(d => "    " + d.Id.Path + (d.Id.IsVirtual ? " (unsaved)" : string.Empty)));
 			DialogResult result = General.ShowWarningMessage("Unsaved material edits from an earlier session were found for this map:\n" + files
 				+ "\n\nYes restores them in the script editor and previews them. No deletes them. Cancel keeps them for the next time this map opens.", MessageBoxButtons.YesNoCancel);
-			if(result == DialogResult.Yes) OpenScriptEditorWindow().Editor.RestoreMaterialDrafts(drafts);
-			else if(result == DialogResult.No) SyncMaterialDrafts(new MaterialDraft[0]);
+			if(result == DialogResult.Yes)
+			{
+				// A failed restore keeps the drafts on disk for the next open
+				materialdraftskept = drafts;
+				try
+				{
+					var editor = OpenScriptEditorWindow().Editor;
+					materialdraftskept.RemoveAll(editor.RestoreMaterialDrafts(drafts).Contains);
+					editor.SyncMaterialDrafts();
+				}
+				catch(Exception e)
+				{
+					General.WriteLogLine("Unable to restore material drafts: " + e);
+					General.ShowErrorMessage("Unable to restore the unsaved material edits: " + e.Message + "\nThey are kept for the next time this map opens.", MessageBoxButtons.OK);
+				}
+			}
+			else if(result == DialogResult.No) SyncMaterialDrafts(new MaterialDraft[0], new MaterialSourceId[0]);
 			else materialdraftskept = drafts;
 		}
 

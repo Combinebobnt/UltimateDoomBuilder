@@ -36,14 +36,19 @@ namespace CodeImp.DoomBuilder.Data
 
 		internal static string DefaultRoot { get { return Path.Combine(General.SettingsPath, FOLDER); } }
 
-		// Readable and filesystem-safe; the hash keeps two maps of the same names in different folders apart
-		internal static string MapKey(string mappath, string levelname)
+		// Readable and filesystem-safe; the hash keeps two maps of the same names in different files apart.
+		// entry is the map's path inside an archive, or null.
+		internal static string MapKey(string mappath, string entry, string levelname)
 		{
 			string full = Path.GetFullPath(mappath);
-			string hash;
+			string name = Path.GetFileNameWithoutExtension(string.IsNullOrEmpty(entry) ? full : entry.Replace('\\', '/').Split('/').Last());
+			return Safe(name) + "_" + Safe(levelname) + "_" + Hash(full + "\n" + (entry ?? string.Empty) + "\n" + (levelname ?? string.Empty));
+		}
+
+		private static string Hash(string text)
+		{
 			using(SHA1 sha = SHA1.Create())
-				hash = string.Concat(sha.ComputeHash(Encoding.UTF8.GetBytes(full + "\n" + (levelname ?? string.Empty))).Take(4).Select(b => b.ToString("x2")));
-			return Safe(Path.GetFileNameWithoutExtension(full)) + "_" + Safe(levelname) + "_" + hash;
+				return string.Concat(sha.ComputeHash(Encoding.UTF8.GetBytes(text)).Take(4).Select(b => b.ToString("x2")));
 		}
 
 		private static string Safe(string name)
@@ -105,7 +110,8 @@ namespace CodeImp.DoomBuilder.Data
 			int counter = 1;
 			foreach(MaterialDraft draft in drafts)
 			{
-				string file = DRAFT_PREFIX + counter + DRAFT_EXT;
+				// Named by content, so an index left by a failed write never pairs a file with another file's text
+				string file = DRAFT_PREFIX + counter + "-" + Hash(draft.Id + "\n" + draft.Text) + DRAFT_EXT;
 				MaterialEditing.WriteFile(Path.Combine(folder, file), draft.Text);
 				written.Add(file);
 				entries.Add(DRAFT_PREFIX + counter++, new ListDictionary {

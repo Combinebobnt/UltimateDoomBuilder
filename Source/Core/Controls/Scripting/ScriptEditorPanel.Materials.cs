@@ -335,41 +335,50 @@ namespace CodeImp.DoomBuilder.Controls
 			if(revert) RevertMaterialOverlays(ids);
 			else if(General.Map != null) foreach(MaterialSourceId id in ids) General.Map.MaterialOverlays.Remove(id);
 			// The close prompt has run, so whatever was not saved was discarded
-			if(General.Map != null) General.Map.SyncMaterialDrafts(new MaterialDraft[0]);
+			if(General.Map != null) General.Map.SyncMaterialDrafts(new MaterialDraft[0], new MaterialSourceId[0]);
 		}
 
 		// Unsaved material files go to the map's drafts; saved, reverted and closed ones leave them
-		private void SyncMaterialDrafts()
+		internal void SyncMaterialDrafts()
 		{
 			drafttimer.Stop();
 			if(General.Map == null) return;
 			General.Map.SyncMaterialDrafts(MaterialTabs.Where(t => t.IsChanged && t.State.HasOverlay)
-				.Select(t => new MaterialDraft(t.State.Id, t.State.Kind, t.Editor.Text)).ToList());
+				.Select(t => new MaterialDraft(t.State.Id, t.State.Kind, t.Editor.Text)).ToList(), MaterialTabs.Select(t => t.State.Id).ToList());
 		}
 
-		// At map open: reopens drafts left by a session that ended without closing the map, then previews them
-		internal void RestoreMaterialDrafts(IEnumerable<MaterialDraft> drafts)
+		// At map open: reopens drafts left by a session that ended without closing the map, then previews them.
+		// Returns the drafts now held by a tab.
+		internal List<MaterialDraft> RestoreMaterialDrafts(IEnumerable<MaterialDraft> drafts)
 		{
+			var restored = new List<MaterialDraft>();
 			var ids = new List<MaterialSourceId>();
 			MaterialSourceDocumentTab last = null;
 			foreach(MaterialDraft draft in drafts)
 			{
-				// A file gone from the loaded resources comes back as an unsaved one, as after Reload Resources
+				// A file gone from the loaded resources comes back as an unsaved one, as after Reload Resources,
+				// unless that unsaved name is taken: it then keeps its old id, with the draft as its only text
 				MaterialSourceId id = draft.Id;
-				if(!id.IsVirtual && General.Map.Data.LoadMaterialSourceText(id) == null) id = MaterialSourceId.Virtual(id.Path);
+				if(!id.IsVirtual && General.Map.Data.LoadMaterialSourceText(id) == null)
+				{
+					MaterialSourceId target = MaterialSourceId.Virtual(id.Path);
+					if(!ids.Contains(target) && !drafts.Any(d => d.Id.Equals(target))) id = target;
+				}
 				if(ids.Contains(id)) continue;
 				MaterialSourceDocumentTab tab = OpenMaterialSource(id, draft.Kind, draft.Text);
 				if(tab == null) continue;
 				if(!MaterialEditState.SameText(tab.Editor.Text, draft.Text)) tab.ReplaceText(draft.Text);
+				restored.Add(draft);
 				if(!tab.State.HasOverlay) continue;
 				ids.Add(id);
 				last = tab;
 			}
-			if(last == null) return;
+			if(last == null) return restored;
 			autopreviewtimer.Stop();
 			ShowPreviewResult(SafePreview(() => General.Map.Data.PreviewMaterials(ids)), last);
 			DisplayStatus(ScriptStatusType.Info, "Restored " + ids.Count + " unsaved material files.");
 			UpdateInterface(true);
+			return restored;
 		}
 
 		#endregion
