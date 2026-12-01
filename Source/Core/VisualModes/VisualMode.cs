@@ -677,7 +677,6 @@ namespace CodeImp.DoomBuilder.VisualModes
 		private readonly VisualOcclusion occlusion = new VisualOcclusion();
 		private MapOcclusionTopology occlusiontopology;
 		private bool occluding;
-		private bool occlusionforcedoff;
 		private int visiblecandidates;
 
 		private double lowestsurface;
@@ -758,7 +757,7 @@ namespace CodeImp.DoomBuilder.VisualModes
 			// What walls hide, worked out first so the frustum walk below can filter on it
 			Sector camsector = processgeometry ? blockmap.GetSectorAt(campos2d) : null;
 			bool tripped = false;
-			occluding = camsector != null && General.Settings.VisualOcclusionCulling && !occlusionforcedoff && RunOcclusion(camsector, out tripped);
+			occluding = camsector != null && General.Settings.VisualOcclusionCulling && RunOcclusion(camsector, out tripped);
 			if(processgeometry) FrameTiming.NoteOcclusion(occluding, tripped);
 			FrameTiming.Lap(FrameBucket.Occlude);
 

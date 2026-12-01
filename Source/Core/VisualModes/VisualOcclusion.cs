@@ -173,9 +173,8 @@ namespace CodeImp.DoomBuilder.VisualModes
 		}
 	}
 
-	// Visual mode occlusion: a flood through the map's sectors from the camera's, each entered with the angular window its
-	// open lines leave, marking which camera-facing sides and which sectors any ray can reach. A sector whose drawn shell may
-	// leak (not sealed), and sides close to the camera, put their window in an unoccluded set instead.
+	// Visual mode occlusion: a flood from the camera's sector through open lines, marking the facing sides and sectors a ray
+	// can reach. Unsealed sectors and sides near the camera put their window in an unoccluded set instead.
 	internal sealed class VisualOcclusion
 	{
 		#region ================== Constants
@@ -477,10 +476,9 @@ namespace CodeImp.DoomBuilder.VisualModes
 
 		#region ================== Seal test
 
-		// The topology half of whether a sector's drawn shell is closed: its sidedefs (lines with it on both sides skipped),
-		// oriented with the sector on their right, balance at every vertex and enclose a clockwise area matching its
-		// triangulation; and no line without a sidedef naming it has its midpoint inside it.
-		internal static bool IsTopologySealed(IList<SealSide> sides, double trianglearea, IList<Vector2D> foreignmidpoints, Dictionary<int, int> degree)
+		// Topology half of the seal: sidedefs oriented with the sector on their right balance at every vertex and enclose
+		// its triangulated area clockwise, and no line not naming it (foreignlines, start/end pairs) lies inside or crosses it
+		internal static bool IsTopologySealed(IList<SealSide> sides, double trianglearea, IList<Vector2D> foreignlines, Dictionary<int, int> degree)
 		{
 			degree.Clear();
 			double area2 = 0;
@@ -504,18 +502,28 @@ namespace CodeImp.DoomBuilder.VisualModes
 			if(area <= 1.0) return false;
 			if(Math.Abs(area - trianglearea) > area * 1e-3 + 1.0) return false;
 
-			foreach(Vector2D m in foreignmidpoints)
+			for(int i = 0; i + 1 < foreignlines.Count; i += 2)
 			{
+				Vector2D p = foreignlines[i], q = foreignlines[i + 1], m = (p + q) * 0.5;
 				bool inside = false;
 				foreach(SealSide s in sides)
 				{
 					if(s.SameSector) continue;
 					Vector2D a = s.P1, b = s.P2;
 					if((a.y > m.y) != (b.y > m.y) && m.x < a.x + (m.y - a.y) * (b.x - a.x) / (b.y - a.y)) inside = !inside;
+					if(CrossesProperly(a, b, p, q)) return false;
 				}
 				if(inside) return false;
 			}
 			return true;
+		}
+
+		// Segments crossing at a point interior to both; touching at an end doesn't count
+		private static bool CrossesProperly(Vector2D a, Vector2D b, Vector2D p, Vector2D q)
+		{
+			double o1 = Line2D.GetSideOfLine(a, b, p), o2 = Line2D.GetSideOfLine(a, b, q);
+			double o3 = Line2D.GetSideOfLine(p, q, a), o4 = Line2D.GetSideOfLine(p, q, b);
+			return ((o1 < 0 && o2 > 0) || (o1 > 0 && o2 < 0)) && ((o3 < 0 && o4 > 0) || (o3 > 0 && o4 < 0));
 		}
 
 		#endregion
@@ -616,8 +624,10 @@ namespace CodeImp.DoomBuilder.VisualModes
 				{
 					if(!seen.Add(ld)) continue;
 					if((ld.Front != null && ld.Front.Sector == s) || (ld.Back != null && ld.Back.Sector == s)) continue;
-					Vector2D m = (ld.Start.Position + ld.End.Position) * 0.5;
-					if(m.x >= box.Left && m.x <= box.Right && m.y >= box.Top && m.y <= box.Bottom) foreign.Add(m);
+					Vector2D p = ld.Start.Position, q = ld.End.Position;
+					if(Math.Max(p.x, q.x) < box.Left || Math.Min(p.x, q.x) > box.Right || Math.Max(p.y, q.y) < box.Top || Math.Min(p.y, q.y) > box.Bottom) continue;
+					foreign.Add(p);
+					foreign.Add(q);
 				}
 			}
 

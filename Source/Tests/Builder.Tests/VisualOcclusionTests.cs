@@ -155,7 +155,7 @@ namespace Builder.Tests
 				foreach(int[] l in lines)
 				{
 					Vector2D p = verts[l[0]], q = verts[l[1]];
-					if(l[2] != s && l[3] != s) { foreign.Add((p + q) * 0.5); continue; }
+					if(l[2] != s && l[3] != s) { foreign.Add(p); foreign.Add(q); continue; }
 					SealSide side = new SealSide { V1 = l[0], V2 = l[1], P1 = p, P2 = q, SameSector = l[2] == s && l[3] == s };
 					if(l[2] == s) { side.IsFront = true; sides.Add(side); }
 					if(l[3] == s) { side.IsFront = false; sides.Add(side); }
@@ -357,13 +357,19 @@ namespace Builder.Tests
 		[Fact]
 		public void WindowAcrossTheWrapPassesThrough()
 		{
-			// The door sits around angle 0 from the camera, so its window is split at the 0/4 wrap
-			int a, b, c, door;
-			Fx fx = Doorway(out a, out b, out c, out door);
+			// The door sits around angle 0 from the camera, so its window is split at the 0/4 wrap; the far wall's
+			// pieces above and below y 50 are each seen through one half only
+			Fx fx = new Fx();
+			int a = fx.Sector(), b = fx.Sector(), door = fx.Sector();
+			fx.Box(a, 0, 0, 100, 100);
+			fx.Box(door, 100, 40, 110, 60);
+			fx.Box(b, 110, 0, 300, 100);
+			fx.Point(300, 30); fx.Point(300, 70);
+			fx.Build();
 			Vector2D cam = new Vector2D(10, 50);
 			VisualOcclusion occ = Run(fx, a, cam);
-			Assert.True(occ.IsSectorReached(b));
-			Assert.True(occ.IsSideVisible(fx.FacingSide(cam, 300, 0, 300, 90)));
+			Assert.True(occ.IsSideVisible(fx.FacingSide(cam, 300, 70, 300, 100)), "above, through [0, hi]");
+			Assert.True(occ.IsSideVisible(fx.FacingSide(cam, 300, 0, 300, 30)), "below, through [lo, 4]");
 		}
 
 		[Fact]
@@ -465,7 +471,7 @@ namespace Builder.Tests
 		}
 
 		[Fact]
-		public void MapFarFromTheOriginKeepsEdgeSides()
+		public void MapFarFromTheOriginSeesWhatTheSameMapAtTheOriginSees()
 		{
 			int a, b, c, door;
 			Vector2D cam0 = new Vector2D(10, 50);
@@ -538,6 +544,16 @@ namespace Builder.Tests
 			nested.Build();
 			Assert.True(nested.Sealed(inner, 400));
 			Assert.False(nested.Sealed(outer, 10000), "outer sector of a nested one with no shared lines");
+
+			// Two closed sectors overlapping with crossing lines, no line's midpoint inside the other
+			Fx overlap = new Fx();
+			int o = overlap.Sector(), z = overlap.Sector();
+			overlap.Line(0, 0, 0, 100, o, -1); overlap.Line(0, 100, 100, 100, o, -1);
+			overlap.Line(100, 100, 100, 0, o, -1); overlap.Line(100, 0, 0, 0, o, -1);
+			overlap.Line(80, 80, 80, 180, z, -1); overlap.Line(80, 180, 180, 180, z, -1);
+			overlap.Line(180, 180, 180, 80, z, -1); overlap.Line(180, 80, 80, 80, z, -1);
+			Assert.False(overlap.Sealed(o, 10000), "sector crossed by another's lines");
+			Assert.False(overlap.Sealed(z, 10000), "sector crossing another's lines");
 		}
 
 		[Fact]
