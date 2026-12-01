@@ -246,7 +246,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.spacing.Name = "spacing";
 			this.spacing.Size = new System.Drawing.Size(60, 20);
 			this.spacing.Text = "0";
-			this.spacing.ToolTipText = "Distance between things in map units; 0 is Auto (the thing's diameter, at least 16)";
+			this.spacing.ToolTipText = "Distance between things in map units; at least 16; 0 is Auto (the thing's diameter)";
 			this.spacing.Value = new decimal(new int[] {
             0,
             0,

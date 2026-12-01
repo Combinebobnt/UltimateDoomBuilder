@@ -52,8 +52,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		#region ================== Variables
 
-		// What gets placed; lives in the preview map set, so it goes with the map
+		// What gets placed, kept across visits to the mode while the map, its configuration and format stay
 		private static Thing template;
+		private static MapSet templatemap;
+		private static string templateconfig;
 
 		private PlaceThingsOptionsPanel panel;
 		private Thing preview;
@@ -112,9 +114,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		private static void EnsureTemplate()
 		{
-			if(template != null && !template.IsDisposed && template.Map != null && !template.Map.IsDisposed) return;
+			string config = General.Map.Config.Name + "|" + General.Map.FormatInterface.GetType().Name;
+			if(template != null && !template.IsDisposed && template.Map != null && !template.Map.IsDisposed &&
+			   templatemap == General.Map.Map && templateconfig == config) return;
 
 			template = General.Map.CreatePreviewThing();
+			templatemap = General.Map.Map;
+			templateconfig = config;
 			General.Settings.ApplyDefaultThingSettings(template);
 			template.UpdateConfiguration();
 		}
@@ -174,6 +180,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			blockmap.AddLinedefsSet(General.Map.Map.Linedefs);
 			blockmap.AddSectorsSet(General.Map.Map.Sectors);
 			blockmap.AddThingsSet(General.Map.Map.Things);
+
+			// The search must reach things whose radius an argument raised past every type's
+			rules = StuckRules.FromMap();
+			foreach(Thing t in General.Map.Map.Things)
+				if(t.Size > rules.MaxRadius) rules.MaxRadius = t.Size;
 		}
 
 		// Snaps to the grid when snapping is on (Shift inverts it), and always to the map format's accuracy
@@ -226,7 +237,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				case PlacementRefusal.Void: return "outside every sector";
 				case PlacementRefusal.Line: return "stuck in linedef " + hit.Line.Index;
 				case PlacementRefusal.Thing: return "stuck in thing " + hit.Other.Index;
-				case PlacementRefusal.Batch: return "overlapping a thing placed in the same go";
 				default: return "free";
 			}
 		}
@@ -400,12 +410,17 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				return;
 			}
 
-			Vector2D pos = (panel.Tool == PlaceThingsTool.Brush) ? RoundToFormat(MakeBrushCells(SnapOn).NearestCentre(mousemappos)) : SnapPosition(mousemappos);
+			Vector2D pos;
+			if(brushing) pos = RoundToFormat(brushcells.NearestCentre(mousemappos));
+			else if(panel.Tool == PlaceThingsTool.Brush) pos = RoundToFormat(MakeBrushCells(SnapOn).NearestCentre(mousemappos));
+			else pos = SnapPosition(mousemappos);
 			if(pos != previewpos) statusheld = false;
 			previewpos = pos;
 			preview.Move(pos);
 			preview.Rotate(AngleAt(pos));
-			previewrefusal = ThingPlacementCheck.CheckPlacement(preview, blockmap, rules, out previewhit);
+			// Mid-drag the cell under the cursor usually holds a thing just placed, so the check would only show red
+			previewhit = new StuckHit();
+			previewrefusal = brushing ? PlacementRefusal.None : ThingPlacementCheck.CheckPlacement(preview, blockmap, rules, out previewhit);
 			previewvisible = true;
 
 			if(brushing || statusheld) { UpdateOverlay(); return; }
@@ -597,7 +612,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			preview = General.Map.CreatePreviewThing();
 			previewangle = template.AngleDoom;
 			nextrandomangle = PlacementAngles.Random(rng, General.Map.Config.DoomThingRotationAngles);
-			rules = StuckRules.FromMap();
 			BuildBlockmap();
 
 			SetupInterface();
@@ -639,30 +653,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Editing.ChangeMode(new ThingsMode());
 		}
 
-		// An undo or redo mid-drag ends the drag first, so it undoes the drag as a whole
+		// An undo mid-drag ends the drag first, so it undoes the drag as a whole. An empty drag is withdrawn
+		// instead (nothing has run yet, so the nested undo is safe) and this undo is skipped. A redo can't
+		// happen mid-drag: the drag's undo level cleared the redos.
 		public override bool OnUndoBegin()
-		{
-			EndBrushBeforeUndo();
-			return base.OnUndoBegin();
-		}
-
-		public override bool OnRedoBegin()
-		{
-			EndBrushBeforeUndo();
-			return base.OnRedoBegin();
-		}
-
-		// Withdrawing here would nest an undo in the one starting, so an empty drag's level is left for it to remove
-		private void EndBrushBeforeUndo()
 		{
 			if(brushing && brushplaced.Count == 0)
 			{
-				brushing = false;
-				brushcells = null;
-				brushplaced = null;
-				return;
+				EndBrush(false);
+				return false;
 			}
 			EndBrush(false);
+			return base.OnUndoBegin();
 		}
 
 		public override bool OnAutoSaveBegin()
@@ -685,12 +687,24 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public override void OnMapSetChangeEnd()
 		{
 			base.OnMapSetChangeEnd();
+			EnsureTemplate();
 			MapChanged();
+			TemplateChanged();
+		}
+
+		public override void OnReloadResources()
+		{
+			base.OnReloadResources();
+			EnsureTemplate();
+			template.UpdateConfiguration();
+			MapChanged();
+			TemplateChanged();
 		}
 
 		private void MapChanged()
 		{
 			highlighted = null;
+			General.Interface.HideInfo();
 			BuildBlockmap();
 			RefreshPreview();
 		}

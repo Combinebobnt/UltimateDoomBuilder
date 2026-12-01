@@ -18,7 +18,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		Void,
 		Line,
 		Thing,
-		Batch,
 	}
 
 	// One reason a thing is stuck: a blocking line or an overlapping blocking thing
@@ -202,7 +201,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(!IsTested(rules.GetInfo(t.Type))) yield break;
 
 			float blockingsize = t.Size - ALLOWED_STUCK_DISTANCE;
-			double range = placement ? Math.Max(rules.MaxRadius, t.Size) : rules.MaxRadius;
+			double range = placement ? Math.Max(rules.MaxRadius, t.Size) + t.Size : rules.MaxRadius;
 			Vector2D bmlt = new Vector2D(t.Position.x - range, t.Position.y - range);
 			Vector2D bmrb = new Vector2D(t.Position.x + range, t.Position.y + range);
 			List<BlockEntry> blocks = blockmap.GetSquareRange(new RectangleF((float)bmlt.x, (float)bmlt.y, (float)(bmrb.x - bmlt.x), (float)(bmrb.y - bmlt.y)));

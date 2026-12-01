@@ -32,7 +32,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		#region ================== Properties
 
-		public double Spacing { get { return spacing; } }
 		public int RolledCount { get { return rolled.Count; } }
 
 		#endregion
