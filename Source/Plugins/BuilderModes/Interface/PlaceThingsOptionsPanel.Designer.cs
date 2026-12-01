@@ -36,6 +36,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.toolStripSeparator1 = new System.Windows.Forms.ToolStripSeparator();
 			this.typebutton = new System.Windows.Forms.ToolStripButton();
 			this.pickbutton = new System.Windows.Forms.ToolStripButton();
+			this.mixbutton = new System.Windows.Forms.ToolStripDropDownButton();
 			this.toolStripSeparator2 = new System.Windows.Forms.ToolStripSeparator();
 			this.anglelabel = new System.Windows.Forms.ToolStripLabel();
 			this.anglemode = new System.Windows.Forms.ToolStripComboBox();
@@ -66,6 +67,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
             this.toolStripSeparator1,
             this.typebutton,
             this.pickbutton,
+            this.mixbutton,
             this.toolStripSeparator2,
             this.anglelabel,
             this.anglemode,
@@ -147,6 +149,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.pickbutton.Text = "Pick from &Map";
 			this.pickbutton.ToolTipText = "Place copies of the highlighted thing: its type, angle, flags, action, arguments and fields (or right-click a thing)";
 			this.pickbutton.Click += new System.EventHandler(this.pickbutton_Click);
+			//
+			// mixbutton
+			//
+			this.mixbutton.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Text;
+			this.mixbutton.Name = "mixbutton";
+			this.mixbutton.Size = new System.Drawing.Size(45, 22);
+			this.mixbutton.Text = "Mi&x";
+			this.mixbutton.ToolTipText = "More types to mix in: Brush, Line and Shape pick one at random for each thing, Place takes them in turn";
 			//
 			// toolStripSeparator2
 			//
@@ -254,7 +264,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.spacing.Name = "spacing";
 			this.spacing.Size = new System.Drawing.Size(60, 20);
 			this.spacing.Text = "0";
-			this.spacing.ToolTipText = "Distance between things in map units; at least 16; 0 is Auto (the thing's diameter)";
+			this.spacing.ToolTipText = "Distance between things in map units; at least 16; 0 is Auto (the largest placed type's diameter)";
 			this.spacing.Value = new decimal(new int[] {
             0,
             0,
@@ -346,6 +356,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private System.Windows.Forms.ToolStripSeparator toolStripSeparator1;
 		private System.Windows.Forms.ToolStripButton typebutton;
 		private System.Windows.Forms.ToolStripButton pickbutton;
+		private System.Windows.Forms.ToolStripDropDownButton mixbutton;
 		private System.Windows.Forms.ToolStripSeparator toolStripSeparator2;
 		private System.Windows.Forms.ToolStripLabel anglelabel;
 		private System.Windows.Forms.ToolStripComboBox anglemode;

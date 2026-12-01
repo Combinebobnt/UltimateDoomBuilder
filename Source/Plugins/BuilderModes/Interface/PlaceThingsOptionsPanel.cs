@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -12,6 +13,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public event EventHandler OnPickClicked;
 		public event EventHandler OnBrushBigger;
 		public event EventHandler OnBrushSmaller;
+		public event EventHandler OnMixAdd;
+		public event EventHandler OnMixAddFromMap;
+		public event Action<int> OnMixRemove;
+		public event EventHandler OnMixClear;
 
 		private static readonly string[] ANGLE_MODES = { "Preview", "Random", "Face 2D cursor", "Away from 2D cursor", "Face centre", "Face outward" };
 		private static readonly string[] SHAPES = { "Rectangle", "Ellipse", "Triangle", "Right triangle" };
@@ -51,9 +56,38 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			// Built before the mode sets the type text, so the menu keeps "Type..."
 			menu = MenusForm.CreatePanelMenu("&Place", toolbuttons, toolplace, toolbrush, toolline, toolshape, toolStripSeparator1,
-											 typebutton, pickbutton, toolStripSeparator2, anglemode, freeplacement,
+											 typebutton, pickbutton, mixbutton, toolStripSeparator2, anglemode, freeplacement,
 											 toolStripSeparator3, brushsmaller, brushbigger, toolStripSeparator4, shapekind, filled);
 			SetTool(PlaceThingsTool.Place, false);
+			SetMix(null, new List<string>());
+		}
+
+		// Lists the template's type, then the mix's, with the commands to change them
+		public void SetMix(string templatetitle, IList<string> titles)
+		{
+			mixbutton.Text = (titles.Count > 0) ? "Mi&x (+" + titles.Count + ")" : "Mi&x";
+			mixbutton.DropDownItems.Clear();
+			if(templatetitle != null) mixbutton.DropDownItems.Add(new ToolStripMenuItem("Template: " + templatetitle) { Enabled = false });
+			foreach(string title in titles) mixbutton.DropDownItems.Add(new ToolStripMenuItem(title) { Enabled = false });
+			mixbutton.DropDownItems.Add(new ToolStripSeparator());
+
+			bool full = (titles.Count >= PlacementMix.MAX_TYPES);
+			mixbutton.DropDownItems.Add(new ToolStripMenuItem("&Add Type...", null, delegate { Raise(OnMixAdd); }) { Enabled = !full });
+			mixbutton.DropDownItems.Add(new ToolStripMenuItem("Add from &Map", null, delegate { Raise(OnMixAddFromMap); }) { Enabled = !full });
+
+			ToolStripMenuItem remove = new ToolStripMenuItem("&Remove") { Enabled = (titles.Count > 0) };
+			for(int i = 0; i < titles.Count; i++)
+			{
+				int index = i;
+				remove.DropDownItems.Add(new ToolStripMenuItem(titles[i], null, delegate { if(OnMixRemove != null) OnMixRemove(index); }));
+			}
+			mixbutton.DropDownItems.Add(remove);
+			mixbutton.DropDownItems.Add(new ToolStripMenuItem("&Clear", null, delegate { Raise(OnMixClear); }) { Enabled = (titles.Count > 0) });
+		}
+
+		private void Raise(EventHandler handler)
+		{
+			if(handler != null) handler(this, EventArgs.Empty);
 		}
 
 		private static Image LoadIcon(string name)
@@ -99,6 +133,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Interface.AddButton(toolStripSeparator1);
 			General.Interface.AddButton(typebutton);
 			General.Interface.AddButton(pickbutton);
+			General.Interface.AddButton(mixbutton);
 			General.Interface.AddButton(toolStripSeparator2);
 			General.Interface.AddButton(anglelabel);
 			General.Interface.AddButton(anglemode);
@@ -141,6 +176,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Interface.RemoveButton(anglemode);
 			General.Interface.RemoveButton(anglelabel);
 			General.Interface.RemoveButton(toolStripSeparator2);
+			General.Interface.RemoveButton(mixbutton);
 			General.Interface.RemoveButton(pickbutton);
 			General.Interface.RemoveButton(typebutton);
 			General.Interface.RemoveButton(toolStripSeparator1);

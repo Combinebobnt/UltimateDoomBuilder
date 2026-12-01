@@ -387,5 +387,24 @@ namespace Builder.Tests
 			Vector2D n = PlacementShapes.LeftNormal(a, new Vector2D(50, 0));
 			Assert.True(Math.Abs(n.x) < 1e-9 && Math.Abs(n.y - 1) < 1e-9, P(n));
 		}
+
+		// The mix is saved in the user's settings, so a hand-edited or old value must still load
+		[Fact]
+		public void SavedMixLoadsCleanAndDropsUnknownTypes()
+		{
+			Assert.Empty(PlacementMix.Parse(null));
+			Assert.Empty(PlacementMix.Parse("  "));
+			List<int> mix = PlacementMix.Parse("3001, 3002;x 3001 -5 2035");
+			Assert.Equal("3001 3002 2035", PlacementMix.Format(mix));
+			Assert.Equal(mix, PlacementMix.Parse(PlacementMix.Format(mix)));
+
+			string many = "";
+			for(int i = 1; i <= PlacementMix.MAX_TYPES + 4; i++) many += i + " ";
+			Assert.Equal(PlacementMix.MAX_TYPES, PlacementMix.Parse(many).Count);
+
+			List<int> dropped = PlacementMix.DropUnknown(mix, t => t != 3002);
+			Assert.Equal("3001 2035", PlacementMix.Format(mix));
+			Assert.Equal("3002", PlacementMix.Format(dropped));
+		}
 	}
 }

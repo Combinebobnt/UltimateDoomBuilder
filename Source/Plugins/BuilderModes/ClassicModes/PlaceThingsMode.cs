@@ -70,6 +70,16 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private int nextrandomangle;
 		private Thing highlighted;
 		private bool picking;
+		private bool pickingmix;
+
+		// The mix's extra types, and one scratch thing per placed type: the template first, then each mix
+		// type with the template's properties and that type's default arguments
+		private List<int> mix = new List<int>();
+		private readonly List<Thing> typetemplates = new List<Thing>();
+		private double maxsize;
+		private int placeindex;
+		private int nexttype;
+		private int previewtype = -1;
 		private Vector2D previewpos;
 		private bool statusheld;
 		private BlockMap<BlockEntry> blockmap;
@@ -96,6 +106,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private Vector2D shapestart;
 		private Vector2D shapeend;
 		private readonly List<Thing> shapepool = new List<Thing>();
+		private readonly List<int> shapepooltypes = new List<int>();
+		private readonly List<int> shapetypes = new List<int>();
 		private readonly List<PlacementRefusal> shaperefusals = new List<PlacementRefusal>();
 		private readonly List<int> shaperandoms = new List<int>();
 		private int shapecount;
@@ -173,16 +185,143 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		private void TemplateChanged()
 		{
-			template.CopyPropertiesTo(preview);
-			preview.UpdateConfiguration();
-			ThingTypeInfo info = General.Map.Data.GetThingInfo(template.Type);
-			panel.TypeText = info.Title + " (" + template.Type + ")";
+			RebuildTypes();
+			panel.TypeText = TypeTitle(template.Type);
 			RefreshPreview();
+		}
+
+		private static string TypeTitle(int type)
+		{
+			return General.Map.Data.GetThingInfo(type).Title + " (" + type + ")";
+		}
+
+		private void RebuildTypes()
+		{
+			foreach(Thing t in typetemplates) if(t != template && !t.IsDisposed) t.Dispose();
+			typetemplates.Clear();
+			typetemplates.Add(template);
+
+			List<string> titles = new List<string>();
+			foreach(int type in mix)
+			{
+				Thing t = General.Map.CreatePreviewThing();
+				template.CopyPropertiesTo(t);
+				if(type != template.Type) ApplyTypeDefaults(t, type);
+				t.UpdateConfiguration();
+				typetemplates.Add(t);
+				titles.Add(TypeTitle(type));
+			}
+
+			maxsize = 0;
+			foreach(Thing t in typetemplates) maxsize = Math.Max(maxsize, t.Size);
+			placeindex %= typetemplates.Count;
+			nexttype = RandomType();
+			previewtype = -1;
+			panel.SetMix(TypeTitle(template.Type), titles);
+		}
+
+		// The scratch thing to copy for a pick, falling back to the template if the mix shrank since
+		private Thing TypeTemplate(int index)
+		{
+			return typetemplates[(index < typetemplates.Count) ? index : 0];
+		}
+
+		private int RandomType()
+		{
+			return rng.Next(typetemplates.Count);
+		}
+
+		private void SetPreviewType(int index)
+		{
+			if(index == previewtype) return;
+			TypeTemplate(index).CopyPropertiesTo(preview);
+			preview.UpdateConfiguration();
+			previewtype = index;
+		}
+
+		// Loads the saved mix, dropping types this game configuration doesn't know
+		private void LoadMix()
+		{
+			mix = PlacementMix.Parse(General.Settings.ReadPluginSetting(SETTINGS + "mix", ""));
+			List<int> dropped = PlacementMix.DropUnknown(mix, type => General.Map.Data.GetThingInfoEx(type) != null);
+			if(dropped.Count > 0)
+				Report(StatusType.Warning, "Mix: left out " + PlacementMix.Format(dropped).Replace(" ", ", ") + ", which this game configuration doesn't know.");
+		}
+
+		private void MixChanged(string message)
+		{
+			EndBrush(false);
+			EndShape(true);
+			General.Settings.WritePluginSetting(SETTINGS + "mix", PlacementMix.Format(mix));
+			TemplateChanged();
+			Report(StatusType.Action, message);
+		}
+
+		// Adds each new type to the mix; the template's type is placed already
+		private void AddToMix(IEnumerable<int> types)
+		{
+			picking = pickingmix = false;
+			List<string> added = new List<string>();
+			bool full = false;
+			foreach(int type in types)
+			{
+				if(type == template.Type || mix.Contains(type)) continue;
+				if(mix.Count >= PlacementMix.MAX_TYPES) { full = true; break; }
+				mix.Add(type);
+				added.Add(TypeTitle(type));
+			}
+
+			string message = (added.Count > 0) ? "Mix: added " + string.Join(", ", added.ToArray()) : "Mix: nothing new to add";
+			if(full) message += "; the mix holds at most " + PlacementMix.MAX_TYPES + " types";
+			MixChanged(message + ".");
+		}
+
+		private void MixAddClicked(object sender, EventArgs e)
+		{
+			int type = General.Interface.BrowseThingType(General.Interface, template.Type);
+			if(type == template.Type) return;
+			if(mix.Contains(type))
+			{
+				Report(StatusType.Warning, "Mix: " + TypeTitle(type) + " is in it already.");
+				return;
+			}
+
+			AddToMix(new[] { type });
+		}
+
+		// With things selected, adds their types; otherwise the next click on a thing does
+		private void MixAddFromMapClicked(object sender, EventArgs e)
+		{
+			ICollection<Thing> selected = General.Map.Map.GetSelectedThings(true);
+			if(selected.Count > 0)
+			{
+				List<int> types = new List<int>();
+				foreach(Thing t in selected) types.Add(t.Type);
+				AddToMix(types);
+				return;
+			}
+
+			picking = pickingmix = true;
+			General.Interface.DisplayStatus(StatusType.Info, "Click a thing to add its type to the mix.");
+		}
+
+		private void MixRemoveClicked(int index)
+		{
+			if(index < 0 || index >= mix.Count) return;
+			string title = TypeTitle(mix[index]);
+			mix.RemoveAt(index);
+			MixChanged("Mix: removed " + title + ".");
+		}
+
+		private void MixClearClicked(object sender, EventArgs e)
+		{
+			mix.Clear();
+			MixChanged("Mix cleared: only the template's type is placed.");
 		}
 
 		private void PickFrom(Thing source)
 		{
-			picking = false;
+			picking = pickingmix = false;
 			source.CopyPropertiesTo(template);
 			template.UpdateConfiguration();
 			previewangle = template.AngleDoom;
@@ -257,10 +396,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			return AngleFor(panel.AngleMode, pos, centre, PlacementAngles.Random(rng, General.Map.Config.DoomThingRotationAngles));
 		}
 
-		// Spacing for the current template: the typed one (at least the floor), or Auto, its diameter
+		// Spacing: the typed one (at least the floor), or Auto, the largest placed type's diameter
 		private double ToolSpacing()
 		{
-			return (panel.Spacing > 0) ? Math.Max(BrushCells.MIN_SPACING, panel.Spacing) : BrushCells.AutoSpacing(template.Size * 2);
+			return (panel.Spacing > 0) ? Math.Max(BrushCells.MIN_SPACING, panel.Spacing) : BrushCells.AutoSpacing(maxsize * 2);
 		}
 
 		// Whether a refused spot may be placed anyway; a drag never overlaps itself, even with free placement
@@ -282,12 +421,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 		}
 
-		private Thing CreateFromTemplate(Vector2D pos, int angle)
+		private Thing CreateFromTemplate(Vector2D pos, int angle, int typeindex)
 		{
 			Thing t = General.Map.Map.CreateThing();
 			if(t == null) return null;
 
-			template.CopyPropertiesTo(t);
+			TypeTemplate(typeindex).CopyPropertiesTo(t);
 			t.Move(pos);
 			t.Rotate(angle);
 			t.UpdateConfiguration();
@@ -329,13 +468,15 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 
 			General.Map.UndoRedo.CreateUndo("Place thing");
-			Thing t = CreateFromTemplate(preview.Position, preview.AngleDoom);
+			Thing t = CreateFromTemplate(preview.Position, preview.AngleDoom, placeindex);
 			if(t == null)
 			{
 				General.Map.UndoRedo.WithdrawUndo();
 				return;
 			}
 
+			// Each click takes the next type of the mix
+			placeindex = (placeindex + 1) % typetemplates.Count;
 			nextrandomangle = PlacementAngles.Random(rng, General.Map.Config.DoomThingRotationAngles);
 			FinishBatch(new List<Thing> { t }, 0);
 			RefreshPreview();
@@ -348,7 +489,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		// The brush's cells for the current options; snapped cells sit on grid points, free ones are jittered
 		private BrushCells MakeBrushCells(bool snap)
 		{
-			double diameter = template.Size * 2;
+			double diameter = maxsize * 2;
 			double spacing = ToolSpacing();
 			double jitter = 0;
 			if(snap) spacing = BrushCells.GridSpacing(spacing, General.Map.Grid.GridSizeF);
@@ -365,7 +506,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Map.UndoRedo.CreateUndo("Brush things");
 			brushcells = MakeBrushCells(SnapOn);
 			brushplaced = new List<Thing>();
-			brushbatch = new PlacementBatch(template.Size);
+			brushbatch = new PlacementBatch(maxsize);
 			brushrefused = 0;
 			brushcapped = false;
 			rightselects = (General.Interface.MouseButtons & MouseButtons.Right) != 0;
@@ -385,8 +526,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					break;
 				}
 
+				// Each cell gets a random type of the mix, the one the hover preview showed first
 				Vector2D pos = RoundToFormat(p);
 				int angle = BatchAngle(pos, to);
+				int typeindex = nexttype;
+				nexttype = RandomType();
+				SetPreviewType(typeindex);
 				preview.Move(pos);
 				preview.Rotate(angle);
 				StuckHit hit;
@@ -397,7 +542,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					continue;
 				}
 
-				Thing t = CreateFromTemplate(pos, angle);
+				Thing t = CreateFromTemplate(pos, angle, typeindex);
 				if(t == null) break;
 				brushplaced.Add(t);
 				brushbatch.Add(t);
@@ -457,12 +602,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			shapeangle = panel.AngleMode;
 			shapespacing = ToolSpacing();
 			shaperandoms.Clear();
-			foreach(Thing t in shapepool)
-			{
-				if(t.IsDisposed) continue;
-				template.CopyPropertiesTo(t);
-				t.UpdateConfiguration();
-			}
+			shapetypes.Clear();
+			// The template or mix may have changed since the last drag, so every pooled thing is copied again
+			for(int i = 0; i < shapepooltypes.Count; i++) shapepooltypes[i] = -1;
 
 			shapestart = ShapeEnd(mousemappos);
 			shapekey = null;
@@ -479,16 +621,28 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			return RoundToFormat(pos);
 		}
 
-		private Thing PoolThing(int index)
+		// The drag's index-th thing, as a copy of the type it was given
+		private Thing PoolThing(int index, int typeindex)
 		{
-			while(shapepool.Count <= index) shapepool.Add(null);
+			while(shapepool.Count <= index)
+			{
+				shapepool.Add(null);
+				shapepooltypes.Add(-1);
+			}
+
 			Thing t = shapepool[index];
 			if(t == null || t.IsDisposed)
 			{
 				t = General.Map.CreatePreviewThing();
-				template.CopyPropertiesTo(t);
-				t.UpdateConfiguration();
 				shapepool[index] = t;
+				shapepooltypes[index] = -1;
+			}
+
+			if(shapepooltypes[index] != typeindex)
+			{
+				TypeTemplate(typeindex).CopyPropertiesTo(t);
+				t.UpdateConfiguration();
+				shapepooltypes[index] = typeindex;
 			}
 			return t;
 		}
@@ -514,7 +668,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 			shapekey = key;
 
-			double gap = template.Size * 2;
+			double gap = maxsize * 2;
 			List<Vector2D> positions = (shapetool == PlaceThingsTool.Line)
 				? PlacementShapes.Line(shapestart, end, shapespacing, gap, MAX_SHAPE_THINGS)
 				: PlacementShapes.Shape(shapekind, shapestart, end, shapefilled, shapespacing, gap, MAX_SHAPE_THINGS);
@@ -524,16 +678,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			Vector2D centre = (shapestart + end) / 2;
 			Vector2D normal = PlacementShapes.LeftNormal(shapestart, end);
 			bool doomangles = General.Map.Config.DoomThingRotationAngles;
-			PlacementBatch batch = new PlacementBatch(template.Size);
+			PlacementBatch batch = new PlacementBatch(maxsize);
 			shaperefusals.Clear();
 			for(int i = 0; i < shapecount; i++)
 			{
 				Vector2D pos = RoundToFormat(positions[i]);
 				while(shaperandoms.Count <= i) shaperandoms.Add(PlacementAngles.Random(rng, doomangles));
+				// Each spot keeps its type while the drag reshapes; the first is the one the hover preview showed
+				while(shapetypes.Count <= i) shapetypes.Add((shapetypes.Count == 0) ? nexttype : RandomType());
 
 				// A line's things face along its left normal; a shape's toward the box centre
 				Vector2D facing = (shapetool == PlaceThingsTool.Line) ? pos + normal : centre;
-				Thing t = PoolThing(i);
+				Thing t = PoolThing(i, shapetypes[i]);
 				t.Move(pos);
 				t.Rotate(AngleFor(shapeangle, pos, facing, shaperandoms[i]));
 
@@ -587,7 +743,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					for(int i = 0; i < shapecount; i++)
 					{
 						if(!Allowed(shaperefusals[i])) continue;
-						Thing t = CreateFromTemplate(shapepool[i].Position, shapepool[i].AngleDoom);
+						Thing t = CreateFromTemplate(shapepool[i].Position, shapepool[i].AngleDoom, shapetypes[i]);
 						if(t == null) break;
 						placed.Add(t);
 					}
@@ -599,6 +755,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			shapecount = 0;
 			shaperefusals.Clear();
+			nexttype = RandomType();
 			General.Interface.RedrawDisplay();
 			RefreshPreview();
 		}
@@ -662,6 +819,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			else pos = SnapPosition(mousemappos);
 			if(pos != previewpos) statusheld = false;
 			previewpos = pos;
+			// The preview shows the type the next thing gets: Place takes the mix in turn, the drags at random
+			SetPreviewType((panel.Tool == PlaceThingsTool.Place) ? placeindex : nexttype);
 			preview.Move(pos);
 			preview.Rotate(AngleAt(pos));
 			// Mid-drag the cell under the cursor usually holds a thing just placed, so the check would only show red
@@ -670,7 +829,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			previewvisible = true;
 
 			if(brushing || statusheld) { UpdateOverlay(); return; }
-			string hint = picking ? "Click a thing to place copies of it." : (previewrefusal == PlacementRefusal.None) ? null : "Refused: " + Describe(previewrefusal, previewhit) + (Allowed(previewrefusal) ? " (free placement places it anyway)." : ".");
+			string hint = picking ? (pickingmix ? "Click a thing to add its type to the mix." : "Click a thing to place copies of it.") :(previewrefusal == PlacementRefusal.None) ? null : "Refused: " + Describe(previewrefusal, previewhit) + (Allowed(previewrefusal) ? " (free placement places it anyway)." : ".");
 			if(hint != null) General.Interface.DisplayStatus(StatusType.Info, hint);
 			else General.Interface.DisplayReady();
 			UpdateOverlay();
@@ -804,7 +963,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			panel.OnPickClicked += PickClicked;
 			panel.OnBrushBigger += delegate { ResizeBrush(true); };
 			panel.OnBrushSmaller += delegate { ResizeBrush(false); };
+			panel.OnMixAdd += MixAddClicked;
+			panel.OnMixAddFromMap += MixAddFromMapClicked;
+			panel.OnMixRemove += MixRemoveClicked;
+			panel.OnMixClear += MixClearClicked;
 			panel.Register();
+			LoadMix();
 		}
 
 		private void RemoveInterface()
@@ -897,6 +1061,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			preview = null;
 			foreach(Thing t in shapepool) if(t != null && !t.IsDisposed) t.Dispose();
 			shapepool.Clear();
+			shapepooltypes.Clear();
+			foreach(Thing t in typetemplates) if(t != template && !t.IsDisposed) t.Dispose();
+			typetemplates.Clear();
 			if(blockmap != null) blockmap.Dispose();
 			blockmap = null;
 			highlighted = null;
@@ -916,7 +1083,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			if(picking)
 			{
-				picking = false;
+				picking = pickingmix = false;
 				RefreshPreview();
 				return;
 			}
@@ -1028,7 +1195,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			if(picking)
 			{
-				if(highlighted != null) PickFrom(highlighted);
+				if(highlighted == null) return;
+				if(pickingmix) AddToMix(new[] { highlighted.Type });
+				else PickFrom(highlighted);
 				return;
 			}
 

@@ -470,8 +470,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			return CreatePanelMenu(title, new ToolStripButton[0], buttons);
 		}
 
-		// As above; radio buttons become checked items whose click only selects, and a combo box becomes
-		// a submenu of checked items titled by its tooltip
+		// As above; radio buttons become checked items whose click only selects, a combo box becomes
+		// a submenu of checked items titled by its tooltip, and a dropdown button a copy of its dropdown
 		internal static ToolStripMenuItem CreatePanelMenu(string title, ICollection<ToolStripButton> radio, params ToolStripItem[] buttons)
 		{
 			ToolStripMenuItem menu = new ToolStripMenuItem(title);
@@ -486,6 +486,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				if(b is ToolStripComboBox)
 				{
 					menu.DropDownItems.Add(ComboSubmenu((ToolStripComboBox)b));
+					continue;
+				}
+
+				if(b is ToolStripDropDownButton)
+				{
+					menu.DropDownItems.Add(DropDownSubmenu((ToolStripDropDownButton)b));
 					continue;
 				}
 
@@ -536,6 +542,36 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				}
 			};
 			return submenu;
+		}
+
+		// A dropdown button becomes a submenu copying its items, nested ones included, each time it opens
+		private static ToolStripMenuItem DropDownSubmenu(ToolStripDropDownButton button)
+		{
+			ToolStripMenuItem submenu = new ToolStripMenuItem(button.Text) { Enabled = button.Enabled };
+			submenu.DropDownItems.Add(new ToolStripSeparator()); // Lets the submenu open before it is filled
+			button.EnabledChanged += delegate { submenu.Enabled = button.Enabled; };
+			submenu.DropDownOpening += delegate { CopyDropDownItems(button.DropDownItems, submenu); };
+			return submenu;
+		}
+
+		private static void CopyDropDownItems(ToolStripItemCollection source, ToolStripMenuItem target)
+		{
+			target.DropDownItems.Clear();
+			foreach(ToolStripItem src in source)
+			{
+				if(src is ToolStripSeparator)
+				{
+					target.DropDownItems.Add(new ToolStripSeparator());
+					continue;
+				}
+
+				ToolStripMenuItem srcitem = src as ToolStripMenuItem;
+				if(srcitem == null) continue;
+				ToolStripMenuItem item = new ToolStripMenuItem(srcitem.Text, srcitem.Image) { Checked = srcitem.Checked, Enabled = srcitem.Enabled };
+				if(srcitem.DropDownItems.Count > 0) CopyDropDownItems(srcitem.DropDownItems, item);
+				else item.Click += delegate { srcitem.PerformClick(); };
+				target.DropDownItems.Add(item);
+			}
 		}
 
 		// Some modes register their panel twice (base OnEngage and their own), so adding must not duplicate the menu
