@@ -207,6 +207,8 @@ namespace CodeImp.DoomBuilder.VisualModes
 		private readonly AngleSet part = new AngleSet();
 		private readonly Queue<int> queue = new Queue<int>();
 		private readonly List<int> sides = new List<int>(64);
+		private readonly Vector2D[] segment = new Vector2D[2];
+		private readonly Vector2D[] boxcorners = new Vector2D[4];
 
 		#endregion
 
@@ -222,6 +224,7 @@ namespace CodeImp.DoomBuilder.VisualModes
 		// The breaker: more sector visits than this many per reached sector, plus the base, switches occlusion off
 		internal int VisitsPerSector { get; set; } = 4;
 		internal int VisitsBase { get; set; } = 64;
+		internal int SideVisitsPerSide { get; set; } = 4;
 
 		#endregion
 
@@ -256,7 +259,7 @@ namespace CodeImp.DoomBuilder.VisualModes
 			pendingstamp[camsector] = frame;
 			queue.Enqueue(camsector);
 
-			int sidebudget = 4 * topo.SideCount;
+			int sidebudget = SideVisitsPerSide * topo.SideCount;
 			while(queue.Count > 0)
 			{
 				int s = queue.Dequeue();
@@ -352,7 +355,11 @@ namespace CodeImp.DoomBuilder.VisualModes
 		public bool BoxTouchesUnoccluded(RectangleF box)
 		{
 			if(unoccluded.IsEmpty) return false;
-			Vector2D[] corners = { new Vector2D(box.Left, box.Top), new Vector2D(box.Right, box.Top), new Vector2D(box.Right, box.Bottom), new Vector2D(box.Left, box.Bottom) };
+			Vector2D[] corners = boxcorners;
+			corners[0] = new Vector2D(box.Left, box.Top);
+			corners[1] = new Vector2D(box.Right, box.Top);
+			corners[2] = new Vector2D(box.Right, box.Bottom);
+			corners[3] = new Vector2D(box.Left, box.Bottom);
 			double slack = Slack(corners[0], corners[2]);
 			if(cam.x >= box.Left - slack && cam.x <= box.Right + slack && cam.y >= box.Top - slack && cam.y <= box.Bottom + slack) return true;
 			double lo, len;
@@ -387,7 +394,9 @@ namespace CodeImp.DoomBuilder.VisualModes
 		{
 			double slack = Slack(a, b);
 			if(Line2D.GetDistanceToLineSq(a, b, cam, true) <= slack * slack) { lo = 0; len = AngleSet.FULL; return; }
-			ArcOfPoints(cam, new[] { a, b }, (a + b) * 0.5, nearrange, out lo, out len);
+			segment[0] = a;
+			segment[1] = b;
+			ArcOfPoints(cam, segment, (a + b) * 0.5, nearrange, out lo, out len);
 		}
 
 		// The arc a set of points covers from the camera, given a point whose direction lies inside it; it must span under
@@ -569,7 +578,12 @@ namespace CodeImp.DoomBuilder.VisualModes
 		public void GetSides(int sector, List<int> sides)
 		{
 			sides.Clear();
-			foreach(Sidedef sd in map.GetSectorByIndex(sector).Sidedefs) sides.Add(sd.Index);
+			ICollection<Sidedef> all = map.GetSectorByIndex(sector).Sidedefs;
+			LinkedList<Sidedef> list = all as LinkedList<Sidedef>;
+			if(list == null) { foreach(Sidedef sd in all) sides.Add(sd.Index); return; }
+
+			// Walked by node, since foreach over the interface boxes an enumerator every call
+			for(LinkedListNode<Sidedef> n = list.First; n != null; n = n.Next) sides.Add(n.Value.Index);
 		}
 
 		public void GetSide(int side, out Vector2D start, out Vector2D end, out bool isfront, out int othersector)

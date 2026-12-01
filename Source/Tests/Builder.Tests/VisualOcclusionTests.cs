@@ -448,6 +448,29 @@ namespace Builder.Tests
 			Assert.False(occ.Run(fx, a, cam, 64, null, R));
 			Assert.True(occ.Tripped);
 			Assert.False(occ.Active);
+
+			// The side-visit budget trips the same way
+			VisualOcclusion sides = new VisualOcclusion();
+			sides.SideVisitsPerSide = 0;
+			Assert.False(sides.Run(fx, a, cam, 64, null, R));
+			Assert.True(sides.Tripped);
+		}
+
+		[Fact]
+		public void ViewWindowIsTheFullCircleWhenTheCameraIsInsideTheRenderedFrustum()
+		{
+			Vector3D pos = new Vector3D(100, 200, 64);
+			foreach(double pitch in new[] { 0.0, 0.6, 1.4, -1.4 })
+			{
+				double zangle = Vector3D.FromAngleXYZ(0.3, Math.PI + pitch).GetAngleZ();
+				ProjectedFrustum2D f = new ProjectedFrustum2D(pos, 0.3f, (float)zangle, 2f, 3000f, 2.2f, 1.6f, double.NegativeInfinity);
+				Vector2D[] hull = new Vector2D[f.Lines.Length];
+				for(int i = 0; i < hull.Length; i++) hull[i] = f.Lines[i].v1;
+				double lo, len;
+				bool narrow = VisualOcclusion.WindowOfHull(new Vector2D(pos.x, pos.y), hull, R, out lo, out len);
+				if(Math.Abs(pitch) > 1.0) Assert.False(narrow, "steep pitch " + pitch + " looks down past the camera");
+				else Assert.True(narrow && len < 2.0, "pitch " + pitch + " gives a window under 180 degrees, len " + len);
+			}
 		}
 
 		[Fact]

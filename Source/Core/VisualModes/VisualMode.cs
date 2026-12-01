@@ -40,7 +40,7 @@ namespace CodeImp.DoomBuilder.VisualModes
 	/// <summary>
 	/// Provides specialized functionality for a visual (3D) Doom Builder editing mode.
 	/// </summary>
-	public abstract class VisualMode : EditMode
+	public abstract partial class VisualMode : EditMode
 	{
 		#region ================== Constants
 
@@ -677,6 +677,7 @@ namespace CodeImp.DoomBuilder.VisualModes
 		private readonly VisualOcclusion occlusion = new VisualOcclusion();
 		private MapOcclusionTopology occlusiontopology;
 		private bool occluding;
+		private bool occlusionforcedoff;
 		private int visiblecandidates;
 
 		private double lowestsurface;
@@ -757,7 +758,7 @@ namespace CodeImp.DoomBuilder.VisualModes
 			// What walls hide, worked out first so the frustum walk below can filter on it
 			Sector camsector = processgeometry ? blockmap.GetSectorAt(campos2d) : null;
 			bool tripped = false;
-			occluding = camsector != null && General.Settings.VisualOcclusionCulling && RunOcclusion(camsector, out tripped);
+			occluding = camsector != null && General.Settings.VisualOcclusionCulling && !occlusionforcedoff && RunOcclusion(camsector, out tripped);
 			if(processgeometry) FrameTiming.NoteOcclusion(occluding, tripped);
 			FrameTiming.Lap(FrameBucket.Occlude);
 
@@ -1463,7 +1464,8 @@ namespace CodeImp.DoomBuilder.VisualModes
 		public override void OnProcess(long deltatime)
 		{
 			base.OnProcess(deltatime);
-			
+			RunRequestedOcclusionCheck();
+
 			// Camera vectors
 			Vector3D camvec = Vector3D.FromAngleXYZ(General.Map.VisualCamera.AngleXY, General.Map.VisualCamera.AngleZ);
 			Vector3D camvecstrafe = Vector3D.FromAngleXY(General.Map.VisualCamera.AngleXY + Angle2D.PIHALF);
