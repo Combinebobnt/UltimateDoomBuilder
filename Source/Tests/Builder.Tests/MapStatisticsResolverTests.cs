@@ -137,6 +137,47 @@ namespace Builder.Tests
 			Assert.True(piped.CountItem == false);
 		}
 
+		private static DehackedThing ConfigThing(int number, string name, string ednum) => new DehackedThing(number, name, new Dictionary<string, string> { { "bits", "8388608" }, { "id #", ednum } });
+
+		private static readonly DehackedThing[] ConfigThings = { ConfigThing(55, "Stimpack", "2011"), ConfigThing(56, "Medikit", "2012"), Base() };
+
+		private static DehackedThing Moved(int number, string ednum, params (string Key, string Value)[] extra)
+		{
+			var props = new Dictionary<string, string>();
+			if(ednum != null) props["ID #"] = ednum;
+			foreach(var e in extra) props[e.Key] = e.Value;
+			var patch = new DehackedThing(number, "Patched", props);
+			patch.Process(new Dictionary<int, DehackedFrame>(), Mnemonics, ConfigThings.First(t => t.Number == number), new HashSet<string>());
+			return patch;
+		}
+
+		[Fact]
+		public void PatchMovedThingLeavesItsOldNumber()
+		{
+			// Stimpack moved to 20000: 2011 no longer resolves through the config route or the vanilla table
+			var basethings = ThingTallyResolver.BaseThingsByDoomEdNum(ConfigThings, new[] { Moved(55, "20000") }, out var vacated);
+			Assert.False(basethings.ContainsKey(2011));
+			Assert.Equal(new[] { 2011 }, vacated.ToArray());
+			Assert.Equal("Medikit", basethings[2012].Name);
+			Assert.Equal("Imp", basethings[3001].Name);
+
+			// A patch that keeps the number, or sets it to the same value, moves nothing
+			basethings = ThingTallyResolver.BaseThingsByDoomEdNum(ConfigThings, new[] { Moved(55, null, ("Hit points", "5")), Moved(56, "2012") }, out vacated);
+			Assert.Equal("Stimpack", basethings[2011].Name);
+			Assert.Equal("Medikit", basethings[2012].Name);
+			Assert.Empty(vacated);
+
+			// ID # -1 makes the thing unplaceable, which vacates its number too
+			ThingTallyResolver.BaseThingsByDoomEdNum(ConfigThings, new[] { Moved(56, "-1") }, out vacated);
+			Assert.Equal(new[] { 2012 }, vacated.ToArray());
+
+			// Medikit moved onto 2011: the patch route resolves 2011 first, so neither config entry stays
+			basethings = ThingTallyResolver.BaseThingsByDoomEdNum(ConfigThings, new[] { Moved(55, "20000"), Moved(56, "2011") }, out vacated);
+			Assert.False(basethings.ContainsKey(2011));
+			Assert.False(basethings.ContainsKey(2012));
+			Assert.Equal(new[] { 2011, 2012 }, vacated.OrderBy(n => n).ToArray());
+		}
+
 		[Fact]
 		public void ConfigBaseBitsDecodeFromProps()
 		{

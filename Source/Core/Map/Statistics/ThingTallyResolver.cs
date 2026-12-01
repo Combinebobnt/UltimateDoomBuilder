@@ -45,6 +45,7 @@ namespace CodeImp.DoomBuilder.Map.Statistics
 		private readonly Dictionary<int, ThingTallyInfo> cache = new Dictionary<int, ThingTallyInfo>();
 		private readonly Dictionary<int, DehackedThing> patchthings = new Dictionary<int, DehackedThing>();
 		private readonly Dictionary<int, DehackedThing> basethings = new Dictionary<int, DehackedThing>();
+		private readonly HashSet<int> vacated = new HashSet<int>();
 		private readonly DehackedData dehackeddata;
 		private readonly bool doombase;
 
@@ -58,15 +59,45 @@ namespace CodeImp.DoomBuilder.Map.Statistics
 			dehackeddata = General.Map.Config.DehackedData;
 			doombase = string.Equals(General.Map.Config.BaseGame, "Doom", StringComparison.OrdinalIgnoreCase);
 
+			IReadOnlyList<DehackedThing> patches = General.Map.Data.DehackedThings;
 			if(dehackeddata != null)
+				basethings = BaseThingsByDoomEdNum(dehackeddata.Things.Values, patches, out vacated);
+
+			foreach(DehackedThing t in patches)
+				if(t.HasDoomEdNum) patchthings[t.DoomEdNum] = t;
+		}
+
+		// Config things by doomednum, minus the ones a patch moved away; vacated gets the numbers no config thing keeps
+		internal static Dictionary<int, DehackedThing> BaseThingsByDoomEdNum(IEnumerable<DehackedThing> configthings, IEnumerable<DehackedThing> patches, out HashSet<int> vacated)
+		{
+			Dictionary<int, DehackedThing> result = new Dictionary<int, DehackedThing>();
+			vacated = new HashSet<int>();
+
+			Dictionary<int, DehackedThing> bynumber = new Dictionary<int, DehackedThing>();
+			foreach(DehackedThing t in configthings) bynumber[t.Number] = t;
+
+			HashSet<int> moved = new HashSet<int>();
+			foreach(DehackedThing p in patches)
 			{
-				foreach(DehackedThing t in dehackeddata.Things.Values)
-					if(t.Props.TryGetValue("id #", out string id) && int.TryParse(id, out int ednum) && !basethings.ContainsKey(ednum))
-						basethings[ednum] = t;
+				if(bynumber.TryGetValue(p.Number, out DehackedThing b) && ConfigDoomEdNum(b, out int ednum) && (!p.HasDoomEdNum || p.DoomEdNum != ednum))
+				{
+					moved.Add(p.Number);
+					vacated.Add(ednum);
+				}
 			}
 
-			foreach(DehackedThing t in General.Map.Data.DehackedThings)
-				if(t.HasDoomEdNum) patchthings[t.DoomEdNum] = t;
+			foreach(DehackedThing t in configthings)
+				if(!moved.Contains(t.Number) && ConfigDoomEdNum(t, out int ednum) && !result.ContainsKey(ednum))
+					result[ednum] = t;
+
+			vacated.ExceptWith(result.Keys);
+			return result;
+		}
+
+		private static bool ConfigDoomEdNum(DehackedThing t, out int ednum)
+		{
+			ednum = -1;
+			return t.Props.TryGetValue("id #", out string id) && int.TryParse(id, out ednum);
 		}
 
 		#endregion
@@ -103,7 +134,9 @@ namespace CodeImp.DoomBuilder.Map.Statistics
 				}
 				else
 				{
+					// A number a patch moved its thing away from spawns nothing in vanilla-family engines
 					basethings.TryGetValue(type, out routebase);
+					if(vacated.Contains(type)) vanillanum = -1;
 				}
 
 				if(ti != null)
