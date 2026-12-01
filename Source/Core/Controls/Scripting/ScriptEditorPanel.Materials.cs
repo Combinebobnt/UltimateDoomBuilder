@@ -364,7 +364,7 @@ namespace CodeImp.DoomBuilder.Controls
 
 			try
 			{
-				MaterialEditing.WriteFile(file, tab.Editor.Text);
+				MaterialEditing.WriteFile(file, MaterialEditing.WithLineEndings(tab.Editor.Text, tab.State.LoadedText));
 			}
 			catch(Exception e) when(e is IOException || e is UnauthorizedAccessException)
 			{

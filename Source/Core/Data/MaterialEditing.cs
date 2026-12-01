@@ -192,6 +192,14 @@ namespace CodeImp.DoomBuilder.Data
 		}
 
 		// Writes text beside the file and swaps it in, so a failed write never truncates the old file
+		// The editor's text with the loaded file's line endings (Environment.NewLine for a new file), since the Linux editor makes every one CRLF
+		internal static string WithLineEndings(string text, string loadedtext)
+		{
+			string newline = loadedtext == null || !loadedtext.Contains("\n") ? Environment.NewLine : (loadedtext.Contains("\r\n") ? "\r\n" : "\n");
+			string lf = text.Replace("\r\n", "\n");
+			return newline == "\n" ? lf : lf.Replace("\n", newline);
+		}
+
 		internal static void WriteFile(string file, string text)
 		{
 			using(var swap = new SiblingFileSwap(file))

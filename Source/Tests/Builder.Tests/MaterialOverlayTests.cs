@@ -330,6 +330,12 @@ namespace Builder.Tests
 			Assert.Null(MaterialEditing.DirectoryResourceHolding(folder + "2/a.fp", resources));
 			Assert.Null(MaterialEditing.DirectoryResourceHolding(Path.Combine(directory, "out.fp"), resources));
 
+			// A save keeps the loaded file's line endings, whatever the editor turned them into
+			Assert.Equal("a\nb\n", MaterialEditing.WithLineEndings("a\r\nb\r\n", "x\ny\n"));
+			Assert.Equal("a\r\nb\r\n", MaterialEditing.WithLineEndings("a\nb\r\n", "x\r\ny\r\n"));
+			Assert.Equal("a" + Environment.NewLine + "b", MaterialEditing.WithLineEndings("a\r\nb", null));
+			Assert.Equal("a" + Environment.NewLine + "b", MaterialEditing.WithLineEndings("a\r\nb", "one line"));
+
 			string target = Path.Combine(directory, "out.fp");
 			MaterialEditing.WriteFile(target, "first");
 			MaterialEditing.WriteFile(target, "second");
