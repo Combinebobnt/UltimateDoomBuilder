@@ -299,11 +299,14 @@ namespace CodeImp.DoomBuilder.Data
 			// Note: if this turns out to be too slow, do NOT try to make it use GetBitmap or bitmap.
 			// Create a cache for the local background loader thread instead.
 
+			return LocalGetBitmapOrNull(withcolorcorrection) ?? Properties.Resources.Failed;
+		}
+
+		// As LocalGetBitmap, but null when the image doesn't load, for callers that must not use the placeholder
+		internal Bitmap LocalGetBitmapOrNull(bool withcolorcorrection)
+		{
 			LocalLoadResult result = LocalLoadImage();
-			if (result.messages.Any(x => x.Type == ErrorType.Error))
-			{
-				return Properties.Resources.Failed;
-			}
+			if (result.messages.Any(x => x.Type == ErrorType.Error)) return null;
 			ConvertImageFormat(result, withcolorcorrection);
 			return result.bitmap;
 		}

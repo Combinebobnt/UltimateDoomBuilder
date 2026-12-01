@@ -253,6 +253,66 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 		}
 
+		// Doom and Hexen format maps have no flat offsets, so the alignment is baked into a flat copy
+		private void BakeAlignToLine(bool alignFloors, bool alignToFrontSide)
+		{
+			string reason = AlignedFlatBaker.UnavailableReason;
+			if(reason != null)
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, reason);
+				return;
+			}
+
+			ICollection<Linedef> lines = General.Map.Map.GetSelectedLinedefs(true);
+			if(lines.Count == 0 && highlighted != null && !highlighted.IsDisposed) lines.Add(highlighted);
+			if(lines.Count == 0)
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "This action requires a selection!");
+				return;
+			}
+
+			// As in the UDMF version, a sector aligned to several lines takes the last one
+			Dictionary<Sector, AlignedFlatRequest> requests = new Dictionary<Sector, AlignedFlatRequest>();
+			Dictionary<Sector, bool> rotated = new Dictionary<Sector, bool>();
+			foreach(Linedef l in lines)
+			{
+				Sidedef side = alignToFrontSide ? l.Front : l.Back;
+				if(side == null || side.Sector == null) continue;
+				AlignedFlatRequest request = new AlignedFlatRequest { Flat = alignFloors ? side.Sector.FloorTexture : side.Sector.CeilTexture };
+				rotated[side.Sector] = AlignedFlatBaker.AlignRequest(request, l.Start.Position, l.End.Position, l.Angle, alignToFrontSide);
+				requests[side.Sector] = request;
+			}
+			if(requests.Count == 0)
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "None of the selected lines has a sector on that side.");
+				return;
+			}
+
+			string packpath = AlignedFlatBaker.PackPath;
+			if(!AlignedFlatBaker.HasPack)
+			{
+				packpath = AlignedFlatBaker.ChoosePack(General.Interface, packpath);
+				if(packpath == null) return;
+			}
+
+			string error;
+			if(!AlignedFlatBaker.Bake(requests.Values.ToList(), packpath, out error))
+			{
+				General.ShowWarningMessage(error, MessageBoxButtons.OK);
+				return;
+			}
+
+			string rest = (alignFloors ? "Floors" : "Ceilings") + " to " + (alignToFrontSide ? "Front" : "Back") + " Side";
+			Dictionary<BakeAlignedFlatTarget, string> results = new Dictionary<BakeAlignedFlatTarget, string>();
+			foreach(KeyValuePair<Sector, AlignedFlatRequest> pair in requests)
+				results[new BakeAlignedFlatTarget { Sector = pair.Key, Floor = alignFloors }] = pair.Value.Result;
+			BakeAlignedFlatForm.Apply(results, "Align " + rest);
+
+			int unrotated = rotated.Values.Count(r => !r);
+			General.Interface.DisplayStatus(unrotated > 0 ? StatusType.Warning : StatusType.Info, "Baked aligned flats for " + requests.Count + " sector(s), " + rest
+				+ (unrotated > 0 ? ". " + unrotated + " line(s) not at a multiple of 90 degrees: offset only, not rotated." : "."));
+		}
+
 		//mxd
 		private void AlignTextureToLine(bool alignFloors, bool alignToFrontSide) 
 		{
@@ -2233,7 +2293,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		[BeginAction("alignfloortofront")]
 		public void AlignFloorToFront() 
 		{
-			if(!General.Map.UDMF) return;
+			if(!General.Map.UDMF) { BakeAlignToLine(true, true); return; }
 			AlignTextureToLine(true, true);
 		}
 
@@ -2241,7 +2301,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		[BeginAction("alignfloortoback")]
 		public void AlignFloorToBack() 
 		{
-			if(!General.Map.UDMF) return;
+			if(!General.Map.UDMF) { BakeAlignToLine(true, false); return; }
 			AlignTextureToLine(true, false);
 		}
 
@@ -2249,7 +2309,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		[BeginAction("alignceilingtofront")]
 		public void AlignCeilingToFront() 
 		{
-			if(!General.Map.UDMF) return;
+			if(!General.Map.UDMF) { BakeAlignToLine(false, true); return; }
 			AlignTextureToLine(false, true);
 		}
 
@@ -2257,7 +2317,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		[BeginAction("alignceilingtoback")]
 		public void AlignCeilingToBack() 
 		{
-			if(!General.Map.UDMF) return;
+			if(!General.Map.UDMF) { BakeAlignToLine(false, false); return; }
 			AlignTextureToLine(false, false);
 		}
 

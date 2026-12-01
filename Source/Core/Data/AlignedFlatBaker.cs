@@ -1,0 +1,418 @@
+#region ================== Namespaces
+
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+using CodeImp.DoomBuilder.Geometry;
+using CodeImp.DoomBuilder.IO;
+using CodeImp.DoomBuilder.Windows;
+
+#endregion
+
+namespace CodeImp.DoomBuilder.Data
+{
+	// One sector surface's aligned flat: the flat it shows now and the shift, turn and mirror to bake
+	public sealed class AlignedFlatRequest
+	{
+		public string Flat;
+		// True: a generated flat is shifted further from how it looks now. False: from its original source (align actions).
+		public bool Compose = true;
+		public int QuarterTurns;
+		public bool MirrorX;
+		public bool MirrorY;
+		public int PanX;
+		public int PanY;
+		// A typed name, or null for PREFIX_NN
+		public string Name;
+		public string Result { get; internal set; }
+	}
+
+	// Bakes shifted, quarter-turned or mirrored flat copies into the map's generated texture pack, for map formats with no flat offsets
+	public static class AlignedFlatBaker
+	{
+		#region ================== Source pixels
+
+		private sealed class FlatSource
+		{
+			internal string Name;
+			internal int Width;
+			internal int Height;
+			internal byte[] Indices; // a raw Doom flat, permuted without a palette lookup
+			internal int[] Argb;
+			internal string Hash;
+			internal FlatTransform Base = FlatTransform.Identity;
+		}
+
+		private sealed class BakedFlat
+		{
+			internal GeneratedRecipe Recipe;
+			internal byte[] Lump;
+			internal int[] Argb;
+			internal int Width;
+			internal int Height;
+			internal string SourceHash;
+		}
+
+		#endregion
+
+		#region ================== Availability
+
+		// Null when the current map can bake
+		public static string UnavailableReason
+		{
+			get
+			{
+				if(General.Map == null || General.Map.Data == null) return "No map is open.";
+				if(General.Map.UDMF) return "UDMF maps have flat offsets, rotation and scale: set them in the sector's properties instead.";
+				return null;
+			}
+		}
+
+		// What the output format means for testing, or null
+		public static string FormatNote
+		{
+			get
+			{
+				if(General.Map == null) return null;
+				switch(General.Map.Config.GeneratedTextures)
+				{
+					case GeneratedOutputFormat.Vanilla:
+						return "Vanilla output: Test Map loads the pack with -merge. doom.exe needs DeuTex or -merge, and engines with no -merge (Woof) don't load it.";
+					case GeneratedOutputFormat.Boom: return "Boom output: 64x64 palette flats, loaded with -file.";
+					default: return "ZDoom output: Doom flats stay palette-exact, other sources are written as PNG.";
+				}
+			}
+		}
+
+		// The map's pack, or its default path when none is set yet (null for a map never saved)
+		public static string PackPath
+		{
+			get
+			{
+				if(General.Map == null) return null;
+				string path = General.Map.Options.GeneratedTextures.PackPath;
+				return !string.IsNullOrEmpty(path) ? path : GeneratedPack.DefaultPath(General.Map.FilePathName);
+			}
+		}
+
+		// True once the map has written a pack: later bakes don't ask where it goes
+		public static bool HasPack { get { return General.Map != null && !string.IsNullOrEmpty(General.Map.Options.GeneratedTextures.PackPath); } }
+
+		// Save picker for the pack, starting at path; null when cancelled
+		public static string ChoosePack(IWin32Window owner, string path)
+		{
+			using(SaveFileDialog dialog = new SaveFileDialog())
+			{
+				dialog.Title = "Generated texture pack";
+				dialog.Filter = "Doom WAD files (*.wad)|*.wad";
+				dialog.DefaultExt = "wad";
+				dialog.OverwritePrompt = false;
+				if(!string.IsNullOrEmpty(path))
+				{
+					dialog.InitialDirectory = Path.GetDirectoryName(Path.GetFullPath(path));
+					dialog.FileName = Path.GetFileName(path);
+				}
+				return NativeFileDialogs.Show(dialog, owner) == DialogResult.OK ? dialog.FileName : null;
+			}
+		}
+
+		// Why a file can't be the map's pack, or null
+		public static string PackRefusal(string path)
+		{
+			if(General.Map == null) return "No map is open.";
+			IEnumerable<DataLocation> resources = General.Map.Options.Resources;
+			if(General.Map.ConfigSettings != null) resources = General.Map.ConfigSettings.Resources.Concat(resources);
+			string refusal = GeneratedPack.TargetRefusal(path, General.Map.FilePathName, General.Map.Options.GeneratedTextures.PackPath, resources);
+			if(refusal != null) return refusal;
+			GeneratedPack pack = GeneratedPack.Open(path);
+			return pack.ReadOnlyReason;
+		}
+
+		#endregion
+
+		#region ================== Preview
+
+		// The bake as it would look, one tile, or null with the reason in error
+		public static Bitmap Preview(AlignedFlatRequest request, string packpath, out string error)
+		{
+			GeneratedPack pack = OpenForRead(packpath);
+			FlatSource source = Resolve(request, pack, out error);
+			if(source == null) return null;
+			BakedFlat baked = Bake(source, request, General.Map.Config.GeneratedTextures, out error);
+			return baked == null ? null : ToBitmap(baked.Argb, baked.Width, baked.Height);
+		}
+
+		// The name the bake would get: an equal earlier bake's, else the next free PREFIX_NN
+		public static string ProposedName(AlignedFlatRequest request, string packpath)
+		{
+			GeneratedPack pack = OpenForRead(packpath);
+			string error;
+			FlatSource source = Resolve(request, pack, out error);
+			if(source == null) return null;
+			BakedFlat baked = Bake(source, request, General.Map.Config.GeneratedTextures, out error);
+			if(baked == null) return null;
+			if(pack == null) pack = GeneratedPack.Open(packpath);
+			GeneratedEntry existing = pack.Manifest.FindByRecipe(baked.Recipe);
+			if(existing != null) return existing.Name;
+			HashSet<string> taken = General.Map.Data.LoadedLumpNames(pack.Path);
+			return pack.AllocateName(baked.Recipe.SourceName, baked.Recipe, taken.Contains);
+		}
+
+		#endregion
+
+		#region ================== Baking
+
+		// Writes every request's flat into the pack in one write and reloads the changed resources.
+		// Sets each request's Result; the caller then changes the sectors under its own undo step.
+		public static bool Bake(IList<AlignedFlatRequest> requests, string packpath, out string error)
+		{
+			error = UnavailableReason;
+			if(error != null) return false;
+			if(requests == null || requests.Count == 0) { error = "Nothing to bake."; return false; }
+			if(string.IsNullOrEmpty(packpath)) { error = "Save the map first, or choose a file for the generated texture pack."; return false; }
+
+			error = PackRefusal(packpath);
+			if(error != null) return false;
+			GeneratedPack pack = GeneratedPack.Open(packpath);
+			if(!pack.IsWritable) { error = pack.ReadOnlyReason; return false; }
+
+			GeneratedOutputFormat format = General.Map.Config.GeneratedTextures;
+			GeneratedManifest manifest = GeneratedManifest.Parse(pack.Manifest.ToText());
+			HashSet<string> taken = General.Map.Data.LoadedLumpNames(pack.Path);
+			Dictionary<string, GeneratedLump> lumps = new Dictionary<string, GeneratedLump>(StringComparer.OrdinalIgnoreCase);
+			GeneratedUser user = new GeneratedUser(General.Map.FilePathName, General.Map.Options.CurrentName);
+			string palettehash = GeneratedManifest.PaletteHash(General.Map.Data.Palette);
+
+			foreach(AlignedFlatRequest request in requests)
+			{
+				FlatSource source = Resolve(request, pack, out error);
+				if(source == null) return false;
+				BakedFlat baked = Bake(source, request, format, out error);
+				if(baked == null) return false;
+
+				GeneratedEntry entry = manifest.FindByRecipe(baked.Recipe);
+				if(entry == null)
+				{
+					// Names this batch already gave out are taken as well
+					Func<string, bool> takenelsewhere = n => taken.Contains(n) || lumps.ContainsKey(n);
+					string name;
+					if(!string.IsNullOrEmpty(request.Name))
+					{
+						name = request.Name.Trim().ToUpperInvariant();
+						error = lumps.ContainsKey(name) ? name + " is already used by another flat in this bake." : pack.NameRefusal(name, baked.Recipe, takenelsewhere);
+						if(error != null) return false;
+					}
+					else
+					{
+						name = pack.AllocateName(baked.Recipe.SourceName, baked.Recipe, takenelsewhere);
+						if(name == null) { error = "Every " + GeneratedPack.NamePrefix(baked.Recipe.SourceName) + "_NN name is taken. Type a name instead."; return false; }
+					}
+
+					entry = new GeneratedEntry { Name = name, Kind = GeneratedEntryKind.Flat, Recipe = baked.Recipe, PaletteHash = palettehash, SourceHash = baked.SourceHash };
+					manifest.Entries.Add(entry);
+					lumps[name] = new GeneratedLump(name, GeneratedNamespace.Flats, baked.Lump);
+				}
+				entry.AddUser(user);
+				request.Result = entry.Name;
+			}
+
+			// Every bake already existed for this map: nothing to write
+			if(lumps.Count == 0 && manifest.ToText() == pack.Manifest.ToText() && HasPack) return true;
+
+			bool suspended = General.Map.Data.SuspendReader(pack.Path);
+			try
+			{
+				pack.Write(manifest, lumps.Values);
+			}
+			catch(Exception e) when(e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is InvalidOperationException)
+			{
+				// A false SuspendReader already restarted the loader
+				if(suspended) General.Map.Data.ResumeReader(pack.Path);
+				error = "The generated texture pack wasn't written: " + e.Message;
+				return false;
+			}
+			General.WriteLogLine("Wrote " + lumps.Count + " generated flat(s) to \"" + pack.Path + "\"");
+
+			General.Map.Options.GeneratedTextures.PackPath = pack.Path;
+			GeneratedTexturesMapSettings.AppendPackResource(General.Map.Options.Resources, pack.Path);
+			General.Map.IsChanged = true;
+			General.Map.ReloadChangedResources();
+			return true;
+		}
+
+		// The Align Floor/Ceiling to Front/Back Side bake for one line. False when the line isn't at a multiple of
+		// 90 degrees, so only the panning was baked.
+		public static bool AlignRequest(AlignedFlatRequest request, Vector2D start, Vector2D end, double lineangle, bool front)
+		{
+			ImageData image = General.Map.Data.GetFlatImage(request.Flat);
+			int width = 64, height = 64;
+			GeneratedPack pack = OpenForRead(PackPath);
+			GeneratedEntry entry = pack == null ? null : pack.Manifest.Find(request.Flat);
+			if(entry != null && entry.Kind == GeneratedEntryKind.Flat) image = General.Map.Data.GetFlatImage(entry.Recipe.SourceName);
+			if(image != null && image.IsImageLoaded && image.Width > 0 && image.Height > 0) { width = image.Width; height = image.Height; }
+
+			int turns, panx, pany;
+			bool square = FlatBaker.AlignSettings(lineangle, front, start, end, width, height, out turns, out panx, out pany);
+			request.Compose = false;
+			request.QuarterTurns = turns;
+			request.MirrorX = false;
+			request.MirrorY = false;
+			request.PanX = panx;
+			request.PanY = pany;
+			return square;
+		}
+
+		#endregion
+
+		#region ================== Internals
+
+		private static GeneratedPack OpenForRead(string packpath)
+		{
+			return string.IsNullOrEmpty(packpath) || !File.Exists(packpath) ? null : GeneratedPack.Open(packpath);
+		}
+
+		// The flat to bake from: a generated flat's own source, its recipe the base when composing
+		private static FlatSource Resolve(AlignedFlatRequest request, GeneratedPack pack, out string error)
+		{
+			error = null;
+			if(request == null || string.IsNullOrEmpty(request.Flat) || request.Flat == "-") { error = "The surface has no flat."; return null; }
+			string name = request.Flat;
+			FlatTransform basetransform = FlatTransform.Identity;
+			GeneratedEntry entry = pack == null ? null : pack.Manifest.Find(name);
+			if(entry != null && entry.Kind == GeneratedEntryKind.Flat)
+			{
+				name = entry.Recipe.SourceName;
+				if(request.Compose) basetransform = new FlatTransform(entry.Recipe.Orientation, entry.Recipe.OffsetX, entry.Recipe.OffsetY);
+			}
+
+			FlatSource source = LoadSource(name, out error);
+			if(source != null) source.Base = basetransform;
+			return source;
+		}
+
+		private static FlatSource LoadSource(string name, out string error)
+		{
+			DataManager data = General.Map.Data;
+			ImageData image = data.GetFlatImage(name);
+			if(image == null || image == data.UnknownImage || image == data.WhiteTexture) { error = name + " isn't a loaded flat."; return null; }
+			error = FlatBaker.SourceRefusal(name, General.Map.Config.SkyFlatName, data.IsAnimated(image));
+			if(error != null) return null;
+
+			FlatSource source = new FlatSource { Name = image.Name };
+			if(image is FlatImage)
+			{
+				string location = string.Empty;
+				Stream stream = data.GetFlatData(image.Name, image.HasLongName, ref location);
+				if(stream != null)
+				{
+					byte[] lump = new byte[stream.Length];
+					lock(stream)
+					{
+						stream.Seek(0, SeekOrigin.Begin);
+						stream.Read(lump, 0, lump.Length);
+					}
+					int size;
+					if(ImageDataFormat.IsRawSquareFlat(lump, out size))
+					{
+						source.Indices = lump;
+						source.Width = source.Height = size;
+						source.Hash = GeneratedManifest.Sha256(lump);
+						return source;
+					}
+				}
+			}
+
+			using(Bitmap bitmap = image.LocalGetBitmapOrNull(false))
+			{
+				if(bitmap == null) { error = name + " doesn't load, so it can't be baked."; return null; }
+				source.Width = bitmap.Width;
+				source.Height = bitmap.Height;
+				source.Argb = ToArgb(bitmap);
+			}
+			byte[] bytes = new byte[source.Argb.Length * 4];
+			Buffer.BlockCopy(source.Argb, 0, bytes, 0, bytes.Length);
+			source.Hash = GeneratedManifest.Sha256(bytes);
+			return source;
+		}
+
+		private static BakedFlat Bake(FlatSource source, AlignedFlatRequest request, GeneratedOutputFormat format, out string error)
+		{
+			FlatTransform transform = FlatTransform.FromSettings(request.QuarterTurns, request.MirrorX, request.MirrorY, request.PanX, request.PanY);
+			transform = transform.After(source.Base).Normalized(source.Width, source.Height);
+
+			BakedFlat baked = new BakedFlat { SourceHash = source.Hash };
+			byte[] indices = null;
+			if(source.Indices != null)
+			{
+				indices = FlatBaker.Apply(source.Indices, source.Width, source.Height, transform, out baked.Width, out baked.Height);
+				baked.Argb = FlatBaker.Expand(indices, General.Map.Data.Palette);
+			}
+			else
+			{
+				int[] argb = FlatBaker.Apply(source.Argb, source.Width, source.Height, transform, out baked.Width, out baked.Height);
+				for(int i = 0; i < argb.Length; i++) argb[i] |= unchecked((int)0xFF000000);
+				if(format != GeneratedOutputFormat.ZDoom)
+				{
+					indices = FlatBaker.Quantize(argb, General.Map.Data.Palette);
+					argb = FlatBaker.Expand(indices, General.Map.Data.Palette);
+				}
+				baked.Argb = argb;
+			}
+
+			error = FlatBaker.SizeRefusal(format, source.Name, baked.Width, baked.Height);
+			if(error != null) return null;
+
+			baked.Recipe = GeneratedRecipe.ForFlat(source.Name, GeneratedEntryKind.Flat, transform.Orientation, transform.OffsetX, transform.OffsetY, baked.Width, baked.Height, format);
+			if(indices != null)
+			{
+				baked.Lump = DoomFlatWriter.Write(indices, baked.Width, baked.Height);
+			}
+			else
+			{
+				using(Bitmap bitmap = ToBitmap(baked.Argb, baked.Width, baked.Height)) baked.Lump = PngLumpWriter.Write(bitmap);
+			}
+			return baked;
+		}
+
+		private static int[] ToArgb(Bitmap bitmap)
+		{
+			int[] pixels = new int[bitmap.Width * bitmap.Height];
+			using(Bitmap copy = new Bitmap(bitmap.Width, bitmap.Height, PixelFormat.Format32bppArgb))
+			{
+				using(Graphics g = Graphics.FromImage(copy))
+				{
+					g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
+					g.DrawImageUnscaled(bitmap, 0, 0);
+				}
+				BitmapData data = copy.LockBits(new Rectangle(0, 0, copy.Width, copy.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+				try
+				{
+					for(int y = 0; y < copy.Height; y++)
+						Marshal.Copy(data.Scan0 + y * data.Stride, pixels, y * copy.Width, copy.Width);
+				}
+				finally { copy.UnlockBits(data); }
+			}
+			return pixels;
+		}
+
+		internal static Bitmap ToBitmap(int[] argb, int width, int height)
+		{
+			Bitmap bitmap = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+			BitmapData data = bitmap.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+			try
+			{
+				for(int y = 0; y < height; y++)
+					Marshal.Copy(argb, y * width, data.Scan0 + y * data.Stride, width);
+			}
+			finally { bitmap.UnlockBits(data); }
+			return bitmap;
+		}
+
+		#endregion
+	}
+}

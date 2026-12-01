@@ -20,6 +20,7 @@ using System;
 using System.Collections.Generic;
 using System.Windows.Forms;
 using CodeImp.DoomBuilder.Controls;
+using CodeImp.DoomBuilder.Data;
 using CodeImp.DoomBuilder.Editing;
 using CodeImp.DoomBuilder.VisualModes;
 using CodeImp.DoomBuilder.Windows;
@@ -113,6 +114,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		{
 			// Initialize
 			InitializeComponent();
+
+			// After the gradient items, behind a separator
+			ToolStripMenuItem bakeflat = ActionItem("Bake Aligned Flat...", "bakealignedflat");
+			sectorsmenu.DropDownItems.Add(new ToolStripSeparator());
+			sectorsmenu.DropDownItems.Add(bakeflat);
+			sectorsmenu.DropDownOpening += delegate { EnableBakeAlignedFlat(bakeflat); };
 
 			// Apply settings
 			buttonselectionnumbers.Checked = BuilderPlug.Me.ViewSelectionNumbers;
@@ -324,6 +331,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				ActionItem("Increase Vertical Scale", "scaleupy"),
 				ActionItem("Decrease Vertical Scale", "scaledowny"));
 
+			ToolStripMenuItem bakeflat = ActionItem("Bake Aligned Flat...", "bakealignedflat");
 			ToolStripMenuItem align = Submenu("&Align",
 				ActionItem("Auto-align X and Y", "visualautoalign"),
 				ActionItem("Auto-align X", "visualautoalignx"),
@@ -333,7 +341,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				ActionItem("Auto-align to Selection (X)", "visualautoaligntoselectionx"),
 				ActionItem("Auto-align to Selection (Y)", "visualautoaligntoselectiony"),
 				new ToolStripSeparator(),
-				ActionItem("Fit Textures...", "visualfittextures"));
+				ActionItem("Fit Textures...", "visualfittextures"),
+				new ToolStripSeparator(),
+				bakeflat);
+			align.DropDownOpening += delegate { EnableBakeAlignedFlat(bakeflat); };
 
 			ToolStripMenuItem textures = Submenu("&Textures",
 				ActionItem("Select Texture...", "textureselect"),
@@ -438,6 +449,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			ToolStripMenuItem menu = new ToolStripMenuItem(text);
 			menu.DropDownItems.AddRange(items);
 			return menu;
+		}
+
+		// Disabled on UDMF maps, which have flat offsets
+		private static void EnableBakeAlignedFlat(ToolStripMenuItem item)
+		{
+			string reason = AlignedFlatBaker.UnavailableReason;
+			item.Enabled = reason == null;
+			item.ToolTipText = reason ?? "A shifted, rotated or mirrored copy of the flat, written to the map's generated texture pack.";
 		}
 
 		// A menu item that runs an action by its tag; AddMenu prefixes the tag with the plugin name
@@ -712,7 +731,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		//mxd
 		private void linedefsmenu_DropDownOpening(object sender, EventArgs e) 
 		{
-			aligntexturesitem.Enabled = General.Map.UDMF;
+			// UDMF sets flat offsets; other formats bake an aligned flat copy
+			aligntexturesitem.Enabled = true;
+			aligntexturesitem.ToolTipText = General.Map.UDMF ? null : "Doom and Hexen format maps have no flat offsets: each aligned sector gets a baked flat copy.";
 			updatelightfogitem.Enabled = General.Map.UDMF;
 			itemgradientbrightnessl.Enabled = General.Map.UDMF;
 		}

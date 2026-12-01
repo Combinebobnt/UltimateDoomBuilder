@@ -2523,6 +2523,17 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 		}
 
+		// Doom and Hexen format maps: a shifted, rotated or mirrored flat copy instead of flat offsets
+		[BeginAction("bakealignedflat")]
+		public void BakeAlignedFlat()
+		{
+			ICollection<Sector> sectors = General.Map.Map.GetSelectedSectors(true);
+			if(sectors.Count == 0 && highlighted != null && !highlighted.IsDisposed) sectors.Add(highlighted);
+			List<BakeAlignedFlatTarget> targets = new List<BakeAlignedFlatTarget>();
+			foreach(Sector s in sectors) targets.Add(new BakeAlignedFlatTarget { Sector = s, Floor = true });
+			BakeAlignedFlatForm.Run(targets, true);
+		}
+
 		// Make gradient ceilings
 		[BeginAction("gradientceilings")]
 		public void MakeGradientCeilings()

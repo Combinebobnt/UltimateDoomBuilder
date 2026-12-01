@@ -3862,6 +3862,13 @@ namespace CodeImp.DoomBuilder.Data
 			}
 		}
 
+		// True when the image is a frame of an ANIMATED or ANIMDEFS sequence
+		internal bool IsAnimated(ImageData image)
+		{
+			int key;
+			return image != null && animator != null && animationkeys.TryGetValue(image, out key) && animator.SequenceOf(key) != null;
+		}
+
 		private void ReplaceAnimationImage(ImageData original, ImageData replacement)
 		{
 			int key;

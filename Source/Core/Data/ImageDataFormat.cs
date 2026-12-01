@@ -16,6 +16,7 @@
 
 #region ================== Namespaces
 
+using System;
 using System.Drawing;
 using System.IO;
 using CodeImp.DoomBuilder.IO;
@@ -124,6 +125,16 @@ namespace CodeImp.DoomBuilder.Data
             {
                 return null;
             }
+		}
+
+		// True when a flat lump loads as raw palette indices: square, and no image format with a signature reads it
+		internal static bool IsRawSquareFlat(byte[] data, out int size)
+		{
+			size = data == null ? 0 : (int)Math.Round(Math.Sqrt(data.Length));
+			if(size < 1 || size * size != data.Length) return false;
+			using(MemoryStream stream = new MemoryStream(data, false))
+			using(Bitmap image = TryLoadImage(stream))
+				return image == null;
 		}
 
 		// This checks a signature as byte array

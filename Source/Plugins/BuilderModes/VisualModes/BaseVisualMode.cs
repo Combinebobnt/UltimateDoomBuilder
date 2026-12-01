@@ -3878,6 +3878,32 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 		}
 
+		// Doom and Hexen format maps: the targeted floors and ceilings get a shifted, rotated or mirrored flat copy
+		[BeginAction("bakealignedflat")]
+		public void BakeAlignedFlat()
+		{
+			PreAction(UndoGroup.None);
+			List<BakeAlignedFlatTarget> targets = new List<BakeAlignedFlatTarget>();
+			HashSet<string> seen = new HashSet<string>();
+			foreach(IVisualEventReceiver i in GetSelectedObjects(true, false, false, false, false))
+			{
+				BaseVisualGeometrySector surface = (BaseVisualGeometrySector)i;
+				// A 3D floor's surfaces show its control sector's flats, which aren't this sector's floor or ceiling
+				if(surface.ExtraFloor != null || surface.Sector == null) continue;
+				bool floor = surface is VisualFloor;
+				Sector sector = surface.Sector.Sector;
+				if(seen.Add(sector.Index + (floor ? "f" : "c")))
+					targets.Add(new BakeAlignedFlatTarget { Sector = sector, Floor = floor });
+			}
+
+			if(BakeAlignedFlatForm.Run(targets, false))
+			{
+				foreach(BakeAlignedFlatTarget target in targets)
+					if(VisualSectorExists(target.Sector)) ((BaseVisualSector)GetVisualSector(target.Sector)).UpdateSectorGeometry(true);
+			}
+			PostAction();
+		}
+
 		//mxd
 		[BeginAction("visualfittextures")]
 		private void FitTextures() 
