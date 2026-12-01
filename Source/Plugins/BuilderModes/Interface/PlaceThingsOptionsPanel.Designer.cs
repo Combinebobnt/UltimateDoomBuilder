@@ -173,7 +173,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			//
 			this.anglemode.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
 			this.anglemode.Name = "anglemode";
-			this.anglemode.Size = new System.Drawing.Size(150, 25);
+			this.anglemode.Size = new System.Drawing.Size(160, 25);
 			this.anglemode.ToolTipText = "&Angle";
 			this.anglemode.SelectedIndexChanged += new System.EventHandler(this.ValueChanged);
 			//
@@ -275,8 +275,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			// densitylabel
 			//
 			this.densitylabel.Name = "densitylabel";
-			this.densitylabel.Size = new System.Drawing.Size(62, 22);
-			this.densitylabel.Text = "Density %:";
+			this.densitylabel.Size = new System.Drawing.Size(50, 22);
+			this.densitylabel.Text = "Density:";
 			//
 			// density
 			//
@@ -295,7 +295,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.density.Name = "density";
 			this.density.Size = new System.Drawing.Size(50, 20);
 			this.density.Text = "50";
-			this.density.ToolTipText = "How many of the brush's cells get a thing";
+			this.density.ToolTipText = "Percentage of the brush's cells that get a thing";
 			this.density.Value = new decimal(new int[] {
             50,
             0,

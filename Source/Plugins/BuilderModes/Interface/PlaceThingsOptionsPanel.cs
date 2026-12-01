@@ -29,7 +29,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public PlaceThingsTool Tool { get { return tool; } set { SetTool(value, false); } }
 		public PlaceThingsAngle AngleMode { get { return (PlaceThingsAngle)Math.Max(0, anglemode.SelectedIndex); } set { blockevents = true; anglemode.SelectedIndex = (int)value; blockevents = false; } }
 		public bool FreePlacement { get { return freeplacement.Checked; } set { blockevents = true; freeplacement.Checked = value; blockevents = false; } }
-		public string TypeText { set { typebutton.Text = value; } }
+		public string TypeText { set { typebutton.Text = (value.Length > 28) ? value.Substring(0, 27) + "..." : value; typebutton.ToolTipText = "Choose the type of thing to place: " + value; } }
 		public int BrushRadius { get { return (int)radius.Value; } set { blockevents = true; radius.Value = Clamp(value, radius); blockevents = false; } }
 		public int Spacing { get { return (int)spacing.Value; } set { blockevents = true; spacing.Value = Clamp(value, spacing); blockevents = false; } }
 		public int Density { get { return (int)density.Value; } set { blockevents = true; density.Value = Clamp(value, density); blockevents = false; } }
@@ -147,7 +147,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Interface.AddButton(spacing);
 			General.Interface.AddButton(densitylabel);
 			General.Interface.AddButton(density);
-			General.Interface.AddButton(toolStripSeparator4);
 			General.Interface.AddButton(shapelabel);
 			General.Interface.AddButton(shapekind);
 			General.Interface.AddButton(filled);
@@ -162,7 +161,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Interface.RemoveButton(filled);
 			General.Interface.RemoveButton(shapekind);
 			General.Interface.RemoveButton(shapelabel);
-			General.Interface.RemoveButton(toolStripSeparator4);
 			General.Interface.RemoveButton(density);
 			General.Interface.RemoveButton(densitylabel);
 			General.Interface.RemoveButton(spacing);
@@ -193,12 +191,19 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(!toolbuttons[(int)t].Enabled) return;
 			tool = t;
 			for(int i = 0; i < toolbuttons.Length; i++) toolbuttons[i].Checked = (i == (int)t);
+			// Options other tools use are hidden, not only disabled: the strip shares the menu bar's row,
+			// which shows no second row, so a strip wider than the window would vanish whole
 			bool brush = (t == PlaceThingsTool.Brush);
-			radiuslabel.Enabled = radius.Enabled = brushsmaller.Enabled = brushbigger.Enabled = brush;
-			densitylabel.Enabled = density.Enabled = brush;
-			spacinglabel.Enabled = spacing.Enabled = (t != PlaceThingsTool.Place);
-			shapelabel.Enabled = shapekind.Enabled = filled.Enabled = (t == PlaceThingsTool.Shape);
+			Show(brush, radiuslabel, radius, brushsmaller, brushbigger, densitylabel, density);
+			Show(t != PlaceThingsTool.Place, spacinglabel, spacing);
+			Show(t == PlaceThingsTool.Shape, shapelabel, shapekind, filled);
 			if(notify && OnToolChanged != null) OnToolChanged(this, EventArgs.Empty);
+		}
+
+		// Enabled too, so their &Place menu twins grey out
+		private static void Show(bool show, params ToolStripItem[] items)
+		{
+			foreach(ToolStripItem item in items) item.Visible = item.Enabled = show;
 		}
 
 		private void tool_Click(object sender, EventArgs e)
