@@ -66,6 +66,7 @@ GLRenderDevice::GLRenderDevice(void* disp, void* window, bool debug)
 {
 	mCheckDrawErrors = EnvIsOne("UDB_GL_CHECK_DRAWS");
 	mTimeDraws = EnvIsOne("UDB_GL_TIME_DRAWS");
+	mDebugMode = debug;
 	Context = IOpenGLContext::Create(disp, window);
 	if (Context)
 	{
@@ -517,7 +518,9 @@ bool GLRenderDevice::StartRendering(bool clear, int backcolor, Texture* itarget,
 	mBlendStateChanged = true;
 	mRasterizerStateChanged = true;
 
-	return CheckGLError();
+	if (mDebugMode)
+		return CheckGLError();
+	return true;
 }
 
 bool GLRenderDevice::FinishRendering()
@@ -694,8 +697,9 @@ bool GLRenderDevice::SetVertexBufferData(VertexBuffer* ibuffer, void* data, int6
 	}
 
 	glBindBuffer(GL_ARRAY_BUFFER, oldbinding);
-	bool result = CheckGLError();
-	return result;
+	if (mDebugMode)
+		return CheckGLError();
+	return true;
 }
 
 bool GLRenderDevice::SetVertexBufferSubdata(VertexBuffer* ibuffer, int64_t destOffset, void* data, int64_t size)
@@ -707,8 +711,9 @@ bool GLRenderDevice::SetVertexBufferSubdata(VertexBuffer* ibuffer, int64_t destO
 	glBindBuffer(GL_ARRAY_BUFFER, mSharedVertexBuffers[(int)buffer->Format]->GetBuffer());
 	glBufferSubData(GL_ARRAY_BUFFER, buffer->BufferOffset + destOffset, size, data);
 	glBindBuffer(GL_ARRAY_BUFFER, oldbinding);
-	bool result = CheckGLError();
-	return result;
+	if (mDebugMode)
+		return CheckGLError();
+	return true;
 }
 
 bool GLRenderDevice::SetIndexBufferData(IndexBuffer* ibuffer, void* data, int64_t size)
@@ -725,8 +730,9 @@ bool GLRenderDevice::SetIndexBufferData(IndexBuffer* ibuffer, void* data, int64_
 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffer->GetBuffer());
 	glBufferData(GL_ELEMENT_ARRAY_BUFFER, size, data, GL_STATIC_DRAW);
 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, oldbinding);
-	bool result = CheckGLError();
-	return result;
+	if (mDebugMode)
+		return CheckGLError();
+	return true;
 }
 
 bool GLRenderDevice::SetPixels(Texture* itexture, const void* data)
@@ -882,12 +888,15 @@ bool GLRenderDevice::ApplyChanges()
 bool GLRenderDevice::ApplyViewport()
 {
 	glViewport(0, 0, mViewportWidth, mViewportHeight);
-	return CheckGLError();
+	if (mDebugMode)
+		return CheckGLError();
+	return true;
 }
 
 bool GLRenderDevice::ApplyShader()
 {
 	GLShader* curShader = GetActiveShader();
+	bool firstBind = !curShader->IsProgramBuilt();
 	if (!curShader->CheckCompile(this))
 	{
 		SetError("Failed to bind shader:\r\n%s", curShader->GetCompileError().c_str());
@@ -898,6 +907,8 @@ bool GLRenderDevice::ApplyShader()
 	mCounters[(int)DrawCounter::ShaderBinds]++;
 	mShaderChanged = false;
 
+	if (firstBind)
+		return CheckGLError();
 	return CheckDrawError();
 }
 
@@ -1093,7 +1104,9 @@ bool GLRenderDevice::ApplyTextures()
     }
     
     mTexturesChanged = false;
-    return hasError;
+    if (mDebugMode)
+        return hasError;
+    return true;
 }
 
 std::mutex& GLRenderDevice::GetMutex()

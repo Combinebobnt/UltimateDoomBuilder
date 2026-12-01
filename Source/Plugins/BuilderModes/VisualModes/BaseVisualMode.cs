@@ -526,7 +526,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		{
 			// Find the object we are aiming at
 			Vector3D start = General.Map.VisualCamera.Position;
-			Vector3D delta = General.Map.VisualCamera.Target - General.Map.VisualCamera.Position;
+			Vector3D delta = PickingDir;
 			delta = delta.GetFixedLength(General.Settings.ViewDistance * PICK_RANGE);
 			VisualPickResult newtarget = PickObject(start, start + delta);
 			VisualSlope pickedhandle = null;
@@ -1823,8 +1823,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 			
 			// The mouse is always in motion
-			MouseEventArgs args = new MouseEventArgs(General.Interface.MouseButtons, 0, 0, 0, 0);
-			OnMouseMove(args);
+			if(!cursorunlocked)
+			{
+				MouseEventArgs args = new MouseEventArgs(General.Interface.MouseButtons, 0, 0, 0, 0);
+				OnMouseMove(args);
+			}
 		}
 
 		//mxd
@@ -3781,8 +3784,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		{
 			PreAction(UndoGroup.None);
 			renderer.SetCrosshairBusy(true);
+			LockTarget();
 			General.Interface.RedrawDisplay();
 			GetTargetEventReceiver(false).OnSelectTexture();
+			UnlockTarget();
 			renderer.SetCrosshairBusy(false);
 			PostAction();
 		}
@@ -5421,6 +5426,35 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				LastSelectedGroup3D = null;
 
 				General.Interface.DisplayStatus(StatusType.Action, "Deleted a group.");
+			}
+		}
+
+		[BeginAction("selectoppositeside")]
+		public void SelectOppositeSide()
+		{
+			foreach (var o in selectedobjects.ToList())
+			{
+				IVisualEventReceiver otherObject = null;
+
+				if (o is VisualFloor floor && floor.ExtraFloor == null)
+					otherObject = floor.Sector.Ceiling;
+				else if (o is VisualCeiling ceiling && ceiling.ExtraFloor == null)
+					otherObject = ceiling.Sector.Floor;
+				else if (o is VisualFloor extraFloor)
+					otherObject = extraFloor.Sector.ExtraCeilings.Find(ec => ec.ExtraFloor == extraFloor.ExtraFloor);
+				else if (o is VisualCeiling extraCeiling)
+					otherObject = extraCeiling.Sector.ExtraFloors.Find(ef => ef.ExtraFloor == extraCeiling.ExtraFloor);
+				else if (o is VisualMiddleDouble side)
+				{
+					BaseVisualSector otherSector = (BaseVisualSector)GetVisualSector(side.Sidedef.Other.Sector);
+					otherObject = otherSector.GetSidedefParts(side.Sidedef.Other).middledouble;
+				}
+
+				if (otherObject != null && !otherObject.Selected)
+				{
+					otherObject.OnSelectBegin();
+					otherObject.OnSelectEnd();
+				}
 			}
 		}
 

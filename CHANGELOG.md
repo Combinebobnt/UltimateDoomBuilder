@@ -77,7 +77,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 ### Builds and diagnostics
 
 - **Fork builds:** pushes check Windows x64/x86 builds and x64 tests; the manual Fork Build workflow publishes portable Windows zips and a Mono-bundling Linux AppImage as `R<upstream>-fork.<commits>`. Release builds show that label and check this fork's GitHub releases for updates instead of upstream's, offering the release page.
-- **Diagnostics:** set `UDB_GEOMETRY_LOG=1` to log texture browser window geometry and resource-warning resize bounds, `UDB_UI_TIMING=1` for dialog-open phases, `UDB_DOCKER_TRACE=1` to trace side panel state, or `UDB_INTERACTION_LOG=1` for interaction timings and marks. Visual mode no longer checks for GL errors after every draw; `UDB_GL_CHECK_DRAWS=1` turns those checks back on.
+- **Diagnostics:** set `UDB_GEOMETRY_LOG=1` to log texture browser window geometry and resource-warning resize bounds, `UDB_UI_TIMING=1` for dialog-open phases, `UDB_DOCKER_TRACE=1` to trace side panel state, or `UDB_INTERACTION_LOG=1` for interaction timings and marks, or `UDB_GL_CHECK_DRAWS=1` to check for GL errors after every draw in release builds.
 
 ## Experimental
 

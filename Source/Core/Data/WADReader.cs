@@ -1130,6 +1130,7 @@ namespace CodeImp.DoomBuilder.Data
         }
 
         //mxd. Should be only one entry per wad
+		//A WAD can have multiple lumps, but only one will be read by a single source port
         public override IEnumerable<TextResourceData> GetMapinfoData() 
 		{
 			if(issuspended) throw new Exception("Data reader is suspended");
@@ -1140,6 +1141,9 @@ namespace CodeImp.DoomBuilder.Data
 
 			// Then for MAPINFO
 			if(result.Count == 0) result.AddRange(GetLastLumpData("MAPINFO"));
+
+			// Then for UMAPINFO
+			if(result.Count == 0) result.AddRange(GetLastLumpData("UMAPINFO"));
 			return result;
 		}
 
