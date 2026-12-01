@@ -3231,7 +3231,7 @@ namespace CodeImp.DoomBuilder.Data
 		private void ClearMaterialImages()
 		{
 			automaterialfiles = null;
-			for(int unit = 2; unit < RenderDevice.MaxTextureUnits; unit++) General.Map.Graphics.SetTexture(null, unit);
+			MaterialDevice.UnbindMaterialTextures();
 			foreach(int slot in MaterialSlots.Live.ToList()) ReleaseMaterialSlot((ShaderName)slot);
 			materialprograms.Clear();
 			resolvedmaterials.Clear();

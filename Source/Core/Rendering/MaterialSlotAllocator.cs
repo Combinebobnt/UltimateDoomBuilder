@@ -45,6 +45,8 @@ namespace CodeImp.DoomBuilder.Rendering
 	{
 		void DeclareShader(ShaderName index, string name, string vertexsource, string fragmentsource);
 		bool TryCompileShader(ShaderName index, out string error);
+		// Unbinds the texture units material layers use
+		void UnbindMaterialTextures();
 	}
 
 	internal sealed class GraphicsMaterialShaderDevice : IMaterialShaderDevice
@@ -57,6 +59,11 @@ namespace CodeImp.DoomBuilder.Rendering
 		public bool TryCompileShader(ShaderName index, out string error)
 		{
 			return General.Map.Graphics.TryCompileShader(index, out error);
+		}
+
+		public void UnbindMaterialTextures()
+		{
+			for(int unit = 2; unit < RenderDevice.MaxTextureUnits; unit++) General.Map.Graphics.SetTexture(null, unit);
 		}
 	}
 }

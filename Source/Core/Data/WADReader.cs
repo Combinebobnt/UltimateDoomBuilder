@@ -84,6 +84,8 @@ namespace CodeImp.DoomBuilder.Data
 		public bool IsIWAD { get { return is_iwad; } }
 		internal WAD WadFile { get { return file; } } //mxd
 		internal PK3StructuredReader ParentResource; //mxd
+		// The WAD's path inside its parent archive; null for a WAD on disk
+		internal string EmbeddedPath;
 
 		#endregion
 

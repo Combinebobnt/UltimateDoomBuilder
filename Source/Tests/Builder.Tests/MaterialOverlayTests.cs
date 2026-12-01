@@ -47,7 +47,11 @@ namespace Builder.Tests
 		}
 
 		private static void Set(object target, string name, object value) => target.GetType().GetField(name, Instance)!.SetValue(target, value);
-		private static object Call(DataManager target, string name, params object[] args) => typeof(DataManager).GetMethod(name, Instance)!.Invoke(target, args);
+		private static object Call(DataManager target, string name, params object[] args)
+		{
+			try { return typeof(DataManager).GetMethod(name, Instance)!.Invoke(target, args); }
+			catch(TargetInvocationException e) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e.InnerException!).Throw(); throw; }
+		}
 
 		private DataManager Data(MaterialOverlayStore store, params DataReader[] containers)
 		{
@@ -224,6 +228,40 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void AWadInsideAnArchiveKeepsItsIdentityAcrossAReaderRebuild()
+		{
+			string wadpath = Path.Combine(directory, "inner.wad");
+			using(var wad = new WAD(wadpath))
+			{
+				byte[] bytes = Encoding.ASCII.GetBytes("brightmap texture A { map \"original\" }");
+				wad.Insert("GLDEFS", 0, bytes.Length).Stream.Write(bytes, 0, bytes.Length);
+			}
+			string archive = Path.Combine(directory, "outer.pk3");
+			using(var stream = File.Create(archive))
+			using(var zip = new ZipArchive(stream, ZipArchiveMode.Create))
+			using(var output = zip.CreateEntry("inner.wad").Open())
+			{
+				byte[] bytes = File.ReadAllBytes(wadpath);
+				output.Write(bytes, 0, bytes.Length);
+			}
+			// Embedded WADs are extracted under the map's temp path
+			Set(General.Map, "temppath", directory);
+			PK3Reader Open() => Track(new PK3Reader(new DataLocation(DataLocation.RESOURCE_PK3, archive, false, false, false, null), General.Map.Config, true));
+
+			var store = new MaterialOverlayStore();
+			PK3Reader first = Open();
+			GldefsParser parser = ParseGldefs(Data(store, first, Assert.Single(first.Wads)));
+			Assert.False(parser.HasError, parser.ErrorDescription);
+			MaterialSourceId id = Assert.Single(parser.Materials).Sources[0].Id;
+			Assert.Equal(new MaterialSourceId(Path.Combine(archive, "inner.wad"), "GLDEFS", 0), id);
+			Overlay(store, id, MaterialSourceKind.Gldefs, "brightmap texture A { map \"edited\" }");
+
+			PK3Reader rebuilt = Open();
+			Assert.NotEqual(first.Wads[0].Location.location, rebuilt.Wads[0].Location.location);
+			Assert.Equal("edited", Assert.Single(ParseGldefs(Data(store, rebuilt, rebuilt.Wads[0])).Materials).Brightmap);
+		}
+
+		[Fact]
 		public void AVirtualIncludeOfAMissingFileIsAParseError()
 		{
 			var store = new MaterialOverlayStore();
@@ -330,6 +368,8 @@ namespace Builder.Tests
 				error = Declared[(int)index].Contains("XBROKENX") ? Log : string.Empty;
 				return error.Length == 0;
 			}
+			internal int Unbinds;
+			public void UnbindMaterialTextures() { Unbinds++; }
 		}
 
 		[Fact]
@@ -377,6 +417,69 @@ namespace Builder.Tests
 			Assert.NotNull(programs[missingkey]);
 			Assert.Equal(2, device.Declared.Count);
 			Assert.NotEqual(good, (int)programs[missingkey].Index);
+		}
+
+		// Every null collection field gets an empty instance, as the constructor and Load would leave them
+		private static void FillCollections(DataManager data)
+		{
+			foreach(FieldInfo field in typeof(DataManager).GetFields(Instance))
+			{
+				Type type = field.FieldType;
+				if(field.GetValue(data) != null || !type.IsGenericType) continue;
+				Type definition = type.GetGenericTypeDefinition();
+				if(definition == typeof(Dictionary<,>) || definition == typeof(List<>) || definition == typeof(HashSet<>))
+					field.SetValue(data, Activator.CreateInstance(type));
+			}
+		}
+
+		private const string LightAndObject = "pointlight L1 { color 1 0 0 size 64 }\nobject Foo { frame TNT1A { light L1 } }\n";
+
+		[Fact]
+		public void AReloadCommitsOnlyAGoodParseAndThenReplacesEveryBindingAndSlot()
+		{
+			var device = new FakeDevice();
+			var actors = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { "Foo", 5 } };
+			DataManager Loaded(string gldefs)
+			{
+				DataManager data = Data(null, Archive(("GLDEFS", gldefs)));
+				FillCollections(data);
+				Set(data, "enginefold", new EngineArchiveFold(General.ErrorLogger.Add));
+				Set(data, "materialdevice", device);
+				// The parser checks object classes through General.Map.Data
+				Set(General.Map, "data", data);
+				return data;
+			}
+			var programs = new Dictionary<string, CodeImp.DoomBuilder.Rendering.UserShaderProgram>();
+			var materials = new Dictionary<ImageData, GldefsMaterial> { { new TargetImage(), new GldefsMaterial() } };
+			var stale = (DynamicLightData)RuntimeHelpers.GetUninitializedObject(typeof(DynamicLightData));
+			var entries = new Dictionary<int, DynamicLightData> { { 5, stale }, { 7, stale } };
+			void Seed(DataManager data)
+			{
+				Set(data, "materialprograms", programs); Set(data, "materials", materials); Set(data, "gldefsentries", entries);
+				for(int i = 0; i < 2; i++)
+					Call(data, "DeclareMaterialProgram", "key" + i, new CodeImp.DoomBuilder.Rendering.UserShaderProgram { FragmentSource = "f" + i });
+			}
+
+			DataManager broken = Loaded(LightAndObject + "brightmap texture A {");
+			Seed(broken);
+			Call(broken, "LoadGldefs", actors);
+			Assert.Equal(2, programs.Count);
+			Assert.Single(materials);
+			Assert.Equal(new[] { 5, 7 }, entries.Keys.OrderBy(k => k).ToArray());
+			Assert.Equal(2, device.Declared.Count);
+			Assert.Equal(0, device.Unbinds);
+
+			device.Declared.Clear();
+			DataManager good = Loaded(LightAndObject);
+			Seed(good);
+			Call(good, "LoadGldefs", actors);
+			Assert.Empty(programs);
+			Assert.Empty(materials);
+			Assert.Empty(device.Declared);
+			Assert.Equal(1, device.Unbinds);
+			Assert.Empty(Field<CodeImp.DoomBuilder.Rendering.MaterialSlotAllocator>(good, "materialslots").Live);
+			Assert.Equal(new[] { 5 }, entries.Keys.ToArray());
+			Assert.NotSame(stale, entries[5]);
 		}
 
 		[Fact]

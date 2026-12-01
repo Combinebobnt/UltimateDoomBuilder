@@ -61,6 +61,7 @@ namespace CodeImp.DoomBuilder.ZDoom
 		private readonly List<GldefsMaterial> materials = new List<GldefsMaterial>();
 		private Stream linestream;
 		private List<long> linestarts;
+		private string sourceidlocation;
 
 		#endregion
 
@@ -74,7 +75,7 @@ namespace CodeImp.DoomBuilder.ZDoom
 		internal Dictionary<string, SkyboxInfo> Skyboxes { get { return skyboxes; } }
 		internal List<GldefsMaterial> Materials { get { return materials; } }
 		// The file being parsed; after a failed parse, the file holding the error
-		internal MaterialSourceId SourceId { get { return new MaterialSourceId(datalocation.location, sourcename, sourcelumpindex); } }
+		internal MaterialSourceId SourceId { get { return new MaterialSourceId(sourceidlocation, sourcename, sourcelumpindex); } }
 
 		#endregion
 
@@ -108,6 +109,7 @@ namespace CodeImp.DoomBuilder.ZDoom
 
 			// Cannot process?
 			if(!base.Parse(data, clearerrors)) return false;
+			sourceidlocation = MaterialSourceId.LocationOf(data);
 
 			// Keep local data
 			Stream localstream = datastream;
@@ -116,6 +118,7 @@ namespace CodeImp.DoomBuilder.ZDoom
 			BinaryReader localreader = datareader;
 			DataLocation locallocation = datalocation;
 			string localtextresourcepath = textresourcepath;
+			string localsourceidlocation = sourceidlocation;
 
 			// Continue until at the end of the stream
 			while(SkipWhitespace(true)) 
@@ -156,6 +159,7 @@ namespace CodeImp.DoomBuilder.ZDoom
 						sourcelumpindex = localsourcelumpindex;
 						datalocation = locallocation;
 						textresourcepath = localtextresourcepath;
+						sourceidlocation = localsourceidlocation;
 						break;
 
 					case "$gzdb_skip": return !this.HasError;

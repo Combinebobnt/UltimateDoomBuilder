@@ -25,7 +25,16 @@ namespace CodeImp.DoomBuilder.Data
 		}
 
 		internal static MaterialSourceId Virtual(string path) { return new MaterialSourceId(VirtualLocation, path, -1); }
-		internal static MaterialSourceId Of(TextResourceData data) { return new MaterialSourceId(data.SourceLocation.location, data.Filename, data.LumpIndex); }
+		internal static MaterialSourceId Of(TextResourceData data) { return new MaterialSourceId(LocationOf(data), data.Filename, data.LumpIndex); }
+
+		// A WAD inside an archive is extracted to a random temp file, so it is keyed by the archive and its path there
+		internal static string LocationOf(TextResourceData data)
+		{
+			WADReader wad = data.Source as WADReader;
+			if(wad != null && wad.ParentResource != null && wad.EmbeddedPath != null)
+				return System.IO.Path.Combine(wad.ParentResource.Location.location, wad.EmbeddedPath);
+			return data.SourceLocation.location;
+		}
 
 		internal bool IsVirtual { get { return Location == VirtualLocation; } }
 
