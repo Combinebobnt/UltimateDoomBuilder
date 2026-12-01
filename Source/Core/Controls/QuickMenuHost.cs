@@ -30,8 +30,6 @@ namespace CodeImp.DoomBuilder.Controls
 			display.Resize += delegate { if(Visible) Relayout(); };
 		}
 
-		internal IEnumerable<QuickMenuSection> Sections { get { return sections; } }
-
 		internal void AddSection(QuickMenuSection section)
 		{
 			if(section == null || sections.Contains(section)) return;
@@ -51,12 +49,17 @@ namespace CodeImp.DoomBuilder.Controls
 
 		internal int ApplicableCount(EditMode mode)
 		{
-			return mode == null ? 0 : sections.Count(s => s.AppliesTo(mode));
+			return sections.Count(s => Applies(s, mode));
 		}
 
 		internal void UpdateSections(EditMode mode)
 		{
-			foreach(QuickMenuSection s in sections) s.Control.Visible = mode != null && s.AppliesTo(mode);
+			foreach(QuickMenuSection s in sections) s.Control.Visible = Applies(s, mode);
+		}
+
+		private static bool Applies(QuickMenuSection s, EditMode mode)
+		{
+			return mode != null && s.AppliesTo != null && s.AppliesTo(mode);
 		}
 
 		internal static bool ShouldShow(bool visualmode, bool pinned, int applicablesections)

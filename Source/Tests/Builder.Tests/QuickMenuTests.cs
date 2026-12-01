@@ -95,6 +95,29 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void CompactColumnFitCountsNamesPastTheKeptEntries()
+		{
+			// A long name the truncated row drops must still size the cells, or each rebuild refits differently
+			int Fit(bool longname)
+			{
+				var history = new TextureHistory(TextureHistory.MAX_CAPACITY, false);
+				history.Touch(longname ? "AVERYLONGTEXTURENAMEFORUDMF" : "SHORT", TextureHistoryKind.Texture);
+				for(int i = 0; i < 7; i++) history.Touch("T" + i, TextureHistoryKind.Texture);
+				using(var view = new TextureHistoryView { Compact = true, CompactColumns = 2 })
+				{
+					view.ImageSize = 16;
+					view.SetEntries(history, true, true);
+					int before = view.FitColumns(2000);
+					view.CompactColumns = 8;
+					view.Rebuild();
+					Assert.Equal(before, view.FitColumns(2000));
+					return before;
+				}
+			}
+			Assert.True(Fit(true) < Fit(false));
+		}
+
+		[Fact]
 		public void StripFitsMoreThanThePopupsSixColumns()
 		{
 			using(var view = new TextureHistoryView())

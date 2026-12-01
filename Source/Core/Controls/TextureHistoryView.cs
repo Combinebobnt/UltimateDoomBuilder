@@ -153,7 +153,7 @@ namespace CodeImp.DoomBuilder.Controls
 				}
 			}
 			groups = result.Count;
-			list.MinimumItemWidth = CellWidth(result.SelectMany(group => group.Items).Select(item => item.TextureNameWidth), ImageSize);
+			list.MinimumItemWidth = compact ? CompactCellWidth() : CellWidth(result.SelectMany(group => group.Items).Select(item => item.TextureNameWidth), ImageSize);
 			list.SetItems(result, true);
 			if(list.Items.Any(item => !item.IsPreviewLoaded)) timer.Start();
 			if(EntriesChanged != null) EntriesChanged(this, EventArgs.Empty);
@@ -242,14 +242,26 @@ namespace CodeImp.DoomBuilder.Controls
 
 		public int FitColumns(int width)
 		{
-			int cell = CellWidth(list.Items.Select(item => item.TextureNameWidth), ImageSize) + (list.ClassicView ? 26 : 4);
+			int cell = CurrentCellWidth() + (list.ClassicView ? 26 : 4);
 			return Math.Max(1, (width - SystemInformation.VerticalScrollBarWidth) / cell);
+		}
+
+		private int CurrentCellWidth()
+		{
+			return compact ? CompactCellWidth() : CellWidth(list.Items.Select(item => item.TextureNameWidth), ImageSize);
+		}
+
+		// Every candidate, before truncation, so the fitted column count doesn't depend on how many are kept
+		private int CompactCellWidth()
+		{
+			IEnumerable<string> names = BuildCompactGroups(history, favorites, int.MaxValue).SelectMany(group => group.Entries).Select(entry => entry.Name);
+			return CellWidth(names.Select(name => TextRenderer.MeasureText(name, SystemFonts.MessageBoxFont).Width), ImageSize);
 		}
 
 		private Size GetGridSize(int columns)
 		{
 			int padding = list.ClassicView ? 26 : 4;
-			int width = CellWidth(list.Items.Select(item => item.TextureNameWidth), ImageSize);
+			int width = CurrentCellWidth();
 			int font = SystemFonts.MessageBoxFont.Height + 4;
 			int rowheight = ImageSize + 4 + font + (General.Settings.ShowTextureSizes && General.Settings.TextureSizesBelow ? font : 0);
 			int height = PaletteHeight(entrygroups.Select(group => group.Entries.Count), columns, int.MaxValue, rowheight, font + 18);

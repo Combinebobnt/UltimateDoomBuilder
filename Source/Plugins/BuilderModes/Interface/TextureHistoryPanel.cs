@@ -71,7 +71,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				view.CompactColumns = columns;
 				view.Rebuild();
 			}
-			if(view.EntryCount == 0) return new Size(Math.Min(proposedSize.Width, 280), 48);
+			if(view.EntryCount == 0)
+				return new Size(Math.Min(proposedSize.Width, (int)(280 * CodeImp.DoomBuilder.Windows.MainForm.DPIScaler.Width)), (int)(48 * CodeImp.DoomBuilder.Windows.MainForm.DPIScaler.Height));
 			return view.GetStripSize(proposedSize.Width);
 		}
 

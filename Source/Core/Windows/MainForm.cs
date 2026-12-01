@@ -502,6 +502,7 @@ namespace CodeImp.DoomBuilder.Windows
 			{
 				this.Controls.SetChildIndex(dockersspace, targetindex);
 			}
+			PlaceQuickMenu(); // Before the docker panel reads the space's height
 		}
 		
 		// This updates all menus for the current status
