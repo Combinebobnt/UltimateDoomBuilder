@@ -233,6 +233,13 @@
     <Compile Include="Controls\Scripting\ScriptEditorPanel.Designer.cs">
       <DependentUpon>ScriptEditorPanel.cs</DependentUpon>
     </Compile>
+    <Compile Include="Controls\Scripting\ScriptEditorPanel.Materials.cs">
+      <DependentUpon>ScriptEditorPanel.cs</DependentUpon>
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\Scripting\MaterialSourceDocumentTab.cs">
+      <SubType>Component</SubType>
+    </Compile>
     <Compile Include="Controls\Scripting\ScriptFileDocumentTab.cs">
       <SubType>Component</SubType>
     </Compile>

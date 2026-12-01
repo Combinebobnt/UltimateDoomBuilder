@@ -1,0 +1,407 @@
+#region ================== Namespaces
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+using CodeImp.DoomBuilder.Compilers;
+using CodeImp.DoomBuilder.Config;
+using CodeImp.DoomBuilder.Data;
+using CodeImp.DoomBuilder.GZBuilder.Data;
+using CodeImp.DoomBuilder.Rendering;
+using CodeImp.DoomBuilder.Windows;
+
+#endregion
+
+namespace CodeImp.DoomBuilder.Controls
+{
+	// GLDEFS and shader editing with preview in the 3D view
+	public partial class ScriptEditorPanel
+	{
+		#region ================== Constants
+
+		private const int AUTO_PREVIEW_DELAY = 750;
+		private const string NEW_MATERIAL_GLDEFS = "GLDEFS";
+
+		#endregion
+
+		#region ================== Variables
+
+		private ToolStripMenuItem materialsmenu;
+		private ToolStripMenuItem menumaterialpreview;
+		private ToolStripMenuItem menumaterialautopreview;
+		private ToolStripMenuItem menumaterialcheckdialects;
+		private ToolStripMenuItem menumaterialnew;
+		private ToolStripMenuItem menumaterialrevert;
+		private ToolStripMenuItem menumaterialsaveas;
+		private Timer autopreviewtimer;
+		private MaterialSourceDocumentTab autopreviewtab;
+		// Files inside a loaded directory resource the user agreed to write, by full path
+		private readonly HashSet<string> directorywritesallowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+		#endregion
+
+		#region ================== Setup
+
+		private void InitializeMaterialEditing()
+		{
+			menumaterialpreview = new ToolStripMenuItem("Preview", null, (s, e) => { var t = ActiveTab as MaterialSourceDocumentTab; if(t != null) PreviewMaterialTab(t); });
+			menumaterialpreview.ToolTipText = "Applies this file's text to the 3D view without saving it";
+			menumaterialautopreview = new ToolStripMenuItem("Auto-preview", null, menumaterialautopreview_Click) { CheckOnClick = true };
+			menumaterialautopreview.ToolTipText = "Previews " + AUTO_PREVIEW_DELAY + " ms after typing stops";
+			menumaterialcheckdialects = new ToolStripMenuItem("Check Both Dialects", null, (s, e) => { var t = ActiveTab as MaterialSourceDocumentTab; if(t != null) CheckMaterialDialects(t); });
+			menumaterialcheckdialects.ToolTipText = "Compiles this shader as UZDoom and as Zandronum would, without previewing it";
+			menumaterialnew = new ToolStripMenuItem("New Material for Target", null, (s, e) => NewMaterialForTarget());
+			menumaterialnew.ToolTipText = "Starts a GLDEFS block and a shader for the surface or thing under the Visual mode crosshair";
+			menumaterialrevert = new ToolStripMenuItem("Revert to Loaded", null, (s, e) => { var t = ActiveTab as MaterialSourceDocumentTab; if(t != null) RevertMaterialTab(t); });
+			menumaterialrevert.ToolTipText = "Drops this file's edits and previews the loaded resources' version again";
+			menumaterialsaveas = new ToolStripMenuItem("Save As File...", null, (s, e) => { var t = ActiveTab as MaterialSourceDocumentTab; if(t != null) { SaveMaterialTab(t, true); UpdateInterface(true); } });
+			menumaterialsaveas.ToolTipText = "Writes this file's text to a disk file you pick. Loaded archives are never written";
+
+			materialsmenu = new ToolStripMenuItem("Materials");
+			materialsmenu.DropDownItems.AddRange(new ToolStripItem[] { menumaterialpreview, menumaterialautopreview, menumaterialcheckdialects,
+				new ToolStripSeparator(), menumaterialnew, menumaterialrevert, menumaterialsaveas });
+			materialsmenu.DropDownOpening += materialsmenu_DropDownOpening;
+			menustrip.Items.Insert(menustrip.Items.IndexOf(toolsmenu) + 1, materialsmenu);
+
+			autopreviewtimer = new Timer { Interval = AUTO_PREVIEW_DELAY };
+			autopreviewtimer.Tick += autopreviewtimer_Tick;
+		}
+
+		private static ScriptConfiguration MaterialScriptConfiguration(MaterialSourceKind kind)
+		{
+			ScriptConfiguration config = null;
+			if(kind == MaterialSourceKind.Gldefs) config = General.GetScriptConfiguration(ScriptType.GLDEFS);
+			else General.ScriptConfigs.TryGetValue("glsl.cfg", out config);
+			return config ?? new ScriptConfiguration();
+		}
+
+		// Material tabs are never restored on reopen: their save targets are kept in the map's settings instead
+		internal static bool ShouldPersist(ScriptDocumentTab tab)
+		{
+			if(tab is MaterialSourceDocumentTab) return false;
+			if(tab is ScriptFileDocumentTab) return tab.ExplicitSave && !tab.IsSaveAsRequired;
+			if(tab is ScriptLumpDocumentTab || tab is ScriptResourceDocumentTab) return true;
+			throw new NotImplementedException("Unknown ScriptDocumentTab type");
+		}
+
+		#endregion
+
+		#region ================== Opening
+
+		private IEnumerable<MaterialSourceDocumentTab> MaterialTabs { get { return tabs.TabPages.OfType<MaterialSourceDocumentTab>(); } }
+
+		private MaterialSourceDocumentTab FindMaterialTab(MaterialSourceId id)
+		{
+			return MaterialTabs.FirstOrDefault(t => t.State.Id.Equals(id));
+		}
+
+		// Opens a file for editing, or selects its tab. A virtual file starts from text; null when it can't be read.
+		private MaterialSourceDocumentTab OpenMaterialSource(MaterialSourceId id, MaterialSourceKind kind, string text = null)
+		{
+			MaterialSourceDocumentTab tab = FindMaterialTab(id);
+			if(tab == null)
+			{
+				string loaded = id.IsVirtual ? null : General.Map.Data.LoadMaterialSourceText(id);
+				if(loaded == null && text == null && General.Map.MaterialOverlays.Get(id) == null)
+				{
+					DisplayStatus(ScriptStatusType.Warning, "Unable to read \"" + id + "\".");
+					return null;
+				}
+				var state = new MaterialEditState(General.Map.MaterialOverlays, id, kind, loaded, loaded == null ? text : null);
+				tab = new MaterialSourceDocumentTab(this, state, MaterialScriptConfiguration(kind));
+				tab.SetDefaultViewSettings();
+				tab.WrapLongLines = wraplonglines;
+				tab.ShowWhitespace = showwhitespace;
+				tab.OnTextChanged += tabpage_OnTextChanged;
+				tab.Editor.Scintilla.UpdateUI += scintilla_OnUpdateUI;
+				tabs.TabPages.Add(tab);
+			}
+			tabs.SelectedTab = tab;
+			return tab;
+		}
+
+		// Tools > Edit Material of Target: the GLDEFS block that sets the target's shader (else its last block) and that shader
+		internal void EditMaterial(ImageData image, MaterialTarget kind)
+		{
+			GldefsMaterial definition = General.Map.Data.GetMaterialDefinition(image);
+			MaterialSource source = definition == null ? null : (definition.Sources.LastOrDefault(s => s.SetsShader) ?? definition.Sources.LastOrDefault());
+			if(source == null)
+			{
+				if(MessageBox.Show(ParentForm, "\"" + image.Name + "\" has no GLDEFS material. Create one?", "Edit Material", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+					NewMaterial(image, kind);
+				return;
+			}
+
+			MaterialSourceDocumentTab gldefs = OpenMaterialSource(source.Id, MaterialSourceKind.Gldefs);
+			if(gldefs != null) gldefs.MoveToLine(source.Line);
+			if(!string.IsNullOrEmpty(definition.Shader)) OpenMaterialShader(definition.Shader, image.Name, kind);
+			UpdateInterface(true);
+		}
+
+		// A shader path's file, or a virtual file from the dialect's template when no resource has it
+		private MaterialSourceDocumentTab OpenMaterialShader(string path, string name, MaterialTarget kind)
+		{
+			MaterialSourceId id = General.Map.Data.MaterialShaderSourceId(path);
+			string template = null;
+			if(id.IsVirtual && General.Map.MaterialOverlays.Get(id) == null)
+			{
+				string gldefs, shaderpath;
+				MaterialEditing.NewMaterial(name, kind, CurrentDialect, out gldefs, out shaderpath, out template);
+			}
+			return OpenMaterialSource(id, MaterialSourceKind.Shader, template);
+		}
+
+		private static UserShaderDialect CurrentDialect { get { return UserShaderBuilder.Dialect(General.Map.Config.MaterialEngineName); } }
+
+		private void NewMaterialForTarget()
+		{
+			ImageData image;
+			MaterialTarget kind;
+			if(General.Map.GetMaterialTarget(out image, out kind)) NewMaterial(image, kind);
+			else DisplayStatus(ScriptStatusType.Warning, "Target a surface or thing in Visual mode first.");
+		}
+
+		// A block in the virtual GLDEFS file binding a new shader to the target, then a preview of both
+		private void NewMaterial(ImageData image, MaterialTarget kind)
+		{
+			if(CurrentDialect == UserShaderDialect.None)
+			{
+				DisplayStatus(ScriptStatusType.Warning, "This game configuration does not use hardware shaders.");
+				return;
+			}
+
+			string gldefs, shaderpath, shader;
+			MaterialEditing.NewMaterial(image.Name, kind, CurrentDialect, out gldefs, out shaderpath, out shader);
+			MaterialSourceId gldefsid = MaterialSourceId.Virtual(NEW_MATERIAL_GLDEFS);
+			MaterialSourceDocumentTab gldefstab = FindMaterialTab(gldefsid);
+			int line = 0;
+			if(gldefstab != null)
+			{
+				line = gldefstab.LineCount;
+				gldefstab.AppendText(gldefs);
+				tabs.SelectedTab = gldefstab;
+			}
+			else
+			{
+				gldefstab = OpenMaterialSource(gldefsid, MaterialSourceKind.Gldefs, gldefs);
+				if(gldefstab == null) return;
+			}
+			gldefstab.MoveToLine(line);
+
+			MaterialSourceDocumentTab shadertab = OpenMaterialShader(shaderpath, image.Name, kind);
+			var changed = new List<MaterialSourceId> { gldefsid };
+			if(shadertab != null) changed.Insert(0, shadertab.State.Id);
+			ShowPreviewResult(General.Map.Data.PreviewMaterials(changed), shadertab ?? gldefstab);
+			UpdateInterface(true);
+		}
+
+		#endregion
+
+		#region ================== Preview
+
+		internal void PreviewMaterialTab(MaterialSourceDocumentTab tab)
+		{
+			autopreviewtimer.Stop();
+			if(!tab.State.HasOverlay)
+			{
+				DisplayStatus(ScriptStatusType.Info, "\"" + tab.Title + "\" has no changes to preview.");
+				return;
+			}
+			Cursor.Current = Cursors.WaitCursor;
+			ShowPreviewResult(General.Map.Data.PreviewMaterials(new[] { tab.State.Id }), tab);
+			Cursor.Current = Cursors.Default;
+		}
+
+		private void ShowPreviewResult(List<CompilerError> errors, MaterialSourceDocumentTab tab)
+		{
+			if(errors.Count > 0)
+			{
+				errors.Insert(0, new CompilerError("Preview not applied, showing last good", tab.State.Id.ToString()));
+				ShowErrors(errors, false);
+				DisplayStatus(ScriptStatusType.Warning, "Preview of \"" + tab.Title + "\" not applied: " + (errors.Count - 1) + " errors.");
+			}
+			else
+			{
+				ClearErrors();
+				string notice = tab.State.Kind == MaterialSourceKind.Shader ? MaterialEditing.PassthroughNotice(tab.Editor.Text, CurrentDialect) : null;
+				if(notice != null) DisplayStatus(ScriptStatusType.Warning, notice + ".");
+				else DisplayStatus(ScriptStatusType.Info, "Previewed \"" + tab.Title + "\".");
+			}
+			General.Interface.RedrawDisplay();
+		}
+
+		internal void OnMaterialTextChanged(MaterialSourceDocumentTab tab)
+		{
+			if(!menumaterialautopreview.Checked || !tab.State.HasOverlay) return;
+			autopreviewtimer.Stop();
+			autopreviewtab = tab;
+			autopreviewtimer.Start();
+		}
+
+		private void CheckMaterialDialects(MaterialSourceDocumentTab tab)
+		{
+			if(tab.State.Kind != MaterialSourceKind.Shader) return;
+			Cursor.Current = Cursors.WaitCursor;
+			List<CompilerError> errors = General.Map.Data.CheckShaderDialects(tab.State.Id, tab.Editor.Text);
+			Cursor.Current = Cursors.Default;
+			if(errors.Count > 0)
+			{
+				ShowErrors(errors, false);
+				DisplayStatus(ScriptStatusType.Warning, "\"" + tab.Title + "\" has " + errors.Count + " errors across the UZDoom and Zandronum dialects.");
+			}
+			else
+			{
+				ClearErrors();
+				DisplayStatus(ScriptStatusType.Info, "\"" + tab.Title + "\" compiles under both the UZDoom and Zandronum dialects.");
+			}
+		}
+
+		// Drops a tab's edits and previews what the loaded resources hold
+		private void RevertMaterialTab(MaterialSourceDocumentTab tab)
+		{
+			if(tab.State.Id.IsVirtual) return;
+			autopreviewtimer.Stop();
+			List<CompilerError> errors = General.Map.Data.RevertMaterialOverlays(new[] { tab.State.Id });
+			tab.ShowLoadedText();
+			if(errors.Count > 0) ShowErrors(errors, false);
+			else ClearErrors();
+			DisplayStatus(ScriptStatusType.Info, "Reverted \"" + tab.Title + "\" to the loaded version.");
+			General.Interface.RedrawDisplay();
+			UpdateInterface(true);
+		}
+
+		// Drops the overlays of closed material tabs and previews what remains
+		private void RevertMaterialOverlays(IEnumerable<MaterialSourceId> ids)
+		{
+			List<MaterialSourceId> list = ids.ToList();
+			if(list.Count == 0 || General.Map == null || General.Map.Data == null) return;
+			List<CompilerError> errors = General.Map.Data.RevertMaterialOverlays(list);
+			foreach(CompilerError error in errors) General.ErrorLogger.Add(ErrorType.Warning, error.description);
+			General.Interface.RedrawDisplay();
+		}
+
+		// When the window closes: every material overlay goes; the preview reverts unless the map is closing too
+		internal void DropMaterialOverlays(bool revert)
+		{
+			autopreviewtimer.Stop();
+			List<MaterialSourceId> ids = MaterialTabs.Select(t => t.State.Id).ToList();
+			if(revert) RevertMaterialOverlays(ids);
+			else if(General.Map != null) foreach(MaterialSourceId id in ids) General.Map.MaterialOverlays.Remove(id);
+		}
+
+		#endregion
+
+		#region ================== Saving
+
+		// Writes a tab to its mapped disk file, or one the user picks. Never a loaded archive.
+		internal bool SaveMaterialTab(MaterialSourceDocumentTab tab, bool forcepicker)
+		{
+			MaterialSourceId id = tab.State.Id;
+			string file = forcepicker ? null : General.Map.Options.MaterialEdits.GetFile(id);
+			if(file == null)
+			{
+				savefile.Filter = (tab.State.Kind == MaterialSourceKind.Shader ? "Hardware shaders|*.fp;*.glsl;*.txt" : "GLDEFS|*.txt;*.gl;*.gld;*.lmp")
+					+ "|All files|*.*";
+				savefile.FileName = Path.GetFileName(id.Path);
+				if(NativeFileDialogs.Show(savefile, ParentForm) != DialogResult.OK) return false;
+				file = savefile.FileName;
+			}
+
+			var resources = General.Map.Data.Containers.Select(reader => reader.Location).ToList();
+			if(!string.IsNullOrEmpty(General.Map.FilePathName))
+				resources.Add(new DataLocation(DataLocation.RESOURCE_WAD, General.Map.FilePathName, false, false, false, null));
+			string refusal = MaterialEditing.SaveRefusal(file, resources);
+			if(refusal != null)
+			{
+				General.ShowWarningMessage(refusal, MessageBoxButtons.OK);
+				return false;
+			}
+			string directory = MaterialEditing.DirectoryResourceHolding(file, resources);
+			string fullpath = Path.GetFullPath(file);
+			if(directory != null && !directorywritesallowed.Contains(fullpath))
+			{
+				if(General.ShowWarningMessage("\"" + file + "\" is inside the loaded resource \"" + directory + "\", which the editor otherwise treats as read-only. "
+					+ "The loaded copy changes only at the next Reload Resources. Save there anyway?", MessageBoxButtons.YesNo) != DialogResult.Yes)
+					return false;
+				directorywritesallowed.Add(fullpath);
+			}
+
+			try
+			{
+				MaterialEditing.WriteFile(file, tab.Editor.Text);
+			}
+			catch(Exception e) when(e is IOException || e is UnauthorizedAccessException)
+			{
+				General.WriteLogLine(e.GetType().Name + ": " + e.Message);
+				General.ShowErrorMessage("Unable to write \"" + file + "\": " + e.Message, MessageBoxButtons.OK);
+				return false;
+			}
+
+			General.Map.Options.MaterialEdits.SetFile(id, file);
+			tab.MarkSaved(file);
+			DisplayStatus(ScriptStatusType.Info, "Saved \"" + Path.GetFileName(id.Path) + "\" to \"" + file + "\".");
+			return true;
+		}
+
+		#endregion
+
+		#region ================== Resources
+
+		// After Reload Resources: each tab follows its file into the new readers, or keeps its text as a virtual file
+		internal void OnResourcesReloaded()
+		{
+			foreach(MaterialSourceDocumentTab tab in MaterialTabs.ToList())
+			{
+				if(tab.State.Rebind(General.Map.Data.LoadMaterialSourceText))
+					DisplayStatus(ScriptStatusType.Warning, "\"" + Path.GetFileName(tab.State.Id.Path) + "\" is no longer in the loaded resources; its text is kept as an unsaved file.");
+				tab.UpdateLabels();
+			}
+		}
+
+		// An Errors and Warnings item in an open material file
+		private bool ShowMaterialError(TextResourceErrorItem item)
+		{
+			foreach(MaterialSourceDocumentTab tab in MaterialTabs)
+			{
+				if(!tab.State.Matches(item.ResourceLocation, item.LumpName, item.LumpIndex, General.Map.Data.FindMaterialSourceReader)) continue;
+				tabs.SelectedTab = tab;
+				if(item.LineNumber != CompilerError.NO_LINE_NUMBER) tab.MoveToLine(item.LineNumber);
+				return true;
+			}
+			return false;
+		}
+
+		#endregion
+
+		#region ================== Events
+
+		private void materialsmenu_DropDownOpening(object sender, EventArgs e)
+		{
+			var t = ActiveTab as MaterialSourceDocumentTab;
+			menumaterialpreview.Enabled = t != null;
+			menumaterialcheckdialects.Enabled = t != null && t.State.Kind == MaterialSourceKind.Shader;
+			menumaterialrevert.Enabled = t != null && !t.State.Id.IsVirtual && t.State.HasOverlay;
+			menumaterialsaveas.Enabled = t != null;
+			ImageData image;
+			MaterialTarget kind;
+			menumaterialnew.Enabled = General.Map.GetMaterialTarget(out image, out kind);
+		}
+
+		private void menumaterialautopreview_Click(object sender, EventArgs e)
+		{
+			if(!menumaterialautopreview.Checked) autopreviewtimer.Stop();
+		}
+
+		private void autopreviewtimer_Tick(object sender, EventArgs e)
+		{
+			autopreviewtimer.Stop();
+			MaterialSourceDocumentTab tab = autopreviewtab;
+			autopreviewtab = null;
+			if(tab != null && !tab.IsDisposed && tabs.TabPages.Contains(tab)) PreviewMaterialTab(tab);
+		}
+
+		#endregion
+	}
+}

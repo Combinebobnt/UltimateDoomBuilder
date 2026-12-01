@@ -3850,6 +3850,7 @@ namespace CodeImp.DoomBuilder.Windows
 			if(General.Map == null) itemtestoptions.Visible = false;
 			itemexportsettings.Enabled = !General.NoSettings;
 			itemimportsettings.Enabled = !General.NoSettings;
+			itemeditmaterial.Enabled = General.Map != null && General.Editing.Mode is VisualModes.VisualMode;
 		}
 
 		// This sets up the tools menu
@@ -3868,6 +3869,7 @@ namespace CodeImp.DoomBuilder.Windows
 			bool supported = (enabled && !string.IsNullOrEmpty(General.Map.Config.DecorateGames));
 			itemReloadGldefs.Visible = supported;
 			itemReloadModedef.Visible = supported;
+			itemeditmaterial.Visible = supported;
 		}
 		
 		// Errors and Warnings

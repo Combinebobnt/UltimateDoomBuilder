@@ -144,6 +144,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.itemreloadresources = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemReloadModedef = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemReloadGldefs = new System.Windows.Forms.ToolStripMenuItem();
+			this.itemeditmaterial = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemshowerrors = new System.Windows.Forms.ToolStripMenuItem();
 			this.seperatortoolsresources = new System.Windows.Forms.ToolStripSeparator();
 			this.configurationToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
@@ -1310,6 +1311,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.itemreloadresources,
 			this.itemReloadModedef,
 			this.itemReloadGldefs,
+			this.itemeditmaterial,
 			this.itemshowerrors,
 			this.seperatortoolsresources,
 			this.configurationToolStripMenuItem,
@@ -1354,6 +1356,14 @@ namespace CodeImp.DoomBuilder.Windows
 			this.itemReloadGldefs.Tag = "builder_gzreloadgldefs";
 			this.itemReloadGldefs.Text = "Reload GLDEFS";
 			this.itemReloadGldefs.Click += new System.EventHandler(this.InvokeTaggedAction);
+			// 
+			// itemeditmaterial
+			// 
+			this.itemeditmaterial.Name = "itemeditmaterial";
+			this.itemeditmaterial.Size = new System.Drawing.Size(246, 22);
+			this.itemeditmaterial.Tag = "builder_editmaterialoftarget";
+			this.itemeditmaterial.Text = "Edit Material of Target";
+			this.itemeditmaterial.Click += new System.EventHandler(this.InvokeTaggedAction);
 			// 
 			// itemshowerrors
 			// 
@@ -3374,6 +3384,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private System.Windows.Forms.ToolStripStatusLabel warnsLabel;
 		private System.Windows.Forms.ToolStripMenuItem itemReloadModedef;
 		private System.Windows.Forms.ToolStripMenuItem itemReloadGldefs;
+		private System.Windows.Forms.ToolStripMenuItem itemeditmaterial;
 		private System.Windows.Forms.ToolStripSeparator separatorDrawModes;
 		private System.Windows.Forms.ToolStripSplitButton buttontoggleeventlines;
 		private System.Windows.Forms.ToolStripMenuItem buttoneventlinesnone;

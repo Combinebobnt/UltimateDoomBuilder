@@ -548,6 +548,49 @@ namespace Builder.Tests
 			Assert.NotEqual(good, (int)programs[missingkey].Index);
 		}
 
+		[Fact]
+		public void ADialectCheckCompilesUnderBothDialectsInScratchSlotsOnly()
+		{
+			var reader = Archive(("shaders/a.fp", "vec4 Process(vec4 c) { return c; }"));
+			var id = new MaterialSourceId(reader.Location.location, "shaders/a.fp", -1);
+			DataManager data = Data(new MaterialOverlayStore(), reader);
+			var device = new FakeDevice { Log = "Error compiling fragment shader \"x\":\n1:3(7): error: broken\n" };
+			Set(data, "materialdevice", device);
+			Set(data, "materials", new Dictionary<ImageData, GldefsMaterial> { { new TargetImage(), new GldefsMaterial { Shader = "shaders/a.fp" } } });
+
+			Assert.Empty(data.CheckShaderDialects(id, "vec4 Process(vec4 c) { return c * 2.0; }"));
+			Assert.Empty(device.Declared);
+
+			var errors = data.CheckShaderDialects(id, "vec4 Process(vec4 c) {\n\n XBROKENX }");
+			Assert.Equal(new[] { ("UZDoom: error: broken", 2), ("Zandronum: error: broken", 2) }, errors.Select(e => (e.description, e.linenumber)).ToArray());
+			foreach(var error in errors) Assert.Equal(id.ToString(), error.filename);
+			Assert.Empty(device.Declared);
+		}
+
+		[Fact]
+		public void MaterialTabsAreExplicitSaveAndNeverRestoredOnReopen()
+		{
+			T Tab<T>() where T : class
+			{
+				var tab = (T)RuntimeHelpers.GetUninitializedObject(typeof(T));
+				// An uninitialized control's finalizer would dispose fields it never set
+				GC.SuppressFinalize(tab);
+				return tab;
+			}
+			var material = Tab<CodeImp.DoomBuilder.Controls.MaterialSourceDocumentTab>();
+			var untitled = Tab<CodeImp.DoomBuilder.Controls.ScriptFileDocumentTab>();
+			Set(untitled, "filepathname", "");
+			var saved = Tab<CodeImp.DoomBuilder.Controls.ScriptFileDocumentTab>();
+			Set(saved, "filepathname", Path.Combine(directory, "a.acs"));
+
+			// ImplicitSave writes only tabs without explicit save, so a test or map save never writes a material file
+			Assert.True(material.ExplicitSave);
+			Assert.False(CodeImp.DoomBuilder.Controls.ScriptEditorPanel.ShouldPersist(material));
+			Assert.False(CodeImp.DoomBuilder.Controls.ScriptEditorPanel.ShouldPersist(untitled));
+			Assert.True(CodeImp.DoomBuilder.Controls.ScriptEditorPanel.ShouldPersist(saved));
+			Assert.True(CodeImp.DoomBuilder.Controls.ScriptEditorPanel.ShouldPersist(Tab<CodeImp.DoomBuilder.Controls.ScriptLumpDocumentTab>()));
+		}
+
 		// Every null collection field gets an empty instance, as the constructor and Load would leave them
 		private static void FillCollections(DataManager data)
 		{

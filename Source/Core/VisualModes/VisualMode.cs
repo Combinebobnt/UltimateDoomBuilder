@@ -638,6 +638,25 @@ namespace CodeImp.DoomBuilder.VisualModes
 			return new Vector3D(double.NaN, double.NaN, double.NaN);
 		}
 
+		// The image on the surface or thing under the crosshair and the GLDEFS target kind naming it; null when nothing is targeted
+		internal Data.ImageData GetTargetImage(out GZBuilder.Data.MaterialTarget kind)
+		{
+			Vector3D start = General.Map.VisualCamera.Position;
+			Vector3D delta = (General.Map.VisualCamera.Target - start).GetFixedLength(General.Settings.ViewDistance * 0.98f);
+			VisualPickResult target = PickObject(start, start + delta);
+			kind = GZBuilder.Data.MaterialTarget.Texture;
+			VisualGeometry vg = target.picked as VisualGeometry;
+			if(vg != null)
+			{
+				if(vg.GeometryType == VisualGeometryType.FLOOR || vg.GeometryType == VisualGeometryType.CEILING) kind = GZBuilder.Data.MaterialTarget.Flat;
+				return vg.Texture;
+			}
+			VisualThing vt = target.picked as VisualThing;
+			if(vt == null) return null;
+			kind = GZBuilder.Data.MaterialTarget.Sprite;
+			return vt.Texture;
+		}
+
 		//mxd. This checks intersection between line and plane 
 		private static Vector3D GetIntersection(Vector3D start, Vector3D end, Vector3D planeCenter, Vector3D planeNormal) 
 		{

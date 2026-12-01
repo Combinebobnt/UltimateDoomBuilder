@@ -72,7 +72,7 @@ namespace CodeImp.DoomBuilder.Controls
 		public ScriptEditorPanel Panel { get { return panel; } }
 		public ScriptEditorControl Editor { get { return editor; } } //mxd
 		public string Title { get { return title; } } //mxd
-		public bool IsChanged { get { return editor.IsChanged; } }
+		public virtual bool IsChanged { get { return editor.IsChanged; } }
 		public int SelectionStart { get { return editor.SelectionStart; } set { editor.SelectionStart = value; } }
 		public int SelectionEnd { get { return editor.SelectionEnd; } set { editor.SelectionEnd = value; } }
 		public bool ShowWhitespace { get { return editor.ShowWhitespace; } set { editor.ShowWhitespace = value; } } //mxd
@@ -292,7 +292,7 @@ namespace CodeImp.DoomBuilder.Controls
 		protected void SetTitle(string title)
 		{
 			this.title = title; //mxd
-			base.Text = (editor.IsChanged ? "\u25CF " + title : title); //mxd
+			base.Text = (IsChanged ? "\u25CF " + title : title); //mxd
 		}
 
 		//mxd

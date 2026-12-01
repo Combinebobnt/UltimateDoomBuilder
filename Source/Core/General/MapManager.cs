@@ -3417,6 +3417,12 @@ namespace CodeImp.DoomBuilder
 			if (!General.Map.Config.HasScriptLumps())
 				return;
 
+			OpenScriptEditorWindow();
+		}
+
+		// Shows the script editor window, also for a game configuration without script lumps (material editing)
+		internal ScriptEditorForm OpenScriptEditorWindow()
+		{
 			Cursor.Current = Cursors.WaitCursor;
 
 			// Load the window?
@@ -3433,6 +3439,35 @@ namespace CodeImp.DoomBuilder
 			scriptwindow.Focus();
 
 			Cursor.Current = Cursors.Default;
+			return scriptwindow;
+		}
+
+		// The bound image (animation frame included, as the 3D view draws it) under the Visual mode crosshair
+		internal bool GetMaterialTarget(out ImageData image, out MaterialTarget kind)
+		{
+			image = null;
+			kind = MaterialTarget.Texture;
+			VisualMode mode = General.Editing.Mode as VisualMode;
+			if(mode == null || string.IsNullOrEmpty(config.DecorateGames)) return false;
+			image = mode.GetTargetImage(out kind);
+			if(image == null || image is UnknownImage) return false;
+			if(General.Settings.GZAnimateTextures) image = data.ResolveAnimatedImage(image, false);
+			return image != null;
+		}
+
+		// Opens the GLDEFS block and the shader behind the targeted surface or thing in the script editor
+		[BeginAction("editmaterialoftarget")]
+		internal void EditMaterialOfTarget()
+		{
+			ImageData image;
+			MaterialTarget kind;
+			if(!GetMaterialTarget(out image, out kind))
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, string.IsNullOrEmpty(config.DecorateGames)
+					? "This game configuration does not read GLDEFS." : "Target a surface or thing in Visual mode to edit its material.");
+				return;
+			}
+			OpenScriptEditorWindow().Editor.EditMaterial(image, kind);
 		}
 
 		// This asks the user to save changes in script files
@@ -3908,6 +3943,9 @@ namespace CodeImp.DoomBuilder
 
 			// Inform all plugins that the resources are reloaded
 			General.Plugins.ReloadResources();
+
+			// Material editor tabs follow their files into the new readers
+			if(IsScriptsWindowOpen) scriptwindow.Editor.OnResourcesReloaded();
 
 			// Inform editing mode that the resources are reloaded
 			if(General.Editing.Mode != null)

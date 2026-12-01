@@ -144,8 +144,12 @@ namespace CodeImp.DoomBuilder.Windows
 				}
 			}
 
-			// Not cancelling?
-			if(!e.Cancel) editor.OnClose();
+			// Not cancelling? Material edits go with the window; the preview reverts unless the map is closing too
+			if(!e.Cancel)
+			{
+				editor.DropMaterialOverlays(!appclose);
+				editor.OnClose();
+			}
 		}
 
 		// Help

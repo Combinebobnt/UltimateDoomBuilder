@@ -100,7 +100,8 @@ namespace CodeImp.DoomBuilder.Controls
 		public void Initialize(ScriptEditorForm form)
 		{
 			parentform = form; //mxd
-			
+			InitializeMaterialEditing();
+
 			// Make list of script configs
 			scriptconfigs = new List<ScriptConfiguration>(General.ScriptConfigs.Values);
 			scriptconfigs.Add(new ScriptConfiguration());
@@ -237,6 +238,7 @@ namespace CodeImp.DoomBuilder.Controls
 			buttonwordwrap.Checked = wraplonglines;
 			menuwordwrap.Checked = wraplonglines;
 			menustayontop.Checked = General.Settings.ScriptOnTop;
+			menumaterialautopreview.Checked = General.Settings.ReadSetting("scriptspanel.materialautopreview", false);
 			ApplyTabSettings();
 		}
 		
@@ -251,6 +253,7 @@ namespace CodeImp.DoomBuilder.Controls
 			General.Settings.WriteSetting("scriptspanel.infotabindex", infotabs.SelectedIndex); //mxd
 			General.Settings.WriteSetting("scriptspanel.showwhitespace", showwhitespace); //mxd
 			General.Settings.WriteSetting("scriptspanel.wraplonglines", wraplonglines); //mxd
+			General.Settings.WriteSetting("scriptspanel.materialautopreview", menumaterialautopreview.Checked);
 		}
 
 		//mxd
@@ -655,6 +658,8 @@ namespace CodeImp.DoomBuilder.Controls
 		//mxd
 		internal void ShowError(TextResourceErrorItem item)
 		{
+			if(ShowMaterialError(item)) return;
+
 			// Resource exists?
 			DataReader dr = null;
 
@@ -719,25 +724,10 @@ namespace CodeImp.DoomBuilder.Controls
 			General.Map.Options.ScriptDocumentSettings.Clear(); //mxd
 			foreach(ScriptDocumentTab t in tabs.TabPages) //mxd
 			{
-				if(t is ScriptFileDocumentTab)
-				{
-					// Don't store tabs, which were never saved (this only happens when a new tab was created and no text 
-					// was entered into it before closing the script editor)
-					if(t.ExplicitSave && !t.IsSaveAsRequired)
-					{
-						var settings = t.GetViewSettings();
-						General.Map.Options.ScriptDocumentSettings[settings.Filename] = settings;
-					}
-				}
-				else if(t is ScriptLumpDocumentTab || t is ScriptResourceDocumentTab)
-				{
-					var settings = t.GetViewSettings();
-					General.Map.Options.ScriptDocumentSettings[settings.Filename] = settings;
-				}
-				else
-				{
-					throw new NotImplementedException("Unknown ScriptDocumentTab type");
-				}
+				// Untitled file tabs were never saved, and material tabs keep only their save targets (in the map's settings)
+				if(!ShouldPersist(t)) continue;
+				var settings = t.GetViewSettings();
+				General.Map.Options.ScriptDocumentSettings[settings.Filename] = settings;
 			}
 		}
 		
@@ -781,6 +771,10 @@ namespace CodeImp.DoomBuilder.Controls
 				// Close file
 				tabs.TabPages.Remove(t);
 				t.Dispose();
+
+				// A material tab's edits die with it
+				var material = t as MaterialSourceDocumentTab;
+				if(material != null) RevertMaterialOverlays(new[] { material.State.Id });
 			}
 			return true;
 		}
@@ -839,7 +833,7 @@ namespace CodeImp.DoomBuilder.Controls
 			buttonsave.Enabled = (tabiseditable && t.ExplicitSave && t.IsChanged);
 			menusave.Enabled = buttonsave.Enabled; // A stale-enabled menu shortcut steals Ctrl+S from Compile on Mono
 			buttonsaveall.Enabled = (explicitsavescripts > 0);
-			buttoncompile.Enabled = (tabiseditable && t.Config.Compiler != null);
+			buttoncompile.Enabled = (tabiseditable && (t.Config.Compiler != null || t is MaterialSourceDocumentTab));
 			buttonsearch.Enabled = (t != null); //mxd
 			buttonkeywordhelp.Enabled = (t != null && !string.IsNullOrEmpty(t.Config.KeywordHelp));
 			buttonscriptconfig.Enabled = (tabiseditable && t.IsReconfigurable);
@@ -1090,6 +1084,7 @@ namespace CodeImp.DoomBuilder.Controls
 			//mxd. Stop status timers
 			statusresetter.Stop();
 			statusflasher.Stop();
+			if(autopreviewtimer != null) autopreviewtimer.Dispose();
 
 			// Close the sub windows now
 			if(findreplaceform != null) findreplaceform.Dispose();
@@ -1131,15 +1126,29 @@ namespace CodeImp.DoomBuilder.Controls
 		private void buttonsaveall_Click(object sender, EventArgs e)
 		{
 			// Save all scripts
+			int skipped = 0;
 			foreach(ScriptDocumentTab t in tabs.TabPages)
 			{
+				// Material tabs save to their mapped files; one with none yet needs Save As File
+				var material = t as MaterialSourceDocumentTab;
+				if(material != null)
+				{
+					if(!material.IsChanged) continue;
+					if(General.Map.Options.MaterialEdits.GetFile(material.State.Id) == null)
+					{
+						skipped++;
+						continue;
+					}
+				}
+
 				// Use explicit save for this script?
 				if(t.ExplicitSave)
 				{
 					if(!SaveScript(t)) break;
 				}
 			}
-			
+			if(skipped > 0) DisplayStatus(ScriptStatusType.Warning, "Material files save to the file each was last saved to. Skipped " + skipped + " with none yet: use Materials > Save As File.");
+
 			UpdateInterface(true);
 		}
 
@@ -1191,6 +1200,15 @@ namespace CodeImp.DoomBuilder.Controls
 		// Compile Script clicked
 		private void buttoncompile_Click(object sender, EventArgs e)
 		{
+			// On a material tab Compile previews, and never saves
+			var material = tabs.SelectedTab as MaterialSourceDocumentTab;
+			if(material != null)
+			{
+				PreviewMaterialTab(material);
+				UpdateInterface(true);
+				return;
+			}
+
 			// First save all implicit scripts to the temporary wad file
 			ImplicitSave();
 			
@@ -1564,7 +1582,7 @@ namespace CodeImp.DoomBuilder.Controls
 		private void toolsmenu_DropDownOpening(object sender, EventArgs e)
 		{
 			ScriptDocumentTab t = ActiveTab;
-			menucompile.Enabled = (ActiveTab != null && !t.IsReadOnly && t.Config.Compiler != null);
+			menucompile.Enabled = (ActiveTab != null && !t.IsReadOnly && (t.Config.Compiler != null || t is MaterialSourceDocumentTab));
 		}
 
 		#endregion

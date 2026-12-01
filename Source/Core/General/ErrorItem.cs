@@ -235,11 +235,9 @@ namespace CodeImp.DoomBuilder
 			// Only when a map is loaded
 			if(General.Map == null || General.Map.Data == null) return;
 
-			// Show Script Editor
-			General.Map.ShowScriptEditor();
-
-			// Show in ScriptEditor
-			General.Map.ScriptEditor.DisplayError(this);
+			// Show in the Script Editor; without script lumps only an open window can hold the file (a material tab)
+			if(General.Map.Config.HasScriptLumps() || General.Map.IsScriptsWindowOpen)
+				General.Map.OpenScriptEditorWindow().DisplayError(this);
 		}
 
 		protected override Image GetIcon()
