@@ -100,7 +100,7 @@ public:
 	void RequireContext();
 
 	bool CheckGLError();
-	// Draw paths skip glGetError unless UDB_GL_CHECK_DRAWS=1 or a debug device; Present reports what they left
+	// Draw paths skip glGetError unless UDB_GL_CHECK_DRAWS=1 or a debug device; the next texture upload or Present reports what they left
 	bool CheckDrawError() { return !(mCheckDrawErrors || mDebugMode) || CheckGLError(); }
 
 	int GetCounters(int64_t* out, int n) override;

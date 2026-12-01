@@ -1446,17 +1446,18 @@ namespace CodeImp.DoomBuilder.Windows
 				// Stop special input device
 				StopMouseExclusive();
 				mouseexclusive = false;
+				mouseexclusivebreaklevel = 0;
 			}
 		}
 
-		// This temporarely breaks exclusive mode and counts the break level, also while not exclusive
+		// This temporarely breaks exclusive mode and counts the break level, also while the visual cursor is unlocked
 		public void BreakExclusiveMouseInput()
 		{
 			// Stop special input device
 			if(mouseexclusive) StopMouseExclusive();
 
-			// Count the break level
-			mouseexclusivebreaklevel++;
+			// Count the break level, so a relock inside the break waits for the last resume
+			if(mouseexclusive || VisualCursorFree) mouseexclusivebreaklevel++;
 		}
 
 		// This resumes exclusive mode from a break when all breaks have been called to resume
