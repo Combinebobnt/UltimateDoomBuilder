@@ -12,31 +12,31 @@ namespace CodeImp.DoomBuilder.BuilderModes
 	// Split points and the split itself, shared by the classic and visual split actions
 	public static class LinedefSplit
 	{
-		// Nearest grid crossing to the cursor when there are any, else the cursor projected on the segment
+		// Nearest grid crossing to the cursor that isn't a line end, else the cursor projected on the segment
 		public static Vector2D CursorPoint(Vector2D start, Vector2D end, Vector2D cursor, IList<Vector2D> gridpoints)
 		{
-			if(gridpoints != null && gridpoints.Count > 0)
+			bool found = false;
+			Vector2D best = start;
+			double bestdist = double.MaxValue;
+			if(gridpoints != null)
 			{
-				Vector2D best = gridpoints[0];
-				double bestdist = double.MaxValue;
 				foreach(Vector2D p in gridpoints)
 				{
+					if(p == start || p == end) continue;
 					double d = Vector2D.DistanceSq(p, cursor);
 					if(d < bestdist)
 					{
 						best = p;
 						bestdist = d;
+						found = true;
 					}
 				}
-				return best;
 			}
+			if(found) return best;
 
-			Vector2D delta = end - start;
-			double lensq = delta.GetLengthSq();
-			if(lensq <= 0.0) return start;
-			double u = ((cursor.x - start.x) * delta.x + (cursor.y - start.y) * delta.y) / lensq;
-			u = Math.Max(0.0, Math.Min(1.0, u));
-			return new Vector2D(start.x + u * delta.x, start.y + u * delta.y);
+			if((end - start).GetLengthSq() <= 0.0) return start;
+			double u = Math.Max(0.0, Math.Min(1.0, Line2D.GetNearestOnLine(start, end, cursor)));
+			return Line2D.GetCoordinatesAt(start, end, u);
 		}
 
 		public static Vector2D Midpoint(Vector2D start, Vector2D end)

@@ -4224,15 +4224,32 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				if(seen.Add(side.Sidedef.Line)) lines.Add(side.Sidedef.Line);
 			}
 
+			// A selection without walls still lets the targeted wall through
+			BaseVisualGeometrySidedef targetside = target.picked as BaseVisualGeometrySidedef;
+			if(lines.Count == 0 && targetside != null && targetside.Sidedef != null && !targetside.Sidedef.IsDisposed)
+				lines.Add(targetside.Sidedef.Line);
+
 			if(lines.Count == 0)
 			{
 				General.Interface.DisplayStatus(StatusType.Warning, "Select or point at a wall to split its linedef.");
 				return;
 			}
 
+			int decimals = General.Map.FormatInterface.VertexDecimals;
 			List<KeyValuePair<Linedef, Vector2D>> splits = new List<KeyValuePair<Linedef, Vector2D>>(lines.Count);
 			foreach(Linedef ld in lines)
-				splits.Add(new KeyValuePair<Linedef, Vector2D>(ld, LinedefSplit.Midpoint(ld.Start.Position, ld.End.Position)));
+			{
+				Vector2D mid = LinedefSplit.Midpoint(ld.Start.Position, ld.End.Position);
+				if(!LinedefSplit.LandsOnEnd(mid, ld.Start.Position, ld.End.Position, decimals))
+					splits.Add(new KeyValuePair<Linedef, Vector2D>(ld, mid));
+			}
+
+			if(splits.Count == 0)
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "Nothing split: the split point is on a vertex.");
+				return;
+			}
+			int skipped = lines.Count - splits.Count;
 
 			// Sectors to refresh, taken before the split
 			List<Sector> sectors = new List<Sector>();
@@ -4244,14 +4261,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			PreActionNoChange();
 			General.Map.UndoRedo.ClearAllRedos();
-			General.Map.UndoRedo.CreateUndo(lines.Count > 1 ? "Split " + lines.Count + " linedefs (visual mode)" : "Split linedef (visual mode)");
+			General.Map.UndoRedo.CreateUndo(splits.Count > 1 ? "Split " + splits.Count + " linedefs (visual mode)" : "Split linedef (visual mode)");
 
-			int skipped;
-			int count = LinedefSplit.Split(splits, out skipped);
+			int unused;
+			int count = LinedefSplit.Split(splits, out unused);
 			if(count <= 0)
 			{
 				General.Map.UndoRedo.WithdrawUndo();
-				if(count == 0) General.Interface.DisplayStatus(StatusType.Warning, "Nothing split: the split point is on a vertex.");
+				General.Interface.DisplayStatus(StatusType.Warning, "Split failed; nothing was changed.");
 				PostAction();
 				return;
 			}
@@ -4265,7 +4282,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			PostAction();
 		}
 
-		// The PR's post-split refresh, for the fork's split actions
+		// Refreshes the visual sectors of split lines
 		private void RefreshAfterSplit(IEnumerable<Sector> sectors)
 		{
 			General.Map.IsChanged = true;

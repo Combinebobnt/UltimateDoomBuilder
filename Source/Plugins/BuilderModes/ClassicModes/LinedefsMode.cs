@@ -1758,6 +1758,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			else if(count < 0)
 			{
 				General.Map.UndoRedo.WithdrawUndo();
+				General.Interface.DisplayStatus(StatusType.Warning, "Split failed; nothing was changed.");
+				General.Interface.RedrawDisplay();
+				return;
 			}
 			else if(skipped > 0)
 			{

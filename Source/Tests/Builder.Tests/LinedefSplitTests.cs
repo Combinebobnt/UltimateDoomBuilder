@@ -36,6 +36,17 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void LineEndsInGridListAreIgnored()
+		{
+			// GetGridIntersections can return the line's own start; a one-cell line must still split at the cursor
+			Vector2D e = new Vector2D(64, 0);
+			List<Vector2D> grid = new List<Vector2D> { a, a };
+			Assert.Equal(new Vector2D(20, 0), LinedefSplit.CursorPoint(a, e, new Vector2D(20, 9), grid));
+			grid.Add(new Vector2D(32, 0));
+			Assert.Equal(new Vector2D(32, 0), LinedefSplit.CursorPoint(a, e, new Vector2D(2, 0), grid));
+		}
+
+		[Fact]
 		public void MidpointOfDiagonal()
 		{
 			Assert.Equal(new Vector2D(15, -5), LinedefSplit.Midpoint(new Vector2D(10, 0), new Vector2D(20, -10)));
