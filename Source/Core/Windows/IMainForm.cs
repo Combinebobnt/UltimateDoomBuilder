@@ -39,6 +39,7 @@ namespace CodeImp.DoomBuilder.Windows
 		bool SnapToGrid { get; }
 		bool MouseExclusive { get; }
 		bool VisualCursorFree { get; }
+		bool QuickMenuShown { get; }
 		MouseButtons MouseButtons { get; }
 		bool IsActiveWindow { get; }
 		string ActiveDockerTabName { get; } //mxd
@@ -50,6 +51,8 @@ namespace CodeImp.DoomBuilder.Windows
 		
 		// Methods
 		void DisplayReady();
+		void AddQuickMenuSection(QuickMenuSection section);
+		void RemoveQuickMenuSection(QuickMenuSection section);
 		void DisplayStatus(StatusType type, string message);
 		void DisplayStatus(StatusInfo newstatus);
 		void RedrawDisplay();

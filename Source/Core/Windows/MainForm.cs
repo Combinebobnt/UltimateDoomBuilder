@@ -243,6 +243,9 @@ namespace CodeImp.DoomBuilder.Windows
 			editmodeitems = new List<ToolStripItem>();
 			labelcollapsedinfo.Text = "";
 			display.Dock = DockStyle.Fill;
+			quickmenu = new QuickMenuHost(display);
+			this.Controls.Add(quickmenu);
+			PlaceQuickMenu();
 			
 			// Make array for view modes
 			viewmodesbuttons = new ToolStripButton[Renderer2D.NUM_VIEW_MODES];
@@ -342,6 +345,8 @@ namespace CodeImp.DoomBuilder.Windows
 				General.MainWindow.DisplayModeName("");
 			}
 
+			UpdateQuickMenu();
+
 			// View mode only matters in classic editing modes
 			bool isclassicmode = (General.Editing.Mode is ClassicMode);
 			for(int i = 0; i < Renderer2D.NUM_VIEW_MODES; i++)
@@ -428,6 +433,8 @@ namespace CodeImp.DoomBuilder.Windows
 				dockerspanel.Visible = false;
 				dockersspace.Visible = false;
 			}
+
+			PlaceQuickMenu();
 
 			// The modes strip's automatic edge follows the docker position
 			toolbardock.PerformLayout();
@@ -1235,6 +1242,7 @@ namespace CodeImp.DoomBuilder.Windows
 			// Resizing
 			//if(!displayresized) General.LockWindowUpdate(display.Handle);
 			displayresized = true;
+			ReclipExclusiveMouse();
 
 			//mxd. Separators may need updating
 			UpdateSeparators(false);

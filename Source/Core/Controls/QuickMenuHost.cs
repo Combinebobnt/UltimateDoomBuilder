@@ -1,0 +1,107 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.Windows.Forms;
+using CodeImp.DoomBuilder.Editing;
+
+namespace CodeImp.DoomBuilder.Controls
+{
+	// The strip docked under the 3D view in Visual mode; plugins add sections, laid out left to right and centered
+	internal sealed class QuickMenuHost : Panel
+	{
+		internal const float MAX_HEIGHT_SHARE = 0.35f;
+		private const int GAP = 8;
+		private const int PAD = 2;
+
+		private readonly List<QuickMenuSection> sections = new List<QuickMenuSection>();
+		private readonly Control display;
+		private bool inlayout;
+		private int lastwidth = -1;
+
+		public QuickMenuHost(Control display)
+		{
+			this.display = display;
+			Name = "quickmenu";
+			Dock = DockStyle.Bottom;
+			Visible = false;
+			Height = 0;
+			Margin = Padding.Empty;
+			display.Resize += delegate { if(Visible) Relayout(); };
+		}
+
+		internal IEnumerable<QuickMenuSection> Sections { get { return sections; } }
+
+		internal void AddSection(QuickMenuSection section)
+		{
+			if(section == null || sections.Contains(section)) return;
+			sections.Add(section);
+			Controls.Add(section.Control);
+		}
+
+		internal void RemoveSection(QuickMenuSection section)
+		{
+			if(section == null || !sections.Remove(section)) return;
+			Controls.Remove(section.Control);
+		}
+
+		internal int ApplicableCount(EditMode mode)
+		{
+			return mode == null ? 0 : sections.Count(s => s.AppliesTo(mode));
+		}
+
+		internal void UpdateSections(EditMode mode)
+		{
+			foreach(QuickMenuSection s in sections) s.Control.Visible = mode != null && s.AppliesTo(mode);
+		}
+
+		internal static bool ShouldShow(bool visualmode, bool pinned, int applicablesections)
+		{
+			return visualmode && pinned && applicablesections > 0;
+		}
+
+		// Centered row inside client, clamped to its width; every section gets the tallest height, capped
+		internal static Rectangle[] Layout(Size[] preferred, Rectangle client, int maxheight)
+		{
+			Rectangle[] result = new Rectangle[preferred.Length];
+			if(preferred.Length == 0) return result;
+			int height = Math.Max(0, Math.Min(preferred.Max(p => p.Height), maxheight));
+			int total = preferred.Sum(p => p.Width) + GAP * (preferred.Length - 1);
+			int x = client.Left + Math.Max(0, (client.Width - total) / 2);
+			for(int i = 0; i < preferred.Length; i++)
+			{
+				int width = Math.Max(0, Math.Min(preferred[i].Width, client.Right - x));
+				result[i] = new Rectangle(x, client.Top, width, height);
+				x += width + GAP;
+			}
+			return result;
+		}
+
+		internal int MaxSectionHeight { get { return Math.Max(0, (int)((display.Height + Height) * MAX_HEIGHT_SHARE) - PAD * 2); } }
+
+		internal void Relayout()
+		{
+			if(inlayout) return;
+			inlayout = true;
+			try
+			{
+				List<Control> shown = sections.Select(s => s.Control).Where(c => c.Visible).ToList();
+				int maxheight = MaxSectionHeight;
+				Rectangle client = new Rectangle(PAD, PAD, Math.Max(0, ClientSize.Width - PAD * 2), maxheight);
+				Size[] preferred = shown.Select(c => c.GetPreferredSize(new Size(client.Width, maxheight))).ToArray();
+				Rectangle[] bounds = Layout(preferred, client, maxheight);
+				for(int i = 0; i < shown.Count; i++) shown[i].Bounds = bounds[i];
+				int height = bounds.Length == 0 ? 0 : bounds[0].Height + PAD * 2;
+				if(Height != height) Height = height;
+				lastwidth = Width;
+			}
+			finally { inlayout = false; }
+		}
+
+		protected override void OnResize(EventArgs eventargs)
+		{
+			base.OnResize(eventargs);
+			if(Visible && Width != lastwidth) Relayout();
+		}
+	}
+}

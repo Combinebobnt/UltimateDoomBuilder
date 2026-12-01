@@ -165,6 +165,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.tbDynLightCount = new CodeImp.DoomBuilder.Controls.TransparentTrackBar();
 			this.imagebrightness = new CodeImp.DoomBuilder.Controls.TransparentTrackBar();
 			this.animatevisualselection = new System.Windows.Forms.CheckBox();
+			this.visualquickmenu = new System.Windows.Forms.CheckBox();
 			this.hiddenthingsalpha = new CodeImp.DoomBuilder.Controls.TransparentTrackBar();
 			this.inactivethingsalpha = new CodeImp.DoomBuilder.Controls.TransparentTrackBar();
 			this.doublesidedalpha = new CodeImp.DoomBuilder.Controls.TransparentTrackBar();
@@ -1649,6 +1650,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.appearancegroup1.Controls.Add(this.tbDynLightCount);
 			this.appearancegroup1.Controls.Add(this.imagebrightness);
 			this.appearancegroup1.Controls.Add(this.animatevisualselection);
+			this.appearancegroup1.Controls.Add(this.visualquickmenu);
 			this.appearancegroup1.Controls.Add(this.hiddenthingsalpha);
 			this.appearancegroup1.Controls.Add(this.inactivethingsalpha);
 			this.appearancegroup1.Controls.Add(this.doublesidedalpha);
@@ -1827,6 +1829,16 @@ namespace CodeImp.DoomBuilder.Windows
 			this.animatevisualselection.TabIndex = 14;
 			this.animatevisualselection.Text = "Animated selection in visual modes";
 			this.animatevisualselection.UseVisualStyleBackColor = true;
+			// 
+			// visualquickmenu
+			// 
+			this.visualquickmenu.AutoSize = true;
+			this.visualquickmenu.Location = new System.Drawing.Point(229, 488);
+			this.visualquickmenu.Name = "visualquickmenu";
+			this.visualquickmenu.Size = new System.Drawing.Size(168, 17);
+			this.visualquickmenu.TabIndex = 15;
+			this.visualquickmenu.Text = "Pin quick menu in Visual mode";
+			this.visualquickmenu.UseVisualStyleBackColor = true;
 			// 
 			// hiddenthingsalpha
 			// 
@@ -3013,6 +3025,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private System.Windows.Forms.Label autoscrollspeedlabel;
 		private System.Windows.Forms.Label label15;
 		private System.Windows.Forms.CheckBox animatevisualselection;
+		private System.Windows.Forms.CheckBox visualquickmenu;
 		private System.Windows.Forms.TabPage tabpasting;
 		private CodeImp.DoomBuilder.Controls.PasteOptionsControl pasteoptions;
 		private System.Windows.Forms.Label label16;

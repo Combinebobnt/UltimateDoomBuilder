@@ -3,6 +3,7 @@
 using System;
 using System.Windows.Forms;
 using CodeImp.DoomBuilder.Actions;
+using CodeImp.DoomBuilder.Controls;
 using CodeImp.DoomBuilder.Editing;
 using CodeImp.DoomBuilder.VisualModes;
 
@@ -115,6 +116,58 @@ namespace CodeImp.DoomBuilder.Windows
 			{
 				ResumeExclusiveMouseInput();
 			}
+		}
+
+		#endregion
+
+		#region ================== Visual mode quick menu
+
+		private QuickMenuHost quickmenu;
+
+		public bool QuickMenuShown { get { return quickmenu != null && quickmenu.Visible; } }
+
+		public void AddQuickMenuSection(QuickMenuSection section)
+		{
+			quickmenu.AddSection(section);
+			UpdateQuickMenu();
+		}
+
+		public void RemoveQuickMenuSection(QuickMenuSection section)
+		{
+			quickmenu.RemoveSection(section);
+			UpdateQuickMenu();
+		}
+
+		[BeginAction("togglevisualquickmenu")]
+		internal void ToggleVisualQuickMenu()
+		{
+			General.Settings.VisualQuickMenu = !General.Settings.VisualQuickMenu;
+			UpdateQuickMenu();
+			DisplayStatus(StatusType.Action, General.Settings.VisualQuickMenu ? "Quick menu pinned in Visual mode." : "Quick menu unpinned.");
+		}
+
+		internal void UpdateQuickMenu()
+		{
+			if(quickmenu == null) return;
+			EditMode mode = General.Editing != null ? General.Editing.Mode : null;
+			quickmenu.UpdateSections(mode);
+			bool show = QuickMenuHost.ShouldShow(mode is VisualMode, General.Settings != null && General.Settings.VisualQuickMenu, quickmenu.ApplicableCount(mode));
+			if(quickmenu.Visible != show) quickmenu.Visible = show;
+			if(show) quickmenu.Relayout();
+		}
+
+		// The strip docks inside the dockers space and toolbar edges, so it spans the display column only
+		private void PlaceQuickMenu()
+		{
+			for(int i = 0; i < 3 && Controls.IndexOf(quickmenu) != Controls.IndexOf(display) + 1; i++)
+				Controls.SetChildIndex(quickmenu, Controls.IndexOf(display) + 1);
+		}
+
+		// Showing or hiding the strip resizes the display after mouse look set its clip
+		private void ReclipExclusiveMouse()
+		{
+			if(mouseexclusive && mouseexclusivebreaklevel == 0 && windowactive)
+				Cursor.Clip = display.RectangleToScreen(display.ClientRectangle);
 		}
 
 		#endregion

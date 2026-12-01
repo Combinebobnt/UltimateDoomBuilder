@@ -82,6 +82,7 @@ namespace CodeImp.DoomBuilder.Config
 		private int zoomfactor;
 		private bool showerrorswindow;
 		private bool animatevisualselection;
+		private bool visualquickmenu;
 		private int previousversion;
 		private PasteOptions pasteoptions;
 		private int clipboardhistorysize = 20;
@@ -224,6 +225,7 @@ namespace CodeImp.DoomBuilder.Config
 		public int ZoomFactor { get { return zoomfactor; } internal set { zoomfactor = value; } }
 		public bool ShowErrorsWindow { get { return showerrorswindow; } internal set { showerrorswindow = value; } }
 		public bool AnimateVisualSelection { get { return animatevisualselection; } internal set { animatevisualselection = value; } }
+		public bool VisualQuickMenu { get { return visualquickmenu; } internal set { visualquickmenu = value; } }
 		internal string ScreenshotsPath { get { return screenshotspath; } set { screenshotspath = value; } } //mxd
 		internal int PreviousVersion { get { return previousversion; } }
 		internal PasteOptions PasteOptions { get { return pasteoptions; } set { pasteoptions = value; } }
@@ -420,6 +422,7 @@ namespace CodeImp.DoomBuilder.Config
 				zoomfactor = cfg.ReadSetting("zoomfactor", 3);
 				showerrorswindow = cfg.ReadSetting("showerrorswindow", true);
 				animatevisualselection = cfg.ReadSetting("animatevisualselection", true);
+				visualquickmenu = cfg.ReadSetting("visualquickmenu", false);
 				previousversion = cfg.ReadSetting("currentversion", 0);
 				dockersposition = cfg.ReadSetting("dockersposition", 1);
 				collapsedockers = cfg.ReadSetting("collapsedockers", false);
@@ -662,6 +665,7 @@ namespace CodeImp.DoomBuilder.Config
 			cfg.WriteSetting("zoomfactor", zoomfactor);
 			cfg.WriteSetting("showerrorswindow", showerrorswindow);
 			cfg.WriteSetting("animatevisualselection", animatevisualselection);
+			cfg.WriteSetting("visualquickmenu", visualquickmenu);
 			cfg.WriteSetting("currentversion", v.Major * 1000000 + v.Revision);
 			cfg.WriteSetting("dockersposition", dockersposition);
 			cfg.WriteSetting("collapsedockers", collapsedockers);

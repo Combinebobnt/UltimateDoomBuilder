@@ -94,6 +94,7 @@ namespace CodeImp.DoomBuilder.Windows
 			autoscrollspeed.Value = General.Clamp(General.Settings.AutoScrollSpeed, autoscrollspeed.Minimum, autoscrollspeed.Maximum);
 			zoomfactor.Value = General.Clamp(General.Settings.ZoomFactor, zoomfactor.Minimum, zoomfactor.Maximum);
 			animatevisualselection.Checked = General.Settings.AnimateVisualSelection;
+			visualquickmenu.Checked = General.Settings.VisualQuickMenu;
 			dockersposition.SelectedIndex = General.Settings.DockersPosition;
 			collapsedockers.Checked = General.Settings.CollapseDockers;
 			toolbar_file.Checked = General.Settings.ToolbarFile;
@@ -385,6 +386,8 @@ namespace CodeImp.DoomBuilder.Windows
 			General.Settings.AutoScrollSpeed = autoscrollspeed.Value;
 			General.Settings.ZoomFactor = zoomfactor.Value;
 			General.Settings.AnimateVisualSelection = animatevisualselection.Checked;
+			General.Settings.VisualQuickMenu = visualquickmenu.Checked;
+			General.MainWindow.UpdateQuickMenu();
 			General.Settings.DockersPosition = dockersposition.SelectedIndex;
 			General.Settings.CollapseDockers = collapsedockers.Checked;
 			General.Settings.ToolbarFile = toolbar_file.Checked;

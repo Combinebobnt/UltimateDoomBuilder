@@ -310,6 +310,10 @@
     <Compile Include="Data\TextureNameMatcher.cs" />
     <Compile Include="Data\ImageColorStats.cs" />
     <Compile Include="Data\EmissiveTable.cs" />
+    <Compile Include="Controls\QuickMenuHost.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="Controls\QuickMenuSection.cs" />
     <Compile Include="Controls\TextureHistoryView.cs">
       <SubType>UserControl</SubType>
     </Compile>
