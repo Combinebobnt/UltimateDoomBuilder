@@ -430,6 +430,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			ToolStripMenuItem menu = Submenu("V&isual", freecursor, new ToolStripSeparator(),
 				offsets, scale, align, textures, heights, properties, slopes, things, linedefs, groups,
 				new ToolStripSeparator(),
+				ActionItem("Select Opposite Side", "selectoppositeside"),
 				ActionItem("Cycle Thing Display", "showvisualthings"),
 				gravity,
 				alphahighlight);
