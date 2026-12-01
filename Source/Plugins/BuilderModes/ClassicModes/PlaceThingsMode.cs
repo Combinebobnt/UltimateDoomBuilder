@@ -45,6 +45,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		private const string SETTINGS = "placethingsmode.";
 		private static readonly PixelColor REFUSED_COLOR = new PixelColor(255, 255, 48, 48);
+		private const int BRUSH_OUTLINE_SEGMENTS = 64;
 
 		#endregion
 
@@ -62,9 +63,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private int nextrandomangle;
 		private Thing highlighted;
 		private bool picking;
+		private Vector2D previewpos;
+		private bool statusheld;
 		private BlockMap<BlockEntry> blockmap;
 		private StuckRules rules;
 		private readonly Random rng = new Random();
+
+		// The brush drag in progress
+		private bool brushing;
+		private BrushCells brushcells;
+		private Vector2D lastbrushpos;
+		private List<Thing> brushplaced;
+		private int brushrefused;
 
 		#endregion
 
@@ -145,7 +155,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			template.UpdateConfiguration();
 			previewangle = template.AngleDoom;
 			TemplateChanged();
-			General.Interface.DisplayStatus(StatusType.Action, "Placing copies of thing " + source.Index + " (" + General.Map.Data.GetThingInfo(source.Type).Title + ").");
+			Report(StatusType.Action, "Placing copies of thing " + source.Index + " (" + General.Map.Data.GetThingInfo(source.Type).Title + ").");
 		}
 
 		#endregion
@@ -166,7 +176,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		// Snaps to the grid when snapping is on (Shift inverts it), and always to the map format's accuracy
 		private Vector2D SnapPosition(Vector2D pos)
 		{
-			if(General.Interface.ShiftState ^ General.Interface.SnapToGrid) pos = General.Map.Grid.SnappedToGrid(pos);
+			if(SnapOn) pos = General.Map.Grid.SnappedToGrid(pos);
+			return RoundToFormat(pos);
+		}
+
+		private static bool SnapOn { get { return General.Interface.ShiftState ^ General.Interface.SnapToGrid; } }
+
+		private static Vector2D RoundToFormat(Vector2D pos)
+		{
 			int decimals = General.Map.FormatInterface.VertexDecimals;
 			return new Vector2D(Math.Round(pos.x, decimals), Math.Round(pos.y, decimals));
 		}
@@ -183,6 +200,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					return PlacementAngles.Facing(pos, General.Map.Cursor2D.Position, panel.AngleMode == PlaceThingsAngle.Away2DCursor, doomangles);
 				default: return previewangle;
 			}
+		}
+
+		// As AngleAt, but each thing of a batch gets its own random angle
+		private int BatchAngle(Vector2D pos)
+		{
+			if(panel.AngleMode == PlaceThingsAngle.Random) return PlacementAngles.Random(rng, General.Map.Config.DoomThingRotationAngles);
+			return AngleAt(pos);
 		}
 
 		// Whether a refused spot may be placed anyway
@@ -234,7 +258,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			string status = "Placed " + placed.Count + (placed.Count == 1 ? " thing" : " things");
 			if(refused > 0) status += ", refused " + refused;
 			if(hidden > 0) status += " (" + hidden + " hidden by the things filter)";
-			General.Interface.DisplayStatus(StatusType.Action, status + ".");
+			Report(StatusType.Action, status + ".");
 			General.Interface.RedrawDisplay();
 		}
 
@@ -245,7 +269,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			if(!Allowed(previewrefusal))
 			{
-				General.Interface.DisplayStatus(StatusType.Warning, "Can't place here: " + Describe(previewrefusal, previewhit) + ".");
+				Report(StatusType.Warning, "Can't place here: " + Describe(previewrefusal, previewhit) + ".");
 				return;
 			}
 
@@ -264,6 +288,95 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		#endregion
 
+		#region ================== Brush
+
+		// The brush's cells for the current options; snapped cells sit on grid points, free ones are jittered
+		private BrushCells MakeBrushCells(bool snap)
+		{
+			double diameter = template.Size * 2;
+			double spacing = (panel.Spacing > 0) ? panel.Spacing : BrushCells.AutoSpacing(diameter);
+			double jitter = 0;
+			if(snap) spacing = BrushCells.GridSpacing(spacing, General.Map.Grid.GridSizeF);
+			else jitter = BrushCells.Jitter(spacing, diameter);
+
+			Vector2D origin = new Vector2D(General.Map.Grid.GridOriginX, General.Map.Grid.GridOriginY);
+			return new BrushCells(spacing, origin, General.Map.Grid.GridRotate, panel.Density / 100.0, jitter, rng);
+		}
+
+		private void StartBrush()
+		{
+			if(!mouseinside) return;
+
+			General.Map.UndoRedo.CreateUndo("Brush things");
+			brushcells = MakeBrushCells(SnapOn);
+			brushplaced = new List<Thing>();
+			brushrefused = 0;
+			brushing = true;
+			lastbrushpos = mousemappos;
+			BrushStroke(mousemappos);
+		}
+
+		// Places a thing in every cell the brush passed over since the last mouse sample
+		private void BrushStroke(Vector2D to)
+		{
+			foreach(Vector2D p in brushcells.Stroke(lastbrushpos, to, panel.BrushRadius))
+			{
+				Vector2D pos = RoundToFormat(p);
+				int angle = BatchAngle(pos);
+				preview.Move(pos);
+				preview.Rotate(angle);
+				StuckHit hit;
+				if(!Allowed(ThingPlacementCheck.CheckPlacement(preview, blockmap, rules, out hit)))
+				{
+					brushrefused++;
+					continue;
+				}
+
+				Thing t = CreateFromTemplate(pos, angle);
+				if(t == null) break;
+				brushplaced.Add(t);
+			}
+			lastbrushpos = to;
+
+			General.Interface.DisplayStatus(StatusType.Info, "Brushing: " + brushplaced.Count + " placed, " + brushrefused + " refused.");
+			// The things layer shows them once the batch updates the filter; until then the overlay does
+			RefreshPreview();
+		}
+
+		// Ends the drag: one undo step for it, withdrawn when cancelled or when nothing landed
+		private void EndBrush(bool cancel)
+		{
+			if(!brushing) return;
+			brushing = false;
+			brushcells = null;
+
+			if(cancel || brushplaced.Count == 0)
+			{
+				int count = brushplaced.Count;
+				General.Map.UndoRedo.WithdrawUndo();
+				if(cancel) Report(StatusType.Action, "Brush cancelled" + (count > 0 ? ": removed " + count + (count == 1 ? " thing." : " things.") : "."));
+				else Report(StatusType.Warning, "Brush placed nothing" + (brushrefused > 0 ? ": refused " + brushrefused + "." : "."));
+				General.Interface.RedrawDisplay();
+			}
+			else
+			{
+				FinishBatch(brushplaced, brushrefused);
+			}
+			brushplaced = null;
+			RefreshPreview();
+		}
+
+		private void ResizeBrush(bool bigger)
+		{
+			int r = panel.BrushRadius;
+			r = bigger ? Math.Max(r + 8, (int)Math.Round(r * 1.25)) : Math.Min(r - 8, (int)Math.Round(r / 1.25));
+			panel.BrushRadius = Math.Max(panel.MinBrushRadius, Math.Min(panel.MaxBrushRadius, r));
+			Report(StatusType.Info, "Brush radius " + panel.BrushRadius + ".");
+			RefreshPreview();
+		}
+
+		#endregion
+
 		#region ================== Preview and display
 
 		private void RefreshPreview()
@@ -275,16 +388,26 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				return;
 			}
 
-			Vector2D pos = SnapPosition(mousemappos);
+			Vector2D pos = (panel.Tool == PlaceThingsTool.Brush) ? RoundToFormat(MakeBrushCells(SnapOn).NearestCentre(mousemappos)) : SnapPosition(mousemappos);
+			if(pos != previewpos) statusheld = false;
+			previewpos = pos;
 			preview.Move(pos);
 			preview.Rotate(AngleAt(pos));
 			previewrefusal = ThingPlacementCheck.CheckPlacement(preview, blockmap, rules, out previewhit);
 			previewvisible = true;
 
+			if(brushing || statusheld) { UpdateOverlay(); return; }
 			string hint = picking ? "Click a thing to place copies of it." : (previewrefusal == PlacementRefusal.None) ? null : "Refused: " + Describe(previewrefusal, previewhit) + (Allowed(previewrefusal) ? " (free placement places it anyway)." : ".");
 			if(hint != null) General.Interface.DisplayStatus(StatusType.Info, hint);
 			else General.Interface.DisplayReady();
 			UpdateOverlay();
+		}
+
+		// A message that the preview's hint doesn't replace until the preview moves
+		private void Report(StatusType type, string message)
+		{
+			General.Interface.DisplayStatus(type, message);
+			statusheld = true;
 		}
 
 		private void UpdateHighlight()
@@ -304,6 +427,21 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			float alpha = (General.Settings.FixedThingsScale ? Presentation.THINGS_ALPHA : General.Settings.ActiveThingsAlpha);
 			if(highlighted != null && !highlighted.IsDisposed)
 				renderer.RenderThing(highlighted, General.Colors.Highlight, alpha);
+
+			if(mouseinside && !picking && panel != null && panel.Tool == PlaceThingsTool.Brush)
+			{
+				double r = panel.BrushRadius;
+				Vector2D prev = mousemappos + new Vector2D(r, 0);
+				for(int i = 1; i <= BRUSH_OUTLINE_SEGMENTS; i++)
+				{
+					double a = Angle2D.PI2 * i / BRUSH_OUTLINE_SEGMENTS;
+					Vector2D next = mousemappos + new Vector2D(Math.Cos(a) * r, Math.Sin(a) * r);
+					renderer.RenderLine(prev, next, 1f, General.Colors.Highlight, true);
+					prev = next;
+				}
+			}
+
+			if(brushing && brushplaced.Count > 0) renderer.RenderThingSet(brushplaced, alpha);
 
 			if(previewvisible && !picking)
 			{
@@ -355,7 +493,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private void SetupInterface()
 		{
 			panel = new PlaceThingsOptionsPanel();
-			panel.EnableTool(PlaceThingsTool.Brush, false);
 			panel.EnableTool(PlaceThingsTool.Line, false);
 			panel.EnableTool(PlaceThingsTool.Shape, false);
 
@@ -364,11 +501,16 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			int angle = General.Settings.ReadPluginSetting(SETTINGS + "anglemode", 0);
 			if(Enum.IsDefined(typeof(PlaceThingsAngle), angle)) panel.AngleMode = (PlaceThingsAngle)angle;
 			panel.FreePlacement = General.Settings.ReadPluginSetting(SETTINGS + "freeplacement", false);
+			panel.BrushRadius = General.Settings.ReadPluginSetting(SETTINGS + "brushradius", 128);
+			panel.Spacing = General.Settings.ReadPluginSetting(SETTINGS + "spacing", 0);
+			panel.Density = General.Settings.ReadPluginSetting(SETTINGS + "density", 50);
 
 			panel.OnToolChanged += ToolChanged;
 			panel.OnValueChanged += ValueChanged;
 			panel.OnTypeClicked += TypeClicked;
 			panel.OnPickClicked += PickClicked;
+			panel.OnBrushBigger += delegate { ResizeBrush(true); };
+			panel.OnBrushSmaller += delegate { ResizeBrush(false); };
 			panel.Register();
 		}
 
@@ -377,6 +519,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Settings.WritePluginSetting(SETTINGS + "tool", (int)panel.Tool);
 			General.Settings.WritePluginSetting(SETTINGS + "anglemode", (int)panel.AngleMode);
 			General.Settings.WritePluginSetting(SETTINGS + "freeplacement", panel.FreePlacement);
+			General.Settings.WritePluginSetting(SETTINGS + "brushradius", panel.BrushRadius);
+			General.Settings.WritePluginSetting(SETTINGS + "spacing", panel.Spacing);
+			General.Settings.WritePluginSetting(SETTINGS + "density", panel.Density);
 			panel.Unregister();
 			panel.Dispose();
 			panel = null;
@@ -384,6 +529,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		private void ToolChanged(object sender, EventArgs e)
 		{
+			EndBrush(false);
 			RefreshPreview();
 		}
 
@@ -392,7 +538,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(panel.AngleMode == PlaceThingsAngle.Face2DCursor || panel.AngleMode == PlaceThingsAngle.Away2DCursor)
 			{
 				if(!General.Map.Cursor2D.IsSet)
-					General.Interface.DisplayStatus(StatusType.Warning, "The 2D cursor isn't set: things get the preview's angle until it is.");
+					Report(StatusType.Warning, "The 2D cursor isn't set: things get the preview's angle until it is.");
 			}
 			RefreshPreview();
 		}
@@ -449,6 +595,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		public override void OnDisengage()
 		{
+			EndBrush(false);
 			RemoveInterface();
 			if(preview != null) preview.Dispose();
 			preview = null;
@@ -456,12 +603,19 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			blockmap = null;
 			highlighted = null;
 			General.Interface.HideInfo();
+			General.Interface.DisplayReady();
 			base.OnDisengage();
 		}
 
-		// Esc leaves a pick, else returns to Things mode
+		// Esc cancels a brush drag or leaves a pick, else returns to Things mode
 		public override void OnCancel()
 		{
+			if(brushing)
+			{
+				EndBrush(true);
+				return;
+			}
+
 			if(picking)
 			{
 				picking = false;
@@ -471,6 +625,37 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			base.OnCancel();
 			General.Editing.ChangeMode(new ThingsMode());
+		}
+
+		// An undo or redo mid-drag ends the drag first, so it undoes the drag as a whole
+		public override bool OnUndoBegin()
+		{
+			EndBrushBeforeUndo();
+			return base.OnUndoBegin();
+		}
+
+		public override bool OnRedoBegin()
+		{
+			EndBrushBeforeUndo();
+			return base.OnRedoBegin();
+		}
+
+		// Withdrawing here would nest an undo in the one starting, so an empty drag's level is left for it to remove
+		private void EndBrushBeforeUndo()
+		{
+			if(brushing && brushplaced.Count == 0)
+			{
+				brushing = false;
+				brushcells = null;
+				brushplaced = null;
+				return;
+			}
+			EndBrush(false);
+		}
+
+		public override bool OnAutoSaveBegin()
+		{
+			return !brushing && base.OnAutoSaveBegin();
 		}
 
 		public override void OnUndoEnd()
@@ -503,7 +688,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			base.OnMouseMove(e);
 			if(panning) return;
 			UpdateHighlight();
-			RefreshPreview();
+			// Mono may report a right press during the drag only as button state on the next move
+			if(brushing && (e.Button & MouseButtons.Right) != 0) EndBrush(true);
+			else if(brushing) BrushStroke(mousemappos);
+			else RefreshPreview();
 		}
 
 		public override void OnMouseLeave(EventArgs e)
@@ -538,13 +726,28 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 
 			if(panel.Tool == PlaceThingsTool.Place) PlaceAtCursor();
+			else if(panel.Tool == PlaceThingsTool.Brush) StartBrush();
 		}
 
-		// Right-click on a thing picks it
+		// With the left button held the edit action doesn't fire, so a right press cancels the drag here
+		public override void OnMouseDown(MouseEventArgs e)
+		{
+			base.OnMouseDown(e);
+			if(brushing && e.Button == MouseButtons.Right) EndBrush(true);
+		}
+
+		protected override void OnSelectEnd()
+		{
+			EndBrush(false);
+			base.OnSelectEnd();
+		}
+
+		// Right-click cancels a brush drag, else on a thing picks it
 		protected override void OnEditBegin()
 		{
 			base.OnEditBegin();
-			if(highlighted != null) PickFrom(highlighted);
+			if(brushing) EndBrush(true);
+			else if(highlighted != null) PickFrom(highlighted);
 		}
 
 		#endregion
@@ -561,6 +764,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public void RotateCCW()
 		{
 			TurnPreview(PlacementAngles.RotateStep(General.Map.Config.DoomThingRotationAngles));
+		}
+
+		[BeginAction("placethingsbrushbigger")]
+		public void BrushBigger()
+		{
+			ResizeBrush(true);
+		}
+
+		[BeginAction("placethingsbrushsmaller")]
+		public void BrushSmaller()
+		{
+			ResizeBrush(false);
 		}
 
 		// Turning switches the angle back to the preview's

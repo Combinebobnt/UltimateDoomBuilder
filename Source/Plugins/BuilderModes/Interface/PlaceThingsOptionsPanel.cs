@@ -10,6 +10,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public event EventHandler OnValueChanged;
 		public event EventHandler OnTypeClicked;
 		public event EventHandler OnPickClicked;
+		public event EventHandler OnBrushBigger;
+		public event EventHandler OnBrushSmaller;
 
 		private static readonly string[] ANGLE_MODES = { "Preview", "Random", "Face 2D cursor", "Away from 2D cursor" };
 
@@ -22,6 +24,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public PlaceThingsAngle AngleMode { get { return (PlaceThingsAngle)Math.Max(0, anglemode.SelectedIndex); } set { blockevents = true; anglemode.SelectedIndex = (int)value; blockevents = false; } }
 		public bool FreePlacement { get { return freeplacement.Checked; } set { blockevents = true; freeplacement.Checked = value; blockevents = false; } }
 		public string TypeText { set { typebutton.Text = value; } }
+		public int BrushRadius { get { return (int)radius.Value; } set { blockevents = true; radius.Value = Clamp(value, radius); blockevents = false; } }
+		public int Spacing { get { return (int)spacing.Value; } set { blockevents = true; spacing.Value = Clamp(value, spacing); blockevents = false; } }
+		public int Density { get { return (int)density.Value; } set { blockevents = true; density.Value = Clamp(value, density); blockevents = false; } }
+		public int MinBrushRadius { get { return (int)radius.Minimum; } }
+		public int MaxBrushRadius { get { return (int)radius.Maximum; } }
 
 		public PlaceThingsOptionsPanel()
 		{
@@ -31,19 +38,44 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			toolbrush.Image = LoadIcon("PlaceThingsBrush.png");
 			toolline.Image = LoadIcon("PlaceThingsLine.png");
 			toolshape.Image = LoadIcon("PlaceThingsShape.png");
+			brushsmaller.Image = BrushIcon(false);
+			brushbigger.Image = BrushIcon(true);
 			toolbuttons = new[] { toolplace, toolbrush, toolline, toolshape };
 			anglemode.Items.AddRange(ANGLE_MODES);
 			anglemode.SelectedIndex = 0;
 
 			// Built before the mode sets the type text, so the menu keeps "Type..."
 			menu = MenusForm.CreatePanelMenu("&Place", toolbuttons, toolplace, toolbrush, toolline, toolshape, toolStripSeparator1,
-											 typebutton, pickbutton, toolStripSeparator2, anglemode, freeplacement);
+											 typebutton, pickbutton, toolStripSeparator2, anglemode, freeplacement,
+											 toolStripSeparator3, brushsmaller, brushbigger);
 			SetTool(PlaceThingsTool.Place, false);
 		}
 
 		private static Image LoadIcon(string name)
 		{
 			return new Bitmap(BuilderPlug.Me.GetResourceStream(name));
+		}
+
+		// A brush circle with a plus or minus
+		private static Image BrushIcon(bool bigger)
+		{
+			Bitmap b = new Bitmap(16, 16);
+			using(Graphics g = Graphics.FromImage(b))
+			using(Pen pen = new Pen(Color.FromArgb(255, 70, 110, 180), 1.5f))
+			{
+				g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+				int d = bigger ? 14 : 9;
+				int o = (16 - d) / 2;
+				g.DrawEllipse(pen, o, o, d - 1, d - 1);
+				g.DrawLine(Pens.Black, 5, 8, 11, 8);
+				if(bigger) g.DrawLine(Pens.Black, 8, 5, 8, 11);
+			}
+			return b;
+		}
+
+		private static decimal Clamp(int value, CodeImp.DoomBuilder.Controls.ToolStripNumericUpDown field)
+		{
+			return Math.Max(field.Minimum, Math.Min(field.Maximum, value));
 		}
 
 		public void EnableTool(PlaceThingsTool t, bool enabled)
@@ -71,6 +103,15 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Interface.AddButton(anglelabel);
 			General.Interface.AddButton(anglemode);
 			General.Interface.AddButton(freeplacement);
+			General.Interface.AddButton(toolStripSeparator3);
+			General.Interface.AddButton(radiuslabel);
+			General.Interface.AddButton(radius);
+			General.Interface.AddButton(brushsmaller);
+			General.Interface.AddButton(brushbigger);
+			General.Interface.AddButton(spacinglabel);
+			General.Interface.AddButton(spacing);
+			General.Interface.AddButton(densitylabel);
+			General.Interface.AddButton(density);
 			General.Interface.EndToolbarUpdate();
 			MenusForm.ShowPanelMenu(menu);
 		}
@@ -79,6 +120,15 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		{
 			General.Interface.RemoveMenu(menu);
 			General.Interface.BeginToolbarUpdate();
+			General.Interface.RemoveButton(density);
+			General.Interface.RemoveButton(densitylabel);
+			General.Interface.RemoveButton(spacing);
+			General.Interface.RemoveButton(spacinglabel);
+			General.Interface.RemoveButton(brushbigger);
+			General.Interface.RemoveButton(brushsmaller);
+			General.Interface.RemoveButton(radius);
+			General.Interface.RemoveButton(radiuslabel);
+			General.Interface.RemoveButton(toolStripSeparator3);
 			General.Interface.RemoveButton(freeplacement);
 			General.Interface.RemoveButton(anglemode);
 			General.Interface.RemoveButton(anglelabel);
@@ -99,6 +149,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(!toolbuttons[(int)t].Enabled) return;
 			tool = t;
 			for(int i = 0; i < toolbuttons.Length; i++) toolbuttons[i].Checked = (i == (int)t);
+			bool brush = (t == PlaceThingsTool.Brush);
+			radiuslabel.Enabled = radius.Enabled = brushsmaller.Enabled = brushbigger.Enabled = brush;
+			densitylabel.Enabled = density.Enabled = brush;
+			spacinglabel.Enabled = spacing.Enabled = (t != PlaceThingsTool.Place);
 			if(notify && OnToolChanged != null) OnToolChanged(this, EventArgs.Empty);
 		}
 
@@ -115,6 +169,16 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private void pickbutton_Click(object sender, EventArgs e)
 		{
 			if(OnPickClicked != null) OnPickClicked(this, EventArgs.Empty);
+		}
+
+		private void brushsmaller_Click(object sender, EventArgs e)
+		{
+			if(OnBrushSmaller != null) OnBrushSmaller(this, EventArgs.Empty);
+		}
+
+		private void brushbigger_Click(object sender, EventArgs e)
+		{
+			if(OnBrushBigger != null) OnBrushBigger(this, EventArgs.Empty);
 		}
 
 		private void ValueChanged(object sender, EventArgs e)

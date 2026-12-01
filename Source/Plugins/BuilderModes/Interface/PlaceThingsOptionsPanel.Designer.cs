@@ -40,6 +40,15 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.anglelabel = new System.Windows.Forms.ToolStripLabel();
 			this.anglemode = new System.Windows.Forms.ToolStripComboBox();
 			this.freeplacement = new System.Windows.Forms.ToolStripButton();
+			this.toolStripSeparator3 = new System.Windows.Forms.ToolStripSeparator();
+			this.radiuslabel = new System.Windows.Forms.ToolStripLabel();
+			this.radius = new CodeImp.DoomBuilder.Controls.ToolStripNumericUpDown();
+			this.brushsmaller = new System.Windows.Forms.ToolStripButton();
+			this.brushbigger = new System.Windows.Forms.ToolStripButton();
+			this.spacinglabel = new System.Windows.Forms.ToolStripLabel();
+			this.spacing = new CodeImp.DoomBuilder.Controls.ToolStripNumericUpDown();
+			this.densitylabel = new System.Windows.Forms.ToolStripLabel();
+			this.density = new CodeImp.DoomBuilder.Controls.ToolStripNumericUpDown();
 			this.toolStrip1.SuspendLayout();
 			this.SuspendLayout();
 			//
@@ -56,10 +65,19 @@ namespace CodeImp.DoomBuilder.BuilderModes
             this.toolStripSeparator2,
             this.anglelabel,
             this.anglemode,
-            this.freeplacement});
+            this.freeplacement,
+            this.toolStripSeparator3,
+            this.radiuslabel,
+            this.radius,
+            this.brushsmaller,
+            this.brushbigger,
+            this.spacinglabel,
+            this.spacing,
+            this.densitylabel,
+            this.density});
 			this.toolStrip1.Location = new System.Drawing.Point(0, 0);
 			this.toolStrip1.Name = "toolStrip1";
-			this.toolStrip1.Size = new System.Drawing.Size(750, 25);
+			this.toolStrip1.Size = new System.Drawing.Size(1100, 25);
 			this.toolStrip1.TabIndex = 0;
 			this.toolStrip1.Text = "toolStrip1";
 			//
@@ -151,13 +169,129 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.freeplacement.ToolTipText = "Also place things where they would be stuck in a wall, another thing or the void";
 			this.freeplacement.CheckedChanged += new System.EventHandler(this.ValueChanged);
 			//
+			// toolStripSeparator3
+			//
+			this.toolStripSeparator3.Name = "toolStripSeparator3";
+			this.toolStripSeparator3.Size = new System.Drawing.Size(6, 25);
+			//
+			// radiuslabel
+			//
+			this.radiuslabel.Name = "radiuslabel";
+			this.radiuslabel.Size = new System.Drawing.Size(45, 22);
+			this.radiuslabel.Text = "Radius:";
+			//
+			// radius
+			//
+			this.radius.AutoSize = false;
+			this.radius.Margin = new System.Windows.Forms.Padding(3, 0, 6, 0);
+			this.radius.Maximum = new decimal(new int[] {
+            4096,
+            0,
+            0,
+            0});
+			this.radius.Minimum = new decimal(new int[] {
+            8,
+            0,
+            0,
+            0});
+			this.radius.Name = "radius";
+			this.radius.Size = new System.Drawing.Size(60, 20);
+			this.radius.Text = "128";
+			this.radius.ToolTipText = "Brush radius in map units";
+			this.radius.Value = new decimal(new int[] {
+            128,
+            0,
+            0,
+            0});
+			this.radius.ValueChanged += new System.EventHandler(this.ValueChanged);
+			//
+			// brushsmaller
+			//
+			this.brushsmaller.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+			this.brushsmaller.Name = "brushsmaller";
+			this.brushsmaller.Size = new System.Drawing.Size(23, 22);
+			this.brushsmaller.Text = "Brush &Smaller";
+			this.brushsmaller.ToolTipText = "Brush smaller";
+			this.brushsmaller.Click += new System.EventHandler(this.brushsmaller_Click);
+			//
+			// brushbigger
+			//
+			this.brushbigger.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+			this.brushbigger.Name = "brushbigger";
+			this.brushbigger.Size = new System.Drawing.Size(23, 22);
+			this.brushbigger.Text = "Brush B&igger";
+			this.brushbigger.ToolTipText = "Brush bigger";
+			this.brushbigger.Click += new System.EventHandler(this.brushbigger_Click);
+			//
+			// spacinglabel
+			//
+			this.spacinglabel.Name = "spacinglabel";
+			this.spacinglabel.Size = new System.Drawing.Size(52, 22);
+			this.spacinglabel.Text = "Spacing:";
+			//
+			// spacing
+			//
+			this.spacing.AutoSize = false;
+			this.spacing.Margin = new System.Windows.Forms.Padding(3, 0, 6, 0);
+			this.spacing.Maximum = new decimal(new int[] {
+            4096,
+            0,
+            0,
+            0});
+			this.spacing.Minimum = new decimal(new int[] {
+            0,
+            0,
+            0,
+            0});
+			this.spacing.Name = "spacing";
+			this.spacing.Size = new System.Drawing.Size(60, 20);
+			this.spacing.Text = "0";
+			this.spacing.ToolTipText = "Distance between things in map units; 0 is Auto (the thing's diameter, at least 16)";
+			this.spacing.Value = new decimal(new int[] {
+            0,
+            0,
+            0,
+            0});
+			this.spacing.ValueChanged += new System.EventHandler(this.ValueChanged);
+			//
+			// densitylabel
+			//
+			this.densitylabel.Name = "densitylabel";
+			this.densitylabel.Size = new System.Drawing.Size(62, 22);
+			this.densitylabel.Text = "Density %:";
+			//
+			// density
+			//
+			this.density.AutoSize = false;
+			this.density.Margin = new System.Windows.Forms.Padding(3, 0, 6, 0);
+			this.density.Maximum = new decimal(new int[] {
+            100,
+            0,
+            0,
+            0});
+			this.density.Minimum = new decimal(new int[] {
+            1,
+            0,
+            0,
+            0});
+			this.density.Name = "density";
+			this.density.Size = new System.Drawing.Size(50, 20);
+			this.density.Text = "50";
+			this.density.ToolTipText = "How many of the brush's cells get a thing";
+			this.density.Value = new decimal(new int[] {
+            50,
+            0,
+            0,
+            0});
+			this.density.ValueChanged += new System.EventHandler(this.ValueChanged);
+			//
 			// PlaceThingsOptionsPanel
 			//
 			this.AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
 			this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
 			this.Controls.Add(this.toolStrip1);
 			this.Name = "PlaceThingsOptionsPanel";
-			this.Size = new System.Drawing.Size(750, 60);
+			this.Size = new System.Drawing.Size(1100, 60);
 			this.toolStrip1.ResumeLayout(false);
 			this.toolStrip1.PerformLayout();
 			this.ResumeLayout(false);
@@ -179,5 +313,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private System.Windows.Forms.ToolStripLabel anglelabel;
 		private System.Windows.Forms.ToolStripComboBox anglemode;
 		private System.Windows.Forms.ToolStripButton freeplacement;
+		private System.Windows.Forms.ToolStripSeparator toolStripSeparator3;
+		private System.Windows.Forms.ToolStripLabel radiuslabel;
+		private CodeImp.DoomBuilder.Controls.ToolStripNumericUpDown radius;
+		private System.Windows.Forms.ToolStripButton brushsmaller;
+		private System.Windows.Forms.ToolStripButton brushbigger;
+		private System.Windows.Forms.ToolStripLabel spacinglabel;
+		private CodeImp.DoomBuilder.Controls.ToolStripNumericUpDown spacing;
+		private System.Windows.Forms.ToolStripLabel densitylabel;
+		private CodeImp.DoomBuilder.Controls.ToolStripNumericUpDown density;
 	}
 }
