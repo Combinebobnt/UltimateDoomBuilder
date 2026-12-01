@@ -1,0 +1,82 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en">
+<head>
+
+	<title>Material editing</title>
+
+	<meta http-equiv="content-type" content="text/html; charset=iso-8859-1" />
+	<link rel="stylesheet" type="text/css" href="../../../default.css" media="screen" title="Default" />
+</head>
+<body>
+
+	<object type="application/x-oleobject" classid="clsid:1e2a7bd0-dab9-11d0-b93a-00c04fc99f9e">
+	<param name="keyword" value="Material editing">
+	<param name="keyword" value="Hardware shaders">
+	<param name="keyword" value="GLDEFS">
+	</object>
+
+	<div id="gz_title"><h1>Material editing</h1></div>
+
+	<div id="contents">
+	<p>
+		<b>Menu path:</b> Tools -&gt; Edit Material of Target (Visual mode), and the Materials menu of the script editor<br>
+		<b>Action:</b> "Edit Material of Target" (Tools category). It has no default key; you can bind it in Preferences -&gt; Controls.<br>
+		<br>
+		The script editor can edit GLDEFS files and hardware shaders while the map stays open, and show the result in the 3D view without saving anything. Edits are kept in memory until you save them to a disk file of your choice. Loaded archives (PK3, PK7, WAD) are never written.
+	</p>
+
+	<h2>Opening a material</h2>
+	<p>
+		In Visual mode, aim the crosshair at a wall, floor, ceiling or sprite and choose <b>Tools -&gt; Edit Material of Target</b>. The script editor opens the GLDEFS file at the block that sets the target's hardware shader (or its last block, for a brightmap or material without a shader), and opens that shader in a second tab.
+	</p>
+	<p>
+		If the target has no GLDEFS material, the editor offers to create one. <b>Materials -&gt; New Material for Target</b> does the same for the current target: it adds a <code>HardwareShader</code> block to an unsaved GLDEFS file and opens a new shader from a template for the configuration's engine, then previews both. More new materials are appended to the same unsaved GLDEFS file.
+	</p>
+
+	<h2>Previewing</h2>
+	<p>
+		<b>Materials -&gt; Preview</b>, or the Compile button on a material tab, applies the tab's text to the 3D view. It never saves.
+	</p>
+	<ul>
+		<li><b>A shader change</b> recompiles only the programs that use that shader file.</li>
+		<li><b>A GLDEFS change</b> reloads all GLDEFS definitions, the same way Tools -&gt; Reload GLDEFS does, so glows, lights and skyboxes follow the edit too.</li>
+		<li><b>Auto-preview</b> previews 750 ms after you stop typing. It is off by default and the setting is remembered.</li>
+	</ul>
+	<p>
+		When a preview fails (a GLSL compile error or a GLDEFS syntax error), the error list says "Preview not applied, showing last good" and lists each error at its line in your file. The 3D view keeps the last version that worked. Double-click an error to jump to its line. A shader error reported in code the editor adds around your shader is marked as editor stand-in code rather than as a line of yours.
+	</p>
+	<p>
+		<b>Materials -&gt; Revert to Loaded</b> drops a tab's edits and previews the loaded resources' version again.
+	</p>
+
+	<h2>Saving</h2>
+	<p>
+		<b>Materials -&gt; Save As File...</b> writes the tab's text to a file you pick; <b>Save</b> afterwards writes to the same file. The choice is remembered per map, so each edited resource file is mapped to its disk file once. Save All saves material tabs that have a file and skips the others, and saving or testing the map never saves material tabs.
+	</p>
+	<ul>
+		<li>A loaded archive file itself is refused: save the edited file elsewhere and copy it into the archive yourself.</li>
+		<li>A path inside a loaded directory resource asks once before writing, since the editor otherwise treats loaded resources as read-only. From then on the editor reads the saved file, as it would after an edit made outside it.</li>
+		<li>After a save the edit stays previewed until its tab closes.</li>
+	</ul>
+
+	<h2>Closing and reloading</h2>
+	<ul>
+		<li>Closing a changed material tab, or the script editor window, asks whether to save it. Unsaved edits are dropped and the 3D view goes back to the loaded resources.</li>
+		<li>Material tabs are not reopened with the script editor.</li>
+		<li>Reload Resources keeps every open edit. A tab whose file is no longer in the resources keeps its text as an unsaved file and says so.</li>
+		<li>A GLDEFS <code>#include</code> only reaches files in the loaded resources, never an unsaved file.</li>
+	</ul>
+
+	<h2>Engine dialects</h2>
+	<p>
+		The preview compiles shaders the way the configuration's engine expects them: UZDoom and GZDoom configurations use the UZDoom shader interface, Zandronum configurations the Zandronum one. <b>Materials -&gt; Check Both Dialects</b> compiles the current shader under both without previewing it and lists the errors of each.
+	</p>
+	<p>
+		A shader that tests <code>DOOMLIGHTFACTOR</code> to tell the engines apart takes its fallback branch under UZDoom, and the status bar says so after a preview.
+	</p>
+	<p>
+		The editor compiles shaders as GLSL 3.30. It does not check the stricter GLSL 1.10 rules some engines and drivers apply, so check a shader meant for those with an external validator such as glslangValidator, and test it in the engine.
+	</p>
+	</div>
+</body>
+</html>
