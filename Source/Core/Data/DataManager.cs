@@ -2149,7 +2149,7 @@ namespace CodeImp.DoomBuilder.Data
             // Step 0. Create ThingTypeInfo by classname collection...
             Dictionary<string, ThingTypeInfo> thingtypesbyclass = new Dictionary<string, ThingTypeInfo>(thingtypes.Count, StringComparer.OrdinalIgnoreCase);
             foreach (ThingTypeInfo info in thingtypes.Values)
-                if (!string.IsNullOrEmpty(info.ClassName)) thingtypesbyclass[info.ClassName] = info;
+                if (!string.IsNullOrEmpty(info.ClassName) && (!info.DehackedMoved || !thingtypesbyclass.ContainsKey(info.ClassName))) thingtypesbyclass[info.ClassName] = info;
 
             // [ZZ] create combined array of actors to process.
             IEnumerable<ActorStructure> mergedActors = zscript.Actors.Union(decorate.Actors);
@@ -2187,8 +2187,10 @@ namespace CodeImp.DoomBuilder.Data
                     // Check if we can find this thing in our existing collection
                     if (thingtypes.ContainsKey(actor.DoomEdNum))
                     {
-                        // Update the thing
-                        thingtypes[actor.DoomEdNum].ModifyByDecorateActor(actor);
+                        // Update the thing, unless a DEHACKED patch moved another class onto its number
+                        ThingTypeInfo existing = thingtypes[actor.DoomEdNum];
+                        if (!existing.DehackedMoved || string.Equals(existing.ClassName, actor.ClassName, StringComparison.OrdinalIgnoreCase))
+                            existing.ModifyByDecorateActor(actor);
                     }
                     else
                     {
@@ -2241,6 +2243,10 @@ namespace CodeImp.DoomBuilder.Data
                 List<int> toremove = new List<int>();
                 foreach (KeyValuePair<int, string> group in doomednumsoverride)
                 {
+                    // A DEHACKED move wins over MAPINFO, as the engines' class numbers do
+                    if (thingtypes.ContainsKey(group.Key) && thingtypes[group.Key].DehackedMoved)
+                        continue;
+
                     // Remove thing from the list?
                     if (group.Value == "none")
                     {
@@ -2370,6 +2376,11 @@ namespace CodeImp.DoomBuilder.Data
 		{
 			int numaddthings = 0;
 
+			// A patch thing spawns as its base thing's class, read from the numbers before any patch applies
+			Dictionary<int, string> classbyednum = new Dictionary<int, string>(thingtypes.Count);
+			foreach(KeyValuePair<int, ThingTypeInfo> kvp in thingtypes) classbyednum[kvp.Key] = kvp.Value.ClassName;
+			Dictionary<int, PatchedThingClass> patchedclasses = DehackedData.PatchedThingClasses(General.Map.Config.DehackedData?.Things.Values, dehacked.Things, classbyednum);
+
 			foreach(DehackedThing t in dehacked.Things)
 			{
 				if (!t.HasDoomEdNum)
@@ -2378,6 +2389,7 @@ namespace CodeImp.DoomBuilder.Data
 				DecorateCategoryInfo dci = GetCategoryInfo(t, thingcategories);
 				ThingCategory cat = GetThingCategory(null, thingcategories, dci);
 				ThingTypeInfo tti = new ThingTypeInfo(cat, t);
+				patchedclasses.TryGetValue(t.DoomEdNum, out PatchedThingClass pc);
 
 				if (!thingtypes.ContainsKey(t.DoomEdNum))
 				{
@@ -2401,7 +2413,9 @@ namespace CodeImp.DoomBuilder.Data
 					}
 				}
 
-				numaddthings++;				
+				if(pc.ClassName != null) thingtypes[t.DoomEdNum].SetDehackedClass(pc.ClassName, pc.Moved);
+
+				numaddthings++;
 			}
 
 			return numaddthings;
@@ -2630,15 +2644,20 @@ namespace CodeImp.DoomBuilder.Data
 			if(string.IsNullOrEmpty(General.Map.Config.DecorateGames)) return actors;
 
 			//read our new shiny ClassNames for default game things
-			foreach(KeyValuePair<int, ThingTypeInfo> ti in thingtypes) 
+			foreach(KeyValuePair<int, ThingTypeInfo> ti in thingtypes)
 			{
-				if(!string.IsNullOrEmpty(ti.Value.ClassName))
+				if(!string.IsNullOrEmpty(ti.Value.ClassName) && !ti.Value.DehackedMoved)
 				{
 					if(actors.ContainsKey(ti.Value.ClassName) && actors[ti.Value.ClassName] != ti.Key)
 						General.ErrorLogger.Add(ErrorType.Warning, "Actor \"" + ti.Value.ClassName + "\" has several editor numbers (" + actors[ti.Value.ClassName] + " and " + ti.Key + "). Only the last one will be used.");
 					actors[ti.Value.ClassName] = ti.Key;
 				}
 			}
+
+			// A thing a DEHACKED patch moved keeps its class's home number when one exists
+			foreach(KeyValuePair<int, ThingTypeInfo> ti in thingtypes)
+				if(!string.IsNullOrEmpty(ti.Value.ClassName) && ti.Value.DehackedMoved && !actors.ContainsKey(ti.Value.ClassName))
+					actors[ti.Value.ClassName] = ti.Key;
 
 			if(actors.Count == 0) 
 				General.ErrorLogger.Add(ErrorType.Warning, "Unable to find any DECORATE actor definitions!");

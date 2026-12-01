@@ -107,7 +107,10 @@ namespace CodeImp.DoomBuilder.Config
 
         // [ZZ] optional thing is a thing that can have nonexistent sprite. this is currently only used for Skulltag things.
         private bool optional;
-		
+
+		// A DEHACKED patch moved another thing onto this number; later actor and MAPINFO steps leave it alone
+		private bool dehackedmoved;
+
 		#endregion
 
 		#region ================== Properties
@@ -142,6 +145,7 @@ namespace CodeImp.DoomBuilder.Config
 		public bool XYBillboard { get { return xybillboard; } } //mxd
 		public SizeF SpriteScale { get { return spritescale; } }
 		public string ClassName { get { return classname; } } //mxd. Need this to add model overrides for things defined in configs
+		internal bool DehackedMoved { get { return dehackedmoved; } }
 		public string LightName { get { return lightname; } } //mxd
 		public Dictionary<string, string> FlagsRename { get { return flagsrename.ContainsKey(General.Map.Config.FormatInterface) ? flagsrename[General.Map.Config.FormatInterface] : null ; } } //mxd
 
@@ -725,6 +729,13 @@ namespace CodeImp.DoomBuilder.Config
 				color = thing.Color;
 
 			spriteframe = new[] { new SpriteFrameInfo { Sprite = sprite, SpriteLongName = Lump.MakeLongName(sprite, true) } };
+		}
+
+		// Sets the class a DEHACKED patch thing spawns as here; the actor stays as it is (unset at patch time)
+		internal void SetDehackedClass(string classname, bool moved)
+		{
+			this.classname = classname ?? string.Empty;
+			dehackedmoved = moved;
 		}
 
 		/// <summary>

@@ -155,6 +155,43 @@ namespace CodeImp.DoomBuilder.Dehacked
 			return new DehackedFrame(frameid, props);
 		}
 
+		// Per destination doomednum, the class each patch thing spawns as: its base thing's class at the base's config number
+		internal static Dictionary<int, PatchedThingClass> PatchedThingClasses(IEnumerable<DehackedThing> configthings, IEnumerable<DehackedThing> patches, IReadOnlyDictionary<int, string> classbyednum)
+		{
+			Dictionary<int, PatchedThingClass> result = new Dictionary<int, PatchedThingClass>();
+			if(configthings == null || patches == null) return result;
+
+			Dictionary<int, DehackedThing> bynumber = new Dictionary<int, DehackedThing>();
+			foreach(DehackedThing t in configthings) bynumber[t.Number] = t;
+
+			foreach(DehackedThing p in patches)
+			{
+				if(!p.HasDoomEdNum) continue;
+
+				int baseednum = -1;
+				bool hasbase = bynumber.TryGetValue(p.Number, out DehackedThing b) && b.Props.TryGetValue("id #", out string id) && int.TryParse(id, out baseednum);
+				string classname = string.Empty;
+				if(hasbase && classbyednum != null && classbyednum.TryGetValue(baseednum, out string c) && c != null) classname = c;
+
+				result[p.DoomEdNum] = new PatchedThingClass(classname, !hasbase || p.DoomEdNum != baseednum);
+			}
+
+			return result;
+		}
+
 		#endregion
+	}
+
+	// The class a patch thing spawns as at its doomednum, and whether the patch moved it there
+	internal struct PatchedThingClass
+	{
+		public readonly string ClassName;
+		public readonly bool Moved;
+
+		public PatchedThingClass(string classname, bool moved)
+		{
+			ClassName = classname;
+			Moved = moved;
+		}
 	}
 }
