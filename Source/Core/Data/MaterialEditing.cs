@@ -20,15 +20,16 @@ namespace CodeImp.DoomBuilder.Data
 
 		internal int Count { get { return files.Count; } }
 
+		// Virtual files are never mapped: every new buffer shares its id with older ones, whose file it would overwrite
 		internal string GetFile(MaterialSourceId id)
 		{
 			string file;
-			return files.TryGetValue(id, out file) ? file : null;
+			return !id.IsVirtual && files.TryGetValue(id, out file) ? file : null;
 		}
 
 		internal void SetFile(MaterialSourceId id, string file)
 		{
-			if(string.IsNullOrEmpty(file)) files.Remove(id);
+			if(string.IsNullOrEmpty(file) || id.IsVirtual) files.Remove(id);
 			else files[id] = file;
 		}
 
@@ -44,7 +45,7 @@ namespace CodeImp.DoomBuilder.Data
 				string location = fields["location"] as string, path = fields["path"] as string, file = fields["file"] as string;
 				int lump = fields["lump"] is int ? (int)fields["lump"] : -1;
 				if(!string.IsNullOrEmpty(location) && !string.IsNullOrEmpty(path) && !string.IsNullOrEmpty(file))
-					settings.files[new MaterialSourceId(location, path, lump)] = file;
+					settings.SetFile(new MaterialSourceId(location, path, lump), file);
 			}
 			return settings;
 		}
@@ -100,6 +101,9 @@ namespace CodeImp.DoomBuilder.Data
 
 		internal void MarkSaved(string file) { SavedFile = file; }
 
+		// Where Save writes without asking: this tab's own last save for a virtual file, else the map's mapping
+		internal string SaveTarget(MaterialEditMapSettings settings) { return Id.IsVirtual ? SavedFile : settings.GetFile(Id); }
+
 		// After Reload Resources: picks up the file's new loaded text, or turns the edit virtual when the file is gone.
 		// Returns true when it turned virtual.
 		internal bool Rebind(Func<MaterialSourceId, string> loadtext)
@@ -134,8 +138,9 @@ namespace CodeImp.DoomBuilder.Data
 		// Whether an error item's file (reader location, path, lump) is this edit's file
 		internal bool Matches(string location, string path, int lumpindex, Func<MaterialSourceId, DataReader> findreader)
 		{
-			if(Id.IsVirtual || lumpindex != Id.LumpIndex || !string.Equals(path, Id.Path, StringComparison.OrdinalIgnoreCase)) return false;
+			if(lumpindex != Id.LumpIndex || !string.Equals(path, Id.Path, StringComparison.OrdinalIgnoreCase)) return false;
 			if(location == Id.Location) return true;
+			if(Id.IsVirtual) return false;
 			DataReader reader = findreader(Id);
 			return reader != null && reader.Location.location == location;
 		}

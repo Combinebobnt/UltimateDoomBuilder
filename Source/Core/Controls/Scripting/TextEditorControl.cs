@@ -315,6 +315,8 @@ namespace ScintillaNET
 				{
 					Lines.Update(textbox.Lines);
 				}
+				// Scintilla raises TextChanged on every edit; the editor tabs' change tracking listens for it
+				OnTextChanged(e);
 			};
 
 			Controls.Add(textbox);

@@ -3499,7 +3499,7 @@ namespace CodeImp.DoomBuilder
 		// Close the script editor
 		// Specify true for the closing parameter when
 		// the window is already in the closing process
-		internal void CloseScriptEditor(bool closing) 
+		internal void CloseScriptEditor(bool closing, bool revertmaterials = false) 
 		{
 			if(scriptwindow != null) 
 			{
@@ -3509,7 +3509,7 @@ namespace CodeImp.DoomBuilder
 					scriptwindow.Editor.WriteOpenFilesToConfiguration();
 
 					// Close now
-					if(!closing) scriptwindow.Close();
+					if(!closing) scriptwindow.Close(revertmaterials);
 				}
 
 				// Done

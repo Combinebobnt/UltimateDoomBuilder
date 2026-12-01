@@ -288,6 +288,29 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void ANewVirtualFileNeverSavesToAnEarlierBuffersFile()
+		{
+			var settings = new MaterialEditMapSettings();
+			var store = new MaterialOverlayStore();
+			var first = new MaterialEditState(store, MaterialSourceId.Virtual("GLDEFS"), MaterialSourceKind.Gldefs, null, "HardwareShader texture A {}");
+			settings.SetFile(first.Id, "/out/new.gld");
+			first.MarkSaved("/out/new.gld");
+			Assert.Equal("/out/new.gld", first.SaveTarget(settings));
+			Assert.Equal(0, settings.Count);
+
+			// A later buffer shares the id but not the save
+			store.Remove(first.Id);
+			var second = new MaterialEditState(store, MaterialSourceId.Virtual("GLDEFS"), MaterialSourceKind.Gldefs, null, "HardwareShader texture B {}");
+			Assert.Null(second.SaveTarget(settings));
+
+			// Nor through a settings file written before virtual files were skipped
+			var cfg = new Configuration(true);
+			var fields = new System.Collections.Specialized.ListDictionary { { "location", second.Id.Location }, { "path", second.Id.Path }, { "lump", -1 }, { "file", "/out/new.gld" } };
+			cfg.WriteSetting("materialedits", new System.Collections.Specialized.ListDictionary { { "edit1", fields } });
+			Assert.Null(second.SaveTarget(MaterialEditMapSettings.Read(cfg)));
+		}
+
+		[Fact]
 		public void SavesNeverTargetALoadedArchiveAndNameTheDirectoryResourceTheyLandIn()
 		{
 			string archive = Path.Combine(directory, "mod.pk3");
@@ -369,6 +392,10 @@ namespace Builder.Tests
 			Assert.True(state.Matches(wad.Location.location, "GLDEFS", 2, _ => wad));
 			Assert.False(state.Matches(wad.Location.location, "GLDEFS", 1, _ => wad));
 			Assert.False(state.Matches("/elsewhere", "GLDEFS", 2, _ => wad));
+
+			var created = new MaterialEditState(new MaterialOverlayStore(), MaterialSourceId.Virtual("GLDEFS"), MaterialSourceKind.Gldefs, null, "x");
+			Assert.True(created.Matches(created.Id.Location, "GLDEFS", -1, _ => throw new InvalidOperationException("virtual files have no reader")));
+			Assert.False(created.Matches("/elsewhere", "GLDEFS", -1, _ => null));
 		}
 
 		[Fact]

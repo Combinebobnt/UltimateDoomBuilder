@@ -30,7 +30,8 @@ namespace CodeImp.DoomBuilder.Windows
 
 		// Closing?
 		private bool appclose;
-		
+		private bool revertmaterialsonclose;
+
 		#endregion
 		
 		#region ================== Properties
@@ -71,7 +72,14 @@ namespace CodeImp.DoomBuilder.Windows
 		// Close the window
 		new public void Close()
 		{
+			Close(false);
+		}
+
+		// The map stays loaded after a map switch, so the material preview reverts there
+		internal void Close(bool revertmaterials)
+		{
 			appclose = true;
+			revertmaterialsonclose = revertmaterials;
 			base.Close();
 		}
 
@@ -147,7 +155,7 @@ namespace CodeImp.DoomBuilder.Windows
 			// Not cancelling? Material edits go with the window; the preview reverts unless the map is closing too
 			if(!e.Cancel)
 			{
-				editor.DropMaterialOverlays(!appclose);
+				editor.DropMaterialOverlays(!appclose || revertmaterialsonclose);
 				editor.OnClose();
 			}
 		}

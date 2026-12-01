@@ -1417,8 +1417,8 @@ namespace CodeImp.DoomBuilder
 			mainwindow.ClearDisplay();
 			mainwindow.RemoveHintsDocker(); //mxd
 
-			//mxd. Close the script editor
-			map.CloseScriptEditor(false);
+			//mxd. Close the script editor; the map data stays, so material previews revert
+			map.CloseScriptEditor(false, true);
 
 			// Let the plugins know
 			plugins.OnMapCloseEnd();

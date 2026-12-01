@@ -748,6 +748,7 @@ namespace CodeImp.DoomBuilder.Controls
 		// This closes a script and returns true when closed
 		private bool CloseScript(ScriptDocumentTab t, bool saveonly)
 		{
+			StopAutoPreview(t);
 			if(t.IsChanged)
 			{
 				// Ask to save
@@ -1134,7 +1135,7 @@ namespace CodeImp.DoomBuilder.Controls
 				if(material != null)
 				{
 					if(!material.IsChanged) continue;
-					if(General.Map.Options.MaterialEdits.GetFile(material.State.Id) == null)
+					if(material.State.SaveTarget(General.Map.Options.MaterialEdits) == null)
 					{
 						skipped++;
 						continue;
@@ -1177,10 +1178,10 @@ namespace CodeImp.DoomBuilder.Controls
 				return false;
 			}
 
-			// Save to same filename
-			t.Save();
+			// Save to same filename. A material tab whose save fails or is cancelled keeps its edits open.
+			bool saved = t.Save();
 
-			return true;
+			return saved || !(t is MaterialSourceDocumentTab);
 		}
 		
 		// A tab is selected

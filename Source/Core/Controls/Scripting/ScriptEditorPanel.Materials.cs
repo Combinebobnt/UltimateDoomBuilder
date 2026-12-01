@@ -179,7 +179,8 @@ namespace CodeImp.DoomBuilder.Controls
 			int line = 0;
 			if(gldefstab != null)
 			{
-				line = gldefstab.LineCount;
+				string text = gldefstab.Editor.Text;
+				line = gldefstab.LineCount - (text.Length == 0 || text.EndsWith("\n") ? 1 : 0);
 				gldefstab.AppendText(gldefs);
 				tabs.SelectedTab = gldefstab;
 			}
@@ -193,7 +194,8 @@ namespace CodeImp.DoomBuilder.Controls
 			MaterialSourceDocumentTab shadertab = OpenMaterialShader(shaderpath, image.Name, kind);
 			var changed = new List<MaterialSourceId> { gldefsid };
 			if(shadertab != null) changed.Insert(0, shadertab.State.Id);
-			ShowPreviewResult(General.Map.Data.PreviewMaterials(changed), shadertab ?? gldefstab);
+			autopreviewtimer.Stop();
+			ShowPreviewResult(SafePreview(() => General.Map.Data.PreviewMaterials(changed)), shadertab ?? gldefstab);
 			UpdateInterface(true);
 		}
 
@@ -209,9 +211,34 @@ namespace CodeImp.DoomBuilder.Controls
 				DisplayStatus(ScriptStatusType.Info, "\"" + tab.Title + "\" has no changes to preview.");
 				return;
 			}
+			ShowPreviewResult(SafePreview(() => General.Map.Data.PreviewMaterials(new[] { tab.State.Id })), tab);
+		}
+
+		// A preview, revert or dialect check; an exception becomes an error in the list instead of reaching a timer or FormClosing
+		private static List<CompilerError> SafePreview(Func<List<CompilerError>> call)
+		{
 			Cursor.Current = Cursors.WaitCursor;
-			ShowPreviewResult(General.Map.Data.PreviewMaterials(new[] { tab.State.Id }), tab);
-			Cursor.Current = Cursors.Default;
+			try
+			{
+				return call();
+			}
+			catch(Exception e)
+			{
+				General.WriteLogLine("Material preview failed: " + e);
+				return new List<CompilerError> { new CompilerError("Preview failed: " + e.GetType().Name + ": " + e.Message) };
+			}
+			finally
+			{
+				Cursor.Current = Cursors.Default;
+			}
+		}
+
+		// Stops a pending auto-preview of a tab about to close
+		private void StopAutoPreview(ScriptDocumentTab tab)
+		{
+			if(autopreviewtab == null || autopreviewtab != tab) return;
+			autopreviewtimer.Stop();
+			autopreviewtab = null;
 		}
 
 		private void ShowPreviewResult(List<CompilerError> errors, MaterialSourceDocumentTab tab)
@@ -243,9 +270,7 @@ namespace CodeImp.DoomBuilder.Controls
 		private void CheckMaterialDialects(MaterialSourceDocumentTab tab)
 		{
 			if(tab.State.Kind != MaterialSourceKind.Shader) return;
-			Cursor.Current = Cursors.WaitCursor;
-			List<CompilerError> errors = General.Map.Data.CheckShaderDialects(tab.State.Id, tab.Editor.Text);
-			Cursor.Current = Cursors.Default;
+			List<CompilerError> errors = SafePreview(() => General.Map.Data.CheckShaderDialects(tab.State.Id, tab.Editor.Text));
 			if(errors.Count > 0)
 			{
 				ShowErrors(errors, false);
@@ -263,7 +288,7 @@ namespace CodeImp.DoomBuilder.Controls
 		{
 			if(tab.State.Id.IsVirtual) return;
 			autopreviewtimer.Stop();
-			List<CompilerError> errors = General.Map.Data.RevertMaterialOverlays(new[] { tab.State.Id });
+			List<CompilerError> errors = SafePreview(() => General.Map.Data.RevertMaterialOverlays(new[] { tab.State.Id }));
 			tab.ShowLoadedText();
 			if(errors.Count > 0) ShowErrors(errors, false);
 			else ClearErrors();
@@ -277,7 +302,7 @@ namespace CodeImp.DoomBuilder.Controls
 		{
 			List<MaterialSourceId> list = ids.ToList();
 			if(list.Count == 0 || General.Map == null || General.Map.Data == null) return;
-			List<CompilerError> errors = General.Map.Data.RevertMaterialOverlays(list);
+			List<CompilerError> errors = SafePreview(() => General.Map.Data.RevertMaterialOverlays(list));
 			foreach(CompilerError error in errors) General.ErrorLogger.Add(ErrorType.Warning, error.description);
 			General.Interface.RedrawDisplay();
 		}
@@ -299,7 +324,7 @@ namespace CodeImp.DoomBuilder.Controls
 		internal bool SaveMaterialTab(MaterialSourceDocumentTab tab, bool forcepicker)
 		{
 			MaterialSourceId id = tab.State.Id;
-			string file = forcepicker ? null : General.Map.Options.MaterialEdits.GetFile(id);
+			string file = forcepicker ? null : tab.State.SaveTarget(General.Map.Options.MaterialEdits);
 			if(file == null)
 			{
 				savefile.Filter = (tab.State.Kind == MaterialSourceKind.Shader ? "Hardware shaders|*.fp;*.glsl;*.txt" : "GLDEFS|*.txt;*.gl;*.gld;*.lmp")
@@ -323,7 +348,7 @@ namespace CodeImp.DoomBuilder.Controls
 			if(directory != null && !directorywritesallowed.Contains(fullpath))
 			{
 				if(General.ShowWarningMessage("\"" + file + "\" is inside the loaded resource \"" + directory + "\", which the editor otherwise treats as read-only. "
-					+ "The loaded copy changes only at the next Reload Resources. Save there anyway?", MessageBoxButtons.YesNo) != DialogResult.Yes)
+					+ "The editor reads the saved file from then on, like any edit made outside it. Save there anyway?", MessageBoxButtons.YesNo) != DialogResult.Yes)
 					return false;
 				directorywritesallowed.Add(fullpath);
 			}
@@ -352,11 +377,28 @@ namespace CodeImp.DoomBuilder.Controls
 		// After Reload Resources: each tab follows its file into the new readers, or keeps its text as a virtual file
 		internal void OnResourcesReloaded()
 		{
+			var moved = new List<MaterialSourceId>();
 			foreach(MaterialSourceDocumentTab tab in MaterialTabs.ToList())
 			{
 				if(tab.State.Rebind(General.Map.Data.LoadMaterialSourceText))
+				{
+					moved.Add(tab.State.Id);
 					DisplayStatus(ScriptStatusType.Warning, "\"" + Path.GetFileName(tab.State.Id.Path) + "\" is no longer in the loaded resources; its text is kept as an unsaved file.");
+				}
+				else if(!tab.State.HasOverlay)
+				{
+					// Unedited: show the file as reloaded, so a later edit doesn't carry the old text
+					tab.ShowLoadedText();
+				}
 				tab.UpdateLabels();
+			}
+
+			// The reload ran before the vanished files moved to their virtual ids, so neither version is on screen yet
+			if(moved.Count > 0)
+			{
+				List<CompilerError> errors = SafePreview(() => General.Map.Data.PreviewMaterials(moved));
+				foreach(CompilerError error in errors) General.ErrorLogger.Add(ErrorType.Warning, error.description);
+				General.Interface.RedrawDisplay();
 			}
 		}
 
