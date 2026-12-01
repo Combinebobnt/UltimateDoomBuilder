@@ -61,6 +61,7 @@ namespace CodeImp.DoomBuilder.Windows
 		#region ================== Properties
 
 		public bool ReloadResources { get { return reloadresources; } }
+		public bool ExitAfterImport { get; private set; }
 
 		#endregion
 
@@ -77,6 +78,14 @@ namespace CodeImp.DoomBuilder.Windows
 			toolbar_macros = new CheckBox { AutoSize = true, Name = "toolbar_macros", Text = "Macros", UseVisualStyleBackColor = true };
 			toolbar_macros.Location = new Point(toolbar_gzdoom.Right + 16, toolbar_gzdoom.Top);
 			groupBox5.Controls.Add(toolbar_macros);
+
+			// Settings transfer, bottom left across from OK and Cancel
+			Button exportsettings = CreateTransferButton("exportsettings", "E&xport Settings...", tabs.Left);
+			Button importsettings = CreateTransferButton("importsettings", "&Import Settings...", exportsettings.Right + 6);
+			exportsettings.Click += exportsettings_Click;
+			importsettings.Click += importsettings_Click;
+			toolTip1.SetToolTip(exportsettings, "Saves your settings to a file. Changes not yet applied with OK are not included.");
+			toolTip1.SetToolTip(importsettings, "Loads settings from a file. They take effect the next time the editor starts.");
 
 			// Interface
 			imagebrightness.Value = General.Settings.ImageBrightness;
@@ -542,6 +551,28 @@ namespace CodeImp.DoomBuilder.Windows
 			// Close
 			this.DialogResult = DialogResult.Cancel;
 			this.Close();
+		}
+
+		private Button CreateTransferButton(string name, string text, int left)
+		{
+			Button button = new Button { Name = name, Text = text, AutoSize = true, MinimumSize = apply.Size, UseVisualStyleBackColor = true,
+				Anchor = AnchorStyles.Bottom | AnchorStyles.Left, Enabled = !General.NoSettings };
+			button.Location = new Point(left, apply.Top);
+			Controls.Add(button);
+			return button;
+		}
+
+		private void exportsettings_Click(object sender, EventArgs e)
+		{
+			General.MainWindow.RunSettingsExport(this);
+		}
+
+		// Closing the editor drops any unapplied changes here, as Cancel would
+		private void importsettings_Click(object sender, EventArgs e)
+		{
+			if(!General.MainWindow.RunSettingsImport(this)) return;
+			ExitAfterImport = true;
+			cancel_Click(sender, e);
 		}
 
 		#endregion

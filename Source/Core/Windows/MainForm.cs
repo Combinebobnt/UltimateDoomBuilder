@@ -3867,8 +3867,6 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			MirrorDropDownItems(buttontest, itemtestoptions);
 			if(General.Map == null) itemtestoptions.Visible = false;
-			itemexportsettings.Enabled = !General.NoSettings;
-			itemimportsettings.Enabled = !General.NoSettings;
 			itemeditmaterial.Enabled = General.Map != null && General.Editing.Mode is VisualModes.VisualMode;
 		}
 
@@ -3952,6 +3950,12 @@ namespace CodeImp.DoomBuilder.Windows
 		[BeginAction("exportsettings")]
 		internal void ExportSettings()
 		{
+			RunSettingsExport(this);
+		}
+
+		// Preferences runs this with itself as the owner, so its dialogs stay on top of it
+		internal void RunSettingsExport(IWin32Window owner)
+		{
 			if(General.NoSettings) return;
 
 			// So the file holds what is live now
@@ -3960,7 +3964,7 @@ namespace CodeImp.DoomBuilder.Windows
 			List<SettingsGroup> groups;
 			using(SettingsTransferForm form = new SettingsTransferForm(General.Settings.Config))
 			{
-				if(form.ShowDialog(this) != DialogResult.OK) return;
+				if(form.ShowDialog(owner) != DialogResult.OK) return;
 				groups = form.SelectedGroups;
 			}
 
@@ -3972,7 +3976,7 @@ namespace CodeImp.DoomBuilder.Windows
 				dialog.AddExtension = true;
 				dialog.OverwritePrompt = true;
 				dialog.FileName = "UDBuilder-settings." + SettingsTransfer.FILE_EXTENSION;
-				if(NativeFileDialogs.Show(dialog, this) != DialogResult.OK) return;
+				if(NativeFileDialogs.Show(dialog, owner) != DialogResult.OK) return;
 
 				try
 				{
@@ -3992,14 +3996,20 @@ namespace CodeImp.DoomBuilder.Windows
 		[BeginAction("importsettings")]
 		internal void ImportSettings()
 		{
-			if(General.NoSettings) return;
+			if(RunSettingsImport(this)) General.Exit(true);
+		}
+
+		// True when the user chose to close the editor now so the import applies
+		internal bool RunSettingsImport(IWin32Window owner)
+		{
+			if(General.NoSettings) return false;
 
 			string path;
 			using(OpenFileDialog dialog = new OpenFileDialog())
 			{
 				dialog.Title = "Import Settings";
 				dialog.Filter = "Settings files (*." + SettingsTransfer.FILE_EXTENSION + ";*.cfg)|*." + SettingsTransfer.FILE_EXTENSION + ";*.cfg|All files (*.*)|*.*";
-				if(NativeFileDialogs.Show(dialog, this) != DialogResult.OK) return;
+				if(NativeFileDialogs.Show(dialog, owner) != DialogResult.OK) return false;
 				path = dialog.FileName;
 			}
 
@@ -4009,13 +4019,13 @@ namespace CodeImp.DoomBuilder.Windows
 				if(!source.LoadConfiguration(path, true))
 				{
 					General.ShowErrorMessage("Error in \"" + path + "\" near line " + source.ErrorLine + ": " + source.ErrorDescription, MessageBoxButtons.OK);
-					return;
+					return false;
 				}
 			}
 			catch(Exception e) when (e is IOException || e is UnauthorizedAccessException)
 			{
 				General.ShowErrorMessage("Could not read \"" + path + "\":\n" + e.Message, MessageBoxButtons.OK);
-				return;
+				return false;
 			}
 
 			SettingsFileInfo info = SettingsTransfer.ReadHeader(source);
@@ -4024,13 +4034,13 @@ namespace CodeImp.DoomBuilder.Windows
 			if(error != null)
 			{
 				General.ShowWarningMessage(error, MessageBoxButtons.OK);
-				return;
+				return false;
 			}
 
 			List<string> units;
 			using(SettingsTransferForm form = new SettingsTransferForm(source, info))
 			{
-				if(form.ShowDialog(this) != DialogResult.OK) return;
+				if(form.ShowDialog(owner) != DialogResult.OK) return false;
 				units = form.SelectedUnits;
 			}
 
@@ -4040,7 +4050,7 @@ namespace CodeImp.DoomBuilder.Windows
 			{
 				using(SettingsPathRemapForm form = new SettingsPathRemapForm(missing, info.HomePath))
 				{
-					if(form.ShowDialog(this) != DialogResult.OK) return;
+					if(form.ShowDialog(owner) != DialogResult.OK) return false;
 					form.Apply(pending);
 				}
 			}
@@ -4053,14 +4063,14 @@ namespace CodeImp.DoomBuilder.Windows
 			catch(Exception e) when (e is IOException || e is UnauthorizedAccessException)
 			{
 				General.ShowErrorMessage("Could not save the import to \"" + pendingfile + "\":\n" + e.Message, MessageBoxButtons.OK);
-				return;
+				return false;
 			}
 			General.WriteLogLine("Settings import from \"" + path + "\" queued for the next startup");
 
-			DialogResult answer = MessageBox.Show(this, "The settings will be applied the next time Ultimate Doom Builder starts. "
+			DialogResult answer = MessageBox.Show(owner, "The settings will be applied the next time Ultimate Doom Builder starts. "
 				+ "Settings you change before then are overwritten by the import where they overlap.\n\nClose Ultimate Doom Builder now?",
 				"Import Settings", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-			if(answer == DialogResult.Yes) General.Exit(true);
+			return answer == DialogResult.Yes;
 		}
 
 		// Preferences action
@@ -4110,7 +4120,9 @@ namespace CodeImp.DoomBuilder.Windows
 			}
 
 			// Done
+			bool exitafterimport = prefform.ExitAfterImport;
 			prefform.Dispose();
+			if(exitafterimport) General.Exit(true);
 		}
 
 		//mxd
