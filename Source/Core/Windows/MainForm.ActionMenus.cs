@@ -97,26 +97,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 		#region ================== Visual mode cursor
 
-		// Visual mode holds the mouse; freeing it is one more break level, so alt-tab still balances
-		private bool visualcursorfree;
-
-		public bool VisualCursorFree { get { return visualcursorfree; } }
-
-		[BeginAction("togglevisualcursor")]
-		internal void ToggleVisualCursor()
-		{
-			if(!mouseexclusive) return;
-			visualcursorfree = !visualcursorfree;
-			if(visualcursorfree)
-			{
-				BreakExclusiveMouseInput();
-				DisplayStatus(StatusType.Action, "Mouse cursor freed. Click the 3D view to take it back.");
-			}
-			else
-			{
-				ResumeExclusiveMouseInput();
-			}
-		}
+		public bool VisualCursorFree { get { return General.Editing?.Mode is VisualMode vm && vm.CursorUnlocked; } }
 
 		#endregion
 

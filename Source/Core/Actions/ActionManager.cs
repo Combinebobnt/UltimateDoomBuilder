@@ -97,6 +97,9 @@ namespace CodeImp.DoomBuilder.Actions
             begunactions = new HashSet<Action>();
             categories = new SortedDictionary<string, string>();
 
+            // Before any action reads its keys
+            MigrateRenamedShortcuts(General.Settings.Config);
+
             // Load all actions in this assembly
             LoadActions(General.ThisAssembly);
 
@@ -423,6 +426,32 @@ namespace CodeImp.DoomBuilder.Actions
             {
                 // Write to configuration
                 WriteKeys(General.Settings.Config, a.Value);
+            }
+        }
+
+        // Old action name -> its replacement. The old key wins: it only exists in a pre-rename config or export
+        internal static readonly KeyValuePair<string, string>[] RenamedActions = {
+            new KeyValuePair<string, string>("builder_togglevisualcursor", "builder_unlockcursor"),
+        };
+
+        internal static void MigrateRenamedShortcuts(Configuration cfg)
+        {
+            foreach (KeyValuePair<string, string> r in RenamedActions)
+            {
+                if (!cfg.SettingExists("shortcuts." + r.Key)) continue;
+                cfg.WriteSetting("shortcuts." + r.Value, cfg.ReadSetting("shortcuts." + r.Key, 0));
+                cfg.DeleteSetting("shortcuts." + r.Key);
+
+                // The alternate moves as a pair with the primary, so a missing old one clears the new one
+                if (cfg.SettingExists("shortcutsalt." + r.Key))
+                {
+                    cfg.WriteSetting("shortcutsalt." + r.Value, cfg.ReadSetting("shortcutsalt." + r.Key, 0));
+                    cfg.DeleteSetting("shortcutsalt." + r.Key);
+                }
+                else if (cfg.SettingExists("shortcutsalt." + r.Value))
+                {
+                    cfg.DeleteSetting("shortcutsalt." + r.Value);
+                }
             }
         }
 

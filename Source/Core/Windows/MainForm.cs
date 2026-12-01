@@ -1304,13 +1304,6 @@ namespace CodeImp.DoomBuilder.Windows
 				case MouseButtons.XButton2: key = (int)Keys.XButton2; break;
 			}
 			
-			// A click back in the view only recaptures a freed visual-mode cursor
-			if(visualcursorfree)
-			{
-				ToggleVisualCursor();
-				return;
-			}
-
 			// Invoke any actions associated with this key
 			General.Actions.KeyPressed(key | mod);
 			
@@ -1436,10 +1429,9 @@ namespace CodeImp.DoomBuilder.Windows
 			{
 				General.WriteLogLine("Starting exclusive mouse input mode...");
 				
-				// Start special input device
-				StartMouseExclusive();
+				// Inside a break (e.g. a held cursor unlock released as a dialog opens) the last resume captures
 				mouseexclusive = true;
-				mouseexclusivebreaklevel = 0;
+				if(mouseexclusivebreaklevel == 0) StartMouseExclusive();
 			}
 		}
 		
@@ -1454,41 +1446,30 @@ namespace CodeImp.DoomBuilder.Windows
 				// Stop special input device
 				StopMouseExclusive();
 				mouseexclusive = false;
-				mouseexclusivebreaklevel = 0;
-				visualcursorfree = false;
 			}
 		}
 
-		// This temporarely breaks exclusive mode and counts the break level
+		// This temporarely breaks exclusive mode and counts the break level, also while not exclusive
 		public void BreakExclusiveMouseInput()
 		{
-			// Only when in exclusive mode
-			if(mouseexclusive)
-			{
-				// Stop special input device
-				StopMouseExclusive();
-				
-				// Count the break level
-				mouseexclusivebreaklevel++;
-			}
+			// Stop special input device
+			if(mouseexclusive) StopMouseExclusive();
+
+			// Count the break level
+			mouseexclusivebreaklevel++;
 		}
 
 		// This resumes exclusive mode from a break when all breaks have been called to resume
 		public void ResumeExclusiveMouseInput()
 		{
-			// Only when in exclusive mode
-			if(mouseexclusive && (mouseexclusivebreaklevel > 0))
+			// An unpaired resume (a dialog that never deactivated us) stays a no-op at level 0
+			if(mouseexclusivebreaklevel > 0)
 			{
 				// Decrease break level
 				mouseexclusivebreaklevel--;
 
 				// All break levels resumed? Then lock the mouse again.
-				if(mouseexclusivebreaklevel == 0)
-				{
-					// An unpaired resume (a dialog that never deactivated us) can use up the free-cursor level
-					visualcursorfree = false;
-					StartMouseExclusive();
-				}
+				if(mouseexclusive && mouseexclusivebreaklevel == 0) StartMouseExclusive();
 			}
 		}
 

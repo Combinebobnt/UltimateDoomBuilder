@@ -35,7 +35,7 @@ namespace CodeImp.DoomBuilder.Macros
 			"builder_scrollwest", "builder_scrolleast", "builder_scrollnorth", "builder_scrollsouth",
 			"builder_pan_view", "builder_zoomin", "builder_zoomout", "builder_centerinscreen",
 			"builder_centeroncoordinates", "builder_moveforward", "builder_movebackward", "builder_moveleft",
-			"builder_moveright", "builder_moveup", "builder_movedown", "builder_orbit",
+			"builder_moveright", "builder_moveup", "builder_movedown", "builder_orbit", "builder_unlockcursor",
 			"builder_movecameratocursor", "buildermodes_classicpaintselect", "buildermodes_visualpaintselect",
 			"buildermodes_drawpoint", "buildermodes_removepoint", "buildermodes_removefirstpoint",
 			"buildermodes_finishdraw", "buildermodes_lookthroughthing",

@@ -295,10 +295,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			PairWithMenu(buttonrotateselection90cw, transform, MenuSection.EditGeometry);
 		}
 
-		// Visual mode's actions; reachable once Free Mouse Cursor lets go of the mouse
+		// Visual mode's actions; reachable once Unlock Cursor lets go of the mouse
 		private static ToolStripMenuItem CreateVisualMenu()
 		{
-			ToolStripMenuItem freecursor = ActionItem("&Free Mouse Cursor", "builder_togglevisualcursor");
+			ToolStripMenuItem freecursor = ActionItem("&Unlock Cursor", "builder_unlockcursor");
 
 			ToolStripMenuItem offsets = Submenu("Texture &Offsets",
 				ActionItem("Move Left by 1", "movetextureleft"),

@@ -119,6 +119,7 @@ namespace CodeImp.DoomBuilder.VisualModes
 		public Dictionary<Sector, List<VisualSlope>> SidedefSlopeHandles { get { return sidedefslopehandles; } }
 		public Dictionary<Sector, List<VisualSlope>> VertexSlopeHandles { get { return vertexslopehandles; } }
 		public HashSet<VisualSlope> UsedSlopeHandles { get { return usedslopehandles; } }
+		public bool CursorUnlocked { get { return cursorunlocked; } }
 
 		public Vector3D PickingDir =>
 			cursorunlocked && mouseworlddir.IsFinite() ?

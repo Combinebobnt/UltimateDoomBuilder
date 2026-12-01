@@ -3713,7 +3713,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			switch(PaletteKeyAction(General.Interface.QuickMenuShown, General.Interface.VisualCursorFree))
 			{
 				case PaletteKey.Free: FocusQuickMenu(); return;
-				case PaletteKey.Resume: General.Actions.InvokeAction("builder_togglevisualcursor"); return;
+				case PaletteKey.Resume: General.Actions.InvokeAction("builder_unlockcursor"); return;
 			}
 			PreAction(UndoGroup.None);
 			try
@@ -3735,7 +3735,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		internal void FocusQuickMenu()
 		{
 			if(!General.Interface.QuickMenuShown) return;
-			if(!General.Interface.VisualCursorFree) General.Actions.InvokeAction("builder_togglevisualcursor");
+			if(!General.Interface.VisualCursorFree) General.Actions.InvokeAction("builder_unlockcursor");
 			if(!General.Interface.VisualCursorFree) return;
 			Cursor.Position = BuilderPlug.Me.TextureStripCursorTarget;
 			General.Interface.DisplayStatus(StatusType.Action, "Cursor on the quick menu. Click an entry, or press Escape or the palette key to take the mouse back.");
@@ -3758,7 +3758,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			finally
 			{
 				PostAction();
-				if(General.Interface.VisualCursorFree) General.Actions.InvokeAction("builder_togglevisualcursor");
+				if(General.Interface.VisualCursorFree) General.Actions.InvokeAction("builder_unlockcursor");
 			}
 		}
 
@@ -3772,10 +3772,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			SetActionResult(actionresult.displaystatus + " Brush set to \"" + pick.Name + "\".");
 		}
 
+		// Picking stays on the crosshair until the pointer really moves, not on the stale (0,0) aim
+		public override void BeginUnlockCursor()
+		{
+			mousepos = new Vector2D(float.NaN, float.NaN);
+			mouseworlddir = new Vector3D(float.NaN, float.NaN, float.NaN);
+			base.BeginUnlockCursor();
+		}
+
 		// Escape takes a freed cursor back into mouse look
 		public override void OnCancel()
 		{
-			if(General.Interface.VisualCursorFree) General.Actions.InvokeAction("builder_togglevisualcursor");
+			if(General.Interface.VisualCursorFree) General.Actions.InvokeAction("builder_unlockcursor");
 			else base.OnCancel();
 		}
 
