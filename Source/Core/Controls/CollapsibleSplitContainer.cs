@@ -316,6 +316,9 @@ namespace CodeImp.DoomBuilder.Controls
 					break;
 
 				case FixedPanel.Panel2:
+					// Store before hiding: Mono moves the splitter to the edge as soon as Panel2 hides
+					int size = (Orientation == Orientation.Vertical ? this.Width : this.Height);
+					if(collapsed) storedsplitterdistance = size - SplitterDistance;
 					Panel2.Visible = !collapsed;
 					if(collapsed)
 					{
@@ -327,16 +330,7 @@ namespace CodeImp.DoomBuilder.Controls
 						Panel2MinSize = storedpanel2minsize;
 					}
 
-					if(Orientation == Orientation.Vertical)
-					{
-						if(collapsed) storedsplitterdistance = this.Width - SplitterDistance;
-						SplitterDistance = (collapsed ? this.Width : Math.Max(0, this.Width - storedsplitterdistance));
-					}
-					else
-					{
-						if(collapsed) storedsplitterdistance = this.Height - SplitterDistance;
-						SplitterDistance = (collapsed ? this.Height : Math.Max(0, this.Height - storedsplitterdistance));
-					}
+					SplitterDistance = (collapsed ? size : Math.Max(0, size - storedsplitterdistance));
 					break;
 			}
 
