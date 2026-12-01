@@ -30,10 +30,15 @@ namespace CodeImp.DoomBuilder.Data
 		// A WAD inside an archive is extracted to a random temp file, so it is keyed by the archive and its path there
 		internal static string LocationOf(TextResourceData data)
 		{
-			WADReader wad = data.Source as WADReader;
+			return data.Source != null ? LocationOf(data.Source) : data.SourceLocation.location;
+		}
+
+		internal static string LocationOf(DataReader reader)
+		{
+			WADReader wad = reader as WADReader;
 			if(wad != null && wad.ParentResource != null && wad.EmbeddedPath != null)
 				return System.IO.Path.Combine(wad.ParentResource.Location.location, wad.EmbeddedPath);
-			return data.SourceLocation.location;
+			return reader.Location.location;
 		}
 
 		internal bool IsVirtual { get { return Location == VirtualLocation; } }

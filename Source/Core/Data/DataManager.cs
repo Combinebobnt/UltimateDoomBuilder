@@ -3099,6 +3099,76 @@ namespace CodeImp.DoomBuilder.Data
 			return virtualid;
 		}
 
+		internal MaterialSourceId MaterialShaderSourceId(string path) { return ShaderSourceId(path); }
+
+		// The reader holding a file: a container or a WAD inside one; null for a virtual or vanished file
+		internal DataReader FindMaterialSourceReader(MaterialSourceId id)
+		{
+			if(id.IsVirtual) return null;
+			foreach(DataReader reader in containers)
+			{
+				if(MaterialSourceId.LocationOf(reader) == id.Location) return reader;
+				var archive = reader as PK3StructuredReader;
+				if(archive == null) continue;
+				foreach(WADReader wad in archive.Wads)
+					if(MaterialSourceId.LocationOf(wad) == id.Location) return wad;
+			}
+			return null;
+		}
+
+		// A file's text as loaded, overlays ignored; null when it is virtual or gone
+		internal string LoadMaterialSourceText(MaterialSourceId id)
+		{
+			DataReader reader = FindMaterialSourceReader(id);
+			if(reader == null || !reader.FileExists(id.Path, id.LumpIndex)) return null;
+			MemoryStream stream = reader.LoadFile(id.Path, id.LumpIndex);
+			if(stream == null) return null;
+			using(var text = new StreamReader(stream)) return text.ReadToEnd();
+		}
+
+		// The merged GLDEFS definition bound to an image; null when it has none yet
+		internal GldefsMaterial GetMaterialDefinition(ImageData image)
+		{
+			GldefsMaterial material;
+			return image != null && materials != null && materials.TryGetValue(image, out material) ? material : null;
+		}
+
+		// Drops overlays and, when one had been previewed, rebuilds the materials from what remains
+		internal List<CompilerError> RevertMaterialOverlays(ICollection<MaterialSourceId> ids)
+		{
+			bool previewed = false;
+			if(materialoverlays != null)
+			{
+				foreach(MaterialSourceId id in ids)
+				{
+					MaterialOverlay overlay = materialoverlays.Get(id);
+					if(overlay == null) continue;
+					previewed |= overlay.LastGood != null;
+					materialoverlays.Remove(id);
+				}
+			}
+			return previewed ? PreviewGldefs(new MaterialSourceId[0]) : new List<CompilerError>();
+		}
+
+		// Compiles shader text under both dialects in scratch slots, as the first material using it would; errors name the dialect
+		internal List<CompilerError> CheckShaderDialects(MaterialSourceId id, string text)
+		{
+			var errors = new List<CompilerError>();
+			string file = id.ToString();
+			GldefsMaterial material = materials.Values.FirstOrDefault(m => !string.IsNullOrEmpty(m.Shader) && ShaderSourceId(m.Shader).Equals(id))
+				?? new GldefsMaterial { Shader = id.Path };
+			foreach(UserShaderDialect dialect in new[] { UserShaderDialect.UZDoom, UserShaderDialect.Zandronum })
+			{
+				MaterialModel model = MaterialModels.DeclaredShaderModel(material, LayerModel(material, dialect), dialect);
+				var staged = new List<KeyValuePair<string, UserShaderProgram>> { new KeyValuePair<string, UserShaderProgram>(null, UserShaderBuilder.Build(material, dialect, text, model)) };
+				var found = new List<CompilerError>();
+				try { CompileStaged(staged, file, found); }
+				finally { if(staged[0].Value.Compiled) ReleaseMaterialSlot(staged[0].Value.Index); }
+				foreach(CompilerError error in found) errors.Add(new CompilerError(dialect + ": " + error.description, error.filename, error.linenumber));
+			}
+			return errors;
+		}
+
 		private void DeclareMaterialPrograms()
 		{
 			UserShaderDialect warpdialect = UserShaderBuilder.WarpDialect(General.Map.Config.MaterialEngineName);

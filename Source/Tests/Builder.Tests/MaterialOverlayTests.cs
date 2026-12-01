@@ -7,6 +7,7 @@ using CodeImp.DoomBuilder.Config;
 using CodeImp.DoomBuilder.Data;
 using CodeImp.DoomBuilder.GZBuilder.Data;
 using CodeImp.DoomBuilder.IO;
+using CodeImp.DoomBuilder.Rendering;
 using CodeImp.DoomBuilder.ZDoom;
 
 namespace Builder.Tests
@@ -250,7 +251,8 @@ namespace Builder.Tests
 
 			var store = new MaterialOverlayStore();
 			PK3Reader first = Open();
-			GldefsParser parser = ParseGldefs(Data(store, first, Assert.Single(first.Wads)));
+			Assert.Single(first.Wads);
+			GldefsParser parser = ParseGldefs(Data(store, first));
 			Assert.False(parser.HasError, parser.ErrorDescription);
 			MaterialSourceId id = Assert.Single(parser.Materials).Sources[0].Id;
 			Assert.Equal(new MaterialSourceId(Path.Combine(archive, "inner.wad"), "GLDEFS", 0), id);
@@ -258,7 +260,134 @@ namespace Builder.Tests
 
 			PK3Reader rebuilt = Open();
 			Assert.NotEqual(first.Wads[0].Location.location, rebuilt.Wads[0].Location.location);
-			Assert.Equal("edited", Assert.Single(ParseGldefs(Data(store, rebuilt, rebuilt.Wads[0])).Materials).Brightmap);
+			DataManager data = Data(store, rebuilt);
+			Assert.Equal("edited", Assert.Single(ParseGldefs(data).Materials).Brightmap);
+			Assert.Same(rebuilt.Wads[0], data.FindMaterialSourceReader(id));
+			Assert.Equal("brightmap texture A { map \"original\" }", data.LoadMaterialSourceText(id));
+		}
+
+		[Fact]
+		public void MaterialEditFilesRoundTripThroughTheMapSettings()
+		{
+			var settings = new MaterialEditMapSettings();
+			var lump = new MaterialSourceId("/res/a.wad", "GLDEFS", 3);
+			var file = new MaterialSourceId("/res/b.pk3", "shaders/x.fp", -1);
+			settings.SetFile(lump, "/out/GLDEFS.txt");
+			settings.SetFile(file, "/out/x.fp");
+			settings.SetFile(MaterialSourceId.Virtual("gone"), null);
+			var cfg = new Configuration(true);
+			settings.Write(cfg);
+			MaterialEditMapSettings read = MaterialEditMapSettings.Read(cfg);
+			Assert.Equal(2, read.Count);
+			Assert.Equal("/out/GLDEFS.txt", read.GetFile(lump));
+			Assert.Equal("/out/x.fp", read.GetFile(file));
+			read.SetFile(lump, null);
+			read.SetFile(file, null);
+			read.Write(cfg);
+			Assert.Equal(0, MaterialEditMapSettings.Read(cfg).Count);
+		}
+
+		[Fact]
+		public void SavesNeverTargetALoadedArchiveAndNameTheDirectoryResourceTheyLandIn()
+		{
+			string archive = Path.Combine(directory, "mod.pk3");
+			string folder = Path.Combine(directory, "res");
+			var resources = new[]
+			{
+				new DataLocation(DataLocation.RESOURCE_PK3, archive, false, false, false, null),
+				new DataLocation(DataLocation.RESOURCE_DIRECTORY, folder, false, false, false, null),
+			};
+			Assert.NotNull(MaterialEditing.SaveRefusal(archive, resources));
+			Assert.NotNull(MaterialEditing.SaveRefusal(Path.Combine(directory, ".", "mod.pk3"), resources));
+			Assert.Null(MaterialEditing.SaveRefusal(Path.Combine(directory, "out.fp"), resources));
+			Assert.Null(MaterialEditing.SaveRefusal(Path.Combine(folder, "shaders", "a.fp"), resources));
+			Assert.Equal(folder, MaterialEditing.DirectoryResourceHolding(Path.Combine(folder, "shaders", "a.fp"), resources));
+			Assert.Null(MaterialEditing.DirectoryResourceHolding(folder + "2/a.fp", resources));
+			Assert.Null(MaterialEditing.DirectoryResourceHolding(Path.Combine(directory, "out.fp"), resources));
+
+			string target = Path.Combine(directory, "out.fp");
+			MaterialEditing.WriteFile(target, "first");
+			MaterialEditing.WriteFile(target, "second");
+			Assert.Equal("second", File.ReadAllText(target));
+			Assert.False(File.Exists(target + ".saving"));
+		}
+
+		[Fact]
+		public void AnEditStateKeepsTheOverlayInStepWithTheEditor()
+		{
+			var store = new MaterialOverlayStore();
+			var id = new MaterialSourceId("/res/mod.pk3", "shaders/a.fp", -1);
+			var state = new MaterialEditState(store, id, MaterialSourceKind.Shader, "loaded");
+			Assert.Equal("loaded", state.Text);
+			state.Edit("loaded");
+			Assert.False(state.HasOverlay);
+			state.Edit("edited");
+			Assert.True(state.HasOverlay);
+			Assert.False(state.HasPreview);
+			Assert.Equal("edited", state.Text);
+			store.Get(id).PromoteCurrent();
+			Assert.True(state.HasPreview);
+			// Back to the loaded text keeps the overlay, so the preview can return to it
+			state.Edit("loaded");
+			Assert.Equal("loaded", store.Get(id).Current);
+
+			var created = new MaterialEditState(store, MaterialSourceId.Virtual("GLDEFS"), MaterialSourceKind.Gldefs, null, "HardwareShader texture A {}");
+			Assert.True(created.HasOverlay);
+			Assert.Equal("HardwareShader texture A {}", created.Text);
+		}
+
+		[Fact]
+		public void AReloadRebindsByIdentityAndTurnsAVanishedFileVirtual()
+		{
+			var store = new MaterialOverlayStore();
+			var id = new MaterialSourceId("/res/mod.pk3", "shaders/a.fp", -1);
+			var state = new MaterialEditState(store, id, MaterialSourceKind.Shader, "old");
+			state.Edit("good");
+			store.Get(id).PromoteCurrent();
+			state.Edit("current");
+
+			Assert.False(state.Rebind(_ => "new on disk"));
+			Assert.Equal(id, state.Id);
+			Assert.Equal("new on disk", state.LoadedText);
+
+			Assert.True(state.Rebind(_ => null));
+			Assert.Equal(MaterialSourceId.Virtual("shaders/a.fp"), state.Id);
+			Assert.Null(state.LoadedText);
+			Assert.Null(store.Get(id));
+			MaterialOverlay moved = store.Get(state.Id);
+			Assert.Equal(("current", "good"), (moved.Current, moved.LastGood));
+			Assert.False(state.Rebind(_ => throw new InvalidOperationException("virtual files are not looked up")));
+		}
+
+		[Fact]
+		public void AnErrorItemMatchesAnEditByItsReaderLocation()
+		{
+			var id = new MaterialSourceId("/res/mod.pk3/inner.wad", "GLDEFS", 2);
+			var state = new MaterialEditState(new MaterialOverlayStore(), id, MaterialSourceKind.Gldefs, "x");
+			var wad = Wad(("GLDEFS", "x"));
+			Assert.True(state.Matches(id.Location, "gldefs", 2, _ => null));
+			Assert.True(state.Matches(wad.Location.location, "GLDEFS", 2, _ => wad));
+			Assert.False(state.Matches(wad.Location.location, "GLDEFS", 1, _ => wad));
+			Assert.False(state.Matches("/elsewhere", "GLDEFS", 2, _ => wad));
+		}
+
+		[Fact]
+		public void NewMaterialsAndThePassthroughNoticeFollowTheDialect()
+		{
+			MaterialEditing.NewMaterial("textures/walls/my wall.png", MaterialTarget.Flat, UserShaderDialect.UZDoom, out string gldefs, out string path, out string shader);
+			Assert.Equal("shaders/my_wall.fp", path);
+			Assert.StartsWith("HardwareShader flat \"textures/walls/my wall.png\"", gldefs);
+			Assert.Contains("Shader \"shaders/my_wall.fp\"", gldefs);
+			Assert.Contains("SetupMaterial", shader);
+			MaterialEditing.NewMaterial("WALL1", MaterialTarget.Sprite, UserShaderDialect.Zandronum, out gldefs, out path, out shader);
+			Assert.StartsWith("HardwareShader sprite \"WALL1\"", gldefs);
+			Assert.Contains("vec4 Process(vec4 color)", shader);
+
+			const string gated = "vec4 Process(vec4 c)\n{\n#ifdef DOOMLIGHTFACTOR\n return c * 2.0;\n#else\n return c;\n#endif\n}";
+			Assert.NotNull(MaterialEditing.PassthroughNotice(gated, UserShaderDialect.UZDoom));
+			Assert.NotNull(MaterialEditing.PassthroughNotice(gated.Replace("#ifdef DOOMLIGHTFACTOR", "#if defined(DOOMLIGHTFACTOR)"), UserShaderDialect.UZDoom));
+			Assert.Null(MaterialEditing.PassthroughNotice(gated, UserShaderDialect.Zandronum));
+			Assert.Null(MaterialEditing.PassthroughNotice("// DOOMLIGHTFACTOR is Zandronum's\nvec4 Process(vec4 c) { return c; }", UserShaderDialect.UZDoom));
 		}
 
 		[Fact]
