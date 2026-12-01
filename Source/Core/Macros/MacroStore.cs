@@ -81,6 +81,14 @@ namespace CodeImp.DoomBuilder.Macros
 
 		#region ================== Load / Save
 
+		// A sub-key of the block that Load reads as a macro
+		internal static bool IsMacroKey(string key)
+		{
+			Match m = KEYPATTERN.Match(key);
+			long n;
+			return m.Success && long.TryParse(m.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out n);
+		}
+
 		// Entries that couldn't be read and were skipped, for the log
 		public List<string> LoadErrors { get { return loaderrors; } }
 		private readonly List<string> loaderrors = new List<string>();

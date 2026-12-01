@@ -1,5 +1,6 @@
 using CodeImp.DoomBuilder.Config;
 using CodeImp.DoomBuilder.IO;
+using CodeImp.DoomBuilder.Macros;
 using System.Collections;
 
 namespace Builder.Tests
@@ -21,6 +22,11 @@ lightmapbaker { path = ""C:\\Tools\\zdray.exe""; cost = 1.5; samples = 8; }
 colors { background = -16777216; vertices = -1; }
 shortcuts { builder_preferences = 123; builder_newmap = 131150; }
 shortcutsalt { builder_newmap = 78; }
+macros
+{
+	m1 { name = ""Fill""; mode = ""SectorsMode""; anymode = false; slot = 1; steps = ""builder_undo*3,builder_redo""; }
+	m2 { name = ""Join""; mode = """"; anymode = true; slot = 0; steps = ""builder_joinsectors""; }
+}
 configurations
 {
 	gzdoom_doomudmf
@@ -121,7 +127,7 @@ mainwindow { positionx = 0; }
 			Assert.Equal(SettingsTransfer.PLATFORM_WINDOWS, info.Platform);
 			Assert.Equal(@"C:\Users\x", info.HomePath);
 			Assert.Equal(@"C:\UDB", info.AppPath);
-			Assert.Equal("preferences,colors,shortcuts,gameconfigs,plugins,windowlayout", export.ReadSetting(SettingsTransfer.HEADER + ".groups", ""));
+			Assert.Equal("preferences,colors,shortcuts,macros,gameconfigs,plugins,windowlayout", export.ReadSetting(SettingsTransfer.HEADER + ".groups", ""));
 		}
 
 		[Fact]
@@ -416,6 +422,220 @@ plugins { mine { x = 1; } }
 			foreach(string unit in units)
 				Assert.Equal(Text(fixture, unit), Text(local, unit));
 			Assert.Equal(Text(fixture, "shortcutsalt.builder_newmap"), Text(local, "shortcutsalt.builder_newmap"));
+		}
+
+		private static MacroStore LoadMacros(Configuration cfg)
+		{
+			MacroStore store = new MacroStore();
+			store.Load(cfg);
+			return store;
+		}
+
+		private static string Names(MacroStore store)
+		{
+			return string.Join(",", store.Macros.ConvertAll(m => m.Name));
+		}
+
+		private static string Slots(MacroStore store)
+		{
+			return string.Join(",", store.Macros.ConvertAll(m => m.Slot.ToString()));
+		}
+
+		private static string Steps(Macro m)
+		{
+			return m.MalformedSteps ?? MacroStore.EncodeSteps(m.Steps);
+		}
+
+		// Imports the listed macro keys of the source into the target; returns the merged count
+		private static int MergeMacros(Configuration target, Configuration source, params string[] keys)
+		{
+			HashSet<string> units = new HashSet<string>();
+			foreach(string k in keys) units.Add("macros." + k);
+			return SettingsTransfer.Merge(target, Pending(source, units));
+		}
+
+		[Fact]
+		public void MacroUnitsAreNamedByTheMacro()
+		{
+			Assert.DoesNotContain(SettingsTransfer.EnumerateUnits(Parse(FIXTURE)), u => u.Path == "macros" || (u.Group != SettingsGroup.Macros && u.Path.StartsWith("macros")));
+
+			List<SettingsUnit> units = SettingsTransfer.EnumerateUnits(Parse(@"
+macros { m2 { name = "" Fill ""; } m10 { steps = ""x""; } m11 { name = ""  ""; } other { name = ""o""; } m3 = 5; mx { name = ""y""; } }
+"));
+			Assert.Equal(new List<string> { "macros.m2", "macros.m10", "macros.m11" }, units.ConvertAll(u => u.Path));
+			Assert.Equal(new List<string> { "Fill", "m10", "m11" }, units.ConvertAll(u => u.Name));
+			Assert.All(units, u => Assert.Equal(SettingsGroup.Macros, u.Group));
+		}
+
+		[Fact]
+		public void MacroImportMergesByNameAcrossKeys()
+		{
+			Configuration local = Parse(@"
+macros
+{
+	m1 { name = ""A""; steps = ""a""; }
+	m2 { name = ""B""; steps = ""b""; }
+	m3 { name = ""fill""; mode = ""LinedefsMode""; slot = 4; steps = ""old""; }
+	m4 { name = ""C""; steps = ""c""; }
+}");
+			Configuration source = Parse(@"macros { m1 { name = ""Fill""; mode = ""SectorsMode""; slot = 6; steps = ""new*2""; } }");
+			Assert.Equal(1, MergeMacros(local, source, "m1"));
+
+			MacroStore merged = LoadMacros(local);
+			Assert.Equal("A,B,Fill,C", Names(merged));
+			Assert.Equal("a,b,new*2,c", string.Join(",", merged.Macros.ConvertAll(Steps)));
+			Assert.Equal("SectorsMode", merged.Macros[2].Mode);
+			Assert.Equal(6, merged.Macros[2].Slot);
+		}
+
+		[Fact]
+		public void NewMacroAppendsAndAnImportedSlotMoves()
+		{
+			Configuration local = Parse(@"macros { m1 { name = ""A""; slot = 3; steps = ""a""; } m2 { name = ""B""; slot = 5; steps = ""b""; } }");
+			Configuration source = Parse(@"macros { m1 { name = ""New""; slot = 3; steps = ""n""; } m2 { name = ""Other""; slot = 0; steps = ""o""; } }");
+			Assert.Equal(2, MergeMacros(local, source, "m1", "m2"));
+
+			MacroStore merged = LoadMacros(local);
+			Assert.Equal("A,B,New,Other", Names(merged));
+			Assert.Equal("0,5,3,0", Slots(merged));
+		}
+
+		[Fact]
+		public void ImportedSlotZeroKeepsTheLocalSlot()
+		{
+			Configuration local = Parse(@"macros { m1 { name = ""Fill""; slot = 4; steps = ""a""; } }");
+			Configuration source = Parse(@"macros { m7 { name = ""FILL""; slot = 0; steps = ""b""; } }");
+			Assert.Equal(1, MergeMacros(local, source, "m7"));
+
+			MacroStore merged = LoadMacros(local);
+			Assert.Equal("FILL", Names(merged));
+			Assert.Equal("4", Slots(merged));
+			Assert.Equal("b", Steps(merged.Macros[0]));
+		}
+
+		[Fact]
+		public void MadeUpMacroNamesNeverReplaceLocalMacros()
+		{
+			// A nameless import would load as "Macro"
+			Configuration local = Parse(@"macros { m1 { name = ""Macro""; steps = ""a""; } m2 { name = ""Fill""; steps = ""f""; } }");
+			Assert.Equal(1, MergeMacros(local, Parse(@"macros { m1 { name = """"; steps = ""x""; } }"), "m1"));
+			MacroStore merged = LoadMacros(local);
+			Assert.Equal("Macro,Fill,Macro (2)", Names(merged));
+			Assert.Equal("a,f,x", string.Join(",", merged.Macros.ConvertAll(Steps)));
+
+			// The second of an in-file duplicate pair would load as "fill (2)"
+			Configuration source = Parse(@"macros { m1 { name = ""Fill""; steps = ""one""; } m2 { name = ""fill""; steps = ""two""; } }");
+			Assert.Equal(2, MergeMacros(local, source, "m1", "m2"));
+			merged = LoadMacros(local);
+			Assert.Equal("Macro,Fill,Macro (2),fill (2)", Names(merged));
+			Assert.Equal("a,one,x,two", string.Join(",", merged.Macros.ConvertAll(Steps)));
+		}
+
+		[Fact]
+		public void LaterImportedMacrosNeverReplaceEarlierOnes()
+		{
+			// "fill" is added as "fill (2)", which the third macro's name then matches
+			Configuration local = Parse(@"macros { m1 { name = ""A""; steps = ""a""; } }");
+			Configuration source = Parse(@"macros { m1 { name = ""Fill""; steps = ""one""; } m2 { name = ""fill""; steps = ""two""; } m3 { name = ""fill (2)""; steps = ""three""; } }");
+			Assert.Equal(3, MergeMacros(local, source, "m1", "m2", "m3"));
+			MacroStore merged = LoadMacros(local);
+			Assert.Equal("A,Fill,fill (2),fill (2) (2)", Names(merged));
+			Assert.Equal("a,one,two,three", string.Join(",", merged.Macros.ConvertAll(Steps)));
+
+			// A nameless macro is added as "Macro", which the next one's name matches
+			local = Parse(@"macros { m1 { name = ""A""; steps = ""a""; } }");
+			source = Parse(@"macros { m1 { name = """"; steps = ""x""; } m2 { name = ""Macro""; steps = ""y""; } }");
+			Assert.Equal(2, MergeMacros(local, source, "m1", "m2"));
+			merged = LoadMacros(local);
+			Assert.Equal("A,Macro,Macro (2)", Names(merged));
+			Assert.Equal("a,x,y", string.Join(",", merged.Macros.ConvertAll(Steps)));
+		}
+
+		[Fact]
+		public void MalformedImportNeverReplacesARunnableMacro()
+		{
+			Configuration local = Parse(@"macros { m1 { name = ""Fill""; steps = ""good""; } }");
+			Configuration source = Parse(@"macros { m1 { name = ""Fill""; steps = ""bad step!""; } m2 { name = ""New""; steps = ""bad step!""; } }");
+			List<string> log = new List<string>();
+			Assert.Equal(1, SettingsTransfer.Merge(local, Pending(source, new HashSet<string> { "macros.m1", "macros.m2" }), log));
+			Assert.Single(log);
+
+			MacroStore merged = LoadMacros(local);
+			Assert.Equal("Fill,New", Names(merged));
+			Assert.Null(merged.Macros[0].MalformedSteps);
+			Assert.Equal("good", Steps(merged.Macros[0]));
+			Assert.Equal("bad step!", merged.Macros[1].MalformedSteps);
+		}
+
+		[Fact]
+		public void NothingMergedLeavesTheMacroBlockUntouched()
+		{
+			string text = @"
+macros { m9 { steps = ""z""; name = ""Z""; } m5 { name = ""Y""; slot = ""x""; } }
+blackbrowsers = true;
+";
+			Configuration local = Parse(text);
+			string before = local.OutputConfiguration();
+
+			// One listed key gone from the pending file, one that doesn't load
+			Configuration source = Parse(@"macros { m1 { name = ""A""; steps = ""a""; } m2 { name = ""B""; slot = ""x""; } }");
+			Configuration pending = Pending(source, new HashSet<string> { "macros.m1", "macros.m2" });
+			pending.DeleteSetting("macros.m1");
+			List<string> log = new List<string>();
+			Assert.Equal(0, SettingsTransfer.Merge(local, pending, log));
+			Assert.Equal(2, log.Count);
+			Assert.Equal(before, local.OutputConfiguration());
+		}
+
+		[Fact]
+		public void UnselectedMacrosStayBehindAndALegacyUnitReplacesWholesale()
+		{
+			Configuration local = Parse(@"macros { m1 { name = ""C""; steps = ""c""; } }");
+			Configuration source = Parse(@"macros { m1 { name = ""A""; steps = ""a""; } m2 { name = ""B""; steps = ""b""; } }");
+			Assert.Equal(1, MergeMacros(local, source, "m2"));
+			Assert.Equal("C,B", Names(LoadMacros(local)));
+
+			// A pending file queued before the Macros group listed the whole block
+			Configuration legacy = Parse(@"
+udbsettingsexport { formatversion = 1; units = ""macros""; }
+macros { m1 { name = ""Z""; steps = ""z""; } }
+");
+			Assert.Equal(1, SettingsTransfer.Merge(local, legacy));
+			Assert.Equal("Z", Names(LoadMacros(local)));
+		}
+
+		[Fact]
+		public void ApplyPendingMergesMacrosIntoTheSettingsFile()
+		{
+			string dir = NewSettingsDir();
+			try
+			{
+				string settings = Path.Combine(dir, SettingsTransfer.SETTINGS_FILE);
+				File.WriteAllText(settings, "blackbrowsers = false;\nmacros { m1 { name = \"Fill\"; slot = 2; steps = \"a\"; } m2 { name = \"Keep\"; steps = \"k\"; } }\n");
+				Configuration source = Parse(@"
+blackbrowsers = true;
+macros
+{
+	m4 { name = ""fill""; slot = 0; steps = ""new""; }
+	m5 { name = ""Added""; slot = 2; steps = ""d""; }
+	m6 { name = ""Keep""; steps = ""bad!""; }
+}");
+				WritePending(dir, Pending(source, new HashSet<string> { "blackbrowsers", "macros.m4", "macros.m5", "macros.m6" }));
+
+				Configuration cfg = new Configuration(settings, true);
+				SettingsImportResult result = SettingsTransfer.ApplyPending(ref cfg, dir);
+				Assert.Equal(SettingsImportState.Applied, result.State);
+				Assert.Equal(3, result.UnitCount);
+
+				Configuration written = new Configuration(settings, true);
+				Assert.True(written.ReadSetting("blackbrowsers", false));
+				MacroStore merged = LoadMacros(written);
+				Assert.Empty(merged.LoadErrors);
+				Assert.Equal("fill,Keep,Added", Names(merged));
+				Assert.Equal("0,0,2", Slots(merged));
+				Assert.Equal("new,k,d", string.Join(",", merged.Macros.ConvertAll(Steps)));
+			}
+			finally { Directory.Delete(dir, true); }
 		}
 	}
 }
