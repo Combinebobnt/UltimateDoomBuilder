@@ -49,6 +49,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.spacing = new CodeImp.DoomBuilder.Controls.ToolStripNumericUpDown();
 			this.densitylabel = new System.Windows.Forms.ToolStripLabel();
 			this.density = new CodeImp.DoomBuilder.Controls.ToolStripNumericUpDown();
+			this.toolStripSeparator4 = new System.Windows.Forms.ToolStripSeparator();
+			this.shapelabel = new System.Windows.Forms.ToolStripLabel();
+			this.shapekind = new System.Windows.Forms.ToolStripComboBox();
+			this.filled = new System.Windows.Forms.ToolStripButton();
 			this.toolStrip1.SuspendLayout();
 			this.SuspendLayout();
 			//
@@ -74,7 +78,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
             this.spacinglabel,
             this.spacing,
             this.densitylabel,
-            this.density});
+            this.density,
+            this.toolStripSeparator4,
+            this.shapelabel,
+            this.shapekind,
+            this.filled});
 			this.toolStrip1.Location = new System.Drawing.Point(0, 0);
 			this.toolStrip1.Name = "toolStrip1";
 			this.toolStrip1.Size = new System.Drawing.Size(1100, 25);
@@ -285,6 +293,35 @@ namespace CodeImp.DoomBuilder.BuilderModes
             0});
 			this.density.ValueChanged += new System.EventHandler(this.ValueChanged);
 			//
+			// toolStripSeparator4
+			//
+			this.toolStripSeparator4.Name = "toolStripSeparator4";
+			this.toolStripSeparator4.Size = new System.Drawing.Size(6, 25);
+			//
+			// shapelabel
+			//
+			this.shapelabel.Name = "shapelabel";
+			this.shapelabel.Size = new System.Drawing.Size(42, 22);
+			this.shapelabel.Text = "Shape:";
+			//
+			// shapekind
+			//
+			this.shapekind.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+			this.shapekind.Name = "shapekind";
+			this.shapekind.Size = new System.Drawing.Size(110, 25);
+			this.shapekind.ToolTipText = "Shape &Kind";
+			this.shapekind.SelectedIndexChanged += new System.EventHandler(this.ValueChanged);
+			//
+			// filled
+			//
+			this.filled.CheckOnClick = true;
+			this.filled.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Text;
+			this.filled.Name = "filled";
+			this.filled.Size = new System.Drawing.Size(40, 22);
+			this.filled.Text = "Fille&d";
+			this.filled.ToolTipText = "Also fill the shape with things, not only its outline";
+			this.filled.CheckedChanged += new System.EventHandler(this.ValueChanged);
+			//
 			// PlaceThingsOptionsPanel
 			//
 			this.AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
@@ -322,5 +359,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private CodeImp.DoomBuilder.Controls.ToolStripNumericUpDown spacing;
 		private System.Windows.Forms.ToolStripLabel densitylabel;
 		private CodeImp.DoomBuilder.Controls.ToolStripNumericUpDown density;
+		private System.Windows.Forms.ToolStripSeparator toolStripSeparator4;
+		private System.Windows.Forms.ToolStripLabel shapelabel;
+		private System.Windows.Forms.ToolStripComboBox shapekind;
+		private System.Windows.Forms.ToolStripButton filled;
 	}
 }

@@ -18,6 +18,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		Void,
 		Line,
 		Thing,
+		Batch,
 	}
 
 	// One reason a thing is stuck: a blocking line or an overlapping blocking thing
@@ -267,5 +268,51 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		}
 
 		#endregion
+	}
+
+	// The things a Line or Shape drag would place so far, which aren't in the map yet: a later one must not
+	// be stuck in an earlier one. Kept by cell of the largest diameter, so a test reads only neighbours.
+	public sealed class PlacementBatch
+	{
+		private readonly double cellsize;
+		private readonly Dictionary<long, List<Thing>> cells = new Dictionary<long, List<Thing>>();
+
+		public PlacementBatch(double maxradius)
+		{
+			cellsize = Math.Max(1.0, maxradius * 2);
+		}
+
+		private long Key(long i, long j)
+		{
+			return (i << 32) ^ (j & 0xFFFFFFFFL);
+		}
+
+		public void Add(Thing t)
+		{
+			long key = Key((long)Math.Floor(t.Position.x / cellsize), (long)Math.Floor(t.Position.y / cellsize));
+			List<Thing> list;
+			if(!cells.TryGetValue(key, out list)) cells[key] = list = new List<Thing>();
+			list.Add(t);
+		}
+
+		// The first earlier thing t is stuck in, under the same rule as things in the map
+		public Thing FindOverlap(Thing t, StuckRules rules)
+		{
+			if(!ThingPlacementCheck.IsTested(rules.GetInfo(t.Type))) return null;
+
+			long ci = (long)Math.Floor(t.Position.x / cellsize), cj = (long)Math.Floor(t.Position.y / cellsize);
+			for(long i = ci - 1; i <= ci + 1; i++)
+				for(long j = cj - 1; j <= cj + 1; j++)
+				{
+					List<Thing> list;
+					if(!cells.TryGetValue(Key(i, j), out list)) continue;
+					foreach(Thing ot in list)
+					{
+						if(rules.GetInfo(ot.Type).Blocking == ThingTypeInfo.THING_BLOCKING_NONE) continue;
+						if(ThingPlacementCheck.FlagsOverlap(t, ot, rules.FlagGroups) && ThingPlacementCheck.ThingsOverlap(t, ot, rules)) return ot;
+					}
+				}
+			return null;
+		}
 	}
 }

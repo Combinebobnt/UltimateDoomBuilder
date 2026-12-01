@@ -200,5 +200,140 @@ namespace Builder.Tests
 				Assert.Empty(off);
 			}
 		}
+
+		private static HashSet<string> Set(IEnumerable<Vector2D> points)
+		{
+			HashSet<string> s = new HashSet<string>();
+			foreach(Vector2D v in points) Assert.True(s.Add(P(v)), "twice: " + P(v));
+			return s;
+		}
+
+		[Fact]
+		public void LineSplitsEvenlyAndNeverUnderTheGap()
+		{
+			List<Vector2D> line = PlacementShapes.Line(new Vector2D(0, 0), new Vector2D(100, 0), 64, 32, 2048);
+			Assert.Equal(new[] { "0,0", "50,0", "100,0" }, line.ConvertAll(P).ToArray());
+
+			// Gaps of 50 would overlap things 64 across, so the row drops a division
+			line = PlacementShapes.Line(new Vector2D(0, 0), new Vector2D(100, 0), 64, 64, 2048);
+			Assert.Equal(new[] { "0,0", "100,0" }, line.ConvertAll(P).ToArray());
+
+			Assert.Equal(1, PlacementShapes.Line(C, C, 64, 32, 2048).Count);
+			foreach(PlacementShape shape in Enum.GetValues(typeof(PlacementShape)))
+				Assert.Equal(1, PlacementShapes.Shape(shape, C, C, true, 64, 32, 2048).Count);
+		}
+
+		[Fact]
+		public void RectangleOutlineAndFillHaveExactPositions()
+		{
+			Vector2D a = new Vector2D(0, 0), b = new Vector2D(256, -128);
+			HashSet<string> outline = Set(PlacementShapes.Shape(PlacementShape.Rectangle, a, b, false, 64, 40, 2048));
+			HashSet<string> expected = new HashSet<string>();
+			for(int x = 0; x <= 256; x += 64) { expected.Add(x + ",0"); expected.Add(x + ",-128"); }
+			expected.Add("0,-64");
+			expected.Add("256,-64");
+			Assert.Equal(12, expected.Count);
+			Assert.True(expected.SetEquals(outline), string.Join(" ", outline));
+
+			HashSet<string> filled = Set(PlacementShapes.Shape(PlacementShape.Rectangle, a, b, true, 64, 40, 2048));
+			expected.UnionWith(new[] { "64,-64", "128,-64", "192,-64" });
+			Assert.True(expected.SetEquals(filled), string.Join(" ", filled));
+		}
+
+		[Fact]
+		public void EllipsePointsAreEvenByArcLength()
+		{
+			Vector2D a = new Vector2D(-300, 40), b = new Vector2D(212, 296);
+			Vector2D c = (a + b) / 2;
+			double rx = 256, ry = 128;
+			List<Vector2D> pts = PlacementShapes.Shape(PlacementShape.Ellipse, a, b, false, 64, 40, 2048);
+			Assert.True(pts.Count > 10, "count " + pts.Count);
+
+			// Arc length between consecutive points, integrated finely over the ellipse's parameter
+			List<double> arcs = new List<double>();
+			for(int k = 0; k < pts.Count; k++)
+			{
+				Vector2D p0 = pts[k], p1 = pts[(k + 1) % pts.Count];
+				double t0 = Math.Atan2((p0.y - c.y) / ry, (p0.x - c.x) / rx);
+				double t1 = Math.Atan2((p1.y - c.y) / ry, (p1.x - c.x) / rx);
+				while(t1 <= t0) t1 += Math.PI * 2;
+				double len = 0;
+				Vector2D prev = p0;
+				for(int i = 1; i <= 2000; i++)
+				{
+					double t = t0 + (t1 - t0) * i / 2000;
+					Vector2D q = new Vector2D(c.x + Math.Cos(t) * rx, c.y + Math.Sin(t) * ry);
+					len += Vector2D.Distance(prev, q);
+					prev = q;
+				}
+				arcs.Add(len);
+			}
+			arcs.Sort();
+			Assert.True(arcs[arcs.Count - 1] - arcs[0] < 1.0, "arcs " + arcs[0] + " to " + arcs[arcs.Count - 1]);
+		}
+
+		[Fact]
+		public void TrianglesHaveTheirCorners()
+		{
+			Vector2D a = new Vector2D(0, 0), b = new Vector2D(256, 192);
+			HashSet<string> tri = Set(PlacementShapes.Shape(PlacementShape.Triangle, a, b, false, 64, 40, 2048));
+			Assert.Contains("0,0", tri);
+			Assert.Contains("256,0", tri);
+			Assert.Contains("128,192", tri);
+
+			HashSet<string> right = Set(PlacementShapes.Shape(PlacementShape.RightTriangle, a, b, false, 64, 40, 2048));
+			Assert.Contains("0,0", right);
+			Assert.Contains("256,0", right);
+			Assert.Contains("0,192", right);
+		}
+
+		[Fact]
+		public void FillKeepsInsideAndADiameterFromTheOutline()
+		{
+			Vector2D a = new Vector2D(10, 20), b = new Vector2D(-500, 400);
+			double diameter = 40;
+			List<string> failures = new List<string>();
+			foreach(PlacementShape shape in Enum.GetValues(typeof(PlacementShape)))
+			{
+				List<Vector2D> outline = PlacementShapes.Shape(shape, a, b, false, 48, diameter, 2048);
+				List<Vector2D> filled = PlacementShapes.Shape(shape, a, b, true, 48, diameter, 2048);
+				Assert.True(filled.Count > outline.Count + 20, shape + " filled " + filled.Count);
+				for(int i = outline.Count; i < filled.Count; i++)
+				{
+					Vector2D p = filled[i];
+					if(p.x > 10 || p.x < -500 || p.y < 20 || p.y > 400) failures.Add(shape + " outside the box " + P(p));
+					foreach(Vector2D q in outline)
+						if(Vector2D.Distance(p, q) < diameter - 1e-6) failures.Add(shape + " " + P(p) + " near " + P(q));
+				}
+			}
+			Assert.Empty(failures);
+		}
+
+		[Fact]
+		public void ShapesStopPastTheLimit()
+		{
+			Vector2D a = new Vector2D(0, 0), b = new Vector2D(8192, 8192);
+			Assert.Equal(2049, PlacementShapes.Shape(PlacementShape.Rectangle, a, b, true, 16, 16, 2048).Count);
+			Assert.Equal(1001, PlacementShapes.Shape(PlacementShape.Ellipse, a, b, false, 16, 16, 1000).Count);
+			Assert.Equal(2049, PlacementShapes.Line(a, new Vector2D(65536, 0), 16, 16, 2048).Count);
+		}
+
+		[Fact]
+		public void ShiftAltMakesSquaresAnd45DegreeShapes()
+		{
+			Vector2D a = new Vector2D(0, 0);
+			Assert.Equal("100,-100", P(PlacementShapes.ConstrainShape(PlacementShape.Rectangle, a, new Vector2D(100, -40))));
+			Assert.Equal("-90,90", P(PlacementShapes.ConstrainShape(PlacementShape.Ellipse, a, new Vector2D(-20, 90))));
+			Assert.Equal("200,100", P(PlacementShapes.ConstrainShape(PlacementShape.Triangle, a, new Vector2D(200, 30))));
+			Assert.Equal("160,80", P(PlacementShapes.ConstrainShape(PlacementShape.Triangle, a, new Vector2D(60, 80))));
+
+			Assert.Equal("100,0", P(PlacementShapes.ConstrainLine(a, new Vector2D(100, 20))));
+			Assert.Equal("0,-100", P(PlacementShapes.ConstrainLine(a, new Vector2D(15, -100))));
+			Assert.Equal("-100,100", P(PlacementShapes.ConstrainLine(a, new Vector2D(-100, 80))));
+
+			// Left of an eastward line is north
+			Vector2D n = PlacementShapes.LeftNormal(a, new Vector2D(50, 0));
+			Assert.True(Math.Abs(n.x) < 1e-9 && Math.Abs(n.y - 1) < 1e-9, P(n));
+		}
 	}
 }

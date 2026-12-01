@@ -434,6 +434,7 @@
     <Compile Include="General\ThingPlacementCheck.cs" />
     <Compile Include="General\PlacementAngles.cs" />
     <Compile Include="General\BrushCells.cs" />
+    <Compile Include="General\PlacementShapes.cs" />
     <Compile Include="ClassicModes\PlaceThingsMode.cs" />
     <Compile Include="Interface\PlaceThingsOptionsPanel.cs">
       <SubType>UserControl</SubType>

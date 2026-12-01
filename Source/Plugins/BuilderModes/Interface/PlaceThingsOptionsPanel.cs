@@ -13,7 +13,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public event EventHandler OnBrushBigger;
 		public event EventHandler OnBrushSmaller;
 
-		private static readonly string[] ANGLE_MODES = { "Preview", "Random", "Face 2D cursor", "Away from 2D cursor" };
+		private static readonly string[] ANGLE_MODES = { "Preview", "Random", "Face 2D cursor", "Away from 2D cursor", "Face centre", "Face outward" };
+		private static readonly string[] SHAPES = { "Rectangle", "Ellipse", "Triangle", "Right triangle" };
 
 		private readonly ToolStripButton[] toolbuttons;
 		private readonly ToolStripMenuItem menu;
@@ -27,6 +28,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public int BrushRadius { get { return (int)radius.Value; } set { blockevents = true; radius.Value = Clamp(value, radius); blockevents = false; } }
 		public int Spacing { get { return (int)spacing.Value; } set { blockevents = true; spacing.Value = Clamp(value, spacing); blockevents = false; } }
 		public int Density { get { return (int)density.Value; } set { blockevents = true; density.Value = Clamp(value, density); blockevents = false; } }
+		public PlacementShape Shape { get { return (PlacementShape)Math.Max(0, shapekind.SelectedIndex); } set { blockevents = true; shapekind.SelectedIndex = (int)value; blockevents = false; } }
+		public bool Filled { get { return filled.Checked; } set { blockevents = true; filled.Checked = value; blockevents = false; } }
 		public int MinBrushRadius { get { return (int)radius.Minimum; } }
 		public int MaxBrushRadius { get { return (int)radius.Maximum; } }
 
@@ -43,11 +46,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			toolbuttons = new[] { toolplace, toolbrush, toolline, toolshape };
 			anglemode.Items.AddRange(ANGLE_MODES);
 			anglemode.SelectedIndex = 0;
+			shapekind.Items.AddRange(SHAPES);
+			shapekind.SelectedIndex = 0;
 
 			// Built before the mode sets the type text, so the menu keeps "Type..."
 			menu = MenusForm.CreatePanelMenu("&Place", toolbuttons, toolplace, toolbrush, toolline, toolshape, toolStripSeparator1,
 											 typebutton, pickbutton, toolStripSeparator2, anglemode, freeplacement,
-											 toolStripSeparator3, brushsmaller, brushbigger);
+											 toolStripSeparator3, brushsmaller, brushbigger, toolStripSeparator4, shapekind, filled);
 			SetTool(PlaceThingsTool.Place, false);
 		}
 
@@ -76,11 +81,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private static decimal Clamp(int value, CodeImp.DoomBuilder.Controls.ToolStripNumericUpDown field)
 		{
 			return Math.Max(field.Minimum, Math.Min(field.Maximum, value));
-		}
-
-		public void EnableTool(PlaceThingsTool t, bool enabled)
-		{
-			toolbuttons[(int)t].Enabled = enabled;
 		}
 
 		public void Register()
@@ -112,6 +112,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Interface.AddButton(spacing);
 			General.Interface.AddButton(densitylabel);
 			General.Interface.AddButton(density);
+			General.Interface.AddButton(toolStripSeparator4);
+			General.Interface.AddButton(shapelabel);
+			General.Interface.AddButton(shapekind);
+			General.Interface.AddButton(filled);
 			General.Interface.EndToolbarUpdate();
 			MenusForm.ShowPanelMenu(menu);
 		}
@@ -120,6 +124,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		{
 			General.Interface.RemoveMenu(menu);
 			General.Interface.BeginToolbarUpdate();
+			General.Interface.RemoveButton(filled);
+			General.Interface.RemoveButton(shapekind);
+			General.Interface.RemoveButton(shapelabel);
+			General.Interface.RemoveButton(toolStripSeparator4);
 			General.Interface.RemoveButton(density);
 			General.Interface.RemoveButton(densitylabel);
 			General.Interface.RemoveButton(spacing);
@@ -153,6 +161,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			radiuslabel.Enabled = radius.Enabled = brushsmaller.Enabled = brushbigger.Enabled = brush;
 			densitylabel.Enabled = density.Enabled = brush;
 			spacinglabel.Enabled = spacing.Enabled = (t != PlaceThingsTool.Place);
+			shapelabel.Enabled = shapekind.Enabled = filled.Enabled = (t == PlaceThingsTool.Shape);
 			if(notify && OnToolChanged != null) OnToolChanged(this, EventArgs.Empty);
 		}
 
