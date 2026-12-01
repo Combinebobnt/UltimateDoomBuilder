@@ -278,7 +278,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			{
 				Sidedef side = alignToFrontSide ? l.Front : l.Back;
 				if(side == null || side.Sector == null) continue;
-				AlignedFlatRequest request = new AlignedFlatRequest { Flat = alignFloors ? side.Sector.FloorTexture : side.Sector.CeilTexture };
+				// A sky or animated flat is skipped, not a reason to bake nothing (the UDMF version aligns past it)
+				AlignedFlatRequest request = new AlignedFlatRequest { Flat = alignFloors ? side.Sector.FloorTexture : side.Sector.CeilTexture, SkipRefused = true };
 				rotated[side.Sector] = AlignedFlatBaker.AlignRequest(request, l.Start.Position, l.End.Position, l.Angle, alignToFrontSide);
 				requests[side.Sector] = request;
 			}
@@ -305,12 +306,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			string rest = (alignFloors ? "Floors" : "Ceilings") + " to " + (alignToFrontSide ? "Front" : "Back") + " Side";
 			Dictionary<BakeAlignedFlatTarget, string> results = new Dictionary<BakeAlignedFlatTarget, string>();
 			foreach(KeyValuePair<Sector, AlignedFlatRequest> pair in requests)
-				results[new BakeAlignedFlatTarget { Sector = pair.Key, Floor = alignFloors }] = pair.Value.Result;
+				if(pair.Value.Result != null) results[new BakeAlignedFlatTarget { Sector = pair.Key, Floor = alignFloors }] = pair.Value.Result;
 			BakeAlignedFlatForm.Apply(results, "Align " + rest);
 
-			int unrotated = rotated.Values.Count(r => !r);
-			General.Interface.DisplayStatus(unrotated > 0 ? StatusType.Warning : StatusType.Info, "Baked aligned flats for " + requests.Count + " sector(s), " + rest
-				+ (unrotated > 0 ? ". " + unrotated + " line(s) not at a multiple of 90 degrees: offset only, not rotated." : "."));
+			int unrotated = requests.Count(p => p.Value.Result != null && !rotated[p.Key]);
+			int skipped = requests.Count - results.Count;
+			General.Interface.DisplayStatus(unrotated + skipped > 0 ? StatusType.Warning : StatusType.Info, "Baked aligned flats for " + results.Count + " sector(s), " + rest
+				+ (unrotated > 0 ? ". " + unrotated + " sector(s) aligned to a line not at a multiple of 90 degrees: offset only, not rotated" : "")
+				+ (skipped > 0 ? ". Skipped " + skipped + " sector(s): " + requests.Values.First(r => r.Refusal != null).Refusal : "") + ".");
 		}
 
 		//mxd

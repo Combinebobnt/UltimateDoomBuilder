@@ -272,6 +272,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			{
 				string path = AlignedFlatBaker.ChoosePack(this, packpath);
 				if(path == null) return;
+				string refusal = AlignedFlatBaker.PackRefusal(path);
+				if(refusal != null)
+				{
+					UpdatePreviewAfterFailure(refusal);
+					return;
+				}
 				packpath = path;
 				packchosen = true;
 			}

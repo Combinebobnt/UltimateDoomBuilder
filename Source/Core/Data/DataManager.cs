@@ -841,6 +841,9 @@ namespace CodeImp.DoomBuilder.Data
 			StartBackgroundLoader();
 		}
 
+		// True when a loaded resource reads this file
+		internal bool IsLoadedResource(string location) { return FindLoadedReader(location) != null; }
+
 		private DataReader FindLoadedReader(string location)
 		{
 			string full = MaterialEditing.FullPath(location);

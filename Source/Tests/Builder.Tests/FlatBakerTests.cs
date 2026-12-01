@@ -18,7 +18,7 @@ namespace Builder.Tests
 
 		private static int Mod(int value, int n) { return ((value % n) + n) % n; }
 
-		// The continuous form UDB and UZDoom render (notes on the generated textures): texel centre (u + 1/2, v + 1/2),
+		// The continuous form UDB and UZDoom render (VisualFloor and UZDoom's flat texture matrix): texel centre (u + 1/2, v + 1/2),
 		// s = sx (cos r a + sin r b + px), t = sy (-sin r a + cos r b + py), out(u, v) = src[floor(s), floor(t)]
 		private static int[] Reference(int[] source, int width, int height, int quarterturns, bool mirrorx, bool mirrory, int px, int py, out int outwidth, out int outheight)
 		{
@@ -87,17 +87,21 @@ namespace Builder.Tests
 		[Fact]
 		public void ComposedRebakeEqualsOneBakeOfTheCombinedTransform()
 		{
-			int[] source = Numbered(64, 64);
 			List<string> failures = new List<string>();
-			for(int first = 0; first < 8; first++)
-			for(int second = 0; second < 8; second++)
+			foreach(int[] size in new[] { new[] { 64, 64 }, new[] { 64, 32 } })
 			{
-				FlatTransform t1 = FlatTransform.FromSettings(first % 4, first >= 4, false, 13, -5).Normalized(64, 64);
-				FlatTransform t2 = FlatTransform.FromSettings(second % 4, false, second >= 4, -40, 7).Normalized(64, 64);
-				int w, h;
-				int[] twice = FlatBaker.Apply(FlatBaker.Apply(source, 64, 64, t1, out w, out h), w, h, t2, out w, out h);
-				int[] once = FlatBaker.Apply(source, 64, 64, t2.After(t1).Normalized(64, 64), out w, out h);
-				if(!twice.SequenceEqual(once)) failures.Add(t1 + " then " + t2);
+				int[] source = Numbered(size[0], size[1]);
+				for(int first = 0; first < 8; first++)
+				for(int second = 0; second < 8; second++)
+				{
+					FlatTransform t1 = FlatTransform.FromSettings(first % 4, first >= 4, false, 13, -5).Normalized(size[0], size[1]);
+					int w1, h1, w, h;
+					int[] middle = FlatBaker.Apply(source, size[0], size[1], t1, out w1, out h1);
+					FlatTransform t2 = FlatTransform.FromSettings(second % 4, false, second >= 4, -40, 7).Normalized(w1, h1);
+					int[] twice = FlatBaker.Apply(middle, w1, h1, t2, out w, out h);
+					int[] once = FlatBaker.Apply(source, size[0], size[1], t2.After(t1).Normalized(size[0], size[1]), out w, out h);
+					if(!twice.SequenceEqual(once)) failures.Add(size[0] + "x" + size[1] + " " + t1 + " then " + t2);
+				}
 			}
 			Assert.True(failures.Count == 0, string.Join("\n", failures));
 		}

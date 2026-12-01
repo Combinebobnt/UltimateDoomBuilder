@@ -150,9 +150,8 @@ namespace CodeImp.DoomBuilder.Data
 			return null;
 		}
 
-		// What Align Floor/Ceiling to Front/Back Side bakes on a map without flat offsets: the rotation and
-		// panning the UDMF version sets, or for a line not at a multiple of 90 degrees the panning alone,
-		// taken from the unrotated vertex. Returns false in that second case.
+		// The rotation and panning the UDMF Align Floor/Ceiling to Side sets; off a multiple of 90 degrees,
+		// no rotation and the unrotated vertex's panning, and false
 		internal static bool AlignSettings(double lineangle, bool front, Vector2D start, Vector2D end, int width, int height, out int quarterturns, out int panx, out int pany)
 		{
 			double angle = Math.Round(General.ClampAngle(front ? -Angle2D.RadToDeg(lineangle) + 90 : -Angle2D.RadToDeg(lineangle) - 90), 1);

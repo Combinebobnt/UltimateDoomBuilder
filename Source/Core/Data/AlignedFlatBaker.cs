@@ -29,7 +29,10 @@ namespace CodeImp.DoomBuilder.Data
 		public int PanY;
 		// A typed name, or null for PREFIX_NN
 		public string Name;
+		// True: a refused source skips this request instead of failing the whole bake
+		public bool SkipRefused;
 		public string Result { get; internal set; }
+		public string Refusal { get; internal set; }
 	}
 
 	// Bakes shifted, quarter-turned or mirrored flat copies into the map's generated texture pack, for map formats with no flat offsets
@@ -155,7 +158,7 @@ namespace CodeImp.DoomBuilder.Data
 			FlatSource source = Resolve(request, pack, out error);
 			if(source == null) return null;
 			BakedFlat baked = Bake(source, request, General.Map.Config.GeneratedTextures, out error);
-			if(baked == null) return null;
+			if(baked == null || string.IsNullOrEmpty(packpath)) return null;
 			if(pack == null) pack = GeneratedPack.Open(packpath);
 			GeneratedEntry existing = pack.Manifest.FindByRecipe(baked.Recipe);
 			if(existing != null) return existing.Name;
@@ -188,22 +191,36 @@ namespace CodeImp.DoomBuilder.Data
 			GeneratedUser user = new GeneratedUser(General.Map.FilePathName, General.Map.Options.CurrentName);
 			string palettehash = GeneratedManifest.PaletteHash(General.Map.Data.Palette);
 
+			int baking = 0;
 			foreach(AlignedFlatRequest request in requests)
 			{
+				request.Result = null;
+				request.Refusal = null;
 				FlatSource source = Resolve(request, pack, out error);
-				if(source == null) return false;
-				BakedFlat baked = Bake(source, request, format, out error);
-				if(baked == null) return false;
+				BakedFlat baked = source == null ? null : Bake(source, request, format, out error);
+				if(baked == null)
+				{
+					if(!request.SkipRefused) return false;
+					request.Refusal = error;
+					continue;
+				}
+				baking++;
 
 				GeneratedEntry entry = manifest.FindByRecipe(baked.Recipe);
+				string typed = string.IsNullOrEmpty(request.Name) ? null : request.Name.Trim().ToUpperInvariant();
+				if(entry != null && typed != null && typed != entry.Name)
+				{
+					error = "This bake already exists as " + entry.Name + ". Leave the name blank to reuse it.";
+					return false;
+				}
 				if(entry == null)
 				{
 					// Names this batch already gave out are taken as well
 					Func<string, bool> takenelsewhere = n => taken.Contains(n) || lumps.ContainsKey(n);
 					string name;
-					if(!string.IsNullOrEmpty(request.Name))
+					if(typed != null)
 					{
-						name = request.Name.Trim().ToUpperInvariant();
+						name = typed;
 						error = lumps.ContainsKey(name) ? name + " is already used by another flat in this bake." : pack.NameRefusal(name, baked.Recipe, takenelsewhere);
 						if(error != null) return false;
 					}
@@ -221,20 +238,30 @@ namespace CodeImp.DoomBuilder.Data
 				request.Result = entry.Name;
 			}
 
-			// Every bake already existed for this map: nothing to write
-			if(lumps.Count == 0 && manifest.ToText() == pack.Manifest.ToText() && HasPack) return true;
+			if(baking == 0) return false;
+			error = null;
+
+			// Every bake already existed for this map and the pack is this map's, loaded: nothing to write
+			if(lumps.Count == 0 && manifest.ToText() == pack.Manifest.ToText() && HasPack
+				&& MaterialEditing.SamePath(MaterialEditing.FullPath(General.Map.Options.GeneratedTextures.PackPath), pack.Path)
+				&& General.Map.Data.IsLoadedResource(pack.Path)) return true;
 
 			bool suspended = General.Map.Data.SuspendReader(pack.Path);
+			bool wrote = false;
 			try
 			{
 				pack.Write(manifest, lumps.Values);
+				wrote = true;
 			}
 			catch(Exception e) when(e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is InvalidOperationException)
 			{
-				// A false SuspendReader already restarted the loader
-				if(suspended) General.Map.Data.ResumeReader(pack.Path);
 				error = "The generated texture pack wasn't written: " + e.Message;
 				return false;
+			}
+			finally
+			{
+				// A false SuspendReader already restarted the loader
+				if(!wrote && suspended) General.Map.Data.ResumeReader(pack.Path);
 			}
 			General.WriteLogLine("Wrote " + lumps.Count + " generated flat(s) to \"" + pack.Path + "\"");
 
@@ -381,22 +408,15 @@ namespace CodeImp.DoomBuilder.Data
 
 		private static int[] ToArgb(Bitmap bitmap)
 		{
+			// LockBits converts the format pixel for pixel; drawing into a copy would rescale by DPI
 			int[] pixels = new int[bitmap.Width * bitmap.Height];
-			using(Bitmap copy = new Bitmap(bitmap.Width, bitmap.Height, PixelFormat.Format32bppArgb))
+			BitmapData data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+			try
 			{
-				using(Graphics g = Graphics.FromImage(copy))
-				{
-					g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
-					g.DrawImageUnscaled(bitmap, 0, 0);
-				}
-				BitmapData data = copy.LockBits(new Rectangle(0, 0, copy.Width, copy.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-				try
-				{
-					for(int y = 0; y < copy.Height; y++)
-						Marshal.Copy(data.Scan0 + y * data.Stride, pixels, y * copy.Width, copy.Width);
-				}
-				finally { copy.UnlockBits(data); }
+				for(int y = 0; y < bitmap.Height; y++)
+					Marshal.Copy(data.Scan0 + y * data.Stride, pixels, y * bitmap.Width, bitmap.Width);
 			}
+			finally { bitmap.UnlockBits(data); }
 			return pixels;
 		}
 
