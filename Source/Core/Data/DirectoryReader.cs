@@ -524,7 +524,7 @@ namespace CodeImp.DoomBuilder.Data
 					s = new MemoryStream(File.ReadAllBytes(Path.Combine(location.location, casecorrectfilename)));
 				}
 			} 
-			// A background loader interrupted on the lock must see it, or StopBackgroundLoader hangs in Join
+			// A thread interrupted on the lock must see it, not a load error
 			catch(ThreadInterruptedException) { throw; }
 			catch(Exception e)
 			{

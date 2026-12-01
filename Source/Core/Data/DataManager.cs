@@ -904,15 +904,14 @@ namespace CodeImp.DoomBuilder.Data
 
 		private void EndLoaderThreads()
 		{
-			// Interrupt alone can hang Join: Mono drops one that lands as a loader enters Monitor.Wait, and an image load can swallow it
+			// Not Thread.Interrupt: Mono drops one that lands as a loader enters Monitor.Wait, or raises it after the thread returns
 			lock(syncobject)
 			{
 				stoploaders = true;
 				Monitor.PulseAll(syncobject);
 			}
 
-			// Interrupt still cuts short a loader blocked in its start delay or on a lock
-			foreach(Thread t in backgroundloader) t.Interrupt();
+			// A loader mid-image finishes that image first
 			foreach(Thread t in backgroundloader) t.Join();
 		}
 
@@ -922,7 +921,14 @@ namespace CodeImp.DoomBuilder.Data
 			try
 			{
                 // Wait a bit before loading to give the main thread a headstart on acquiring the locks in the resource loader part of the codebase..
-                Thread.Sleep(666);
+				// A monitor wait, not Sleep, so a stop ends it
+				long delayend = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 666 / 1000;
+				lock(syncobject)
+				{
+					long left;
+					while(!stoploaders && (left = (delayend - Stopwatch.GetTimestamp()) * 1000 / Stopwatch.Frequency) > 0)
+						Monitor.Wait(syncobject, (int)left);
+				}
 
 				while (true)
 				{

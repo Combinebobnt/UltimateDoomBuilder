@@ -548,7 +548,7 @@ namespace CodeImp.DoomBuilder.Data
 					return LoadFile(filename);
 				}
 			}
-			catch (ThreadInterruptedException) { throw; } // StopBackgroundLoader's interrupt, swallowing it hangs Join
+			catch (ThreadInterruptedException) { throw; } // An interrupt is the caller's, not a load error
 			catch (Exception e)
 			{
 				if (!Silent) General.ErrorLogger.Add(ErrorType.Error, e.GetType().Name + " while loading voxel \"" + name + "\" from PK3: " + e.Message);

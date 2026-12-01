@@ -7,7 +7,7 @@ using System.Runtime.CompilerServices;
 
 namespace Builder.Tests
 {
-	// StopBackgroundLoader must end every loader thread even when its interrupt never reaches the queue wait
+	// StopBackgroundLoader must end every loader thread, whatever a load does with a thread interrupt
 	[Collection("GeneralStatics")]
 	public class BackgroundLoaderStopTests : IDisposable
 	{
@@ -28,10 +28,11 @@ namespace Builder.Tests
 			typeof(General).GetField("mainwindow", Static)!.SetValue(null, previouswindow);
 		}
 
-		// Eats the stop's interrupt like a catch-all around a blocking call, then lets its loader carry on
+		// Blocks until released, eating any interrupt like a catch-all around a blocking call would
 		private sealed class SwallowingImage : ImageData
 		{
 			internal readonly ManualResetEventSlim Entered = new ManualResetEventSlim();
+			internal readonly ManualResetEventSlim Release = new ManualResetEventSlim();
 			internal Thread Loader;
 
 			internal SwallowingImage()
@@ -43,7 +44,7 @@ namespace Builder.Tests
 			{
 				Loader = Thread.CurrentThread;
 				Entered.Set();
-				try { Thread.Sleep(30000); }
+				try { Release.Wait(30000); }
 				catch(Exception) { }
 				return new LocalLoadResult(null);
 			}
@@ -83,6 +84,9 @@ namespace Builder.Tests
 			}) { IsBackground = true };
 			stopper.Start();
 
+			// The image in progress finishes before its loader ends
+			Assert.True(!stopper.Join(300), "the stop returned while a loader was still mid-image");
+			image.Release.Set();
 			Assert.True(stopper.Join(10000), "the stop is still waiting on a loader thread");
 			Assert.Null(failure);
 			Assert.True(loaders.All(t => !t.IsAlive), "a loader thread is still running");
