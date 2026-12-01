@@ -426,6 +426,16 @@ namespace CodeImp.DoomBuilder.IO
 			return null;
 		}
 
+		// Entries under path (subdirectories included) whose title is too long for GetFirstFile's exact match
+		internal int CountLongTitles(string path)
+		{
+			path = CorrectPath(path).ToLowerInvariant();
+			int count = 0;
+			foreach(DirectoryFileEntry e in entries.Values)
+				if(e.filetitle.Length > DataManager.CLASIC_IMAGE_NAME_LENGTH && e.path.StartsWith(path)) count++;
+			return count;
+		}
+
 		// This finds the first file that has the specified name, regardless of file extension, and is in the given path
 		public string GetFirstFile(string path, string title, bool subdirectories)
 		{

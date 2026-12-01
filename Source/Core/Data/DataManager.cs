@@ -2913,7 +2913,7 @@ namespace CodeImp.DoomBuilder.Data
 			GldefsParse parse = ParseGldefs(null);
 			if(parse.Success)
 			{
-				CommitGldefs(parse, actorsbyclass);
+				CommitGldefs(parse, actorsbyclass, true);
 				return;
 			}
 
@@ -2976,8 +2976,9 @@ namespace CodeImp.DoomBuilder.Data
 		}
 
 		// Replaces the material table, material programs and GLDEFS light bindings with a successful parse's
-		private void CommitGldefs(GldefsParse parse, Dictionary<string, int> actorsbyclass)
+		private void CommitGldefs(GldefsParse parse, Dictionary<string, int> actorsbyclass, bool timing)
 		{
+			StageTimer stages = timing ? new StageTimer("Gldefs") : null;
 			GldefsParser parser = parse.Parser;
 			scriptresources[parser.ScriptType] = new HashSet<ScriptResource>(parser.ScriptResources.Values);
 			ReleaseGldefsMessages(parse);
@@ -3023,20 +3024,54 @@ namespace CodeImp.DoomBuilder.Data
 
 			// And skyboxes
 			skyboxes = parser.Skyboxes;
+			if(stages != null) stages.Mark("bindings");
+			MaterialTargetTiming targettiming = timing ? new MaterialTargetTiming(containers.Count) : null;
+			Stopwatch merge = timing ? new Stopwatch() : null;
 			foreach(GldefsMaterial definition in parser.Materials)
 			{
-				ImageData image = FindMaterialTarget(definition);
+				ImageData image = FindMaterialTargetIn(definition, targettiming);
 				if(image == null) continue;
+				if(merge != null) merge.Start();
 				GldefsMaterial material;
 				if(!materials.TryGetValue(image, out material)) materials[image] = material = new GldefsMaterial();
 				material.Merge(definition);
+				if(merge != null) merge.Stop();
+			}
+			if(stages != null)
+			{
+				stages.Mark("material loop");
+				targettiming.Log(containers);
+				General.WriteLogLine(StageTimer.FormatLine("Gldefs", "merge", merge.Elapsed.TotalMilliseconds));
 			}
 			if(GldefsMaterial.IsGZDoom(General.Map.Config.MaterialEngineName))
 			{
 				foreach(ImageData image in textures.Values.Concat(flats.Values).Select(value => MaterialImageIdentity(value, Lump.MakeLongName(value.ShortName))).Concat(sprites.Values).Distinct())
 					AddAutoMaterials(image);
 			}
+			if(stages != null) stages.Mark("auto materials");
 			DeclareMaterialPrograms();
+			if(stages != null) stages.Mark("material programs");
+		}
+
+		// Per-part cost of FindMaterialTargetIn across one commit, logged as Gldefs timing lines
+		private sealed class MaterialTargetTiming
+		{
+			internal readonly Stopwatch FullPath = new Stopwatch(), SpriteProbe = new Stopwatch(), SpriteImage = new Stopwatch(), Registration = new Stopwatch();
+			internal readonly double[] ContainerProbe;
+			internal int Definitions, FullPaths, SpriteHits;
+
+			internal MaterialTargetTiming(int containers) { ContainerProbe = new double[containers]; }
+
+			internal void Log(List<DataReader> containers)
+			{
+				General.WriteLogLine(StageTimer.FormatLine("Gldefs", "target full path (" + FullPaths + " of " + Definitions + " definitions)", FullPath.Elapsed.TotalMilliseconds));
+				General.WriteLogLine(StageTimer.FormatLine("Gldefs", "target sprite probe (" + SpriteHits + " hits)", SpriteProbe.Elapsed.TotalMilliseconds));
+				General.WriteLogLine(StageTimer.FormatLine("Gldefs", "target sprite image", SpriteImage.Elapsed.TotalMilliseconds));
+				General.WriteLogLine(StageTimer.FormatLine("Gldefs", "target registration candidates", Registration.Elapsed.TotalMilliseconds));
+				for(int i = 0; i < containers.Count; i++)
+					General.WriteLogLine(StageTimer.FormatLine("Gldefs", "sprite probe \"" + containers[i].Location.GetDisplayName() + "\" (" + containers[i].GetType().Name
+						+ ", " + containers[i].CountLongSpriteTitles() + " long sprite titles)", ContainerProbe[i]));
+			}
 		}
 
 		// A material's shader source: a virtual file's or a container file's LastGood text, else the file itself
@@ -3086,7 +3121,7 @@ namespace CodeImp.DoomBuilder.Data
 				if(parse.Success)
 				{
 					enginefold.ResetCount();
-					CommitGldefs(parse, CreateActorsByClassList());
+					CommitGldefs(parse, CreateActorsByClassList(), false);
 					enginefold.Emit();
 				}
 			}
@@ -3542,15 +3577,37 @@ namespace CodeImp.DoomBuilder.Data
 
 		private ImageData FindMaterialTarget(GldefsMaterial definition)
 		{
+			return FindMaterialTargetIn(definition, null);
+		}
+
+		private ImageData FindMaterialTargetIn(GldefsMaterial definition, MaterialTargetTiming timing)
+		{
 			bool gzdoom = GldefsMaterial.IsGZDoom(General.Map.Config.MaterialEngineName);
+			if(timing != null) timing.Definitions++;
 			if(definition.Name.Contains("/"))
 			{
+				if(timing != null) { timing.FullPaths++; timing.FullPath.Start(); }
 				ImageData exact = textures.Values.Concat(flats.Values).FirstOrDefault(image => string.Equals(image.Name.Replace('\\', '/'), definition.Name, StringComparison.OrdinalIgnoreCase));
-				return exact ?? (gzdoom ? GetFullMaterialImage(definition.Name) : null);
+				ImageData result = exact ?? (gzdoom ? GetFullMaterialImage(definition.Name) : null);
+				if(timing != null) timing.FullPath.Stop();
+				return result;
 			}
 			ImageData sprite = null;
-			int spritereader = containers.FindLastIndex(reader => reader.GetSpriteExists(definition.Name));
-			if(spritereader >= 0) sprite = GetSpriteImage(definition.Name);
+			if(timing != null) timing.SpriteProbe.Start();
+			int spritereader = -1;
+			for(int i = containers.Count - 1; i >= 0 && spritereader < 0; i--)
+			{
+				long start = timing != null ? timing.SpriteProbe.ElapsedTicks : 0;
+				if(containers[i].GetSpriteExists(definition.Name)) spritereader = i;
+				if(timing != null) timing.ContainerProbe[i] += (timing.SpriteProbe.ElapsedTicks - start) * 1000.0 / Stopwatch.Frequency;
+			}
+			if(timing != null) { timing.SpriteProbe.Stop(); timing.SpriteImage.Start(); }
+			if(spritereader >= 0)
+			{
+				sprite = GetSpriteImage(definition.Name);
+				if(timing != null) timing.SpriteHits++;
+			}
+			if(timing != null) { timing.SpriteImage.Stop(); timing.Registration.Start(); }
 			var candidates = materialregistrations.Keys.Where(image => string.Equals(image.ShortName, definition.Name, StringComparison.OrdinalIgnoreCase) || string.Equals(image.Name, definition.Name, StringComparison.OrdinalIgnoreCase))
 				.OrderByDescending(image => materialregistrations[image].Resource).ThenByDescending(image => materialregistrations[image].Source)
 				.ThenByDescending(image => image.AnimationUseType == 2 ? 3 : image.AnimationUseType).ThenByDescending(image => materialregistrations[image].Order).ToList();
@@ -3559,7 +3616,9 @@ namespace CodeImp.DoomBuilder.Data
 				int position = candidates.FindIndex(image => materialregistrations[image].Resource < spritereader || (materialregistrations[image].Resource == spritereader && image.AnimationUseType != 2));
 				candidates.Insert(position < 0 ? candidates.Count : position, sprite);
 			}
-			return GldefsMaterial.SelectTarget(candidates, definition.Target, gzdoom && definition.Overridable);
+			ImageData target = GldefsMaterial.SelectTarget(candidates, definition.Target, gzdoom && definition.Overridable);
+			if(timing != null) timing.Registration.Stop();
+			return target;
 		}
 
 		//mxd. This updates mapinfo class only

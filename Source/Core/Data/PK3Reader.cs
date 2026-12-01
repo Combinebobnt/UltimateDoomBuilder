@@ -474,6 +474,8 @@ namespace CodeImp.DoomBuilder.Data
 			return null;
 		}
 
+		internal override int CountLongSpriteTitles() { return files.CountLongTitles(SPRITES_DIR); }
+
 		// This checks if the given sprite exists
 		public override bool GetSpriteExists(string pname)
 		{
