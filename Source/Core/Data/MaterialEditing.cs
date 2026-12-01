@@ -95,8 +95,15 @@ namespace CodeImp.DoomBuilder.Data
 		// Keeps the editor's text as the overlay's Current; text equal to the loaded file needs no overlay until one exists
 		internal void Edit(string text)
 		{
-			if(Overlay == null && text == LoadedText) return;
+			if(Overlay == null && LoadedText != null && SameText(text, LoadedText)) return;
 			store.GetOrAdd(Id, Kind).SetCurrent(text);
+		}
+
+		// The Linux text editor turns every line ending into CRLF, so the editor's copy of a file differs from it only there
+		internal static bool SameText(string a, string b)
+		{
+			if(a == null || b == null) return a == b;
+			return a == b || a.Replace("\r\n", "\n") == b.Replace("\r\n", "\n");
 		}
 
 		internal void MarkSaved(string file) { SavedFile = file; }

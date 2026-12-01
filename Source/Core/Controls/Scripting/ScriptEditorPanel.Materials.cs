@@ -23,6 +23,7 @@ namespace CodeImp.DoomBuilder.Controls
 
 		private const int AUTO_PREVIEW_DELAY = 750;
 		private const string NEW_MATERIAL_GLDEFS = "GLDEFS";
+		private const string PREVIEW_FAILED = "Preview failed: ";
 
 		#endregion
 
@@ -225,7 +226,7 @@ namespace CodeImp.DoomBuilder.Controls
 			catch(Exception e)
 			{
 				General.WriteLogLine("Material preview failed: " + e);
-				return new List<CompilerError> { new CompilerError("Preview failed: " + e.GetType().Name + ": " + e.Message) };
+				return new List<CompilerError> { new CompilerError(PREVIEW_FAILED + e.GetType().Name + ": " + e.Message) };
 			}
 			finally
 			{
@@ -245,7 +246,8 @@ namespace CodeImp.DoomBuilder.Controls
 		{
 			if(errors.Count > 0)
 			{
-				errors.Insert(0, new CompilerError("Preview not applied, showing last good", tab.State.Id.ToString()));
+				bool failed = errors.Count == 1 && errors[0].description.StartsWith(PREVIEW_FAILED, StringComparison.Ordinal);
+				errors.Insert(0, new CompilerError(failed ? "Preview stopped by an internal error; the 3D view may show part of it" : "Preview not applied, showing last good", tab.State.Id.ToString()));
 				ShowErrors(errors, false);
 				DisplayStatus(ScriptStatusType.Warning, "Preview of \"" + tab.Title + "\" not applied: " + (errors.Count - 1) + " errors.");
 			}
@@ -385,7 +387,7 @@ namespace CodeImp.DoomBuilder.Controls
 					moved.Add(tab.State.Id);
 					DisplayStatus(ScriptStatusType.Warning, "\"" + Path.GetFileName(tab.State.Id.Path) + "\" is no longer in the loaded resources; its text is kept as an unsaved file.");
 				}
-				else if(!tab.State.HasOverlay)
+				else if(!tab.State.HasOverlay && !tab.ShowsLoadedText)
 				{
 					// Unedited: show the file as reloaded, so a later edit doesn't carry the old text
 					tab.ShowLoadedText();

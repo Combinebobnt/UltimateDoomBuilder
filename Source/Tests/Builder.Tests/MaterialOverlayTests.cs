@@ -307,7 +307,9 @@ namespace Builder.Tests
 			var cfg = new Configuration(true);
 			var fields = new System.Collections.Specialized.ListDictionary { { "location", second.Id.Location }, { "path", second.Id.Path }, { "lump", -1 }, { "file", "/out/new.gld" } };
 			cfg.WriteSetting("materialedits", new System.Collections.Specialized.ListDictionary { { "edit1", fields } });
-			Assert.Null(second.SaveTarget(MaterialEditMapSettings.Read(cfg)));
+			MaterialEditMapSettings old = MaterialEditMapSettings.Read(cfg);
+			Assert.Equal(0, old.Count);
+			Assert.Null(old.GetFile(second.Id));
 		}
 
 		[Fact]
@@ -357,6 +359,13 @@ namespace Builder.Tests
 			var created = new MaterialEditState(store, MaterialSourceId.Virtual("GLDEFS"), MaterialSourceKind.Gldefs, null, "HardwareShader texture A {}");
 			Assert.True(created.HasOverlay);
 			Assert.Equal("HardwareShader texture A {}", created.Text);
+
+			// The Linux editor hands back CRLF for an LF file: still the loaded text, so no overlay
+			var lf = new MaterialEditState(store, new MaterialSourceId("/res/mod.pk3", "shaders/b.fp", -1), MaterialSourceKind.Shader, "a\nb\n");
+			lf.Edit("a\r\nb\r\n");
+			Assert.False(lf.HasOverlay);
+			lf.Edit("a\r\nc\r\n");
+			Assert.True(lf.HasOverlay);
 		}
 
 		[Fact]

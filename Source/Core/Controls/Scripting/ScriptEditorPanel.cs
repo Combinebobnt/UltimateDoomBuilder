@@ -748,7 +748,6 @@ namespace CodeImp.DoomBuilder.Controls
 		// This closes a script and returns true when closed
 		private bool CloseScript(ScriptDocumentTab t, bool saveonly)
 		{
-			StopAutoPreview(t);
 			if(t.IsChanged)
 			{
 				// Ask to save
@@ -765,6 +764,8 @@ namespace CodeImp.DoomBuilder.Controls
 			
 			if(!saveonly)
 			{
+				StopAutoPreview(t);
+
 				//mxd. Select tab to the left of the one we are going to close
 				if(t == tabs.SelectedTab && tabs.SelectedIndex > 0)
 					tabs.SelectedIndex--;
@@ -1145,7 +1146,8 @@ namespace CodeImp.DoomBuilder.Controls
 				// Use explicit save for this script?
 				if(t.ExplicitSave)
 				{
-					if(!SaveScript(t)) break;
+					// A material save that fails has already said why; the other tabs still save
+					if(!SaveScript(t) && material == null) break;
 				}
 			}
 			if(skipped > 0) DisplayStatus(ScriptStatusType.Warning, "Material files save to the file each was last saved to. Skipped " + skipped + " with none yet: use Materials > Save As File.");

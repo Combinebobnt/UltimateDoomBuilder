@@ -16,6 +16,7 @@ namespace CodeImp.DoomBuilder.Controls
 		#region ================== Variables
 
 		private readonly MaterialEditState state;
+		private bool showingloaded;
 
 		#endregion
 
@@ -76,13 +77,24 @@ namespace CodeImp.DoomBuilder.Controls
 			UpdateLabels();
 		}
 
-		// Shows the loaded file's text again, as unchanged
+		// Shows the loaded file's text again, as unchanged. Setting the text raises change events, which must not become an edit.
 		internal void ShowLoadedText()
 		{
-			editor.Text = state.LoadedText ?? string.Empty;
+			showingloaded = true;
+			try
+			{
+				editor.Text = state.LoadedText ?? string.Empty;
+			}
+			finally
+			{
+				showingloaded = false;
+			}
 			editor.SetSavePoint();
 			UpdateLabels();
 		}
+
+		// Whether the editor holds the loaded text, line endings aside
+		internal bool ShowsLoadedText { get { return MaterialEditState.SameText(editor.Text, state.LoadedText); } }
 
 		// Adds text at the end, as an edit
 		internal void AppendText(string text)
@@ -111,6 +123,7 @@ namespace CodeImp.DoomBuilder.Controls
 
 		private void text_Changed(object sender, EventArgs e)
 		{
+			if(showingloaded) return;
 			state.Edit(editor.Text);
 			panel.OnMaterialTextChanged(this);
 		}
