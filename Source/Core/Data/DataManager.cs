@@ -63,7 +63,9 @@ namespace CodeImp.DoomBuilder.Data
 		// Data containers
 		private List<DataReader> containers;
 		private DataReader currentreader;
-		
+		// Owned by MapManager; null when none was handed over
+		private MaterialOverlayStore materialoverlays;
+
 		// Palette
 		private Playpal palette;
 		private ColorMap mainColormap;
@@ -177,6 +179,7 @@ namespace CodeImp.DoomBuilder.Data
 		internal Dictionary<int, ModelData> ModeldefEntries { get { return modeldefentries; } }
 		internal Dictionary<int, DynamicLightData> GldefsEntries { get { return gldefsentries; } }
 		internal Dictionary<ImageData, GldefsMaterial> Materials { get { return materials; } }
+		internal MaterialOverlayStore MaterialOverlays { get { return materialoverlays; } set { materialoverlays = value; } }
 		public MapInfo MapInfo { get { return mapinfo; } }
 		public Dictionary<string, KeyValuePair<int, int>> Reverbs { get { return reverbs; } }
 		public Dictionary<long, GlowingFlatData> GlowingFlats { get { return glowingflats; } }
@@ -2807,34 +2810,12 @@ namespace CodeImp.DoomBuilder.Data
 		private void LoadGldefs(Dictionary<string, int> actorsbyclass)
 		{
 			ClearMaterialImages();
-			GldefsParser parser = new GldefsParser { OnInclude = ParseFromLocation, UnresolvedClassSink = enginefold.OnUnresolvedClass };
+			GldefsParser parser = new GldefsParser { OnInclude = ParseGldefsInclude, UnresolvedClassSink = enginefold.OnUnresolvedClass };
 			materials.Clear();
-
-			// Load gldefs from resources
-			foreach(DataReader dr in containers) 
-			{
-				if(parser.HasError) break;
-
-				currentreader = dr;
-				parser.ClearIncludesList();
-				IEnumerable<TextResourceData> streams = dr.GetGldefsData(General.Map.Config.BaseGame);
-
-				foreach(TextResourceData data in streams)
-				{
-					parser.Parse(data, false);
-					
-					// Gldefs can be interdependable. Can't carry on
-					if(parser.HasError)
-					{
-						parser.LogError();
-						break;
-					}
-				}
-			}
+			ParseGldefsSources(parser);
 
 			//mxd. Add to text resources collection
 			scriptresources[parser.ScriptType] = new HashSet<ScriptResource>(parser.ScriptResources.Values);
-			currentreader = null;
 
 			//mxd. Abort on errors, but after adding parsed text resources
 			if(parser.HasError) return;
@@ -2893,6 +2874,57 @@ namespace CodeImp.DoomBuilder.Data
 			DeclareMaterialPrograms();
 		}
 
+		// Every container's GLDEFS with overlays substituted, then the virtual GLDEFS files; stops at the first error
+		private void ParseGldefsSources(GldefsParser parser)
+		{
+			foreach(DataReader dr in containers)
+			{
+				if(parser.HasError) break;
+
+				currentreader = dr;
+				parser.ClearIncludesList();
+				IEnumerable<TextResourceData> streams = dr.GetGldefsData(General.Map.Config.BaseGame);
+
+				foreach(TextResourceData data in streams)
+				{
+					if(!ParseGldefsFile(parser, materialoverlays != null ? materialoverlays.Substitute(data) : data)) break;
+				}
+			}
+			currentreader = null;
+
+			if(materialoverlays == null || parser.HasError) return;
+			parser.ClearIncludesList();
+			foreach(MaterialOverlay overlay in materialoverlays.VirtualGldefs)
+			{
+				if(!ParseGldefsFile(parser, MaterialOverlayStore.VirtualData(overlay))) break;
+			}
+		}
+
+		private static bool ParseGldefsFile(GldefsParser parser, TextResourceData data)
+		{
+			parser.Parse(data, false);
+
+			// Gldefs can be interdependable. Can't carry on
+			if(!parser.HasError) return true;
+			parser.LogError();
+			return false;
+		}
+
+		// A material's shader source: a virtual file's or a container file's LastGood text, else the file itself
+		internal string GetMaterialShaderSource(string path)
+		{
+			string text;
+			if(materialoverlays != null && materialoverlays.TryGetLastGood(MaterialSourceId.Virtual(path), out text)) return text;
+			TextResourceData data = GetTextResourceData(path);
+			if(data == null || data.Stream == null) return null;
+			if(materialoverlays != null && materialoverlays.TryGetLastGood(MaterialSourceId.Of(data), out text))
+			{
+				data.Stream.Dispose();
+				return text;
+			}
+			using(var reader = new StreamReader(data.Stream)) return reader.ReadToEnd();
+		}
+
 		private void DeclareMaterialPrograms()
 		{
 			UserShaderDialect warpdialect = UserShaderBuilder.WarpDialect(General.Map.Config.MaterialEngineName);
@@ -2912,15 +2944,13 @@ namespace CodeImp.DoomBuilder.Data
 				MaterialModel shadermodel = MaterialModels.DeclaredShaderModel(material, LayerModel(material, dialect), dialect);
 				string key = UserShaderBuilder.Key(material, dialect, shadermodel);
 				if(materialprograms.ContainsKey(key)) continue;
-				TextResourceData data = GetTextResourceData(material.Shader);
-				if(data == null || data.Stream == null)
+				string source = GetMaterialShaderSource(material.Shader);
+				if(source == null)
 				{
 					materialprograms[key] = null;
 					General.ErrorLogger.Add(ErrorType.Warning, "Hardware shader not found: " + material.Shader);
 					continue;
 				}
-				string source;
-				using(var reader = new StreamReader(data.Stream)) source = reader.ReadToEnd();
 				UserShaderProgram program = UserShaderBuilder.Build(material, dialect, source, shadermodel);
 				DeclareMaterialProgram(key, program);
 			}
@@ -3236,6 +3266,26 @@ namespace CodeImp.DoomBuilder.Data
 		{
 			if(currentreader.IsSuspended) throw new Exception("Data reader is suspended");
 			parser.Parse(new TextResourceData(currentreader, currentreader.LoadFile(location), location, true), clearerrors);
+		}
+
+		// ParseFromLocation for GLDEFS: overlays apply, and a virtual file (no current reader) includes from the containers, last first
+		private void ParseGldefsInclude(GldefsParser parser, string location, bool clearerrors)
+		{
+			DataReader reader = currentreader;
+			if(reader == null)
+			{
+				for(int i = containers.Count - 1; i >= 0 && reader == null; i--)
+					if(containers[i].FileExists(location)) reader = containers[i];
+				if(reader == null)
+				{
+					// No stream: the parser reports "Unable to load" against the including file
+					parser.Parse(new TextResourceData(null, new DataLocation(), location), clearerrors);
+					return;
+				}
+			}
+			if(reader.IsSuspended) throw new Exception("Data reader is suspended");
+			TextResourceData data = new TextResourceData(reader, reader.LoadFile(location), location, true);
+			parser.Parse(materialoverlays != null ? materialoverlays.Substitute(data) : data, clearerrors);
 		}
 
 		//mxd. This loads REVERBS

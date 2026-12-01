@@ -98,6 +98,7 @@ namespace CodeImp.DoomBuilder
 		private ConfigurationInfo configinfo;
 		private GameConfiguration config;
 		private DataManager data;
+		private MaterialOverlayStore materialoverlays;
 		private RenderDevice graphics;
 		private Renderer2D renderer2d;
 		private Renderer3D renderer3d;
@@ -138,6 +139,8 @@ namespace CodeImp.DoomBuilder
 		public MapOptions Options { get { return options; } }
 		public MapSet Map { get { return map; } }
 		public DataManager Data { get { return data; } }
+		// Unsaved material edits, kept across Reload Resources; created on first use (tests build uninitialized maps)
+		internal MaterialOverlayStore MaterialOverlays { get { return materialoverlays ?? (materialoverlays = new MaterialOverlayStore()); } }
 		public TextureHistory TextureHistory { get { return texturehistory; } }
 		internal TextureFavorites Favorites { get { return favorites; } }
 		public bool IsChanged { get { return changed | archivecommitpending | CheckScriptChanged(); } set { changed |= value; if(!maploading) General.MainWindow.UpdateMapChangedStatus(); } }
@@ -409,7 +412,7 @@ namespace CodeImp.DoomBuilder
 
 			// Load data manager
 			General.WriteLogLine("Loading data resources...");
-			data = new DataManager();
+			data = new DataManager { MaterialOverlays = MaterialOverlays };
 			data.Load(configinfo.Resources, options.Resources);
 
 			// Update structures
@@ -745,7 +748,7 @@ namespace CodeImp.DoomBuilder
 
 			// Load data manager
 			General.WriteLogLine("Loading data resources...");
-			data = new DataManager();
+			data = new DataManager { MaterialOverlays = MaterialOverlays };
 			DataLocation maplocation = new DataLocation(DataLocation.RESOURCE_WAD, filepathname, options.StrictPatches, false, false, null);
 			data.Load(configinfo.Resources, options.Resources, maplocation);
 
@@ -3881,7 +3884,7 @@ namespace CodeImp.DoomBuilder
 
 				// Reload data resources
 				General.WriteLogLine("Reloading data resources...");
-				data = new DataManager();
+				data = new DataManager { MaterialOverlays = MaterialOverlays };
 				if(!string.IsNullOrEmpty(filepathname))
 				{
 					DataLocation maplocation = new DataLocation(DataLocation.RESOURCE_WAD, filepathname, options.StrictPatches, false, false, null);

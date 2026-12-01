@@ -59,6 +59,8 @@ namespace CodeImp.DoomBuilder.ZDoom
 		private readonly Dictionary<string, SkyboxInfo> skyboxes;
 		private readonly HashSet<string> parsedlumps;
 		private readonly List<GldefsMaterial> materials = new List<GldefsMaterial>();
+		private Stream linestream;
+		private List<long> linestarts;
 
 		#endregion
 
@@ -176,6 +178,8 @@ namespace CodeImp.DoomBuilder.ZDoom
 				return true;
 			}
 			var material = new GldefsMaterial { Overridable = kind != "hardwareshader" };
+			var source = new MaterialSource { Id = new MaterialSourceId(datalocation.location, sourcename, sourcelumpindex), Line = BlockLine() };
+			material.Sources.Add(source);
 			switch(name.ToLowerInvariant())
 			{
 				case "texture": material.Target = MaterialTarget.Texture; name = MaterialValue(); break;
@@ -196,6 +200,7 @@ namespace CodeImp.DoomBuilder.ZDoom
 				{
 					// A HardwareShader with no material keyword is written for the default model
 					if(kind != "material" && material.ShaderModel == null) material.ShaderModel = MaterialModel.Default;
+					source.SetsShader = material.Shader != null;
 					materials.Add(material);
 					return true;
 				}
@@ -955,6 +960,30 @@ namespace CodeImp.DoomBuilder.ZDoom
 		internal void ClearIncludesList() 
 		{
 			parsedlumps.Clear();
+		}
+
+		// GetCurrentLineNumber's line for the last token, from line starts indexed once per stream
+		private int BlockLine()
+		{
+			long pos = datastream.Position;
+			long offset = (prevstreamposition >= 0 ? Math.Min(prevstreamposition, pos) : pos);
+			if(!ReferenceEquals(linestream, datastream))
+			{
+				linestream = datastream;
+				linestarts = new List<long>();
+				datastream.Seek(0, SeekOrigin.Begin);
+				int b = datastream.ReadByte();
+				for(long i = 0; b != -1; i++)
+				{
+					int next = datastream.ReadByte();
+					// No line starts after a trailing break
+					if(next != -1 && (b == '\n' || (b == '\r' && next != '\n'))) linestarts.Add(i + 1);
+					b = next;
+				}
+				datastream.Seek(pos, SeekOrigin.Begin);
+			}
+			int index = linestarts.BinarySearch(offset);
+			return (index >= 0 ? index + 1 : ~index);
 		}
 
 		#endregion

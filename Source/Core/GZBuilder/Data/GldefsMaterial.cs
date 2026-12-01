@@ -126,9 +126,12 @@ namespace CodeImp.DoomBuilder.GZBuilder.Data
 		internal readonly List<KeyValuePair<string, string>> Textures = new List<KeyValuePair<string, string>>();
 		// Image layer paths by GLDEFS key: brightmap, normal, specular, metallic, roughness, ao
 		internal readonly Dictionary<string, string> Layers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+		// The GLDEFS blocks merged into this material, oldest first; auto layers add none
+		internal readonly List<MaterialSource> Sources = new List<MaterialSource>();
 
 		internal void Merge(GldefsMaterial definition)
 		{
+			Sources.AddRange(definition.Sources);
 			if(definition.Brightmap != null || definition.DisableFullbright)
 			{
 				if(definition.Brightmap != null) Brightmap = definition.Brightmap;

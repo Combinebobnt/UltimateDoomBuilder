@@ -737,6 +737,7 @@
     <Compile Include="Map\BakerIndexMap.cs" />
     <Compile Include="Map\MapSet.cs" />
     <Compile Include="Data\DataLocation.cs" />
+    <Compile Include="Data\MaterialOverlayStore.cs" />
     <Compile Include="Map\Sector.cs" />
     <Compile Include="Map\Sidedef.cs" />
     <Compile Include="Map\SidedefPart.cs" />
