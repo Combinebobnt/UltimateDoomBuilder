@@ -93,9 +93,41 @@ namespace CodeImp.DoomBuilder
 		mainform.BeginInvoke(new System.Action(() => { mainform.ProcessQueuedUIActions(); }));
 	}
 
+	[DllImport("libasound")]
+	private static extern int snd_pcm_open(out IntPtr pcm, string name, int stream, int mode);
+
+	[DllImport("libasound")]
+	private static extern int snd_pcm_close(IntPtr pcm);
+
+	private static int beepbusy;
+
+	// Same open Mono's AlsaDevice does; when it fails Mono falls back to a null device whose play loop spins forever
+	private static bool AlsaDefaultOpens()
+	{
+		try
+		{
+			IntPtr pcm;
+			if(snd_pcm_open(out pcm, "default", 0, 0) < 0) return false;
+			snd_pcm_close(pcm);
+			return true;
+		}
+		catch(DllNotFoundException) { return false; }
+		catch(EntryPointNotFoundException) { return false; }
+	}
+
 	internal static bool MessageBeep(MessageBeepType type)
 	{
-		System.Media.SystemSounds.Beep.Play();
+		// A beep arriving while one is still probing is dropped
+		if(Interlocked.CompareExchange(ref beepbusy, 1, 0) != 0) return true;
+		ThreadPool.QueueUserWorkItem(delegate
+		{
+			try
+			{
+				if(AlsaDefaultOpens()) System.Media.SystemSounds.Beep.Play();
+			}
+			catch(Exception) { } // An unhandled exception on a pool thread would end the process
+			finally { Interlocked.Exchange(ref beepbusy, 0); }
+		});
 		return true;
 	}
 
