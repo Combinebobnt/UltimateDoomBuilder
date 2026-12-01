@@ -59,16 +59,17 @@ namespace CodeImp.DoomBuilder.BuilderModes
 											 typebutton, pickbutton, mixbutton, toolStripSeparator2, anglemode, freeplacement,
 											 toolStripSeparator3, brushsmaller, brushbigger, toolStripSeparator4, shapekind, filled);
 			SetTool(PlaceThingsTool.Place, false);
-			SetMix(null, new List<string>());
+			SetMix(null, new List<string>(), null);
 		}
 
 		// Lists the template's type, then the mix's, with the commands to change them
-		public void SetMix(string templatetitle, IList<string> titles)
+		public void SetMix(string templatetitle, IList<string> titles, string note)
 		{
 			mixbutton.Text = (titles.Count > 0) ? "Mi&x (+" + titles.Count + ")" : "Mi&x";
 			mixbutton.DropDownItems.Clear();
 			if(templatetitle != null) mixbutton.DropDownItems.Add(new ToolStripMenuItem("Template: " + templatetitle) { Enabled = false });
 			foreach(string title in titles) mixbutton.DropDownItems.Add(new ToolStripMenuItem(title) { Enabled = false });
+			if(note != null) mixbutton.DropDownItems.Add(new ToolStripMenuItem(note) { Enabled = false });
 			mixbutton.DropDownItems.Add(new ToolStripSeparator());
 
 			bool full = (titles.Count >= PlacementMix.MAX_TYPES);
@@ -152,6 +153,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Interface.AddButton(filled);
 			General.Interface.EndToolbarUpdate();
 			MenusForm.ShowPanelMenu(menu);
+			HideTrailingSeparator();
 		}
 
 		public void Unregister()
@@ -197,7 +199,15 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			Show(brush, radiuslabel, radius, brushsmaller, brushbigger, densitylabel, density);
 			Show(t != PlaceThingsTool.Place, spacinglabel, spacing);
 			Show(t == PlaceThingsTool.Shape, shapelabel, shapekind, filled);
+			HideTrailingSeparator();
 			if(notify && OnToolChanged != null) OnToolChanged(this, EventArgs.Empty);
+		}
+
+		// The core separator pass counts hidden items, so with the Place tool it leaves this one last.
+		// Its next run (a toolbar update) brings it back; cosmetic only.
+		private void HideTrailingSeparator()
+		{
+			toolStripSeparator3.Visible = (tool != PlaceThingsTool.Place);
 		}
 
 		// Enabled too, so their &Place menu twins grey out

@@ -37,7 +37,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			return string.Join(" ", parts.ToArray());
 		}
 
-		// Keeps the types known says exist and returns the rest
+		// Removes the types known rejects from types and returns them
 		public static List<int> DropUnknown(List<int> types, Func<int, bool> known)
 		{
 			List<int> dropped = new List<int>();

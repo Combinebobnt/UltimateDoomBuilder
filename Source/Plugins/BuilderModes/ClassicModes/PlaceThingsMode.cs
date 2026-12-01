@@ -75,11 +75,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		// The mix's extra types, and one scratch thing per placed type: the template first, then each mix
 		// type with the template's properties and that type's default arguments
 		private List<int> mix = new List<int>();
+		private List<int> unknownmix = new List<int>(); // Saved types this game configuration doesn't know, kept in the setting
 		private readonly List<Thing> typetemplates = new List<Thing>();
 		private double maxsize;
 		private int placeindex;
 		private int nexttype;
 		private int previewtype = -1;
+		private List<Thing> lastbatch = new List<Thing>(); // Selected by placing, so not a choice for Pick from map
 		private Vector2D previewpos;
 		private bool statusheld;
 		private BlockMap<BlockEntry> blockmap;
@@ -185,6 +187,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		private void TemplateChanged()
 		{
+			// A drag holds copies of the old types, so it ends first
+			EndBrush(false);
+			EndShape(true);
 			RebuildTypes();
 			panel.TypeText = TypeTitle(template.Type);
 			RefreshPreview();
@@ -201,12 +206,19 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			typetemplates.Clear();
 			typetemplates.Add(template);
 
+			// A mix type the template has since become is placed once, as the template
 			List<string> titles = new List<string>();
 			foreach(int type in mix)
 			{
+				if(type == template.Type)
+				{
+					titles.Add(TypeTitle(type) + ", as the template");
+					continue;
+				}
+
 				Thing t = General.Map.CreatePreviewThing();
 				template.CopyPropertiesTo(t);
-				if(type != template.Type) ApplyTypeDefaults(t, type);
+				ApplyTypeDefaults(t, type);
 				t.UpdateConfiguration();
 				typetemplates.Add(t);
 				titles.Add(TypeTitle(type));
@@ -217,7 +229,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			placeindex %= typetemplates.Count;
 			nexttype = RandomType();
 			previewtype = -1;
-			panel.SetMix(TypeTitle(template.Type), titles);
+			string unknown = (unknownmix.Count > 0) ? "Kept for other configurations: " + PlacementMix.Format(unknownmix).Replace(" ", ", ") : null;
+			panel.SetMix(TypeTitle(template.Type), titles, unknown);
 		}
 
 		// The scratch thing to copy for a pick, falling back to the template if the mix shrank since
@@ -243,16 +256,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private void LoadMix()
 		{
 			mix = PlacementMix.Parse(General.Settings.ReadPluginSetting(SETTINGS + "mix", ""));
-			List<int> dropped = PlacementMix.DropUnknown(mix, type => General.Map.Data.GetThingInfoEx(type) != null);
-			if(dropped.Count > 0)
-				Report(StatusType.Warning, "Mix: left out " + PlacementMix.Format(dropped).Replace(" ", ", ") + ", which this game configuration doesn't know.");
+			unknownmix = PlacementMix.DropUnknown(mix, type => General.Map.Data.GetThingInfoEx(type) != null);
 		}
 
 		private void MixChanged(string message)
 		{
-			EndBrush(false);
-			EndShape(true);
-			General.Settings.WritePluginSetting(SETTINGS + "mix", PlacementMix.Format(mix));
+			List<int> saved = new List<int>(mix);
+			foreach(int type in unknownmix) if(!saved.Contains(type)) saved.Add(type);
+			General.Settings.WritePluginSetting(SETTINGS + "mix", PlacementMix.Format(saved));
 			TemplateChanged();
 			Report(StatusType.Action, message);
 		}
@@ -289,14 +300,15 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			AddToMix(new[] { type });
 		}
 
-		// With things selected, adds their types; otherwise the next click on a thing does
+		// Adds the selected things' types when that adds any (placing selects what was placed, which adds
+		// nothing new); otherwise the next click on a thing does
 		private void MixAddFromMapClicked(object sender, EventArgs e)
 		{
-			ICollection<Thing> selected = General.Map.Map.GetSelectedThings(true);
-			if(selected.Count > 0)
+			List<int> types = new List<int>();
+			foreach(Thing t in General.Map.Map.GetSelectedThings(true))
+				if(t.Type != template.Type && !mix.Contains(t.Type) && !types.Contains(t.Type)) types.Add(t.Type);
+			if(types.Count > 0)
 			{
-				List<int> types = new List<int>();
-				foreach(Thing t in selected) types.Add(t.Type);
 				AddToMix(types);
 				return;
 			}
@@ -316,6 +328,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private void MixClearClicked(object sender, EventArgs e)
 		{
 			mix.Clear();
+			unknownmix.Clear();
 			MixChanged("Mix cleared: only the template's type is placed.");
 		}
 
@@ -438,6 +451,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		// After a batch: one filter update, the placed things become the selection, and the status line counts
 		private void FinishBatch(List<Thing> placed, int refused)
 		{
+			lastbatch = placed;
 			General.Map.ThingsFilter.Update();
 			General.Map.Map.ClearSelectedThings();
 			int hidden = 0;
@@ -829,7 +843,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			previewvisible = true;
 
 			if(brushing || statusheld) { UpdateOverlay(); return; }
-			string hint = picking ? (pickingmix ? "Click a thing to add its type to the mix." : "Click a thing to place copies of it.") :(previewrefusal == PlacementRefusal.None) ? null : "Refused: " + Describe(previewrefusal, previewhit) + (Allowed(previewrefusal) ? " (free placement places it anyway)." : ".");
+			string hint = picking ? (pickingmix ? "Click a thing to add its type to the mix." : "Click a thing to place copies of it.")  : (previewrefusal == PlacementRefusal.None) ? null : "Refused: " + Describe(previewrefusal, previewhit) + (Allowed(previewrefusal) ? " (free placement places it anyway)." : ".");
 			if(hint != null) General.Interface.DisplayStatus(StatusType.Info, hint);
 			else General.Interface.DisplayReady();
 			UpdateOverlay();
@@ -1013,17 +1027,22 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			TemplateChanged();
 		}
 
-		// With one thing selected, picks it; otherwise the next click on a thing does
+		// With one thing selected, picks it, unless placing selected it; otherwise the next click on a thing does
 		private void PickClicked(object sender, EventArgs e)
 		{
 			ICollection<Thing> selected = General.Map.Map.GetSelectedThings(true);
 			if(selected.Count == 1)
 			{
-				foreach(Thing t in selected) PickFrom(t);
-				return;
+				foreach(Thing t in selected)
+				{
+					if(lastbatch.Contains(t)) break;
+					PickFrom(t);
+					return;
+				}
 			}
 
 			picking = true;
+			pickingmix = false;
 			General.Interface.DisplayStatus(StatusType.Info, "Click a thing to place copies of it.");
 		}
 
