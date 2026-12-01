@@ -47,6 +47,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private ListViewItem clickeditem;
 		private bool clickedchecked;
 		private Font hintfont; //mxd
+		private FindReplaceType queryfinder;
+		private readonly int fieldtabsheight;
+		private readonly int querytabsheight;
 
 		#endregion
 
@@ -98,8 +101,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 					// Add the finder to the list
 					findtypeslist.Add(finderinst);
+					if(finderinst is FindQueryFinder) queryfinder = finderinst;
 				}
 			}
+
+			// The Query tab needs more height than the Field tab; 288 to 156 at design size, scaled alike
+			fieldtabsheight = tabs.Height;
+			querytabsheight = (int)Math.Round(tabs.Height * 288.0 / 156.0);
 
 			tooltip.SetToolTip(gotobutton, "Centre the map on the highlighted row (or double-click it)");
 			tooltip.SetToolTip(editbutton, "Edit the ticked objects (or right-click a row)");
@@ -170,6 +178,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		private void tabs_SelectedIndexChanged(object sender, EventArgs e)
 		{
+			LayoutForTab();
+			UpdateFindButton();
+		}
+
+		private void queryeditor_QueryChanged(object sender, EventArgs e)
+		{
 			UpdateFindButton();
 		}
 
@@ -177,6 +191,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private void findbutton_Click(object sender, EventArgs e)
 		{
 			if(tabs.SelectedTab == tabfield) RunFieldSearch();
+			else if(tabs.SelectedTab == tabquery) RunQuery();
 		}
 
 		// A row was ticked or unticked
@@ -411,7 +426,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			// Close results part
 			resultspanel.Visible = false;
-			this.Size = new Size(this.Width, this.Height - this.ClientSize.Height + resultspanel.Top);
+			LayoutForTab();
 			UpdateFindButton();
 			tooltip.Active = true;
 
@@ -460,6 +475,33 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				findbutton.Enabled = !string.IsNullOrEmpty(findinput.Text);
 				findbutton.Text = (doreplace.Checked ? "Replace" : "Find");
 			}
+			else if(tabs.SelectedTab == tabquery)
+			{
+				findbutton.Enabled = (General.Map != null && queryfinder != null && queryeditor.Query.Error(MapQueryEnvironment.FromCurrentMap(null)) == null);
+				findbutton.Text = "Find";
+			}
+		}
+
+		// The tab area grows for the Query tab, and the results panel and window follow it
+		private void LayoutForTab()
+		{
+			if(fieldtabsheight == 0) return;
+			tabs.Height = (tabs.SelectedTab == tabquery ? querytabsheight : fieldtabsheight);
+			resultspanel.Top = tabs.Bottom + 4;
+			int bottom = (resultspanel.Visible ? resultspanel.Bottom : resultspanel.Top);
+			this.Size = new Size(this.Width, this.Height - this.ClientSize.Height + bottom);
+		}
+
+		private void RunQuery()
+		{
+			General.Interface.HideInfo();
+			finder = queryfinder;
+
+			MapQueryEnvironment env = MapQueryEnvironment.FromCurrentMap(mode.EngageSelection);
+			IList<MapElement> found = queryeditor.Query.Run(General.Map.Map, env);
+			FindReplaceObject[] rows = new FindReplaceObject[found.Count];
+			for(int i = 0; i < found.Count; i++) rows[i] = new FindReplaceObject(found[i], FindQueryFinder.TitleFor(found[i]));
+			ShowResults(rows, rows.Length + " items found.");
 		}
 
 		private void RunFieldSearch()
@@ -505,8 +547,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			suppressevents = true;
 
 			// Open results part of window first: Mono paints a blank column header when it opens after filling
-			this.Size = new Size(this.Width, this.Height - this.ClientSize.Height + resultspanel.Top + resultspanel.Height);
 			resultspanel.Visible = true;
+			LayoutForTab();
 
 			resultslist.BeginUpdate();
 			resultslist.Items.Clear();

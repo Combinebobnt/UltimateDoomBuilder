@@ -57,10 +57,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.tooltip = new System.Windows.Forms.ToolTip(this.components);
 			this.tabs = new System.Windows.Forms.TabControl();
 			this.tabfield = new System.Windows.Forms.TabPage();
+			this.tabquery = new System.Windows.Forms.TabPage();
+			this.queryeditor = new CodeImp.DoomBuilder.BuilderModes.MapQueryRulesEditor();
 			label1 = new System.Windows.Forms.Label();
 			this.resultspanel.SuspendLayout();
 			this.tabs.SuspendLayout();
 			this.tabfield.SuspendLayout();
+			this.tabquery.SuspendLayout();
 			this.SuspendLayout();
 			// 
 			// label1
@@ -169,10 +172,31 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.tabfield.TabIndex = 0;
 			this.tabfield.Text = "Field";
 			this.tabfield.UseVisualStyleBackColor = true;
-			// 
+			//
+			// queryeditor
+			//
+			this.queryeditor.Dock = System.Windows.Forms.DockStyle.Fill;
+			this.queryeditor.Location = new System.Drawing.Point(3, 3);
+			this.queryeditor.Name = "queryeditor";
+			this.queryeditor.Size = new System.Drawing.Size(356, 256);
+			this.queryeditor.TabIndex = 0;
+			this.queryeditor.QueryChanged += new System.EventHandler(this.queryeditor_QueryChanged);
+			//
+			// tabquery
+			//
+			this.tabquery.Controls.Add(this.queryeditor);
+			this.tabquery.Location = new System.Drawing.Point(4, 22);
+			this.tabquery.Name = "tabquery";
+			this.tabquery.Padding = new System.Windows.Forms.Padding(3);
+			this.tabquery.Size = new System.Drawing.Size(362, 262);
+			this.tabquery.TabIndex = 1;
+			this.tabquery.Text = "Query";
+			this.tabquery.UseVisualStyleBackColor = true;
+			//
 			// tabs
-			// 
+			//
 			this.tabs.Controls.Add(this.tabfield);
+			this.tabs.Controls.Add(this.tabquery);
 			this.tabs.Location = new System.Drawing.Point(6, 6);
 			this.tabs.Name = "tabs";
 			this.tabs.SelectedIndex = 0;
@@ -384,6 +408,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.HelpRequested += new System.Windows.Forms.HelpEventHandler(this.FindReplaceForm_HelpRequested);
 			this.tabfield.ResumeLayout(false);
 			this.tabfield.PerformLayout();
+			this.tabquery.ResumeLayout(false);
 			this.tabs.ResumeLayout(false);
 			this.resultspanel.ResumeLayout(false);
 			this.resultspanel.PerformLayout();
@@ -420,5 +445,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private System.Windows.Forms.Label labelfind;
 		private System.Windows.Forms.TabControl tabs;
 		private System.Windows.Forms.TabPage tabfield;
+		private System.Windows.Forms.TabPage tabquery;
+		private CodeImp.DoomBuilder.BuilderModes.MapQueryRulesEditor queryeditor;
 	}
 }
