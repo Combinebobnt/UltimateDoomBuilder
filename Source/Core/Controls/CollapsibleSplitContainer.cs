@@ -339,7 +339,17 @@ namespace CodeImp.DoomBuilder.Controls
 					}
 					break;
 			}
+
+			// Mono leaves a panel shown again unpainted until the next resize
+			if(MONO && !collapsed)
+			{
+				SplitterPanel shown = (FixedPanel == FixedPanel.Panel1 ? Panel1 : Panel2);
+				shown.PerformLayout();
+				shown.Invalidate(true);
+			}
 		}
+
+		private static readonly bool MONO = Type.GetType("Mono.Runtime") != null;
 
 		private int GetSplitPosition() 
 		{

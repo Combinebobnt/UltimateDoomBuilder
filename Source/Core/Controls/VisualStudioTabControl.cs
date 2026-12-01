@@ -122,6 +122,9 @@ namespace CodeImp.DoomBuilder.Controls
                     Rectangle r = GetCloseButtonRect(GetTabRect(i));
                     if(r.Contains(e.Location))
                     {
+						// The tab may be gone after the event, so a following move must not drag it
+						predraggedTab = null;
+
 						// Raise event...
 						if(OnCloseTabClicked != null)
 						{

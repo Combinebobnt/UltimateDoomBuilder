@@ -91,6 +91,9 @@ namespace CodeImp.DoomBuilder.Controls
 			if(Windows.UITheme.IsDark) tabs.ActiveColor = Windows.UITheme.DarkAccent;
 			iconsmgr = new ScriptIconsManager(scripticons); //mxd
 			tabs.ImageList = scripticons; //mxd
+			// A designer regeneration dropped these, leaving every tab's close button and error row jump dead
+			tabs.OnCloseTabClicked += tabs_OnCloseTabClicked;
+			errorlist.ItemActivate += errorlist_ItemActivate;
 			PreviewKeyDown += new PreviewKeyDownEventHandler(ScriptEditorPanel_PreviewKeyDown);
 			KeyDown += new KeyEventHandler(ScriptEditorPanel_KeyDown);
 			KeyUp += new KeyEventHandler(ScriptEditorPanel_KeyDown);
@@ -1417,6 +1420,25 @@ namespace CodeImp.DoomBuilder.Controls
 			
 			CloseScript(t, false);
 			UpdateInterface(true);
+		}
+
+		// User double-clicks an error in the list: show the tab it belongs to at its line
+		private void errorlist_ItemActivate(object sender, EventArgs e)
+		{
+			if(errorlist.SelectedItems.Count == 0 || !(errorlist.SelectedItems[0].Tag is CompilerError)) return;
+			CompilerError err = (CompilerError)errorlist.SelectedItems[0].Tag;
+
+			foreach(ScriptDocumentTab t in tabs.TabPages)
+			{
+				if(t.VerifyErrorForScript(err))
+				{
+					tabs.SelectedTab = t;
+					if(err.linenumber != CompilerError.NO_LINE_NUMBER) t.MoveToLine(err.linenumber);
+					break;
+				}
+			}
+
+			ForceFocus();
 		}
 
 		//mxd. Text in ScriptFileDocumentTab was changed

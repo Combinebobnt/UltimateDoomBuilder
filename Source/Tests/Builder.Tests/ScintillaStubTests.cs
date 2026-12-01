@@ -1,5 +1,6 @@
 #if MONO_WINFORMS
 using System.Drawing;
+using System.Reflection;
 using System.Text;
 using System.Windows.Forms;
 using ScintillaNET;
@@ -26,13 +27,19 @@ namespace Builder.Tests
 			return form;
 		}
 
-		// "ab\r\ncd\nef": the Text setter makes CRLF, typed or inserted text can add a bare LF
+		private static TextBox Inner(Scintilla editor)
+		{
+			return (TextBox)typeof(Scintilla).GetField("textbox", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(editor);
+		}
+
+		// "ab\r\ncd\nef": the stub writes CRLF, but a paste into the TextBox can add a bare LF
 		private static Scintilla MixedEndings()
 		{
 			Scintilla editor = new Scintilla();
 			editor.Text = "ab\ncd";
-			editor.SetEmptySelection(editor.TextLength);
-			editor.ReplaceSelection("\nef");
+			TextBox inner = Inner(editor);
+			inner.Select(inner.TextLength, 0);
+			inner.SelectedText = "\nef";
 			return editor;
 		}
 
@@ -189,6 +196,119 @@ namespace Builder.Tests
 
 				editor.Undo();
 				Assert.Equal("hello", editor.Text);
+			}
+		}
+
+		[Fact]
+		public void InsertedLineBreaksBecomeCrLf()
+		{
+			Scintilla editor = new Scintilla();
+			editor.Text = "ab";
+			editor.SetEmptySelection(1);
+			editor.ReplaceSelection("x\ny\r\nz\r");
+			editor.InsertText(0, "\n");
+			Assert.Equal("\r\nax\r\ny\r\nz\r\nb", editor.Text);
+		}
+
+		// Mono's own TextBox undo garbled text after a replace of a selection
+		[Fact]
+		public void UndoAndRedoRestoreReplacedSelections()
+		{
+			Scintilla editor = new Scintilla();
+			using(Form form = Host(editor))
+			{
+				editor.Text = "foo bar foo";
+				editor.EmptyUndoBuffer();
+				Assert.False(editor.CanUndo, "CanUndo after load");
+
+				editor.SelectionStart = 0;
+				editor.SelectionEnd = 3;
+				editor.ReplaceSelection("foofoo");
+				editor.SelectionStart = 11;
+				editor.SelectionEnd = 14;
+				editor.ReplaceSelection("foofoo");
+				Assert.Equal("foofoo bar foofoo", editor.Text);
+
+				editor.Undo();
+				Assert.Equal("foofoo bar foo", editor.Text);
+				Assert.True(editor.Modified, "one replace left");
+				editor.Undo();
+				Assert.Equal("foo bar foo", editor.Text);
+				Assert.False(editor.Modified, "back at the save point");
+				Assert.False(editor.CanUndo, "CanUndo at the start");
+				editor.Undo();
+				Assert.Equal("foo bar foo", editor.Text);
+
+				Assert.True(editor.CanRedo, "CanRedo");
+				editor.Redo();
+				Assert.Equal("foofoo bar foo", editor.Text);
+				Assert.True(editor.Modified, "after redo");
+
+				// A new edit drops the redo states
+				editor.SetEmptySelection(0);
+				editor.ReplaceSelection("x");
+				Assert.False(editor.CanRedo, "CanRedo after an edit");
+			}
+		}
+
+		[Fact]
+		public void TypedEditsInQuickSuccessionUndoTogether()
+		{
+			Scintilla editor = new Scintilla();
+			editor.Text = "ab";
+			editor.EmptyUndoBuffer();
+			TextBox inner = Inner(editor);
+			inner.Select(2, 0);
+			inner.SelectedText = "c";
+			inner.Select(3, 0);
+			inner.SelectedText = "d";
+			Assert.Equal("abcd", editor.Text);
+			editor.Undo();
+			Assert.Equal("ab", editor.Text);
+		}
+
+		[Fact]
+		public void BeginEndUndoActionGroupsEdits()
+		{
+			Scintilla editor = new Scintilla();
+			editor.Text = "abc";
+			editor.EmptyUndoBuffer();
+			editor.BeginUndoAction();
+			editor.InsertText(0, "1");
+			editor.InsertText(4, "2");
+			editor.EndUndoAction();
+			editor.InsertText(0, "3");
+			Assert.Equal("31abc2", editor.Text);
+			editor.Undo();
+			Assert.Equal("1abc2", editor.Text);
+			editor.Undo();
+			Assert.Equal("abc", editor.Text);
+		}
+
+		[Fact]
+		public void UndoDoesNothingWhenReadOnly()
+		{
+			Scintilla editor = new Scintilla();
+			editor.Text = "abc";
+			editor.EmptyUndoBuffer();
+			editor.InsertText(0, "x");
+			editor.ReadOnly = true;
+			editor.Undo();
+			Assert.Equal("xabc", editor.Text);
+		}
+
+		// Mono's TextBox selects everything on its first focus unless the selection was set
+		[Fact]
+		public void LoadedTextIsNotSelectedOnFirstFocus()
+		{
+			Scintilla editor = new Scintilla();
+			editor.Text = "some script text";
+			using(Form form = Host(editor))
+			{
+				Inner(editor).Focus();
+				Pump(100);
+				Assert.Equal(0, editor.SelectionStart);
+				Assert.Equal(0, editor.SelectedText.Length);
 			}
 		}
 

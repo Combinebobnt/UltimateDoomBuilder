@@ -301,6 +301,19 @@ namespace ScintillaNET
 		private bool updateuipending;
 		private bool inupdateui;
 
+		// Mono's TextBox undo garbles text after programmatic replaces, so the stub keeps text snapshots
+		private const int MAX_UNDO_STATES = 200;
+		private const double TYPING_GROUP_SECONDS = 1.5;
+		private readonly List<string> undostack = new List<string>();
+		private readonly List<string> redostack = new List<string>();
+		private string lasttext = string.Empty;
+		private string savedtext = string.Empty;
+		private int undogroupdepth;
+		private bool undogrouprecorded;
+		private bool restoring;
+		private bool lastedittyped;
+		private DateTime lasttypedtime;
+
 		public Scintilla()
 		{
 			Lines = new LineCollection(this);
@@ -320,23 +333,38 @@ namespace ScintillaNET
 			textbox.TextChanged += (s, e) =>
 			{
 				InvalidateText();
-				modified = true;
+				string text = CachedText;
+				if(!restoring) RecordUndo(lasttext);
+				lasttext = text;
+				modified = (!restoring || text != savedtext);
 				// Scintilla raises TextChanged on every edit; the editor tabs' change tracking listens for it
 				OnTextChanged(e);
 				RequestUpdateUI();
 			};
 			textbox.KeyDown += (s, e) =>
 			{
-				// The first ctrl+a on Mono's TextBox deletes a character instead of selecting
-				if(e.KeyData == (Keys.Control | Keys.A))
+				// Mono's own handling of these runs only when KeyDown leaves them unhandled
+				bool handled = true;
+				switch(e.KeyData)
 				{
-					SelectAll();
+					// The first ctrl+a on Mono's TextBox deletes a character instead of selecting
+					case Keys.Control | Keys.A: SelectAll(); break;
+					case Keys.Control | Keys.Z: Undo(); break;
+					case Keys.Control | Keys.Y: Redo(); break;
+					default: handled = false; break;
+				}
+				if(handled)
+				{
 					e.Handled = true;
 					e.SuppressKeyPress = true;
 				}
 			};
 			textbox.KeyUp += (s, e) => RequestUpdateUI();
-			textbox.MouseUp += (s, e) => RequestUpdateUI();
+			textbox.MouseUp += (s, e) => { lastedittyped = false; RequestUpdateUI(); };
+
+			// Tab switches and closes show another editor, whose status readout must refresh
+			textbox.VisibleChanged += (s, e) => RequestUpdateUI();
+			textbox.GotFocus += (s, e) => RequestUpdateUI();
 
 			Controls.Add(textbox);
 			Size = textbox.PreferredSize;
@@ -404,6 +432,7 @@ namespace ScintillaNET
 			start = ClampPosition(start);
 			length = Math.Max(0, Math.Min(length, TextLength - start));
 			textbox.Select(start, length);
+			lastedittyped = false;
 			RequestUpdateUI();
 		}
 
@@ -423,6 +452,72 @@ namespace ScintillaNET
 			int end = position + length;
 			if(IsWordChar(text[end - 1]) && end < text.Length && IsWordChar(text[end])) return false;
 			return true;
+		}
+
+		// The editor's context menu sits on this control; without it the TextBox shows Mono's own, with its native Undo
+		protected override void OnContextMenuStripChanged(EventArgs e)
+		{
+			base.OnContextMenuStripChanged(e);
+			textbox.ContextMenuStrip = ContextMenuStrip;
+		}
+
+		// One snapshot per programmatic edit or undo group; typed edits within a short pause share one
+		private void RecordUndo(string before)
+		{
+			if(undogroupdepth > 0)
+			{
+				if(undogrouprecorded) return;
+				undogrouprecorded = true;
+				lastedittyped = false;
+			}
+			else
+			{
+				DateTime now = DateTime.UtcNow;
+				bool coalesce = (lastedittyped && (now - lasttypedtime).TotalSeconds < TYPING_GROUP_SECONDS);
+				lastedittyped = true;
+				lasttypedtime = now;
+				if(coalesce) return;
+			}
+
+			undostack.Add(before);
+			if(undostack.Count > MAX_UNDO_STATES) undostack.RemoveAt(0);
+			redostack.Clear();
+		}
+
+		// Puts the caret where the restored text first differs from the current one
+		private void RestoreText(string text)
+		{
+			string current = CachedText;
+			int caret = 0;
+			int common = Math.Min(current.Length, text.Length);
+			while(caret < common && current[caret] == text[caret]) caret++;
+
+			restoring = true;
+			try
+			{
+				textbox.Text = text;
+			}
+			finally
+			{
+				restoring = false;
+			}
+			InvalidateText();
+			lasttext = CachedText;
+			lastedittyped = false;
+			GotoPosition(caret);
+		}
+
+		private static string NormalizeNewLines(string text)
+		{
+			return text.Replace("\r\n", "\n").Replace("\r", "\n").Replace("\n", "\r\n");
+		}
+
+		// Mono's TextBox leaves stale rows on screen after a programmatic multi-line edit
+		private void AfterEdit(string text)
+		{
+			InvalidateText();
+			if(text.IndexOf('\n') != -1) textbox.Invalidate();
+			RequestUpdateUI();
 		}
 
 		// Coalesced to one raise per message-loop turn; handlers that move the selection don't re-trigger it
@@ -511,8 +606,14 @@ namespace ScintillaNET
 			get { return CachedText; }
 			set
 			{
-				textbox.Text = (value ?? string.Empty).Replace("\r\n", "\n").Replace("\n", "\r\n");
+				BeginUndoAction();
+				textbox.Text = NormalizeNewLines(value ?? string.Empty);
+				EndUndoAction();
 				InvalidateText();
+
+				// Setting the selection stops Mono's TextBox selecting everything when it first gets focus
+				textbox.SelectionStart = 0;
+				textbox.SelectionLength = 0;
 			}
 		}
 
@@ -597,8 +698,8 @@ namespace ScintillaNET
 		public string SelectedText { get { return GetTextRange(textbox.SelectionStart, textbox.SelectionLength); } }
 		public int TabWidth { get; set; }
 		public bool ReadOnly { get { return textbox.ReadOnly; } set { textbox.ReadOnly = value; } }
-		public bool CanUndo { get { return textbox.CanUndo; } }
-		public bool CanRedo { get { return false; } }
+		public bool CanUndo { get { return undostack.Count > 0; } }
+		public bool CanRedo { get { return redostack.Count > 0; } }
 		public bool CanPaste { get { return true; } }
 
 		// Set by any edit, cleared by SetSavePoint and EmptyUndoBuffer, as in Scintilla
@@ -665,11 +766,14 @@ namespace ScintillaNET
 		// Doesn't scroll, like Scintilla
 		public void SetEmptySelection(int pos) { SelectRange(pos, 0); }
 
+		// Inserted line breaks become CRLF like the rest of the text, which upstream's offset math assumes
 		public void ReplaceSelection(string text)
 		{
-			textbox.SelectedText = text ?? string.Empty;
-			InvalidateText();
-			RequestUpdateUI();
+			text = NormalizeNewLines(text ?? string.Empty);
+			BeginUndoAction();
+			textbox.SelectedText = text;
+			EndUndoAction();
+			AfterEdit(text);
 		}
 
 		public int PointXFromPosition(int pos) { return 0; }
@@ -687,26 +791,55 @@ namespace ScintillaNET
 		public void IndicatorClearRange(int position, int length) { }
 		public void IndicatorFillRange(int position, int length) { }
 
+		// Also the save point, as in Scintilla
 		public void EmptyUndoBuffer()
 		{
 			textbox.ClearUndo();
-			modified = false;
+			undostack.Clear();
+			redostack.Clear();
+			SetSavePoint();
 		}
 
-		public void BeginUndoAction() { }
-		public void EndUndoAction() { }
-		public void Undo() { textbox.Undo(); InvalidateText(); }
-		public void Redo() { }
-		public void Cut() { textbox.Cut(); InvalidateText(); }
+		public void BeginUndoAction()
+		{
+			if(undogroupdepth++ == 0) undogrouprecorded = false;
+		}
+
+		public void EndUndoAction()
+		{
+			if(undogroupdepth > 0) undogroupdepth--;
+		}
+
+		public void Undo()
+		{
+			if(undostack.Count == 0 || ReadOnly) return;
+			string text = undostack[undostack.Count - 1];
+			undostack.RemoveAt(undostack.Count - 1);
+			redostack.Add(CachedText);
+			RestoreText(text);
+		}
+
+		public void Redo()
+		{
+			if(redostack.Count == 0 || ReadOnly) return;
+			string text = redostack[redostack.Count - 1];
+			redostack.RemoveAt(redostack.Count - 1);
+			undostack.Add(CachedText);
+			RestoreText(text);
+		}
+
+		public void Cut() { BeginUndoAction(); textbox.Cut(); EndUndoAction(); InvalidateText(); }
 		public void Copy() { textbox.Copy(); }
-		public void Paste() { textbox.Paste(); InvalidateText(); }
+		public void Paste() { BeginUndoAction(); textbox.Paste(); EndUndoAction(); AfterEdit(CachedText); }
 		public void SelectAll() { textbox.SelectAll(); RequestUpdateUI(); }
 
 		public void DeleteRange(int position, int length)
 		{
 			SelectRange(position, length);
+			BeginUndoAction();
 			textbox.SelectedText = string.Empty;
-			InvalidateText();
+			EndUndoAction();
+			AfterEdit(string.Empty);
 		}
 
 		// Forward when TargetStart <= TargetEnd, else backward; on a hit the target becomes the match
@@ -754,14 +887,17 @@ namespace ScintillaNET
 		public void InsertText(int position, string text)
 		{
 			if(string.IsNullOrEmpty(text)) return;
+			text = NormalizeNewLines(text);
 			int pos = (position < 0 ? CurrentPosition : ClampPosition(position));
 			int selstart = textbox.SelectionStart;
 			int sellength = textbox.SelectionLength;
 			int oldlength = TextLength;
 
 			textbox.Select(pos, 0);
+			BeginUndoAction();
 			textbox.SelectedText = text;
-			InvalidateText();
+			EndUndoAction();
+			AfterEdit(text);
 
 			if(selstart > pos) selstart += TextLength - oldlength;
 			SelectRange(selstart, sellength);
@@ -771,6 +907,8 @@ namespace ScintillaNET
 		{
 			textbox.Modified = false;
 			modified = false;
+			savedtext = CachedText;
+			lastedittyped = false;
 		}
 
 		public void RegisterRgbaImage(int type, Bitmap image) { }
