@@ -565,8 +565,8 @@ namespace CodeImp.DoomBuilder.VisualModes
 
 		private static int Band(double y, double ymin, double bandheight, int bands)
 		{
-			int k = (int)Math.Floor((y - ymin) / bandheight);
-			return k < 0 ? 0 : (k >= bands ? bands - 1 : k);
+			double k = Math.Floor((y - ymin) / bandheight);
+			return k >= bands ? bands - 1 : (k > 0 ? (int)k : 0);
 		}
 
 		// Segments crossing at a point interior to both; touching at an end doesn't count

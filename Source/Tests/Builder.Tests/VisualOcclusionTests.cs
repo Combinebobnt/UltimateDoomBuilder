@@ -613,6 +613,7 @@ namespace Builder.Tests
 			bool inside = false;
 			foreach(SealSide s in sides)
 			{
+				if(s.SameSector) continue;
 				Vector2D a = s.P1, b = s.P2;
 				if((a.y > m.y) != (b.y > m.y) && m.x < a.x + (m.y - a.y) * (b.x - a.x) / (b.y - a.y)) inside = !inside;
 				double o1 = Line2D.GetSideOfLine(a, b, p), o2 = Line2D.GetSideOfLine(a, b, q);
@@ -622,7 +623,8 @@ namespace Builder.Tests
 			return !inside;
 		}
 
-		// Integer star polygons from 3 to 300 sides, and foreign lines including horizontals at vertex heights (band edges)
+		// Integer star polygons from 3 to 300 sides with same-sector chords, foreign lines one at a time and all together,
+		// including horizontals at vertex heights and at the index's inner band edges
 		[Fact]
 		public void SealTestContainmentMatchesUnindexedOracle()
 		{
@@ -647,13 +649,24 @@ namespace Builder.Tests
 						sides.Add(new SealSide { V1 = k, V2 = (k + 1) % n, P1 = a, P2 = b, IsFront = true });
 					}
 					if(area2 >= 0) continue; // rounding folded the star
+					for(int k = 0; k + n / 2 < n && k < 3; k++)
+						sides.Add(new SealSide { V1 = k, V2 = k + n / 2, P1 = v[k], P2 = v[k + n / 2], IsFront = true, SameSector = true });
+					double ymin = double.MaxValue, ymax = double.MinValue;
+					foreach(Vector2D p0 in v) { ymin = Math.Min(ymin, p0.y); ymax = Math.Max(ymax, p0.y); }
+					int bands = Math.Max(1, (int)Math.Sqrt(n));
+					List<Vector2D> outside = new List<Vector2D>();
+					Vector2D[] crosser = null;
 					Assert.True(VisualOcclusion.IsTopologySealed(sides, -area2 * 0.5, new List<Vector2D>(), new Dictionary<int, int>()), "star " + n);
 
 					for(int t = 0; t < 300; t++)
 					{
 						Vector2D p = new Vector2D(rng.Next(-1100, 1100), rng.Next(-1100, 1100)), q;
-						switch(t % 3)
+						switch(t % 4)
 						{
+							case 3:
+								double edge = ymin + (ymax - ymin) * rng.Next(bands + 1) / bands;
+								p = new Vector2D(p.x, edge); q = new Vector2D(rng.Next(-1100, 1100), edge);
+								break;
 							case 0: q = new Vector2D(rng.Next(-1100, 1100), rng.Next(-1100, 1100)); break;
 							case 1: q = p + new Vector2D(rng.Next(-40, 41), rng.Next(-40, 41)); break;
 							default: p = new Vector2D(p.x, v[rng.Next(n)].y); q = new Vector2D(rng.Next(-1100, 1100), p.y); break;
@@ -662,6 +675,18 @@ namespace Builder.Tests
 						bool expect = ContainmentOracle(sides, p, q);
 						bool got = VisualOcclusion.IsTopologySealed(sides, -area2 * 0.5, new List<Vector2D> { p, q }, new Dictionary<int, int>());
 						if(got != expect) failures.Add("n " + n + " poly " + poly + " line " + p + " " + q + " expected " + expect);
+						if(expect) { outside.Add(p); outside.Add(q); }
+						else if(crosser == null && ContainmentOracle(sides, (p + q) * 0.5, (p + q) * 0.5)) crosser = new[] { p, q };
+					}
+
+					// Many lines in one call: all outside stays sealed, and a crossing line after them still unseals
+					if(!VisualOcclusion.IsTopologySealed(sides, -area2 * 0.5, outside, new Dictionary<int, int>()))
+						failures.Add("n " + n + " poly " + poly + " outside lines together unsealed");
+					if(crosser != null)
+					{
+						outside.AddRange(crosser);
+						if(VisualOcclusion.IsTopologySealed(sides, -area2 * 0.5, outside, new Dictionary<int, int>()))
+							failures.Add("n " + n + " poly " + poly + " crossing line after " + (outside.Count / 2 - 1) + " outside lines missed");
 					}
 				}
 			}
