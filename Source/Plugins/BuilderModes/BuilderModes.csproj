@@ -160,6 +160,7 @@
     <Compile Include="FindReplace\FindReplaceType.cs" />
     <Compile Include="FindReplace\FindQueryFinder.cs" />
     <Compile Include="FindReplace\FindResultCsv.cs" />
+    <Compile Include="FindReplace\Query\MapQuery.cs" />
     <Compile Include="FindReplace\Query\MapQueryEnvironment.cs" />
     <Compile Include="FindReplace\Query\MapQueryRule.cs" />
     <Compile Include="FindReplace\Query\MapQuerySubjects.cs" />

@@ -43,11 +43,16 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		#region ================== Variables
 
+		private HashSet<MapElement> engageselection = new HashSet<MapElement>();
+
 		#endregion
 
 		#region ================== Properties
 
 		internal bool Volatile { get { return attributes.Volatile; } set { attributes.Volatile = value; } } //mxd
+
+		// The user's selection when the mode engaged, before any search replaced it
+		internal ICollection<MapElement> EngageSelection { get { return engageselection; } }
 
 		#endregion
 
@@ -78,7 +83,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			base.OnEngage();
 			renderer.SetPresentation(Presentation.Standard);
 			General.Map.Map.SelectionType = SelectionType.All;
-			
+
+			// Snapshot before the linedefs below are derived from sectors
+			engageselection = new HashSet<MapElement>();
+			foreach(Thing t in General.Map.Map.GetSelectedThings(true)) engageselection.Add(t);
+			foreach(Linedef ld in General.Map.Map.GetSelectedLinedefs(true)) engageselection.Add(ld);
+			foreach(Sector s in General.Map.Map.GetSelectedSectors(true)) engageselection.Add(s);
+			foreach(Vertex v in General.Map.Map.GetSelectedVertices(true)) engageselection.Add(v);
+
 			// Select linedefs by sectors
 			foreach(Linedef ld in General.Map.Map.Linedefs)
 			{
