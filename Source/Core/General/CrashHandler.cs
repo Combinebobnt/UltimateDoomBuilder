@@ -225,7 +225,7 @@ namespace CodeImp.DoomBuilder
 					finally { done.Set(); }
 				};
 
-				// BeginInvoke takes a lock, so a stop loop's Interrupt can land in it
+				// BeginInvoke takes a lock, so an interrupt of this thread can land in it
 				for(int attempt = 0; attempt < 20 && !posted; attempt++)
 				{
 					try

@@ -911,8 +911,9 @@ namespace CodeImp.DoomBuilder.Data
 				Monitor.PulseAll(syncobject);
 			}
 
-			// A loader mid-image finishes that image first
-			foreach(Thread t in backgroundloader) t.Join();
+			// A loader mid-image finishes that image first; a slow one is logged so a hang shows in the log
+			foreach(Thread t in backgroundloader)
+				while(!t.Join(5000)) General.WriteLogLine("Background loader thread " + t.ManagedThreadId + " is still finishing an image...");
 		}
 
 		// The background loader
@@ -963,7 +964,7 @@ namespace CodeImp.DoomBuilder.Data
 					}
 					catch(ThreadInterruptedException)
 					{
-						// Stopped mid-image: unmark it, or QueueLoadImage never loads it again
+						// Interrupted mid-image: unmark it, or QueueLoadImage never loads it again
 						if(image.ImageState == ImageLoadState.Loading) image.ImageState = ImageLoadState.None;
 						if(image.PreviewState == ImageLoadState.Loading) image.PreviewState = ImageLoadState.None;
 						throw;
