@@ -22,7 +22,6 @@ using CodeImp.DoomBuilder.Map;
 using CodeImp.DoomBuilder.Geometry;
 using CodeImp.DoomBuilder.Config;
 using System.Threading;
-using System.Drawing;
 
 #endregion
 
@@ -34,7 +33,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		#region ================== Constants
 
 		private const int PROGRESS_STEP = 10;
-		private const float ALLOWED_STUCK_DISTANCE = 6.0f;
 
 		#endregion
 
@@ -55,15 +53,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public override void Run()
 		{
 			BlockMap<BlockEntry> blockmap = BuilderPlug.Me.ErrorCheckForm.BlockMap;
+			StuckRules rules = StuckRules.FromMap();
 			int progress = 0;
 			int stepprogress = 0;
-			float maxradius = 0;
-			Dictionary<int, HashSet<int>> processedthingpairs = new Dictionary<int, HashSet<int>>(); //mxd
-
-			foreach(ThingTypeInfo tti in General.Map.Data.ThingTypes)
-			{
-				if(tti.Radius > maxradius) maxradius = tti.Radius;
-			}
+			Dictionary<Thing, HashSet<Thing>> processedthingpairs = new Dictionary<Thing, HashSet<Thing>>(); //mxd
 
 			// Go for all the things
 			foreach(Thing t in General.Map.Map.Things)
@@ -71,82 +64,21 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				ThingTypeInfo info = General.Map.Data.GetThingInfo(t.Type);
 				bool stuck = false;
 
-				// Check this thing for getting stuck?
-				if( (info.ErrorCheck == ThingTypeInfo.THING_ERROR_INSIDE_STUCK) &&
-					(info.Blocking > ThingTypeInfo.THING_BLOCKING_NONE))
+				// mxd. Each pair of things is compared once
+				Func<Thing, bool> skipother = ot => processedthingpairs.ContainsKey(t) && processedthingpairs[t].Contains(ot);
+				Action<Thing> visitedother = ot =>
 				{
-					// Make square coordinates from thing
-					float blockingsize = t.Size - ALLOWED_STUCK_DISTANCE;
-					Vector2D lt = new Vector2D(t.Position.x - blockingsize, t.Position.y - blockingsize);
-					Vector2D rb = new Vector2D(t.Position.x + blockingsize, t.Position.y + blockingsize);
-					Vector2D bmlt = new Vector2D(t.Position.x - maxradius, t.Position.y - maxradius);
-					Vector2D bmrb = new Vector2D(t.Position.x + maxradius, t.Position.y + maxradius);
+					if(!processedthingpairs.ContainsKey(t)) processedthingpairs.Add(t, new HashSet<Thing>());
+					if(!processedthingpairs.ContainsKey(ot)) processedthingpairs.Add(ot, new HashSet<Thing>());
+					processedthingpairs[t].Add(ot);
+					processedthingpairs[ot].Add(t);
+				};
 
-					// Go for all the lines to see if this thing is stuck
-					List<BlockEntry> blocks = blockmap.GetSquareRange(new RectangleF((float)bmlt.x, (float)bmlt.y, (float)(bmrb.x - bmlt.x), (float)(bmrb.y - bmlt.y)));
-					Dictionary<Linedef, Linedef> doneblocklines = new Dictionary<Linedef, Linedef>(blocks.Count * 3);
-
-					foreach(BlockEntry b in blocks)
-					{
-						foreach(Linedef l in b.Lines)
-						{
-							// Only test when sinlge-sided, two-sided + impassable and not already checked
-							if(((l.Back == null) || l.IsFlagSet(General.Map.Config.ImpassableFlag)) && !doneblocklines.ContainsKey(l))
-							{
-								// Test if line ends are inside the thing
-								if(PointInRect(lt, rb, l.Start.Position) || PointInRect(lt, rb, l.End.Position))
-								{
-									// Thing stuck in line!
-									stuck = true;
-									SubmitResult(new ResultStuckThingInLine(t, l));
-								}
-								// Test if the line intersects the square
-								else if(Line2D.GetIntersection(l.Start.Position, l.End.Position, lt.x, lt.y, rb.x, lt.y) ||
-										Line2D.GetIntersection(l.Start.Position, l.End.Position, rb.x, lt.y, rb.x, rb.y) ||
-										Line2D.GetIntersection(l.Start.Position, l.End.Position, rb.x, rb.y, lt.x, rb.y) ||
-										Line2D.GetIntersection(l.Start.Position, l.End.Position, lt.x, rb.y, lt.x, lt.y))
-								{
-									// Thing stuck in line!
-									stuck = true;
-									SubmitResult(new ResultStuckThingInLine(t, l));
-								}
-								
-								// Checked
-								doneblocklines.Add(l, l);
-							}
-						}
-
-						// Check if thing is stuck in other things
-						if(info.Blocking != ThingTypeInfo.THING_BLOCKING_NONE) 
-						{
-							foreach(Thing ot in b.Things)
-							{
-								// Don't compare the thing with itself
-								if(t.Index == ot.Index) continue;
-
-								// mxd. Don't compare already processed stuff
-								if(processedthingpairs.ContainsKey(t.Index) && processedthingpairs[t.Index].Contains(ot.Index)) continue;
-
-								// Only check of items that can block
-								if(General.Map.Data.GetThingInfo(ot.Type).Blocking == ThingTypeInfo.THING_BLOCKING_NONE) continue;
-
-								// need to compare the flags
-								if(FlagsOverlap(t, ot) && ThingsOverlap(t, ot))
-								{
-									stuck = true;
-									SubmitResult(new ResultStuckThingInThing(t, ot));
-								}
-
-								//mxd. Prepare collections
-								if(!processedthingpairs.ContainsKey(t.Index)) processedthingpairs.Add(t.Index, new HashSet<int>());
-								if(!processedthingpairs.ContainsKey(ot.Index)) processedthingpairs.Add(ot.Index, new HashSet<int>());
-
-								//mxd. Add both ways
-								processedthingpairs[t.Index].Add(ot.Index);
-								processedthingpairs[ot.Index].Add(t.Index);
-							}
-						}
-					}
+				foreach(StuckHit hit in ThingPlacementCheck.FindStuck(t, blockmap, rules, false, skipother, visitedother))
+				{
+					stuck = true;
+					if(hit.Line != null) SubmitResult(new ResultStuckThingInLine(t, hit.Line));
+					else SubmitResult(new ResultStuckThingInThing(t, hit.Other));
 				}
 
 				// Check this thing for being outside the map?
@@ -183,91 +115,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					AddProgress(1);
 				}
 			}
-		}
-		
-		// Point in rect?
-		private static bool PointInRect(Vector2D lt, Vector2D rb, Vector2D p)
-		{
-			return (p.x >= lt.x) && (p.x <= rb.x) && (p.y <= lt.y) && (p.y >= rb.y);
-		}
-
-		// Checks if two things overlap
-		private static bool ThingsOverlap(Thing t1, Thing t2)
-		{
-			Vector3D p1 = t1.Position;
-			Vector3D p2 = t2.Position;
-			ThingTypeInfo t1info = General.Map.Data.GetThingInfo(t1.Type);
-			ThingTypeInfo t2info = General.Map.Data.GetThingInfo(t2.Type);
-	
-			// simple bounding box collision detection
-			if(		p1.x + t1.Size - ALLOWED_STUCK_DISTANCE < p2.x - t2.Size + ALLOWED_STUCK_DISTANCE ||
-					p1.x - t1.Size + ALLOWED_STUCK_DISTANCE > p2.x + t2.Size - ALLOWED_STUCK_DISTANCE ||
-					p1.y - t1.Size + ALLOWED_STUCK_DISTANCE > p2.y + t2.Size - ALLOWED_STUCK_DISTANCE ||
-					p1.y + t1.Size - ALLOWED_STUCK_DISTANCE < p2.y - t2.Size + ALLOWED_STUCK_DISTANCE)
-				return false;
-
-			// if either thing blocks full height there's no need to check the z-axis
-			if(t1info.Blocking == ThingTypeInfo.THING_BLOCKING_FULL || t2info.Blocking == ThingTypeInfo.THING_BLOCKING_FULL)
-				return true;
-
-			// check z-axis
-			if(p1.z > p2.z + t2info.Height || p1.z + t1info.Height < p2.z)
-				return false;
-
-			return true;
-		}
-		
-		// Checks if the flags of two things overlap (i.e. if they show up at the same time)
-		private static bool FlagsOverlap(Thing t1, Thing t2) 
-		{
-			if(General.Map.Config.ThingFlagsCompare.Count < 1) return true; //mxd. Otherwise, no things will ever overlap when ThingFlagsCompare is empty
-			Dictionary<string, ThingFlagsCompareResult> results = new Dictionary<string, ThingFlagsCompareResult>(General.Map.Config.ThingFlagsCompare.Count);
-
-			// Go through all flags in all groups and check if they overlap
-			foreach(ThingFlagsCompareGroup group in General.Map.Config.ThingFlagsCompare.Values)
-				results[group.Name] = group.Compare(t1, t2);
-
-			// Process Required/IgnoredGroups
-			foreach(ThingFlagsCompareResult result in results.Values)
-			{
-				// Group matters only when it contains overlapping flags
-				if(result.Result == 1)
-				{
-					// Ignore this group when RequiredGroup flags don't overlap
-					foreach(string requiredgroup in result.RequiredGroups)
-					{
-						if(results[requiredgroup].Result != 1)
-						{
-							result.Result = 0;
-							break;
-						}
-					}
-
-					// Ignore other groups when this one's flags overlap
-					if(result.Result == 1)
-					{
-						foreach(string ignoredgroup in result.IgnoredGroups)
-							results[ignoredgroup].Result = 0;
-					}
-				}
-			}
-
-			// Count overlapping groups
-			int overlappinggroupscount = 0;
-			int totalgroupscount = results.Values.Count;
-			foreach(ThingFlagsCompareResult result in results.Values)
-			{
-				switch(result.Result)
-				{
-					case  1: overlappinggroupscount++; break; // Group flags overlap
-					case  0: totalgroupscount--; break; // Ignored group should be ignored
-					case -1: return false; // Group flags don't overlap
-					default: throw new NotImplementedException("Unknown thing flags comparison result");
-				}
-			}
-
-			// All groups have to overlap for the things to show up at the same time
-			return (totalgroupscount > 0 && overlappinggroupscount == totalgroupscount);
 		}
 		
 		#endregion

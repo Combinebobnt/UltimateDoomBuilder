@@ -1649,6 +1649,12 @@ namespace CodeImp.DoomBuilder.Rendering
 			RenderThingsBatch(things, alpha, false, c);
 		}
 
+		// With fixedcolor every box and circle draws in c, in one batch
+		public void RenderThingSet(ICollection<Thing> things, PixelColor c, float alpha, bool fixedcolor)
+		{
+			RenderThingsBatch(things, alpha, fixedcolor, c);
+		}
+
 
 		#endregion
 

@@ -93,6 +93,7 @@ namespace CodeImp.DoomBuilder
 
 		// Main objects
 		private MapSet map;
+		private MapSet previewmap; // Scratch set for preview things, never saved or undone
 		private MapSetIO io;
 		private MapOptions options;
 		private ConfigurationInfo configinfo;
@@ -285,6 +286,7 @@ namespace CodeImp.DoomBuilder
 				if(tempwadreader != null) tempwadreader.Dispose(); //mxd
 				General.WriteLogLine("Unloading map data...");
 				if(map != null) map.Dispose();
+				if(previewmap != null) previewmap.Dispose();
 				General.WriteLogLine("Stopping graphics device...");
 				if(renderer2d != null) renderer2d.Dispose();
 				if(renderer3d != null) renderer3d.Dispose();
@@ -3755,6 +3757,14 @@ namespace CodeImp.DoomBuilder
 		#endregion
 
 		#region ================== Methods
+
+		/// <summary>Creates a thing outside the edited map, for drawing previews: changing it records no undo
+		/// and never marks the map unsaved. Dispose it when done.</summary>
+		public Thing CreatePreviewThing()
+		{
+			if(previewmap == null || previewmap.IsDisposed) previewmap = new MapSet();
+			return previewmap.CreateThing();
+		}
 
 		// This updates everything after the configuration or settings have been changed
 		internal void UpdateConfiguration()

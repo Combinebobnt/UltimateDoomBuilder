@@ -253,6 +253,11 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Resources\ThingsMode.png" />
+    <EmbeddedResource Include="Resources\PlaceThingsMode.png" />
+    <EmbeddedResource Include="Resources\PlaceThingsPlace.png" />
+    <EmbeddedResource Include="Resources\PlaceThingsBrush.png" />
+    <EmbeddedResource Include="Resources\PlaceThingsLine.png" />
+    <EmbeddedResource Include="Resources\PlaceThingsShape.png" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Resources\VerticesMode.png" />
@@ -426,6 +431,15 @@
     <Compile Include="General\HintLabel.cs" />
     <Compile Include="General\BuilderModesTools.cs" />
     <Compile Include="General\DrawingSymmetry.cs" />
+    <Compile Include="General\ThingPlacementCheck.cs" />
+    <Compile Include="General\PlacementAngles.cs" />
+    <Compile Include="ClassicModes\PlaceThingsMode.cs" />
+    <Compile Include="Interface\PlaceThingsOptionsPanel.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Interface\PlaceThingsOptionsPanel.Designer.cs">
+      <DependentUpon>PlaceThingsOptionsPanel.cs</DependentUpon>
+    </Compile>
     <Compile Include="General\ExtrudePath.cs" />
     <Compile Include="General\CameraFall.cs" />
     <Compile Include="General\SelectionLabel.cs" />

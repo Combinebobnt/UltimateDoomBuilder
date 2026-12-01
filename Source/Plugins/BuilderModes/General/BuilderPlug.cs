@@ -726,6 +726,19 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			portalspanel.ShowLink(key);
 		}
 
+		// Place Things mode's tools, from any mode
+		[BeginAction("placethingstool_place")]
+		private void PlaceThingsToolPlace() { PlaceThingsMode.StartTool(PlaceThingsTool.Place); }
+
+		[BeginAction("placethingstool_brush")]
+		private void PlaceThingsToolBrush() { PlaceThingsMode.StartTool(PlaceThingsTool.Brush); }
+
+		[BeginAction("placethingstool_line")]
+		private void PlaceThingsToolLine() { PlaceThingsMode.StartTool(PlaceThingsTool.Line); }
+
+		[BeginAction("placethingstool_shape")]
+		private void PlaceThingsToolShape() { PlaceThingsMode.StartTool(PlaceThingsTool.Shape); }
+
 		// The portal of the selected linedef or thing, else the Portals docker's selected row
 		[BeginAction("alignportal")]
 		private void AlignPortalAction()

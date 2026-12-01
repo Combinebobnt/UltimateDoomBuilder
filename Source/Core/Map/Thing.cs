@@ -182,6 +182,13 @@ namespace CodeImp.DoomBuilder.Map
 			if(map == General.Map.Map)
 				General.Map.UndoRedo.RecPrpThing(this);
 		}
+
+		// Things outside the edited map (previews, clipboard copies) never mark it unsaved
+		private void MarkMapChanged()
+		{
+			if(map == General.Map.Map && type != General.Map.Config.Start3DModeThingType)
+				General.Map.IsChanged = true;
+		}
 		
 		// Serialize / deserialize
 		new internal void ReadWrite(IReadWriteStream s)
@@ -470,8 +477,7 @@ namespace CodeImp.DoomBuilder.Map
 				// Change position
 				this.pos = newpos;
 
-				if (type != General.Map.Config.Start3DModeThingType)
-					General.Map.IsChanged = true;
+				MarkMapChanged();
 			}
 		}
 
@@ -488,8 +494,7 @@ namespace CodeImp.DoomBuilder.Map
 				// Change position
 				this.pos = p;
 
-				if (type != General.Map.Config.Start3DModeThingType)
-					General.Map.IsChanged = true;
+				MarkMapChanged();
 			}
 		}
 
@@ -509,8 +514,7 @@ namespace CodeImp.DoomBuilder.Map
 			this.anglerad = newangle;
 			this.angledoom = Angle2D.RealToDoom(newangle);
 			
-			if(type != General.Map.Config.Start3DModeThingType)
-				General.Map.IsChanged = true;
+			MarkMapChanged();
 		}
 		
 		// This rotates the thing
@@ -522,8 +526,7 @@ namespace CodeImp.DoomBuilder.Map
 			anglerad = Angle2D.DoomToReal(newangle);
 			angledoom = newangle;
 			
-			if(type != General.Map.Config.Start3DModeThingType)
-				General.Map.IsChanged = true;
+			MarkMapChanged();
 		}
 
 		//mxd
@@ -553,8 +556,7 @@ namespace CodeImp.DoomBuilder.Map
 					break;
 			}
 
-			if(type != General.Map.Config.Start3DModeThingType)
-				General.Map.IsChanged = true;
+			MarkMapChanged();
 		}
 
 		//mxd
@@ -566,8 +568,7 @@ namespace CodeImp.DoomBuilder.Map
 			rollrad = ((rollsprite || (rendermode == ThingRenderMode.MODEL && General.Map.Data.ModeldefEntries[type].UseActorRoll))
 				? Angle2D.DegToRad(roll) : 0);
 
-			if(type != General.Map.Config.Start3DModeThingType)
-				General.Map.IsChanged = true;
+			MarkMapChanged();
 		}
 
 		//mxd
@@ -578,8 +579,7 @@ namespace CodeImp.DoomBuilder.Map
 			scaleX = scalex;
 			scaleY = scaley;
 
-			if(type != General.Map.Config.Start3DModeThingType)
-				General.Map.IsChanged = true;
+			MarkMapChanged();
 		}
 		
 		// This updates all properties

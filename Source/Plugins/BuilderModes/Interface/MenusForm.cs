@@ -17,6 +17,7 @@
 #region ================== Namespaces
 
 using System;
+using System.Collections.Generic;
 using System.Windows.Forms;
 using CodeImp.DoomBuilder.Controls;
 using CodeImp.DoomBuilder.Editing;
@@ -256,6 +257,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			thingsmenu.DropDownItems.Insert(index + 1, thingitems[1]);
 			EnableInMode(thingsmenu, typeof(ThingsMode), thingitems);
 
+			// Place Things mode's tools, from any mode
+			thingsmenu.DropDownItems.Insert(index + 2, Submenu("&Place Things",
+				ActionItem("&Place", "placethingstool_place"),
+				ActionItem("&Brush", "placethingstool_brush"),
+				ActionItem("&Line", "placethingstool_line"),
+				ActionItem("&Shape", "placethingstool_shape")));
+
 			// Edit Selection mode: on the Edit menu while its rotate button is on the toolbar
 			ToolStripMenuItem pivot = ActionItem("Pivot at 2D Cursor", "toggle2dcursorpivot");
 			ToolStripMenuItem transform = new ToolStripMenuItem("&Move and Rotate Selection");
@@ -459,6 +467,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		// A top-level menu mirroring an options panel's buttons; the panel adds and removes it with its buttons
 		internal static ToolStripMenuItem CreatePanelMenu(string title, params ToolStripItem[] buttons)
 		{
+			return CreatePanelMenu(title, new ToolStripButton[0], buttons);
+		}
+
+		// As above; radio buttons become checked items whose click only selects, and a combo box becomes
+		// a submenu of checked items titled by its tooltip
+		internal static ToolStripMenuItem CreatePanelMenu(string title, ICollection<ToolStripButton> radio, params ToolStripItem[] buttons)
+		{
 			ToolStripMenuItem menu = new ToolStripMenuItem(title);
 			foreach(ToolStripItem b in buttons)
 			{
@@ -468,7 +483,23 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					continue;
 				}
 
+				if(b is ToolStripComboBox)
+				{
+					menu.DropDownItems.Add(ComboSubmenu((ToolStripComboBox)b));
+					continue;
+				}
+
 				ToolStripButton button = (ToolStripButton)b;
+				if(radio.Contains(button))
+				{
+					ToolStripMenuItem radioitem = new ToolStripMenuItem(button.Text, button.Image) { Enabled = button.Enabled, Checked = button.Checked };
+					button.EnabledChanged += delegate { radioitem.Enabled = button.Enabled; };
+					button.CheckedChanged += delegate { radioitem.Checked = button.Checked; };
+					radioitem.Click += delegate { button.PerformClick(); };
+					menu.DropDownItems.Add(radioitem);
+					continue;
+				}
+
 				ToolStripMenuItem item = new ToolStripMenuItem(button.Text, button.Image) { Enabled = button.Enabled };
 				button.EnabledChanged += delegate { item.Enabled = button.Enabled; };
 				if(button.CheckOnClick)
@@ -486,6 +517,25 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				menu.DropDownItems.Add(item);
 			}
 			return menu;
+		}
+
+		private static ToolStripMenuItem ComboSubmenu(ToolStripComboBox combo)
+		{
+			ToolStripMenuItem submenu = new ToolStripMenuItem(combo.ToolTipText) { Enabled = combo.Enabled };
+			submenu.DropDownItems.Add(new ToolStripSeparator()); // Lets the submenu open before it is filled
+			combo.EnabledChanged += delegate { submenu.Enabled = combo.Enabled; };
+			submenu.DropDownOpening += delegate
+			{
+				submenu.DropDownItems.Clear();
+				for(int i = 0; i < combo.Items.Count; i++)
+				{
+					int index = i;
+					ToolStripMenuItem item = new ToolStripMenuItem(combo.Items[i].ToString()) { Checked = (i == combo.SelectedIndex) };
+					item.Click += delegate { combo.SelectedIndex = index; };
+					submenu.DropDownItems.Add(item);
+				}
+			};
+			return submenu;
 		}
 
 		// Some modes register their panel twice (base OnEngage and their own), so adding must not duplicate the menu
