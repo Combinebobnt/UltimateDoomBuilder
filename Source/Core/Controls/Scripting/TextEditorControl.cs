@@ -300,11 +300,16 @@ namespace ScintillaNET
 		private WrapMode wrapmode;
 		private bool updateuipending;
 		private bool inupdateui;
+		private int pendingfirstline = -1;
 
 		// Mono's TextBox undo garbles text after programmatic replaces, so the stub keeps text snapshots
 		private const int MAX_UNDO_STATES = 200;
+		private const long MAX_UNDO_CHARS = 16 * 1024 * 1024;
 		private const double TYPING_GROUP_SECONDS = 1.5;
+		private const double TYPING_GROUP_MAX_SECONDS = 10.0;
 		private readonly List<string> undostack = new List<string>();
+		private long undochars;
+		private DateTime typinggroupstart;
 		private readonly List<string> redostack = new List<string>();
 		private string lasttext = string.Empty;
 		private string savedtext = string.Empty;
@@ -353,6 +358,15 @@ namespace ScintillaNET
 					case Keys.Control | Keys.Y: Redo(); break;
 					default: handled = false; break;
 				}
+
+				// A caret move ends the current typing undo group
+				switch(e.KeyCode)
+				{
+					case Keys.Left: case Keys.Right: case Keys.Up: case Keys.Down:
+					case Keys.Home: case Keys.End: case Keys.PageUp: case Keys.PageDown:
+						lastedittyped = false;
+						break;
+				}
 				if(handled)
 				{
 					e.Handled = true;
@@ -362,8 +376,17 @@ namespace ScintillaNET
 			textbox.KeyUp += (s, e) => RequestUpdateUI();
 			textbox.MouseUp += (s, e) => { lastedittyped = false; RequestUpdateUI(); };
 
-			// Tab switches and closes show another editor, whose status readout must refresh
-			textbox.VisibleChanged += (s, e) => RequestUpdateUI();
+			// Tab switches and closes show another editor, whose status readout must refresh; the hidden one stays quiet
+			textbox.VisibleChanged += (s, e) =>
+			{
+				if(!textbox.Visible) return;
+				RequestUpdateUI();
+				if(pendingfirstline >= 0 && textbox.IsHandleCreated) textbox.BeginInvoke(new Action(ApplyPendingFirstLine));
+			};
+			textbox.HandleCreated += (s, e) =>
+			{
+				if(pendingfirstline >= 0) textbox.BeginInvoke(new Action(ApplyPendingFirstLine));
+			};
 			textbox.GotFocus += (s, e) => RequestUpdateUI();
 
 			Controls.Add(textbox);
@@ -472,16 +495,38 @@ namespace ScintillaNET
 			}
 			else
 			{
+				// A typing group ends at a pause, a caret move or its maximum length
 				DateTime now = DateTime.UtcNow;
-				bool coalesce = (lastedittyped && (now - lasttypedtime).TotalSeconds < TYPING_GROUP_SECONDS);
+				bool coalesce = (lastedittyped && (now - lasttypedtime).TotalSeconds < TYPING_GROUP_SECONDS
+					&& (now - typinggroupstart).TotalSeconds < TYPING_GROUP_MAX_SECONDS);
+				if(!coalesce) typinggroupstart = now;
 				lastedittyped = true;
 				lasttypedtime = now;
 				if(coalesce) return;
 			}
 
-			undostack.Add(before);
-			if(undostack.Count > MAX_UNDO_STATES) undostack.RemoveAt(0);
+			PushUndo(before);
 			redostack.Clear();
+		}
+
+		// Capped by state count and total size, oldest dropped first
+		private void PushUndo(string text)
+		{
+			undostack.Add(text);
+			undochars += text.Length;
+			while(undostack.Count > 1 && (undostack.Count > MAX_UNDO_STATES || undochars > MAX_UNDO_CHARS))
+			{
+				undochars -= undostack[0].Length;
+				undostack.RemoveAt(0);
+			}
+		}
+
+		private string PopUndo()
+		{
+			string text = undostack[undostack.Count - 1];
+			undostack.RemoveAt(undostack.Count - 1);
+			undochars -= text.Length;
+			return text;
 		}
 
 		// Puts the caret where the restored text first differs from the current one
@@ -606,8 +651,9 @@ namespace ScintillaNET
 			get { return CachedText; }
 			set
 			{
+				// Kept as given, like Scintilla: callers set the selection from offsets into this exact text
 				BeginUndoAction();
-				textbox.Text = NormalizeNewLines(value ?? string.Empty);
+				textbox.Text = value ?? string.Empty;
 				EndUndoAction();
 				InvalidateText();
 
@@ -646,17 +692,55 @@ namespace ScintillaNET
 
 				// Mono's GetCharIndexFromPosition takes document coordinates, so add its private scroll offset
 				int scrolly = 0;
-				ScrollBar vscroll = (VSCROLL_FIELD != null ? VSCROLL_FIELD.GetValue(textbox) as ScrollBar : null);
+				ScrollBar vscroll = InnerVScroll();
 				if(vscroll != null) scrolly = vscroll.Value;
 				return LineFromPosition(textbox.GetCharIndexFromPosition(new Point(1, scrolly + 1)));
 			}
 			set
 			{
-				// Scrolling to the last line first makes the second scroll put the target at the top
-				int line = Math.Max(0, Math.Min(value, Lines.Count - 1));
-				GotoPosition(TextLength);
-				GotoPosition(LineStart(line));
+				// Before the handle exists nothing can scroll; the first time the text box is shown applies it
+				if(!textbox.IsHandleCreated || !textbox.Visible)
+				{
+					pendingfirstline = value;
+					return;
+				}
+				pendingfirstline = -1;
+				ScrollToFirstLine(value);
 			}
+		}
+
+		// Scrolls only, like Scintilla: the selection is put back without moving the view again
+		private void ScrollToFirstLine(int value)
+		{
+			int line = Math.Max(0, Math.Min(value, Lines.Count - 1));
+			int selstart = textbox.SelectionStart;
+			int sellength = textbox.SelectionLength;
+
+			// Scrolling to the last line first makes the second scroll put the target at the top
+			textbox.Select(TextLength, 0);
+			textbox.ScrollToCaret();
+			textbox.Select(LineStart(line), 0);
+			textbox.ScrollToCaret();
+
+			// Mono's Select scrolls the caret back into view, so the scroll offset is put back after it
+			ScrollBar vscroll = InnerVScroll();
+			int scrolly = (vscroll != null ? vscroll.Value : -1);
+			textbox.Select(selstart, sellength);
+			if(vscroll != null && vscroll.Value != scrolly) vscroll.Value = Math.Max(vscroll.Minimum, Math.Min(scrolly, vscroll.Maximum));
+			RequestUpdateUI();
+		}
+
+		private ScrollBar InnerVScroll()
+		{
+			return (VSCROLL_FIELD != null ? VSCROLL_FIELD.GetValue(textbox) as ScrollBar : null);
+		}
+
+		private void ApplyPendingFirstLine()
+		{
+			if(pendingfirstline < 0 || !textbox.IsHandleCreated || !textbox.Visible) return;
+			int line = pendingfirstline;
+			pendingfirstline = -1;
+			ScrollToFirstLine(line);
 		}
 
 		public int LinesOnScreen
@@ -783,6 +867,7 @@ namespace ScintillaNET
 
 		public void GotoPosition(int position)
 		{
+			pendingfirstline = -1;
 			SelectRange(position, 0);
 			ScrollCaretIntoView();
 		}
@@ -796,6 +881,7 @@ namespace ScintillaNET
 		{
 			textbox.ClearUndo();
 			undostack.Clear();
+			undochars = 0;
 			redostack.Clear();
 			SetSavePoint();
 		}
@@ -810,21 +896,25 @@ namespace ScintillaNET
 			if(undogroupdepth > 0) undogroupdepth--;
 		}
 
+		// States equal to the current text (typed then deleted within one group) are skipped
 		public void Undo()
 		{
-			if(undostack.Count == 0 || ReadOnly) return;
-			string text = undostack[undostack.Count - 1];
-			undostack.RemoveAt(undostack.Count - 1);
+			if(ReadOnly) return;
+			while(undostack.Count > 0 && undostack[undostack.Count - 1] == CachedText) PopUndo();
+			if(undostack.Count == 0) return;
+			string text = PopUndo();
 			redostack.Add(CachedText);
 			RestoreText(text);
 		}
 
 		public void Redo()
 		{
-			if(redostack.Count == 0 || ReadOnly) return;
+			if(ReadOnly) return;
+			while(redostack.Count > 0 && redostack[redostack.Count - 1] == CachedText) redostack.RemoveAt(redostack.Count - 1);
+			if(redostack.Count == 0) return;
 			string text = redostack[redostack.Count - 1];
 			redostack.RemoveAt(redostack.Count - 1);
-			undostack.Add(CachedText);
+			PushUndo(CachedText);
 			RestoreText(text);
 		}
 
@@ -883,7 +973,7 @@ namespace ScintillaNET
 			return found;
 		}
 
-		// The caller's selection shifts only when it starts after the insert point, like Scintilla's caret
+		// Each end of the caller's selection shifts only when it lies after the insert point, like Scintilla
 		public void InsertText(int position, string text)
 		{
 			if(string.IsNullOrEmpty(text)) return;
@@ -899,8 +989,11 @@ namespace ScintillaNET
 			EndUndoAction();
 			AfterEdit(text);
 
-			if(selstart > pos) selstart += TextLength - oldlength;
-			SelectRange(selstart, sellength);
+			int selend = selstart + sellength;
+			int shift = TextLength - oldlength;
+			if(selstart > pos) selstart += shift;
+			if(selend > pos) selend += shift;
+			SelectRange(selstart, selend - selstart);
 		}
 
 		public void SetSavePoint()

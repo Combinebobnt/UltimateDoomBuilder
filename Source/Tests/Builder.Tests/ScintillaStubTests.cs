@@ -32,11 +32,11 @@ namespace Builder.Tests
 			return (TextBox)typeof(Scintilla).GetField("textbox", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(editor);
 		}
 
-		// "ab\r\ncd\nef": the stub writes CRLF, but a paste into the TextBox can add a bare LF
+		// "ab\r\ncd\nef": a CRLF load, then a paste into the TextBox adds a bare LF
 		private static Scintilla MixedEndings()
 		{
 			Scintilla editor = new Scintilla();
-			editor.Text = "ab\ncd";
+			editor.Text = "ab\r\ncd";
 			TextBox inner = Inner(editor);
 			inner.Select(inner.TextLength, 0);
 			inner.SelectedText = "\nef";
@@ -172,6 +172,122 @@ namespace Builder.Tests
 				first = editor.FirstVisibleLine;
 				Assert.True(Math.Abs(first - 100) <= 1, "FirstVisibleLine " + first + " after setting 100");
 			}
+		}
+
+		private static string NumberedLines(int count)
+		{
+			StringBuilder text = new StringBuilder();
+			for(int i = 0; i < count; i++) text.Append("line ").Append(i).Append("\r\n");
+			return text.ToString();
+		}
+
+		// Saving trims trailing whitespace by rejoining with LF, then restores the selection from offsets into that text
+		[Fact]
+		public void TextKeepsLineEndingsAsGiven()
+		{
+			Scintilla editor = new Scintilla();
+			using(Form form = Host(editor))
+			{
+				editor.Text = "ab\ncd\r\nef";
+				Assert.Equal("ab\ncd\r\nef", editor.Text);
+				Assert.Equal(3, editor.Lines[1].Position);
+				Assert.Equal(7, editor.Lines[2].Position);
+				editor.SelectionStart = 7;
+				editor.SelectionEnd = 9;
+				Assert.Equal("ef", editor.SelectedText);
+				Assert.Equal("ef", Inner(editor).SelectedText);
+			}
+		}
+
+		// Scintilla's FirstVisibleLine only scrolls; saving sets it right after restoring the selection
+		[Fact]
+		public void FirstVisibleLineKeepsTheSelection()
+		{
+			Scintilla editor = new Scintilla();
+			using(Form form = Host(editor))
+			{
+				editor.Text = NumberedLines(300);
+				Pump(50);
+				int start = editor.Lines[150].Position + 2;
+				editor.SelectionStart = start;
+				editor.SelectionEnd = start + 3;
+				editor.FirstVisibleLine = 100;
+				Pump(50);
+				Assert.Equal(start, editor.SelectionStart);
+				Assert.Equal(start + 3, editor.SelectionEnd);
+				int first = editor.FirstVisibleLine;
+				Assert.True(Math.Abs(first - 100) <= 1, "FirstVisibleLine " + first + " after setting 100");
+			}
+		}
+
+		// Opening a tab restores its scroll before the editor has a window
+		[Fact]
+		public void FirstVisibleLineSetBeforeShowAppliesOnShow()
+		{
+			Scintilla editor = new Scintilla();
+			editor.Text = NumberedLines(300);
+			editor.FirstVisibleLine = 100;
+			int caret = editor.Lines[105].Position;
+			editor.SetEmptySelection(caret);
+			using(Form form = Host(editor))
+			{
+				Pump(100);
+				int first = editor.FirstVisibleLine;
+				Assert.True(Math.Abs(first - 100) <= 1, "FirstVisibleLine " + first + " after show");
+				Assert.Equal(caret, editor.SelectionStart);
+			}
+		}
+
+		private static KeyEventArgs SendKeyDown(Scintilla editor, Keys keys)
+		{
+			KeyEventArgs e = new KeyEventArgs(keys);
+			typeof(Control).GetMethod("OnKeyDown", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(Inner(editor), new object[] { e });
+			return e;
+		}
+
+		// The first ctrl+a on Mono's own TextBox handling deleted a character
+		[Fact]
+		public void CtrlASelectsAllInKeyDown()
+		{
+			Scintilla editor = new Scintilla();
+			editor.Text = "some text";
+			KeyEventArgs e = SendKeyDown(editor, Keys.Control | Keys.A);
+			Assert.True(e.Handled && e.SuppressKeyPress, "ctrl+a left to Mono");
+			Assert.Equal("some text", editor.SelectedText);
+		}
+
+		[Fact]
+		public void CaretKeyEndsTheTypingGroup()
+		{
+			Scintilla editor = new Scintilla();
+			editor.Text = "ab";
+			editor.EmptyUndoBuffer();
+			TextBox inner = Inner(editor);
+			inner.Select(2, 0);
+			inner.SelectedText = "c";
+			SendKeyDown(editor, Keys.Left);
+			inner.Select(0, 0);
+			inner.SelectedText = "d";
+			Assert.Equal("dabc", editor.Text);
+			editor.Undo();
+			Assert.Equal("abc", editor.Text);
+		}
+
+		[Fact]
+		public void UndoSkipsATypingGroupThatChangedNothing()
+		{
+			Scintilla editor = new Scintilla();
+			editor.Text = "ab";
+			editor.EmptyUndoBuffer();
+			editor.InsertText(0, "x");
+			TextBox inner = Inner(editor);
+			inner.Select(3, 0);
+			inner.SelectedText = "c";
+			inner.Select(3, 1);
+			inner.SelectedText = "";
+			Assert.Equal("xab", editor.Text);
+			editor.Undo();
+			Assert.Equal("ab", editor.Text);
 		}
 
 		[Fact]
@@ -346,6 +462,13 @@ namespace Builder.Tests
 			editor.InsertText(3, "}");
 			Assert.Equal(3, editor.CurrentPosition);
 			Assert.Equal('}', (char)editor.GetCharAt(3));
+
+			// Inside the selection: its end moves, its start doesn't
+			editor.SelectionStart = 0;
+			editor.SelectionEnd = 4;
+			editor.InsertText(2, "yy");
+			Assert.Equal(0, editor.SelectionStart);
+			Assert.Equal(6, editor.SelectionEnd);
 		}
 
 		// f0 . . _ b4 . . _ f8 . . _ b12 . . _ f16
