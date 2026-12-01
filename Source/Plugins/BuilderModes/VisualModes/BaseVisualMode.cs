@@ -3733,7 +3733,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		{
 			if(!General.Interface.QuickMenuShown) return;
 			if(!General.Interface.VisualCursorFree) General.Actions.InvokeAction("builder_togglevisualcursor");
-			if(General.Interface.VisualCursorFree) Cursor.Position = BuilderPlug.Me.TextureStripCursorTarget;
+			if(!General.Interface.VisualCursorFree) return;
+			Cursor.Position = BuilderPlug.Me.TextureStripCursorTarget;
+			General.Interface.DisplayStatus(StatusType.Action, "Cursor on the quick menu. Click an entry, or press Escape or the palette key to take the mouse back.");
 		}
 
 		// A pick from the Textures docker or the quick menu strip, made with the cursor freed
