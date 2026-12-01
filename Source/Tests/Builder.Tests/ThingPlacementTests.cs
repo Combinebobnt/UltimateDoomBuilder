@@ -301,12 +301,64 @@ namespace Builder.Tests
 				for(int i = outline.Count; i < filled.Count; i++)
 				{
 					Vector2D p = filled[i];
-					if(p.x > 10 || p.x < -500 || p.y < 20 || p.y > 400) failures.Add(shape + " outside the box " + P(p));
+					if(!InsideOracle(shape, a, b, p)) failures.Add(shape + " outside " + P(p));
 					foreach(Vector2D q in outline)
-						if(Vector2D.Distance(p, q) < diameter - 1e-6) failures.Add(shape + " " + P(p) + " near " + P(q));
+						if(PlacementShapes.Reach(p, q) < diameter - 1e-6) failures.Add(shape + " " + P(p) + " near " + P(q));
 				}
 			}
 			Assert.Empty(failures);
+		}
+
+		// Inside the shape, written independently: barycentric for triangles, the box and the ellipse equation
+		private static bool InsideOracle(PlacementShape shape, Vector2D a, Vector2D b, Vector2D p)
+		{
+			double minx = Math.Min(a.x, b.x), maxx = Math.Max(a.x, b.x), miny = Math.Min(a.y, b.y), maxy = Math.Max(a.y, b.y);
+			switch(shape)
+			{
+				case PlacementShape.Rectangle: return p.x > minx && p.x < maxx && p.y > miny && p.y < maxy;
+				case PlacementShape.Ellipse:
+					double ex = (p.x - (a.x + b.x) / 2) / ((maxx - minx) / 2), ey = (p.y - (a.y + b.y) / 2) / ((maxy - miny) / 2);
+					return ex * ex + ey * ey < 1;
+				default:
+					Vector2D c = (shape == PlacementShape.Triangle) ? new Vector2D((a.x + b.x) / 2, b.y) : new Vector2D(a.x, b.y);
+					Vector2D v0 = new Vector2D(b.x, a.y) - a, v1 = c - a, v2 = p - a;
+					double d = v0.x * v1.y - v1.x * v0.y;
+					double u = (v2.x * v1.y - v1.x * v2.y) / d, v = (v0.x * v2.y - v2.x * v0.y) / d;
+					return u > 0 && v > 0 && u + v < 1;
+			}
+		}
+
+		[Fact]
+		public void LargeThingsNeverBlockEachOtherInOneLayout()
+		{
+			// A Cyberdemon's radius, at Auto spacing: diagonals and curves must keep the blocking squares apart
+			double r = 40, d = 2 * r;
+			Vector2D a = new Vector2D(0, 0);
+			var layouts = new List<Tuple<string, List<Vector2D>>>
+			{
+				Tuple.Create("45 line", PlacementShapes.Line(a, new Vector2D(256, 256), d, d, 2048)),
+				Tuple.Create("steep line", PlacementShapes.Line(a, new Vector2D(300, 700), d, d, 2048)),
+			};
+			foreach(PlacementShape shape in Enum.GetValues(typeof(PlacementShape)))
+				foreach(bool filled in new[] { false, true })
+				{
+					layouts.Add(Tuple.Create(shape + " " + filled, PlacementShapes.Shape(shape, a, new Vector2D(512, 512), filled, d, d, 2048)));
+					layouts.Add(Tuple.Create(shape + " thin " + filled, PlacementShapes.Shape(shape, a, new Vector2D(-700, 150), filled, d, d, 2048)));
+				}
+
+			List<string> failures = new List<string>();
+			foreach(var layout in layouts)
+			{
+				List<Vector2D> pts = layout.Item2;
+				if(pts.Count < 2) failures.Add(layout.Item1 + " has " + pts.Count);
+				for(int i = 0; i < pts.Count; i++)
+					for(int j = i + 1; j < pts.Count; j++)
+						if(ThingPlacementCheck.BoxesOverlap(pts[i], r, pts[j], r)) failures.Add(layout.Item1 + ": " + P(pts[i]) + " and " + P(pts[j]));
+			}
+			Assert.Empty(failures);
+
+			// Taking fewer points near the diagonals still leaves the circle well populated
+			Assert.True(PlacementShapes.Shape(PlacementShape.Ellipse, a, new Vector2D(512, 512), false, d, d, 2048).Count >= 12);
 		}
 
 		[Fact]

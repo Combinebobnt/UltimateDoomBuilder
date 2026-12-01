@@ -270,8 +270,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		#endregion
 	}
 
-	// The things a Line or Shape drag would place so far, which aren't in the map yet: a later one must not
-	// be stuck in an earlier one. Kept by cell of the largest diameter, so a test reads only neighbours.
+	// The things one drag placed or would place so far: a later one must not be stuck in an earlier one,
+	// even with free placement. Kept by cell of the largest diameter, so a test reads only neighbours.
 	public sealed class PlacementBatch
 	{
 		private readonly double cellsize;

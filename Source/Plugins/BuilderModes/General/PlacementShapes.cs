@@ -29,13 +29,20 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		#region ================== Divisions
 
-		// How many even gaps a length gets: about length / spacing, but never shorter than mingap
-		public static int Divisions(double length, double spacing, double mingap)
+		// How many even gaps a length gets: about length / spacing, but never so many that a gap's reach falls
+		// under mingap. Things block as squares, so the reach of a gap is its larger axis, not its length.
+		public static int Divisions(double length, double reach, double spacing, double mingap)
 		{
 			if(length < EPSILON) return 0;
 			int n = Math.Max(1, (int)Math.Round(length / Math.Max(EPSILON, spacing)));
-			if(mingap > EPSILON && length / n < mingap - EPSILON) n = Math.Max(1, (int)Math.Floor(length / mingap + EPSILON));
+			if(mingap > EPSILON && reach / n < mingap - EPSILON) n = Math.Max(1, (int)Math.Floor(reach / mingap + EPSILON));
 			return n;
+		}
+
+		// The distance at which two things' blocking squares meet: the larger of the x and y gaps
+		public static double Reach(Vector2D a, Vector2D b)
+		{
+			return Math.Max(Math.Abs(a.x - b.x), Math.Abs(a.y - b.y));
 		}
 
 		#endregion
@@ -53,7 +60,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		// Adds an edge's positions, with or without its end, stopping past limit
 		private static void AddEdge(List<Vector2D> result, Vector2D a, Vector2D b, double spacing, double mingap, int limit, bool withend)
 		{
-			int n = Divisions(Vector2D.Distance(a, b), spacing, mingap);
+			int n = Divisions(Vector2D.Distance(a, b), Reach(a, b), spacing, mingap);
 			int last = withend ? n : n - 1;
 			for(int i = 0; i <= last && result.Count <= limit; i++)
 				result.Add((n == 0) ? a : a + (b - a) * ((double)i / n));
@@ -149,8 +156,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		}
 
 		// The positions of a shape dragged from a to b: corners and evenly split edges (an ellipse evenly by
-		// arc length), and when filled a lattice of spacing from the box's start corner, kept inside the shape
-		// and at least mingap from every outline position. A box with no width or height is a line.
+		// arc length), and when filled a lattice of spacing from the box's start corner, kept inside the shape.
+		// No two positions come within mingap reach of each other. A box with no width or height is a line.
 		public static List<Vector2D> Shape(PlacementShape shape, Vector2D a, Vector2D b, bool filled, double spacing, double mingap, int limit)
 		{
 			if(Math.Abs(b.x - a.x) < EPSILON || Math.Abs(b.y - a.y) < EPSILON) return Line(a, b, spacing, mingap, limit);
@@ -165,7 +172,19 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			List<Vector2D> result = new List<Vector2D>();
 			for(int i = 0; i < corners.Length && result.Count <= limit; i++)
 				AddEdge(result, corners[i], corners[(i + 1) % corners.Length], spacing, mingap, limit, false);
-			return result;
+
+			// At a sharp corner the next edge's first positions come near the last edge's; each edge starts
+			// with its corner, so the corners are kept
+			if(result.Count > limit || mingap <= EPSILON) return result;
+			PositionCells kept = new PositionCells(mingap);
+			List<Vector2D> filtered = new List<Vector2D>(result.Count);
+			foreach(Vector2D p in result)
+			{
+				if(!kept.FarFrom(p)) continue;
+				kept.Add(p);
+				filtered.Add(p);
+			}
+			return filtered;
 		}
 
 		private static List<Vector2D> EllipseOutline(Vector2D a, Vector2D b, double spacing, double mingap, int limit)
@@ -184,7 +203,27 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 
 			double perimeter = along[ELLIPSE_SAMPLES];
-			int n = Math.Max(1, Divisions(perimeter, spacing, mingap));
+			int n = Math.Max(1, Divisions(perimeter, perimeter, spacing, 0));
+			if(n > limit) return EllipsePoints(pts, along, n, limit);
+
+			// Near the diagonals a chord's reach is shorter than its length, so take fewer points until every
+			// neighbour pair keeps mingap reach
+			while(true)
+			{
+				List<Vector2D> result = EllipsePoints(pts, along, n, limit);
+				if(n == 1 || mingap <= EPSILON) return result;
+
+				double nearest = double.MaxValue;
+				for(int k = 0; k < n; k++) nearest = Math.Min(nearest, Reach(result[k], result[(k + 1) % n]));
+				if(nearest >= mingap - EPSILON) return result;
+				n = Math.Max(1, Math.Min(n - 1, (int)Math.Floor(n * nearest / mingap)));
+			}
+		}
+
+		// n points at even fractions of the sampled perimeter, stopping past limit
+		private static List<Vector2D> EllipsePoints(Vector2D[] pts, double[] along, int n, int limit)
+		{
+			double perimeter = along[ELLIPSE_SAMPLES];
 			List<Vector2D> result = new List<Vector2D>();
 			int seg = 0;
 			for(int k = 0; k < n && result.Count <= limit; k++)
@@ -225,49 +264,66 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		private static void AddLattice(List<Vector2D> result, PlacementShape shape, Vector2D a, Vector2D b, double spacing, double mingap, int limit)
 		{
-			spacing = Math.Max(EPSILON, spacing);
-			double gap = Math.Max(EPSILON, mingap);
+			// The lattice's own neighbours are a step apart on one axis, so the step is at least mingap
+			spacing = Math.Max(Math.Max(EPSILON, spacing), mingap);
 			double sx = Sign(b.x - a.x), sy = Sign(b.y - a.y);
 			int nx = (int)Math.Floor(Math.Abs(b.x - a.x) / spacing + EPSILON);
 			int ny = (int)Math.Floor(Math.Abs(b.y - a.y) / spacing + EPSILON);
 
-			// Outline positions by cell of gap, so each lattice point checks only its neighbours
-			Dictionary<long, List<Vector2D>> outline = new Dictionary<long, List<Vector2D>>();
-			foreach(Vector2D p in result)
-			{
-				long key = CellKey((long)Math.Floor(p.x / gap), (long)Math.Floor(p.y / gap));
-				List<Vector2D> list;
-				if(!outline.TryGetValue(key, out list)) outline[key] = list = new List<Vector2D>();
-				list.Add(p);
-			}
+			PositionCells outline = new PositionCells(mingap);
+			foreach(Vector2D p in result) outline.Add(p);
 
 			for(int j = 0; j <= ny; j++)
 				for(int i = 0; i <= nx; i++)
 				{
 					if(result.Count > limit) return;
 					Vector2D p = new Vector2D(a.x + sx * i * spacing, a.y + sy * j * spacing);
-					if(Inside(shape, a, b, p) && FarFrom(outline, p, gap)) result.Add(p);
+					if(Inside(shape, a, b, p) && outline.FarFrom(p)) result.Add(p);
 				}
 		}
 
-		private static long CellKey(long i, long j)
-		{
-			return (i << 32) ^ (j & 0xFFFFFFFFL);
-		}
+		#endregion
 
-		private static bool FarFrom(Dictionary<long, List<Vector2D>> cells, Vector2D p, double gap)
+		#region ================== Position cells
+
+		// Positions by square cell of the gap, so a reach test reads only the neighbouring cells
+		private sealed class PositionCells
 		{
-			long ci = (long)Math.Floor(p.x / gap), cj = (long)Math.Floor(p.y / gap);
-			double gapsq = gap * gap - EPSILON;
-			for(long i = ci - 1; i <= ci + 1; i++)
-				for(long j = cj - 1; j <= cj + 1; j++)
-				{
-					List<Vector2D> list;
-					if(!cells.TryGetValue(CellKey(i, j), out list)) continue;
-					foreach(Vector2D q in list)
-						if(Vector2D.DistanceSq(p, q) < gapsq) return false;
-				}
-			return true;
+			private readonly double gap;
+			private readonly Dictionary<long, List<Vector2D>> cells = new Dictionary<long, List<Vector2D>>();
+
+			public PositionCells(double gap)
+			{
+				this.gap = Math.Max(EPSILON, gap);
+			}
+
+			private long Key(long i, long j)
+			{
+				return (i << 32) ^ (j & 0xFFFFFFFFL);
+			}
+
+			public void Add(Vector2D p)
+			{
+				long key = Key((long)Math.Floor(p.x / gap), (long)Math.Floor(p.y / gap));
+				List<Vector2D> list;
+				if(!cells.TryGetValue(key, out list)) cells[key] = list = new List<Vector2D>();
+				list.Add(p);
+			}
+
+			// Whether p keeps at least the gap's reach from every position added
+			public bool FarFrom(Vector2D p)
+			{
+				long ci = (long)Math.Floor(p.x / gap), cj = (long)Math.Floor(p.y / gap);
+				for(long i = ci - 1; i <= ci + 1; i++)
+					for(long j = cj - 1; j <= cj + 1; j++)
+					{
+						List<Vector2D> list;
+						if(!cells.TryGetValue(Key(i, j), out list)) continue;
+						foreach(Vector2D q in list)
+							if(Reach(p, q) < gap - EPSILON) return false;
+					}
+				return true;
+			}
 		}
 
 		#endregion
