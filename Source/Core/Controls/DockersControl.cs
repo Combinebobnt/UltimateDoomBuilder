@@ -455,7 +455,11 @@ namespace CodeImp.DoomBuilder.Controls
 					
 					// Take down that page
 					if(page == tabs.SelectedTab || tabs.SelectedTab == null) SelectPrevious();
+					// Mono throws removing a control its form still has pending validation for; clearing can
+					// move focus and queue the page again, so purge before each removal
+					ValidationChainGuard.Forget(page);
 					page.Controls.Clear();
+					ValidationChainGuard.Forget(page);
 					tabs.TabPages.Remove(page);
 					SyncPageVisibility();
 					Trace("Remove " + d.Title);
