@@ -133,6 +133,7 @@ namespace CodeImp.DoomBuilder.Data
 		private int waitingloaders;
 		private long backgroundloadstart;
 		private bool backgrounddrainpending;
+		private bool stoploaders; // Under syncobject
 		private ResourceFingerprint configurationfingerprint;
 		
 		// Special images
@@ -861,6 +862,7 @@ namespace CodeImp.DoomBuilder.Data
 			// If a loader is already running, stop it first
 			if(backgroundloader != null) StopBackgroundLoader();
 			waitingloaders = 0;
+			stoploaders = false;
 			backgroundloadstart = Stopwatch.GetTimestamp();
 			backgrounddrainpending = measuredrain;
 
@@ -884,9 +886,7 @@ namespace CodeImp.DoomBuilder.Data
 			General.WriteLogLine("Stopping background resource loading...");
 			if(backgroundloader != null)
 			{
-                // Stop the thread and wait for it to end
-                foreach (Thread t in backgroundloader) t.Interrupt();
-                foreach (Thread t in backgroundloader) t.Join();
+				EndLoaderThreads();
 
 				// Reset load states on all images in the list
 				while(imageque.Count > 0)
@@ -901,14 +901,34 @@ namespace CodeImp.DoomBuilder.Data
 				General.MainWindow.UpdateStatus();
 			}
 		}
-		
+
+		private void EndLoaderThreads()
+		{
+			// Not Thread.Interrupt: Mono drops one that lands as a loader enters Monitor.Wait, or raises it after the thread returns
+			lock(syncobject)
+			{
+				stoploaders = true;
+				Monitor.PulseAll(syncobject);
+			}
+
+			// A loader mid-image finishes that image first
+			foreach(Thread t in backgroundloader) t.Join();
+		}
+
 		// The background loader
 		private void BackgroundLoad()
 		{
 			try
 			{
                 // Wait a bit before loading to give the main thread a headstart on acquiring the locks in the resource loader part of the codebase..
-                Thread.Sleep(666);
+				// A monitor wait, not Sleep, so a stop ends it
+				long delayend = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 666 / 1000;
+				lock(syncobject)
+				{
+					long left;
+					while(!stoploaders && (left = (delayend - Stopwatch.GetTimestamp()) * 1000 / Stopwatch.Frequency) > 0)
+						Monitor.Wait(syncobject, (int)left);
+				}
 
 				while (true)
 				{
@@ -917,7 +937,7 @@ namespace CodeImp.DoomBuilder.Data
 					lock(syncobject)
 					{
 						// Fetch next image to process
-						while(imageque.Count == 0)
+						while(imageque.Count == 0 && !stoploaders)
 						{
 							waitingloaders++;
 							try
@@ -933,6 +953,7 @@ namespace CodeImp.DoomBuilder.Data
 							}
 							finally { waitingloaders--; }
 						}
+						if(stoploaders) return;
 						image = imageque.Dequeue();
                     }
 

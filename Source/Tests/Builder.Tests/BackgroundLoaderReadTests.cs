@@ -9,7 +9,7 @@ using System.Runtime.CompilerServices;
 
 namespace Builder.Tests
 {
-	// What the Background Loader threads hit inside a reader: StopBackgroundLoader's interrupt and a pk3 gone bad
+	// What the Background Loader threads hit inside a reader: a thread interrupt and a pk3 gone bad
 	public class BackgroundLoaderReadTests : IDisposable
 	{
 		private const BindingFlags INSTANCE = BindingFlags.NonPublic | BindingFlags.Instance;
