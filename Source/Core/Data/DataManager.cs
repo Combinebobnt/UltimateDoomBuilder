@@ -26,6 +26,7 @@ using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
 using CodeImp.DoomBuilder.Config;
+using CodeImp.DoomBuilder.Compilers;
 using CodeImp.DoomBuilder.Data.Scripting;
 using CodeImp.DoomBuilder.GZBuilder.Data;
 using CodeImp.DoomBuilder.GZBuilder.Models;
@@ -65,6 +66,8 @@ namespace CodeImp.DoomBuilder.Data
 		private DataReader currentreader;
 		// Owned by MapManager; null when none was handed over
 		private MaterialOverlayStore materialoverlays;
+		private MaterialSlotAllocator materialslots;
+		private IMaterialShaderDevice materialdevice;
 
 		// Palette
 		private Playpal palette;
@@ -2809,16 +2812,80 @@ namespace CodeImp.DoomBuilder.Data
 		//mxd. This parses gldefs. Should be called after all DECORATE actors are parsed
 		private void LoadGldefs(Dictionary<string, int> actorsbyclass)
 		{
-			ClearMaterialImages();
-			GldefsParser parser = new GldefsParser { OnInclude = ParseGldefsInclude, UnresolvedClassSink = enginefold.OnUnresolvedClass };
-			materials.Clear();
-			ParseGldefsSources(parser);
+			GldefsParse parse = ParseGldefs(null);
+			if(parse.Success)
+			{
+				CommitGldefs(parse, actorsbyclass);
+				return;
+			}
 
-			//mxd. Add to text resources collection
+			//mxd. Add to text resources collection; the previous materials, programs and light bindings stay
+			scriptresources[parse.Parser.ScriptType] = new HashSet<ScriptResource>(parse.Parser.ScriptResources.Values);
+			parse.Parser.LogError();
+			ReleaseGldefsMessages(parse);
+		}
+
+		// One GLDEFS parse, its warnings and unresolved classes held back until it is committed
+		private sealed class GldefsParse
+		{
+			internal readonly GldefsParser Parser = new GldefsParser();
+			internal readonly List<ErrorItem> Warnings = new List<ErrorItem>();
+			internal readonly List<KeyValuePair<string, ErrorItem>> Unresolved = new List<KeyValuePair<string, ErrorItem>>();
+			internal bool Success { get { return !Parser.HasError; } }
+		}
+
+		// Every container's GLDEFS, overlays substituted (Current for ids in current, else LastGood), then the virtual GLDEFS files.
+		// Stops at the first error and writes no DataManager state.
+		private GldefsParse ParseGldefs(ICollection<MaterialSourceId> current)
+		{
+			var parse = new GldefsParse();
+			GldefsParser parser = parse.Parser;
+			parser.WarningBuffer = parse.Warnings;
+			parser.UnresolvedClassSink = (name, item) => { parse.Unresolved.Add(new KeyValuePair<string, ErrorItem>(name, item)); return true; };
+			DataReader including = null;
+			parser.OnInclude = (target, location, clearerrors) => ParseGldefsInclude(target, location, clearerrors, including, current);
+
+			foreach(DataReader dr in containers)
+			{
+				including = dr;
+				parser.ClearIncludesList();
+				foreach(TextResourceData data in dr.GetGldefsData(General.Map.Config.BaseGame))
+				{
+					// Gldefs can be interdependable. Can't carry on
+					parser.Parse(materialoverlays != null ? materialoverlays.Substitute(data, current) : data, false);
+					if(parser.HasError) return parse;
+				}
+			}
+
+			if(materialoverlays == null) return parse;
+			including = null;
+			parser.ClearIncludesList();
+			foreach(TextResourceData data in materialoverlays.VirtualGldefs(current))
+			{
+				parser.Parse(data, false);
+				if(parser.HasError) return parse;
+			}
+			return parse;
+		}
+
+		private void ReleaseGldefsMessages(GldefsParse parse)
+		{
+			foreach(ErrorItem item in parse.Warnings) General.ErrorLogger.Add(item);
+			foreach(KeyValuePair<string, ErrorItem> e in parse.Unresolved)
+				if(!enginefold.OnUnresolvedClass(e.Key, e.Value)) General.ErrorLogger.Add(e.Value);
+			parse.Warnings.Clear();
+			parse.Unresolved.Clear();
+		}
+
+		// Replaces the material table, material programs and GLDEFS light bindings with a successful parse's
+		private void CommitGldefs(GldefsParse parse, Dictionary<string, int> actorsbyclass)
+		{
+			GldefsParser parser = parse.Parser;
 			scriptresources[parser.ScriptType] = new HashSet<ScriptResource>(parser.ScriptResources.Values);
-
-			//mxd. Abort on errors, but after adding parsed text resources
-			if(parser.HasError) return;
+			ReleaseGldefsMessages(parse);
+			ClearMaterialImages();
+			materials.Clear();
+			gldefsentries.Clear();
 
 			// Create Gldefs Entries dictionary
 			foreach(KeyValuePair<string, string> e in parser.Objects) //<ClassName, Light name>
@@ -2874,42 +2941,6 @@ namespace CodeImp.DoomBuilder.Data
 			DeclareMaterialPrograms();
 		}
 
-		// Every container's GLDEFS with overlays substituted, then the virtual GLDEFS files; stops at the first error
-		private void ParseGldefsSources(GldefsParser parser)
-		{
-			foreach(DataReader dr in containers)
-			{
-				if(parser.HasError) break;
-
-				currentreader = dr;
-				parser.ClearIncludesList();
-				IEnumerable<TextResourceData> streams = dr.GetGldefsData(General.Map.Config.BaseGame);
-
-				foreach(TextResourceData data in streams)
-				{
-					if(!ParseGldefsFile(parser, materialoverlays != null ? materialoverlays.Substitute(data) : data)) break;
-				}
-			}
-			currentreader = null;
-
-			if(materialoverlays == null || parser.HasError) return;
-			parser.ClearIncludesList();
-			foreach(MaterialOverlay overlay in materialoverlays.VirtualGldefs)
-			{
-				if(!ParseGldefsFile(parser, MaterialOverlayStore.VirtualData(overlay))) break;
-			}
-		}
-
-		private static bool ParseGldefsFile(GldefsParser parser, TextResourceData data)
-		{
-			parser.Parse(data, false);
-
-			// Gldefs can be interdependable. Can't carry on
-			if(!parser.HasError) return true;
-			parser.LogError();
-			return false;
-		}
-
 		// A material's shader source: a virtual file's or a container file's LastGood text, else the file itself
 		internal string GetMaterialShaderSource(string path)
 		{
@@ -2923,6 +2954,128 @@ namespace CodeImp.DoomBuilder.Data
 				return text;
 			}
 			using(var reader = new StreamReader(data.Stream)) return reader.ReadToEnd();
+		}
+
+		// Previews changed overlays: a shader by a staged compile, GLDEFS by a parse and commit. A failure changes nothing
+		// and returns its errors; the caller redraws (a GLDEFS commit has already rebuilt Visual mode's geometry).
+		internal List<CompilerError> PreviewMaterials(ICollection<MaterialSourceId> changed)
+		{
+			var errors = new List<CompilerError>();
+			if(materialoverlays == null) return errors;
+			List<MaterialOverlay> overlays = changed.Select(id => materialoverlays.Get(id)).Where(overlay => overlay != null && overlay.Current != null).ToList();
+			foreach(MaterialOverlay overlay in overlays.Where(overlay => overlay.Kind == MaterialSourceKind.Shader))
+				errors.AddRange(PreviewShader(overlay));
+			List<MaterialSourceId> gldefs = overlays.Where(overlay => overlay.Kind == MaterialSourceKind.Gldefs).Select(overlay => overlay.Id).ToList();
+			if(gldefs.Count > 0) errors.AddRange(PreviewGldefs(gldefs));
+			return errors;
+		}
+
+		// The ReloadGldefs path with Current text for the changed files
+		private List<CompilerError> PreviewGldefs(ICollection<MaterialSourceId> changed)
+		{
+			var errors = new List<CompilerError>();
+			if(string.IsNullOrEmpty(General.Map.Config.DecorateGames))
+			{
+				errors.Add(new CompilerError("This game configuration does not read GLDEFS"));
+				return errors;
+			}
+
+			GldefsParse parse;
+			StopBackgroundLoader();
+			try
+			{
+				parse = ParseGldefs(changed);
+				if(parse.Success)
+				{
+					enginefold.ResetCount();
+					CommitGldefs(parse, CreateActorsByClassList());
+					enginefold.Emit();
+				}
+			}
+			finally { StartBackgroundLoader(false); }
+
+			if(!parse.Success)
+			{
+				errors.Add(new CompilerError(parse.Parser.ErrorDescription, parse.Parser.SourceId.ToString(), parse.Parser.ErrorLine));
+				return errors;
+			}
+			foreach(MaterialSourceId id in changed) materialoverlays.Get(id).PromoteCurrent();
+			SetupSkybox();
+			if(General.Editing.Mode != null && General.Editing.Mode.GetType().Name == "BaseVisualMode") General.Editing.Mode.OnReloadResources();
+			return errors;
+		}
+
+		// Builds every program reading the shader into fresh slots and swaps them in only when all compile. A shader no material
+		// uses yet compiles against a plain material, as a check.
+		private List<CompilerError> PreviewShader(MaterialOverlay overlay)
+		{
+			var errors = new List<CompilerError>();
+			string file = overlay.Id.ToString();
+			UserShaderDialect dialect = UserShaderBuilder.Dialect(General.Map.Config.MaterialEngineName);
+			if(dialect == UserShaderDialect.None)
+			{
+				errors.Add(new CompilerError("This game configuration does not use hardware shaders", file));
+				return errors;
+			}
+
+			var staged = new List<KeyValuePair<string, UserShaderProgram>>();
+			foreach(GldefsMaterial material in materials.Values)
+			{
+				if(string.IsNullOrEmpty(material.Shader) || !ShaderSourceId(material.Shader).Equals(overlay.Id)) continue;
+				MaterialModel shadermodel = MaterialModels.DeclaredShaderModel(material, LayerModel(material, dialect), dialect);
+				string key = UserShaderBuilder.Key(material, dialect, shadermodel);
+				if(!staged.Any(entry => entry.Key == key)) staged.Add(new KeyValuePair<string, UserShaderProgram>(key, UserShaderBuilder.Build(material, dialect, overlay.Current, shadermodel)));
+			}
+			if(staged.Count == 0) staged.Add(new KeyValuePair<string, UserShaderProgram>(null, UserShaderBuilder.Build(new GldefsMaterial { Shader = overlay.Id.Path }, dialect, overlay.Current)));
+
+			foreach(KeyValuePair<string, UserShaderProgram> entry in staged)
+			{
+				UserShaderProgram program = entry.Value;
+				program.Index = (ShaderName)MaterialSlots.Allocate();
+				MaterialDevice.DeclareShader(program.Index, program.Path, program.VertexSource, program.FragmentSource);
+				string log;
+				program.Compiled = true;
+				program.Usable = MaterialDevice.TryCompileShader(program.Index, out log);
+				if(program.Usable) continue;
+				foreach(ShaderDiagnostic diagnostic in ShaderLogParser.Parse(log))
+				{
+					var error = new CompilerError(diagnostic.Message, file, diagnostic.Line);
+					if(!errors.Any(other => other.Equals(error))) errors.Add(error);
+				}
+				if(errors.Count == 0) errors.Add(new CompilerError("Hardware shader " + program.Path + " did not compile", file));
+			}
+
+			foreach(KeyValuePair<string, UserShaderProgram> entry in staged)
+			{
+				if(errors.Count > 0 || entry.Key == null)
+				{
+					ReleaseMaterialSlot(entry.Value.Index);
+					continue;
+				}
+				UserShaderProgram old;
+				if(materialprograms.TryGetValue(entry.Key, out old) && old != null) ReleaseMaterialSlot(old.Index);
+				materialprograms[entry.Key] = entry.Value;
+			}
+			if(errors.Count > 0) return errors;
+			resolvedmaterials.Clear();
+			resolvedwarpmaterials.Clear();
+			overlay.PromoteCurrent();
+			return errors;
+		}
+
+		// The overlay identity of the file GetMaterialShaderSource reads for a path; a virtual one when an overlay or nothing else has it
+		private MaterialSourceId ShaderSourceId(string path)
+		{
+			MaterialSourceId virtualid = MaterialSourceId.Virtual(path);
+			if(materialoverlays != null && materialoverlays.Get(virtualid) != null) return virtualid;
+			try
+			{
+				if(Path.IsPathRooted(path)) return new MaterialSourceId(path, path, -1);
+			}
+			catch(ArgumentException) { return virtualid; }
+			for(int i = containers.Count - 1; i >= 0; i--)
+				if(containers[i].FileExists(path)) return MaterialSourceId.Of(new TextResourceData(containers[i], null, path, true));
+			return virtualid;
 		}
 
 		private void DeclareMaterialPrograms()
@@ -2959,11 +3112,21 @@ namespace CodeImp.DoomBuilder.Data
 		// Material programs take the shader slots after every built-in one
 		internal static readonly int FirstMaterialProgram = Enum.GetValues(typeof(ShaderName)).Cast<int>().Max() + 1;
 
+		// Null in an uninitialized test instance until first use, like the device
+		private MaterialSlotAllocator MaterialSlots { get { return materialslots ?? (materialslots = new MaterialSlotAllocator(FirstMaterialProgram)); } }
+		private IMaterialShaderDevice MaterialDevice { get { return materialdevice ?? (materialdevice = new GraphicsMaterialShaderDevice()); } }
+
 		private void DeclareMaterialProgram(string key, UserShaderProgram program)
 		{
-			program.Index = (ShaderName)(FirstMaterialProgram + materialprograms.Values.Count(value => value != null));
+			program.Index = (ShaderName)MaterialSlots.Allocate();
 			materialprograms[key] = program;
-			General.Map.Graphics.DeclareShader(program.Index, program.Path, program.VertexSource, program.FragmentSource);
+			MaterialDevice.DeclareShader(program.Index, program.Path, program.VertexSource, program.FragmentSource);
+		}
+
+		private void ReleaseMaterialSlot(ShaderName index)
+		{
+			MaterialDevice.DeclareShader(index, string.Empty, string.Empty, string.Empty);
+			MaterialSlots.Release((int)index);
 		}
 
 		internal void CompileMaterialPrograms()
@@ -2973,7 +3136,7 @@ namespace CodeImp.DoomBuilder.Data
 				if(program == null || program.Compiled) continue;
 				program.Compiled = true;
 				string error;
-				program.Usable = General.Map.Graphics.TryCompileShader(program.Index, out error);
+				program.Usable = MaterialDevice.TryCompileShader(program.Index, out error);
 				if(!program.Usable) General.ErrorLogger.Add(ErrorType.Warning, "Hardware shader " + program.Path + " disabled; using built-in rendering. " + error);
 			}
 		}
@@ -3048,8 +3211,7 @@ namespace CodeImp.DoomBuilder.Data
 		{
 			automaterialfiles = null;
 			for(int unit = 2; unit < RenderDevice.MaxTextureUnits; unit++) General.Map.Graphics.SetTexture(null, unit);
-			foreach(UserShaderProgram program in materialprograms.Values)
-				if(program != null) General.Map.Graphics.DeclareShader(program.Index, string.Empty, string.Empty, string.Empty);
+			foreach(int slot in MaterialSlots.Live.ToList()) ReleaseMaterialSlot((ShaderName)slot);
 			materialprograms.Clear();
 			resolvedmaterials.Clear();
 			resolvedwarpmaterials.Clear();
@@ -3268,24 +3430,20 @@ namespace CodeImp.DoomBuilder.Data
 			parser.Parse(new TextResourceData(currentreader, currentreader.LoadFile(location), location, true), clearerrors);
 		}
 
-		// ParseFromLocation for GLDEFS: overlays apply, and a virtual file (no current reader) includes from the containers, last first
-		private void ParseGldefsInclude(GldefsParser parser, string location, bool clearerrors)
+		// ParseFromLocation for GLDEFS: overlays apply, and a virtual file (no reader) includes from the containers, last first
+		private void ParseGldefsInclude(GldefsParser parser, string location, bool clearerrors, DataReader reader, ICollection<MaterialSourceId> current)
 		{
-			DataReader reader = currentreader;
+			for(int i = containers.Count - 1; i >= 0 && reader == null; i--)
+				if(containers[i].FileExists(location)) reader = containers[i];
 			if(reader == null)
 			{
-				for(int i = containers.Count - 1; i >= 0 && reader == null; i--)
-					if(containers[i].FileExists(location)) reader = containers[i];
-				if(reader == null)
-				{
-					// No stream: the parser reports "Unable to load" against the including file
-					parser.Parse(new TextResourceData(null, new DataLocation(), location), clearerrors);
-					return;
-				}
+				// No stream: the parser reports "Unable to load" against the including file
+				parser.Parse(new TextResourceData(null, new DataLocation(), location), clearerrors);
+				return;
 			}
 			if(reader.IsSuspended) throw new Exception("Data reader is suspended");
 			TextResourceData data = new TextResourceData(reader, reader.LoadFile(location), location, true);
-			parser.Parse(materialoverlays != null ? materialoverlays.Substitute(data) : data, clearerrors);
+			parser.Parse(materialoverlays != null ? materialoverlays.Substitute(data, current) : data, clearerrors);
 		}
 
 		//mxd. This loads REVERBS

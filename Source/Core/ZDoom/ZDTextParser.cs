@@ -83,6 +83,8 @@ namespace CodeImp.DoomBuilder.ZDoom
 
 		// Gets "class not found" warnings with the bare class name; returns true when it took the item
 		internal Func<string, ErrorItem, bool> UnresolvedClassSink;
+		// When set, warnings go here instead of the ErrorLogger
+		internal List<ErrorItem> WarningBuffer;
 
 		#endregion
 		
@@ -286,7 +288,7 @@ namespace CodeImp.DoomBuilder.ZDoom
 								// ZDoom doesn't give even a warning message about this, so we shouldn't report error or fail parsing.
 								string message = ScriptType + " warning in \"" + sourcename + "\", line " + GetCurrentLineNumber() + ". Block comment is not closed.";
 								TextResourceErrorItem error = new TextResourceErrorItem(ErrorType.Warning, ScriptType, datalocation, sourcename, sourcelumpindex, GetCurrentLineNumber(), message);
-								General.ErrorLogger.Add(error);
+								AddWarning(error);
 								return false;
 							}
 
@@ -734,7 +736,13 @@ namespace CodeImp.DoomBuilder.ZDoom
 		protected internal void LogWarning(string message) { LogWarning(message, CompilerError.NO_LINE_NUMBER); }
 		protected internal virtual void LogWarning(string message, int linenumber)
 		{
-			General.ErrorLogger.Add(MakeWarning(message, linenumber));
+			AddWarning(MakeWarning(message, linenumber));
+		}
+
+		private void AddWarning(ErrorItem item)
+		{
+			if(WarningBuffer != null) WarningBuffer.Add(item);
+			else General.ErrorLogger.Add(item);
 		}
 
 		// A warning about a missing class, which UnresolvedClassSink may take instead of the log

@@ -73,6 +73,8 @@ namespace CodeImp.DoomBuilder.ZDoom
 		internal Dictionary<long, GlowingFlatData> GlowingFlats { get { return glowingflats; } }
 		internal Dictionary<string, SkyboxInfo> Skyboxes { get { return skyboxes; } }
 		internal List<GldefsMaterial> Materials { get { return materials; } }
+		// The file being parsed; after a failed parse, the file holding the error
+		internal MaterialSourceId SourceId { get { return new MaterialSourceId(datalocation.location, sourcename, sourcelumpindex); } }
 
 		#endregion
 
@@ -178,7 +180,7 @@ namespace CodeImp.DoomBuilder.ZDoom
 				return true;
 			}
 			var material = new GldefsMaterial { Overridable = kind != "hardwareshader" };
-			var source = new MaterialSource { Id = new MaterialSourceId(datalocation.location, sourcename, sourcelumpindex), Line = BlockLine() };
+			var source = new MaterialSource { Id = SourceId, Line = BlockLine() };
 			material.Sources.Add(source);
 			switch(name.ToLowerInvariant())
 			{

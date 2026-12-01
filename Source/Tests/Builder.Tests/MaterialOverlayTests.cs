@@ -90,14 +90,12 @@ namespace Builder.Tests
 			return reader;
 		}
 
-		private static GldefsParser ParseGldefs(DataManager data)
-		{
-			var parser = new GldefsParser();
-			parser.OnInclude = (GldefsParser.IncludeDelegate)Delegate.CreateDelegate(typeof(GldefsParser.IncludeDelegate), data,
-				typeof(DataManager).GetMethod("ParseGldefsInclude", Instance)!);
-			Call(data, "ParseGldefsSources", parser);
-			return parser;
-		}
+		// DataManager.ParseGldefs's result object, and its parser
+		private static object ParseResult(DataManager data, ICollection<MaterialSourceId> current = null)
+			=> Call(data, "ParseGldefs", current);
+		private static T Field<T>(object target, string name) => (T)target.GetType().GetField(name, Instance)!.GetValue(target)!;
+		private static GldefsParser ParseGldefs(DataManager data, ICollection<MaterialSourceId> current = null)
+			=> Field<GldefsParser>(ParseResult(data, current), "Parser");
 
 		private static MaterialOverlay Overlay(MaterialOverlayStore store, MaterialSourceId id, MaterialSourceKind kind, string text)
 		{
@@ -265,6 +263,146 @@ namespace Builder.Tests
 			Call(data, "ParseFromLocation", parser, "inc.txt", true);
 			Assert.False(parser.HasError, parser.ErrorDescription);
 			Assert.Equal("original", Assert.Single(parser.Materials).Brightmap);
+		}
+
+		[Fact]
+		public void APreviewParseReadsCurrentForPreviewedFilesAndLastGoodForTheRest()
+		{
+			var reader = Archive(("GLDEFS", "#include \"inc.txt\"\nbrightmap texture A { map \"a\" }"), ("inc.txt", "brightmap texture B { map \"b\" }"));
+			var store = new MaterialOverlayStore();
+			var gldefs = new MaterialSourceId(reader.Location.location, "GLDEFS", -1);
+			var inc = new MaterialSourceId(reader.Location.location, "inc.txt", -1);
+			Overlay(store, gldefs, MaterialSourceKind.Gldefs, "#include \"inc.txt\"\nbrightmap texture A { map \"good\" }").SetCurrent("#include \"inc.txt\"\nbrightmap texture A { map \"current\" }");
+			Overlay(store, inc, MaterialSourceKind.Gldefs, "brightmap texture B { map \"incgood\" }").SetCurrent("brightmap texture B { map \"inccurrent\" }");
+			DataManager data = Data(store, reader);
+			Assert.Equal(new[] { "incgood", "current" }, ParseGldefs(data, new[] { gldefs }).Materials.Select(m => m.Brightmap).ToArray());
+			Assert.Equal(new[] { "incgood", "good" }, ParseGldefs(data).Materials.Select(m => m.Brightmap).ToArray());
+			Assert.Equal(new[] { "inccurrent", "current" }, ParseGldefs(data, new[] { gldefs, inc }).Materials.Select(m => m.Brightmap).ToArray());
+		}
+
+		[Fact]
+		public void AFailedParseNamesTheIncludeAndHoldsItsWarningsUntilReleased()
+		{
+			var reader = Archive(("GLDEFS", "material texture A { material x }\n#include \"inc.txt\""), ("inc.txt", "\nbrightmap texture B {"));
+			DataManager data = Data(null, reader);
+			Set(data, "enginefold", new EngineArchiveFold(General.ErrorLogger.Add));
+			object parse = ParseResult(data);
+			GldefsParser parser = Field<GldefsParser>(parse, "Parser");
+			Assert.True(parser.HasError);
+			Assert.Equal(new MaterialSourceId(reader.Location.location, "inc.txt", -1), parser.SourceId);
+			Assert.Single(Field<List<ErrorItem>>(parse, "Warnings"));
+			Assert.Equal(0, map.Logger.ErrorsCount);
+
+			parse = ParseResult(Data(null, Archive(("GLDEFS", "material texture A { material x }"))));
+			Set(data, "enginefold", new EngineArchiveFold(General.ErrorLogger.Add));
+			Assert.False(Field<GldefsParser>(parse, "Parser").HasError);
+			Call(data, "ReleaseGldefsMessages", parse);
+			Call(data, "ReleaseGldefsMessages", parse);
+			Assert.Equal(1, map.Logger.ErrorsCount);
+		}
+
+		[Fact]
+		public void SlotsAreNeverHandedOutWhileLive()
+		{
+			var slots = new CodeImp.DoomBuilder.Rendering.MaterialSlotAllocator(100);
+			int a = slots.Allocate(), b = slots.Allocate(), c = slots.Allocate();
+			Assert.Equal(new[] { 100, 101, 102 }, new[] { a, b, c });
+			slots.Release(b);
+			Assert.Equal(101, slots.Allocate());
+			Assert.Equal(103, slots.Allocate());
+			Assert.Throws<InvalidOperationException>(() => slots.Release(200));
+			foreach(int slot in slots.Live.ToList()) slots.Release(slot);
+			Assert.Empty(slots.Live);
+			Assert.Equal(100, slots.Allocate());
+		}
+
+		private sealed class FakeDevice : CodeImp.DoomBuilder.Rendering.IMaterialShaderDevice
+		{
+			internal readonly Dictionary<int, string> Declared = new Dictionary<int, string>();
+			internal string Log;
+			public void DeclareShader(CodeImp.DoomBuilder.Rendering.ShaderName index, string name, string vertexsource, string fragmentsource)
+			{
+				if(string.IsNullOrEmpty(fragmentsource)) Declared.Remove((int)index);
+				else Declared[(int)index] = fragmentsource;
+			}
+			public bool TryCompileShader(CodeImp.DoomBuilder.Rendering.ShaderName index, out string error)
+			{
+				error = Declared[(int)index].Contains("XBROKENX") ? Log : string.Empty;
+				return error.Length == 0;
+			}
+		}
+
+		[Fact]
+		public void AShaderPreviewSwapsInOnlyWhenItCompiles()
+		{
+			var reader = Archive(("shaders/a.fp", "vec4 Process(vec4 c) { return c; }"));
+			var store = new MaterialOverlayStore();
+			var id = new MaterialSourceId(reader.Location.location, "shaders/a.fp", -1);
+			var virtualid = MaterialSourceId.Virtual("shaders/new.fp");
+			DataManager data = Data(store, reader);
+			var device = new FakeDevice { Log = "Error compiling fragment shader \"x\":\r\n1:3(7): error: broken\r\nError compiling fragment shader \"x\":\r\n1:3(7): error: broken\r\n" };
+			Set(data, "materialdevice", device);
+			var programs = new Dictionary<string, CodeImp.DoomBuilder.Rendering.UserShaderProgram>();
+			var materials = new Dictionary<ImageData, GldefsMaterial>();
+			Set(data, "materialprograms", programs); Set(data, "materials", materials);
+			Set(data, "resolvedmaterials", new Dictionary<ImageData, ResolvedMaterial>()); Set(data, "resolvedwarpmaterials", new Dictionary<ImageData, ResolvedMaterial>());
+			var material = new GldefsMaterial { Shader = "shaders/a.fp" };
+			var missing = new GldefsMaterial { Shader = "shaders/new.fp" };
+			materials[new TargetImage()] = material;
+			materials[new TargetImage()] = missing;
+			Call(data, "DeclareMaterialPrograms");
+			string key = Assert.Single(programs.Where(p => p.Value != null)).Key;
+			int original = (int)programs[key].Index;
+
+			MaterialOverlay overlay = store.GetOrAdd(id, MaterialSourceKind.Shader);
+			overlay.SetCurrent("vec4 Process(vec4 c) { return c * 2.0; }");
+			var first = data.PreviewMaterials(new[] { id });
+			Assert.True(first.Count == 0, string.Join("; ", first.Select(e => e.description)));
+			Assert.NotEqual(original, (int)programs[key].Index);
+			Assert.Equal(new[] { (int)programs[key].Index }, device.Declared.Keys.ToArray());
+			Assert.Equal(overlay.Current, overlay.LastGood);
+
+			int good = (int)programs[key].Index;
+			overlay.SetCurrent("vec4 Process(vec4 c) {\n\n XBROKENX }");
+			var errors = data.PreviewMaterials(new[] { id });
+			Assert.Equal(new[] { ("error: broken", 2) }, errors.Select(e => (e.description, e.linenumber)).ToArray());
+			Assert.Equal(good, (int)programs[key].Index);
+			Assert.Equal(new[] { good }, device.Declared.Keys.ToArray());
+			Assert.Equal("vec4 Process(vec4 c) { return c * 2.0; }", overlay.LastGood);
+
+			// The material whose shader was missing gets a program from a virtual file, in a slot nobody holds
+			string missingkey = programs.Single(p => p.Value == null).Key;
+			store.GetOrAdd(virtualid, MaterialSourceKind.Shader).SetCurrent("vec4 Process(vec4 c) { return c; }");
+			Assert.Empty(data.PreviewMaterials(new[] { virtualid }));
+			Assert.NotNull(programs[missingkey]);
+			Assert.Equal(2, device.Declared.Count);
+			Assert.NotEqual(good, (int)programs[missingkey].Index);
+		}
+
+		[Fact]
+		public void ShaderLogsReadEachDriverFormOnce()
+		{
+			string log = "Error compiling fragment shader \"s\":\r\n"
+				+ "1:12(5): error: `x' undeclared\r\n0:40(2): error: stand-in\r\n"
+				+ "Error compiling fragment shader \"s\":\r\n1:12(5): error: `x' undeclared\r\n"
+				+ "1(7) : error C1008: undefined variable \"y\"\nERROR: 1:3: 'z' : syntax error\nERROR: 2:9: 'w' : bad\n"
+				+ "Error compiling shader \"s\":\r\nerror: linking with uncompiled shader\r\n";
+			var diagnostics = CodeImp.DoomBuilder.Rendering.ShaderLogParser.Parse(log);
+			Assert.Equal(new[]
+			{
+				(11, "error: `x' undeclared"),
+				(-1, CodeImp.DoomBuilder.Rendering.ShaderLogParser.StandInPrefix + "error: stand-in"),
+				(6, "error C1008: undefined variable \"y\""),
+				(2, "error: 'z' : syntax error"),
+				(-1, CodeImp.DoomBuilder.Rendering.ShaderLogParser.StandInPrefix + "error: 'w' : bad"),
+				(-1, "error: linking with uncompiled shader"),
+			}, diagnostics.Select(d => (d.Line, d.Message)).ToArray());
+			Assert.Empty(CodeImp.DoomBuilder.Rendering.ShaderLogParser.Parse(""));
+		}
+
+		private sealed class TargetImage : ImageData
+		{
+			protected override LocalLoadResult LocalLoadImage() { throw new NotSupportedException(); }
 		}
 	}
 }

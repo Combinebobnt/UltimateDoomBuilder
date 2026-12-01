@@ -104,36 +104,35 @@ namespace CodeImp.DoomBuilder.Data
 
 		internal bool Remove(MaterialSourceId id) { return overlays.Remove(id); }
 
-		internal bool TryGetLastGood(MaterialSourceId id, out string text)
+		internal bool TryGetLastGood(MaterialSourceId id, out string text) { return TryGetText(id, null, out text); }
+
+		// Current for an overlay in current (being previewed), else LastGood; false when neither is set
+		internal bool TryGetText(MaterialSourceId id, ICollection<MaterialSourceId> current, out string text)
 		{
 			MaterialOverlay overlay = Get(id);
-			text = overlay != null ? overlay.LastGood : null;
+			text = overlay == null ? null : (current != null && overlay.Current != null && current.Contains(id) ? overlay.Current : overlay.LastGood);
 			return text != null;
 		}
 
-		// Virtual GLDEFS files with a good version, in a stable order
-		internal IEnumerable<MaterialOverlay> VirtualGldefs
+		// Virtual GLDEFS files with text to parse, in a stable order
+		internal IEnumerable<TextResourceData> VirtualGldefs(ICollection<MaterialSourceId> current)
 		{
-			get
+			var location = new DataLocation { type = DataLocation.RESOURCE_DIRECTORY, location = MaterialSourceId.VirtualLocation };
+			foreach(MaterialOverlay overlay in overlays.Values.Where(overlay => overlay.Id.IsVirtual && overlay.Kind == MaterialSourceKind.Gldefs)
+				.OrderBy(overlay => overlay.Id.Path, StringComparer.OrdinalIgnoreCase).ToList())
 			{
-				return overlays.Values.Where(overlay => overlay.Id.IsVirtual && overlay.Kind == MaterialSourceKind.Gldefs && overlay.LastGood != null)
-					.OrderBy(overlay => overlay.Id.Path, StringComparer.OrdinalIgnoreCase);
+				string text;
+				if(TryGetText(overlay.Id, current, out text)) yield return new TextResourceData(ToStream(text), location, overlay.Id.Path);
 			}
 		}
 
 		internal static Stream ToStream(string text) { return new MemoryStream(new UTF8Encoding(false).GetBytes(text)); }
 
-		internal static TextResourceData VirtualData(MaterialOverlay overlay)
-		{
-			var location = new DataLocation { type = DataLocation.RESOURCE_DIRECTORY, location = MaterialSourceId.VirtualLocation };
-			return new TextResourceData(ToStream(overlay.LastGood), location, overlay.Id.Path);
-		}
-
-		// The data itself, or its LastGood text in its place; disposes the replaced stream
-		internal TextResourceData Substitute(TextResourceData data)
+		// The data itself, or its overlay text in its place; disposes the replaced stream
+		internal TextResourceData Substitute(TextResourceData data, ICollection<MaterialSourceId> current = null)
 		{
 			string text;
-			if(data == null || data.Stream == null || data.Source == null || !TryGetLastGood(MaterialSourceId.Of(data), out text)) return data;
+			if(data == null || data.Stream == null || data.Source == null || !TryGetText(MaterialSourceId.Of(data), current, out text)) return data;
 			data.Stream.Dispose();
 			return new TextResourceData(data.Source, ToStream(text), data.Filename, data.LumpIndex, data.Trackable);
 		}
