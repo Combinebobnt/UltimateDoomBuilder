@@ -3027,9 +3027,10 @@ namespace CodeImp.DoomBuilder.Data
 			if(stages != null) stages.Mark("bindings");
 			MaterialTargetTiming targettiming = timing ? new MaterialTargetTiming(containers.Count) : null;
 			Stopwatch merge = timing ? new Stopwatch() : null;
+			MaterialTargetIndex targetindex = new MaterialTargetIndex(this);
 			foreach(GldefsMaterial definition in parser.Materials)
 			{
-				ImageData image = FindMaterialTargetIn(definition, targettiming);
+				ImageData image = FindMaterialTargetIn(definition, targetindex, targettiming);
 				if(image == null) continue;
 				if(merge != null) merge.Start();
 				GldefsMaterial material;
@@ -3577,10 +3578,67 @@ namespace CodeImp.DoomBuilder.Data
 
 		private ImageData FindMaterialTarget(GldefsMaterial definition)
 		{
-			return FindMaterialTargetIn(definition, null);
+			return FindMaterialTargetIn(definition, new MaterialTargetIndex(this), null);
 		}
 
-		private ImageData FindMaterialTargetIn(GldefsMaterial definition, MaterialTargetTiming timing)
+		// Container sprite probes and registration candidates for one GLDEFS commit; never kept past it
+		private sealed class MaterialTargetIndex
+		{
+			private readonly DataManager data;
+			private readonly Func<string, bool>[] probes;
+			private Dictionary<string, List<ImageData>> candidates;
+
+			internal MaterialTargetIndex(DataManager data)
+			{
+				this.data = data;
+				probes = new Func<string, bool>[data.containers.Count];
+			}
+
+			// Built on first use, so a commit without definitions pays nothing
+			private void BuildCandidates()
+			{
+				candidates = new Dictionary<string, List<ImageData>>(StringComparer.OrdinalIgnoreCase);
+				var groups = new Dictionary<string, List<ImageData>>(StringComparer.OrdinalIgnoreCase);
+				foreach(ImageData image in data.materialregistrations.Keys)
+				{
+					AddCandidate(groups, image.ShortName, image);
+					if(!string.Equals(image.Name, image.ShortName, StringComparison.OrdinalIgnoreCase)) AddCandidate(groups, image.Name, image);
+				}
+				foreach(KeyValuePair<string, List<ImageData>> group in groups)
+					candidates.Add(group.Key, data.SortMaterialCandidates(group.Value));
+			}
+
+			private static void AddCandidate(Dictionary<string, List<ImageData>> groups, string key, ImageData image)
+			{
+				if(key == null) return;
+				List<ImageData> list;
+				if(!groups.TryGetValue(key, out list)) groups.Add(key, list = new List<ImageData>());
+				list.Add(image);
+			}
+
+			internal bool SpriteExists(int container, string name)
+			{
+				if(probes[container] == null) probes[container] = data.containers[container].CreateSpriteProbe();
+				return probes[container](name);
+			}
+
+			// A copy, since the caller inserts the sprite into it
+			internal List<ImageData> Candidates(string name)
+			{
+				if(candidates == null) BuildCandidates();
+				List<ImageData> list;
+				return candidates.TryGetValue(name, out list) ? new List<ImageData>(list) : new List<ImageData>();
+			}
+		}
+
+		// Newest first: resource, source, use type (full material paths above textures), registration order
+		private List<ImageData> SortMaterialCandidates(IEnumerable<ImageData> images)
+		{
+			return images.OrderByDescending(image => materialregistrations[image].Resource).ThenByDescending(image => materialregistrations[image].Source)
+				.ThenByDescending(image => image.AnimationUseType == 2 ? 3 : image.AnimationUseType).ThenByDescending(image => materialregistrations[image].Order).ToList();
+		}
+
+		private ImageData FindMaterialTargetIn(GldefsMaterial definition, MaterialTargetIndex index, MaterialTargetTiming timing)
 		{
 			bool gzdoom = GldefsMaterial.IsGZDoom(General.Map.Config.MaterialEngineName);
 			if(timing != null) timing.Definitions++;
@@ -3598,7 +3656,7 @@ namespace CodeImp.DoomBuilder.Data
 			for(int i = containers.Count - 1; i >= 0 && spritereader < 0; i--)
 			{
 				long start = timing != null ? timing.SpriteProbe.ElapsedTicks : 0;
-				if(containers[i].GetSpriteExists(definition.Name)) spritereader = i;
+				if(index.SpriteExists(i, definition.Name)) spritereader = i;
 				if(timing != null) timing.ContainerProbe[i] += (timing.SpriteProbe.ElapsedTicks - start) * 1000.0 / Stopwatch.Frequency;
 			}
 			if(timing != null) { timing.SpriteProbe.Stop(); timing.SpriteImage.Start(); }
@@ -3608,9 +3666,7 @@ namespace CodeImp.DoomBuilder.Data
 				if(timing != null) timing.SpriteHits++;
 			}
 			if(timing != null) { timing.SpriteImage.Stop(); timing.Registration.Start(); }
-			var candidates = materialregistrations.Keys.Where(image => string.Equals(image.ShortName, definition.Name, StringComparison.OrdinalIgnoreCase) || string.Equals(image.Name, definition.Name, StringComparison.OrdinalIgnoreCase))
-				.OrderByDescending(image => materialregistrations[image].Resource).ThenByDescending(image => materialregistrations[image].Source)
-				.ThenByDescending(image => image.AnimationUseType == 2 ? 3 : image.AnimationUseType).ThenByDescending(image => materialregistrations[image].Order).ToList();
+			List<ImageData> candidates = index.Candidates(definition.Name);
 			if(sprite != null)
 			{
 				int position = candidates.FindIndex(image => materialregistrations[image].Resource < spritereader || (materialregistrations[image].Resource == spritereader && image.AnimationUseType != 2));

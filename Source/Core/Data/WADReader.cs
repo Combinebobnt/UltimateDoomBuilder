@@ -978,6 +978,25 @@ namespace CodeImp.DoomBuilder.Data
 			return false;
 		}
 
+		// GetSpriteExists over a set of the sprite ranges' lump names, built once
+		internal override Func<string, bool> CreateSpriteProbe()
+		{
+			if(issuspended) throw new Exception("Data reader is suspended");
+			List<Lump> lumps = file.Lumps;
+			HashSet<long> names = new HashSet<long>();
+			foreach(LumpRange range in spriteranges)
+			{
+				if(range.start > lumps.Count - 1) continue;
+				int end = General.Clamp(range.end, 0, lumps.Count - 1);
+				for(int i = Math.Max(range.start, 0); i <= end; i++) names.Add(lumps[i].LongName);
+			}
+			return pname =>
+			{
+				if(issuspended) throw new Exception("Data reader is suspended");
+				return pname.Length <= DataManager.CLASIC_IMAGE_NAME_LENGTH && names.Contains(Lump.MakeLongName(pname));
+			};
+		}
+
 		//mxd. This returns all sprite names in the WAD
 		public override HashSet<string> GetSpriteNames()
 		{

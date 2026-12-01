@@ -235,6 +235,9 @@ namespace CodeImp.DoomBuilder.Data
 		// When implemented, this checks if the given sprite lump exists
 		public abstract bool GetSpriteExists(string pname);
 
+		// A GetSpriteExists equivalent for many queries against unchanged resources
+		internal virtual Func<string, bool> CreateSpriteProbe() { return GetSpriteExists; }
+
 		// Sprite entries a GetSpriteExists miss scans linearly (diagnostics only)
 		internal virtual int CountLongSpriteTitles() { return 0; }
 

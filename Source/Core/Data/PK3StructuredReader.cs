@@ -19,6 +19,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using CodeImp.DoomBuilder.Config;
 using CodeImp.DoomBuilder.ZDoom;
 
@@ -991,6 +992,29 @@ namespace CodeImp.DoomBuilder.Data
 
 		// This must find the first file that has the specific name, regardless of file extension
 		protected abstract string FindFirstFile(string path, string beginswith, bool subfolders);
+
+		// This must return a lookup equal to FindFirstFile(path, title, true) for every title
+		protected abstract Func<string, string> CreateFirstFileIndex(string path);
+
+		// GetSpriteExists with the sprites directory indexed once; names needing path handling take the original route
+		internal override Func<string, bool> CreateSpriteProbe()
+		{
+			if(issuspended) throw new Exception("Data reader is suspended");
+			List<Func<string, bool>> wadprobes = new List<Func<string, bool>>(wads.Count);
+			foreach(WADReader wad in wads) wadprobes.Add(wad.CreateSpriteProbe());
+			Func<string, string> first = CreateFirstFileIndex(SPRITES_DIR);
+			return pname =>
+			{
+				if(issuspended) throw new Exception("Data reader is suspended");
+				if(pname.Length == 0 || pname.IndexOfAny(spriteprobefallback) >= 0) return GetSpriteExists(pname);
+				for(int i = wadprobes.Count - 1; i >= 0; i--)
+					if(wadprobes[i](pname)) return true;
+				string filename = first(pname);
+				return filename != null && FileExists(filename);
+			};
+		}
+
+		private static readonly char[] spriteprobefallback = Path.GetInvalidPathChars().Concat(new[] { '/', '\\', ':' }).ToArray();
 
 		// This must find the first file that has the specific name
 		protected abstract string FindFirstFileWithExt(string path, string beginswith, bool subfolders);

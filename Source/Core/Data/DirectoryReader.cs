@@ -477,6 +477,8 @@ namespace CodeImp.DoomBuilder.Data
 		}
 
 		// This finds the first file that has the specific name, regardless of file extension
+		protected override Func<string, string> CreateFirstFileIndex(string path) { return files.CreateFirstFileIndex(path); }
+
 		protected override string FindFirstFile(string path, string beginswith, bool subfolders)
 		{
 			return files.GetFirstFile(path, beginswith, subfolders);

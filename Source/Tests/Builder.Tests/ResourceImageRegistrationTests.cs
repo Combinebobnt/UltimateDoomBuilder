@@ -16,7 +16,7 @@ using CodeImp.DoomBuilder.ZDoom;
 namespace Builder.Tests
 {
 	[Collection("GeneralStatics")]
-	public class ResourceImageRegistrationTests : IDisposable
+	public partial class ResourceImageRegistrationTests : IDisposable
 	{
 		private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.NonPublic;
 		private const BindingFlags Static = BindingFlags.Static | BindingFlags.NonPublic;

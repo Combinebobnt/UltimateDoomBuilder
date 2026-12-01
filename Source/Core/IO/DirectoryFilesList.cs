@@ -436,6 +436,36 @@ namespace CodeImp.DoomBuilder.IO
 			return count;
 		}
 
+		// A lookup equal to GetFirstFile(path, title, true), built in one pass; only long titles stay a linear scan
+		internal Func<string, string> CreateFirstFileIndex(string path)
+		{
+			path = CorrectPath(path).ToLowerInvariant();
+			Dictionary<string, KeyValuePair<int, string>> exact = new Dictionary<string, KeyValuePair<int, string>>(StringComparer.Ordinal);
+			List<KeyValuePair<int, DirectoryFileEntry>> longtitles = new List<KeyValuePair<int, DirectoryFileEntry>>();
+			int position = 0;
+			foreach(DirectoryFileEntry e in entries.Values)
+			{
+				if(e.path.StartsWith(path))
+				{
+					if(e.filetitle.Length > DataManager.CLASIC_IMAGE_NAME_LENGTH) longtitles.Add(new KeyValuePair<int, DirectoryFileEntry>(position, e));
+					else if(!exact.ContainsKey(e.filetitle)) exact.Add(e.filetitle, new KeyValuePair<int, string>(position, e.filepathname));
+				}
+				position++;
+			}
+			return title =>
+			{
+				title = title.ToLowerInvariant();
+				KeyValuePair<int, string> match;
+				bool found = exact.TryGetValue(title, out match);
+				foreach(KeyValuePair<int, DirectoryFileEntry> e in longtitles)
+				{
+					if(found && e.Key > match.Key) break;
+					if(e.Value.filetitle.StartsWith(title)) return e.Value.filepathname;
+				}
+				return found ? match.Value : null;
+			};
+		}
+
 		// This finds the first file that has the specified name, regardless of file extension, and is in the given path
 		public string GetFirstFile(string path, string title, bool subdirectories)
 		{
