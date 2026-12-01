@@ -39,6 +39,9 @@ namespace CodeImp.DoomBuilder
 		private const string STALE_LIGHTMAP_QUESTION = "This map changed since its lightmap was baked, so the test will run without the lightmap.";
 		private const string STALE_LIGHTMAP_REBAKE = "\n\nRebake before testing?\nYes: bake, then test.\nNo: test without the lightmap.\nCancel: don't test.";
 		private const string STALE_LIGHTMAP_NO_REBAKE = "\n\nOK: test without the lightmap.\nCancel: don't test.";
+		internal const string MATERIAL_EDITS_TOOLTIP = "Unsaved material edits (last good preview) are tested from a temporary pk3 loaded after the resources.\n" +
+			"Edited GLDEFS files load in addition to the originals, so a block deleted in the editor still applies.\n" +
+			"A GLDEFS lump in the map's own WAD still wins, and test parameters without %AP get no edits.";
 
 		#endregion
 
@@ -52,6 +55,8 @@ namespace CodeImp.DoomBuilder
 		#region ================== Variables
 
 		private string tempwad;
+		private string materialpackage; // This test's pending material edits, appended to %AP
+		private readonly List<string> materialpackages = new List<string>();
 		private Dictionary<Process, string> processes; //mxd
 		private bool isdisposed;
 		private bool retestingafterbake; // The Test after an auto-bake only warns if its save still misses the bake
@@ -133,6 +138,7 @@ namespace CodeImp.DoomBuilder
 					try { File.Delete(tempwad); }
 					catch { }
 				}
+				DeleteMaterialPackages();
 				
 				// Done
 				isdisposed = true;
@@ -167,6 +173,13 @@ namespace CodeImp.DoomBuilder
 			buttons = (canbake ? MessageBoxButtons.YesNoCancel : MessageBoxButtons.OKCancel);
 			defaultbutton = (canbake ? MessageBoxDefaultButton.Button2 : MessageBoxDefaultButton.Button1);
 			return STALE_LIGHTMAP_QUESTION + (canbake ? STALE_LIGHTMAP_REBAKE : STALE_LIGHTMAP_NO_REBAKE);
+		}
+
+		// Adds one file to the %AP and %APQ lists, which keep a trailing space until trimmed
+		internal static void AppendResource(ref string ap, ref string apq, string path)
+		{
+			ap += path + " ";
+			apq += "\"" + path + "\" ";
 		}
 
 		// This takes the unconverted parameters (with placeholders) and converts it
@@ -241,6 +254,13 @@ namespace CodeImp.DoomBuilder
 						}
 					}
 				}
+			}
+
+			// Pending material edits load after every resource
+			if(!string.IsNullOrEmpty(materialpackage))
+			{
+				string package = (shortpaths ? General.GetShortFilePath(materialpackage) : (linuxpaths ? General.GetLinuxFilePath(materialpackage) : materialpackage));
+				AppendResource(ref p_ap, ref p_apq, package);
 			}
 
 			// Trim last space from resource file locations
@@ -443,8 +463,26 @@ namespace CodeImp.DoomBuilder
 
 					if (!canceled)
 					{
+						// Pending material edits go in their own pk3; a failed write tests without them
+						if (processes.Count == 0) DeleteMaterialPackages();
+						materialpackage = null;
+						try
+						{
+							materialpackage = MaterialTestPackage.Create(General.Map.MaterialOverlays, General.Map.Data, General.Map.TempPath);
+							if (materialpackage != null)
+							{
+								materialpackages.Add(materialpackage);
+								General.WriteLogLine("Testing with unsaved material edits: " + materialpackage);
+							}
+						}
+						catch (Exception e)
+						{
+							General.ErrorLogger.Add(ErrorType.Warning, "Unable to write the unsaved material edits for testing, " + e.GetType().Name + ": " + e.Message);
+						}
+
 						// Make arguments
 						string args = ConvertParameters(General.Map.ConfigSettings.TestParameters, skill, General.Map.ConfigSettings.TestShortPaths, General.Map.ConfigSettings.TestLinuxPaths);
+						materialpackage = null;
 
 						// Add additional parameters
 						if (!string.IsNullOrWhiteSpace(General.Map.ConfigSettings.TestAdditionalParameters))
@@ -550,6 +588,7 @@ namespace CodeImp.DoomBuilder
 				}
 				return; 
 			}
+			DeleteMaterialPackages();
 			
 			General.MainWindow.DisplayReady();
 
@@ -563,6 +602,16 @@ namespace CodeImp.DoomBuilder
 			}
 
 			General.MainWindow.FocusDisplay();
+		}
+
+		private void DeleteMaterialPackages()
+		{
+			foreach(string package in materialpackages)
+			{
+				try { if(File.Exists(package)) File.Delete(package); }
+				catch { }
+			}
+			materialpackages.Clear();
 		}
 
 		//mxd

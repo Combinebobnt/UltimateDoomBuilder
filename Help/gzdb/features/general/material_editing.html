@@ -59,6 +59,17 @@
 		<li>After a save the edit stays previewed until its tab closes.</li>
 	</ul>
 
+	<h2>Testing the map</h2>
+	<p>
+		<b>Test Map</b> runs unsaved material edits without saving them. The last version of each open edit that previewed without errors goes into a temporary pk3, which is added after every other resource in the test parameters' <code>%AP</code> list and deleted when the test ends. A shader keeps its path there, so the engine uses it in place of the loaded file. The engines let a later GLDEFS block for a texture replace an earlier one, so an edited block wins over the loaded one.
+	</p>
+	<ul>
+		<li>An edited copy of an existing GLDEFS file is read in addition to the original, so a block deleted in the editor still applies in the test.</li>
+		<li><code>%AP</code> usually comes before the map file (<code>%F</code>), so a GLDEFS lump in the map's own WAD still wins over an edit.</li>
+		<li>A test parameter set without <code>%AP</code> gets no edits.</li>
+		<li>A <code>brightmap</code> or <code>material</code> block marked <code>thiswad</code> only applies to textures from its own file, so its edited copy no longer matches them.</li>
+	</ul>
+
 	<h2>Closing and reloading</h2>
 	<ul>
 		<li>Closing a changed material tab, or the script editor window, asks whether to save it. Unsaved edits are dropped and the 3D view goes back to the loaded resources.</li>

@@ -3878,6 +3878,7 @@ namespace CodeImp.DoomBuilder.Windows
 			itemReloadGldefs.Visible = supported;
 			itemReloadModedef.Visible = supported;
 			itemeditmaterial.Visible = supported;
+			itemtestmap.ToolTipText = (supported ? Launcher.MATERIAL_EDITS_TOOLTIP : null);
 		}
 		
 		// Errors and Warnings
