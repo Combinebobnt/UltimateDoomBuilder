@@ -77,51 +77,45 @@ namespace ScintillaNET
 		LineAfterContracted
 	}
 
+	// Scintilla semantics: Position is the line start, EndPosition the next line's start, Text includes the EOL
 	public class Line
     {
-    		public Line()
-    		{
-    			Text = "";
-    		}
+		private readonly Scintilla owner;
+		private readonly int index;
 
-			public Line(string text)
-			{
-				Text = text;
-			}
-    		
-		public int Position { get; private set; }
-		public int EndPosition { get; private set; }
-		public string Text { get; private set; }
-		public int WrapCount { get; private set; }
+		internal Line(Scintilla owner, int index)
+		{
+			this.owner = owner;
+			this.index = index;
+		}
+
+		public int Index { get { return index; } }
+		public int Position { get { return owner.LineStart(index); } }
+		public int EndPosition { get { return owner.LineStart(index + 1); } }
+		public string Text { get { int start = Position; return owner.GetTextRange(start, EndPosition - start); } }
+		public int WrapCount { get { return 1; } }
 		public int Indentation { get; set; }
 		public int FoldLevel { get; set; }
 		public bool Expanded { get; set; }
 
 		public void FoldLine(FoldAction action) { }
-		public void Goto() { }
+		public void Goto() { owner.GotoPosition(Position); }
 		public void MarkerAdd(int marker) { }
 	}
 
 	public class LineCollection // : IEnumerable<Line>
     {
-		public LineCollection()
-        {
-			lines.Add(new Line());
-        }
+		private readonly Scintilla owner;
 
-		public int Count { get { return lines.Count; } }
-		public Line this[int index] { get { return lines[index]; } }
-
-		public void Update(string[] allLines)
+		internal LineCollection(Scintilla owner)
 		{
-			lines.Clear();
-			foreach (string line in allLines)
-			{
-				lines.Add(new Line(line));
-			}
+			this.owner = owner;
 		}
 
-		internal List<Line> lines = new List<Line>();
+		public int Count { get { return owner.LineStarts.Count; } }
+
+		// Clamps like Scintilla, which tolerates Lines[Count]
+		public Line this[int index] { get { return new Line(owner, Math.Max(0, Math.Min(index, Count - 1))); } }
 	}
 
 	public enum StyleCase
@@ -295,11 +289,21 @@ namespace ScintillaNET
 
 	public class Scintilla : UserControl
 	{
+		private const string DEFAULT_WORD_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_";
+		private static readonly System.Reflection.FieldInfo VSCROLL_FIELD = typeof(TextBoxBase).GetField("vscroll", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
 		TextBox textbox;
+		private string cachedtext;
+		private List<int> linestarts;
+		private bool modified;
+		private string wordchars = DEFAULT_WORD_CHARS;
+		private WrapMode wrapmode;
+		private bool updateuipending;
+		private bool inupdateui;
 
 		public Scintilla()
 		{
-			Lines = new LineCollection();
+			Lines = new LineCollection(this);
 			Styles = new StyleCollection();
 			Margins = new MarginCollection();
 			Markers = new MarkerCollection();
@@ -308,19 +312,140 @@ namespace ScintillaNET
 			textbox = new TextBox();
 			textbox.Location = new Point(0, 0);
 			textbox.Multiline = true;
+			textbox.WordWrap = false;
+			textbox.ScrollBars = ScrollBars.Both;
+			textbox.HideSelection = false;
+			textbox.MaxLength = int.MaxValue;
 			textbox.Font = new Font(FontFamily.GenericMonospace, 10.0f);
 			textbox.TextChanged += (s, e) =>
 			{
-				if (s is TextBox tb)
-				{
-					Lines.Update(textbox.Lines);
-				}
+				InvalidateText();
+				modified = true;
 				// Scintilla raises TextChanged on every edit; the editor tabs' change tracking listens for it
 				OnTextChanged(e);
+				RequestUpdateUI();
 			};
+			textbox.KeyDown += (s, e) =>
+			{
+				// The first ctrl+a on Mono's TextBox deletes a character instead of selecting
+				if(e.KeyData == (Keys.Control | Keys.A))
+				{
+					SelectAll();
+					e.Handled = true;
+					e.SuppressKeyPress = true;
+				}
+			};
+			textbox.KeyUp += (s, e) => RequestUpdateUI();
+			textbox.MouseUp += (s, e) => RequestUpdateUI();
 
 			Controls.Add(textbox);
 			Size = textbox.PreferredSize;
+		}
+
+		// Positions are TextBox character indices; the text and its line starts are cached per edit
+		internal string CachedText
+		{
+			get
+			{
+				if(cachedtext == null) cachedtext = textbox.Text;
+				return cachedtext;
+			}
+		}
+
+		internal List<int> LineStarts
+		{
+			get
+			{
+				if(linestarts == null) linestarts = ScanLineStarts(CachedText);
+				return linestarts;
+			}
+		}
+
+		private void InvalidateText()
+		{
+			cachedtext = null;
+			linestarts = null;
+		}
+
+		// CRLF, LF and lone CR all end a line: typed and inserted text can mix them
+		internal static List<int> ScanLineStarts(string text)
+		{
+			List<int> starts = new List<int> { 0 };
+			for(int i = 0; i < text.Length; i++)
+			{
+				char c = text[i];
+				if(c == '\r')
+				{
+					if(i + 1 < text.Length && text[i + 1] == '\n') i++;
+					starts.Add(i + 1);
+				}
+				else if(c == '\n')
+				{
+					starts.Add(i + 1);
+				}
+			}
+			return starts;
+		}
+
+		internal int LineStart(int line)
+		{
+			List<int> starts = LineStarts;
+			if(line < 0) return 0;
+			return (line < starts.Count ? starts[line] : CachedText.Length);
+		}
+
+		private int ClampPosition(int position)
+		{
+			return Math.Max(0, Math.Min(position, TextLength));
+		}
+
+		private void SelectRange(int start, int length)
+		{
+			start = ClampPosition(start);
+			length = Math.Max(0, Math.Min(length, TextLength - start));
+			textbox.Select(start, length);
+			RequestUpdateUI();
+		}
+
+		private void ScrollCaretIntoView()
+		{
+			if(textbox.IsHandleCreated) textbox.ScrollToCaret();
+		}
+
+		private bool IsWordChar(char c)
+		{
+			return c >= 0x80 || wordchars.IndexOf(c) != -1;
+		}
+
+		private bool IsWholeWordAt(string text, int position, int length)
+		{
+			if(IsWordChar(text[position]) && position > 0 && IsWordChar(text[position - 1])) return false;
+			int end = position + length;
+			if(IsWordChar(text[end - 1]) && end < text.Length && IsWordChar(text[end])) return false;
+			return true;
+		}
+
+		// Coalesced to one raise per message-loop turn; handlers that move the selection don't re-trigger it
+		private void RequestUpdateUI()
+		{
+			if(updateuipending || inupdateui || !IsHandleCreated || IsDisposed) return;
+			updateuipending = true;
+			BeginInvoke(new Action(RaiseUpdateUI));
+		}
+
+		internal void RaiseUpdateUI()
+		{
+			updateuipending = false;
+			if(inupdateui || IsDisposed) return;
+			inupdateui = true;
+			try
+			{
+				if(UpdateUI != null) UpdateUI(this, new UpdateUIEventArgs());
+			}
+			finally
+			{
+				inupdateui = false;
+			}
 		}
 
 		protected override void OnResize(EventArgs e)
@@ -381,33 +506,119 @@ namespace ScintillaNET
 		[Description("The order of words in an autocompletion list.")]
 		public Order AutoCOrder { get; set; }
 
-		public override string Text { get { return textbox.Text; } set { textbox.Text = value.Replace("\r\n", "\n").Replace("\n", "\r\n"); } }
-		public int TextLength { get { return textbox.TextLength; } }
-		public int GetCharAt(int position) { return textbox.Text[position]; }
-		public int CurrentPosition { get; set; }
-		public int CurrentLine { get; private set; }
+		public override string Text
+		{
+			get { return CachedText; }
+			set
+			{
+				textbox.Text = (value ?? string.Empty).Replace("\r\n", "\n").Replace("\n", "\r\n");
+				InvalidateText();
+			}
+		}
+
+		public int TextLength { get { return CachedText.Length; } }
+
+		// 0 outside the text, like Scintilla
+		public int GetCharAt(int position)
+		{
+			string text = CachedText;
+			return (position >= 0 && position < text.Length ? text[position] : 0);
+		}
+
+		// The moving end of a selection; a TextBox doesn't expose direction, so this is its end
+		public int CurrentPosition
+		{
+			get { return textbox.SelectionStart + textbox.SelectionLength; }
+			set { SetEmptySelection(value); }
+		}
+
+		public int CurrentLine { get { return LineFromPosition(CurrentPosition); } }
 		public int IndicatorCurrent { get; set; }
 		public int TargetStart { get; set; }
 		public int TargetEnd { get; set; }
-		public int FirstVisibleLine { get; set; }
-		public int LinesOnScreen { get; private set; }
+
+		public int FirstVisibleLine
+		{
+			get
+			{
+				if(!textbox.IsHandleCreated) return 0;
+
+				// Mono's GetCharIndexFromPosition takes document coordinates, so add its private scroll offset
+				int scrolly = 0;
+				ScrollBar vscroll = (VSCROLL_FIELD != null ? VSCROLL_FIELD.GetValue(textbox) as ScrollBar : null);
+				if(vscroll != null) scrolly = vscroll.Value;
+				return LineFromPosition(textbox.GetCharIndexFromPosition(new Point(1, scrolly + 1)));
+			}
+			set
+			{
+				// Scrolling to the last line first makes the second scroll put the target at the top
+				int line = Math.Max(0, Math.Min(value, Lines.Count - 1));
+				GotoPosition(TextLength);
+				GotoPosition(LineStart(line));
+			}
+		}
+
+		public int LinesOnScreen
+		{
+			get
+			{
+				int lineheight = textbox.Font.Height;
+				return (lineheight > 0 ? Math.Max(1, textbox.ClientSize.Height / lineheight) : 1);
+			}
+		}
+
 		public bool AutoCActive { get; private set; }
 		public bool CallTipActive { get; private set; }
 		public Lexer Lexer { get; set; }
-		public int SelectionStart { get { return textbox.SelectionStart; } set { textbox.SelectionStart = value; } }
-		public int SelectionEnd { get { return textbox.SelectionStart + textbox.SelectionLength; } set { textbox.SelectionLength = SelectionStart - value; } }
-		public string SelectedText { get { return textbox.SelectedText; } }
+
+		// Setting the start keeps the end, setting the end keeps the start (Scintilla's anchor rules)
+		public int SelectionStart
+		{
+			get { return textbox.SelectionStart; }
+			set
+			{
+				int start = ClampPosition(value);
+				SelectRange(start, Math.Max(0, SelectionEnd - start));
+			}
+		}
+
+		public int SelectionEnd
+		{
+			get { return textbox.SelectionStart + textbox.SelectionLength; }
+			set
+			{
+				int end = ClampPosition(value);
+				int start = textbox.SelectionStart;
+				if(end < start) SelectRange(end, 0);
+				else SelectRange(start, end - start);
+			}
+		}
+
+		public string SelectedText { get { return GetTextRange(textbox.SelectionStart, textbox.SelectionLength); } }
 		public int TabWidth { get; set; }
 		public bool ReadOnly { get { return textbox.ReadOnly; } set { textbox.ReadOnly = value; } }
 		public bool CanUndo { get { return textbox.CanUndo; } }
 		public bool CanRedo { get { return false; } }
 		public bool CanPaste { get { return true; } }
-		public bool Modified { get { return textbox.Modified; } }
+
+		// Set by any edit, cleared by SetSavePoint and EmptyUndoBuffer, as in Scintilla
+		public bool Modified { get { return modified; } }
+
 		public Color CaretForeColor { get; set; }
 		public int CaretPeriod { get; set; }
 		public bool UseTabs { get; set; }
 		public WhitespaceMode ViewWhitespace { get; set; }
-		public WrapMode WrapMode { get; set; }
+
+		public WrapMode WrapMode
+		{
+			get { return wrapmode; }
+			set
+			{
+				wrapmode = value;
+				textbox.WordWrap = (value != WrapMode.None);
+			}
+		}
+
 		public AutomaticFold AutomaticFold { get; set; }
 		public SearchFlags SearchFlags { get; set; }
 
@@ -417,43 +628,164 @@ namespace ScintillaNET
 		public MarkerCollection Markers { get; private set; }
 		public IndicatorCollection Indicators { get; private set; }
 
-		public int WordStartPosition(int position, bool onlyWordCharacters) { return 0; }
-		public int WordEndPosition(int position, bool onlyWordCharacters) { return 0; }
-		public int LineFromPosition(int position) { return 0; }
-		public string GetWordFromPosition(int position) { return ""; }
-		public string GetTextRange(int position, int length) { return textbox.Text.Substring(position, length); }
-		public void SetEmptySelection(int pos) { textbox.DeselectAll(); }
-		public void ReplaceSelection(string text) { textbox.Text = textbox.Text.Substring(0, textbox.SelectionStart) + text + textbox.Text.Substring(textbox.SelectionStart + textbox.SelectionLength); }
+		public int WordStartPosition(int position, bool onlyWordCharacters)
+		{
+			string text = CachedText;
+			int pos = ClampPosition(position);
+			while(pos > 0 && IsWordChar(text[pos - 1])) pos--;
+			return pos;
+		}
+
+		public int WordEndPosition(int position, bool onlyWordCharacters)
+		{
+			string text = CachedText;
+			int pos = ClampPosition(position);
+			while(pos < text.Length && IsWordChar(text[pos])) pos++;
+			return pos;
+		}
+
+		public int LineFromPosition(int position)
+		{
+			int index = LineStarts.BinarySearch(ClampPosition(position));
+			return (index >= 0 ? index : ~index - 1);
+		}
+
+		public string GetWordFromPosition(int position)
+		{
+			int start = WordStartPosition(position, true);
+			return GetTextRange(start, WordEndPosition(position, true) - start);
+		}
+
+		public string GetTextRange(int position, int length)
+		{
+			int start = ClampPosition(position);
+			return CachedText.Substring(start, Math.Max(0, Math.Min(length, TextLength - start)));
+		}
+
+		// Doesn't scroll, like Scintilla
+		public void SetEmptySelection(int pos) { SelectRange(pos, 0); }
+
+		public void ReplaceSelection(string text)
+		{
+			textbox.SelectedText = text ?? string.Empty;
+			InvalidateText();
+			RequestUpdateUI();
+		}
+
 		public int PointXFromPosition(int pos) { return 0; }
 		public int PointYFromPosition(int pos) { return 0; }
 		public int CharPositionFromPointClose(int x, int y) { return 0; }
 		public void ShowLines(int lineStart, int lineEnd) { }
-		public void GotoPosition(int position) { }
+
+		public void GotoPosition(int position)
+		{
+			SelectRange(position, 0);
+			ScrollCaretIntoView();
+		}
+
 		public void MarkerDeleteAll(int marker) { }
 		public void IndicatorClearRange(int position, int length) { }
 		public void IndicatorFillRange(int position, int length) { }
-		public void EmptyUndoBuffer() { textbox.ClearUndo(); }
+
+		public void EmptyUndoBuffer()
+		{
+			textbox.ClearUndo();
+			modified = false;
+		}
+
 		public void BeginUndoAction() { }
 		public void EndUndoAction() { }
-		public void Undo() { textbox.Undo(); }
+		public void Undo() { textbox.Undo(); InvalidateText(); }
 		public void Redo() { }
-		public void Cut() { textbox.Cut(); }
+		public void Cut() { textbox.Cut(); InvalidateText(); }
 		public void Copy() { textbox.Copy(); }
-		public void Paste() { textbox.Paste(); }
-		public void SelectAll() { textbox.SelectAll(); }
-		public void DeleteRange(int position, int length) { }
-		public int SearchInTarget(string text) { return 0; }
-		public void InsertText(int position, string text) { textbox.Text = textbox.Text.Substring(0, position) + text + textbox.Text.Substring(position); }
-		public void SetSavePoint() { textbox.Modified = false; }
+		public void Paste() { textbox.Paste(); InvalidateText(); }
+		public void SelectAll() { textbox.SelectAll(); RequestUpdateUI(); }
+
+		public void DeleteRange(int position, int length)
+		{
+			SelectRange(position, length);
+			textbox.SelectedText = string.Empty;
+			InvalidateText();
+		}
+
+		// Forward when TargetStart <= TargetEnd, else backward; on a hit the target becomes the match
+		public int SearchInTarget(string text)
+		{
+			if(string.IsNullOrEmpty(text)) return -1;
+
+			string doc = CachedText;
+			int start = ClampPosition(TargetStart);
+			int end = ClampPosition(TargetEnd);
+			StringComparison comparison = ((SearchFlags & SearchFlags.MatchCase) != 0 ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+			bool wholeword = ((SearchFlags & SearchFlags.WholeWord) != 0);
+			int found = -1;
+
+			if(start <= end)
+			{
+				int from = start;
+				while(from <= end - text.Length)
+				{
+					int index = doc.IndexOf(text, from, end - from, comparison);
+					if(index == -1 || index + text.Length > end) break;
+					if(!wholeword || IsWholeWordAt(doc, index, text.Length)) { found = index; break; }
+					from = index + 1;
+				}
+			}
+			else
+			{
+				for(int index = start - text.Length; index >= end; index--)
+				{
+					if(string.Compare(doc, index, text, 0, text.Length, comparison) == 0 && (!wholeword || IsWholeWordAt(doc, index, text.Length)))
+					{
+						found = index;
+						break;
+					}
+				}
+			}
+
+			if(found == -1) return -1;
+			TargetStart = found;
+			TargetEnd = found + text.Length;
+			return found;
+		}
+
+		// The caller's selection shifts only when it starts after the insert point, like Scintilla's caret
+		public void InsertText(int position, string text)
+		{
+			if(string.IsNullOrEmpty(text)) return;
+			int pos = (position < 0 ? CurrentPosition : ClampPosition(position));
+			int selstart = textbox.SelectionStart;
+			int sellength = textbox.SelectionLength;
+			int oldlength = TextLength;
+
+			textbox.Select(pos, 0);
+			textbox.SelectedText = text;
+			InvalidateText();
+
+			if(selstart > pos) selstart += TextLength - oldlength;
+			SelectRange(selstart, sellength);
+		}
+
+		public void SetSavePoint()
+		{
+			textbox.Modified = false;
+			modified = false;
+		}
 
 		public void RegisterRgbaImage(int type, Bitmap image) { }
 		public int TextWidth(int style, string text) { return 0; }
 
 		public void BraceHighlight(int position1, int position2) { }
-		public int BraceMatch(int position) { return 0; }
+		public int BraceMatch(int position) { return InvalidPosition; }
 		public void BraceBadLight(int position) { }
 
-		public string WordChars { get; set; }
+		// Letters, digits and '_' by default, so script configs' extra word chars append
+		public string WordChars
+		{
+			get { return wordchars; }
+			set { wordchars = (string.IsNullOrEmpty(value) ? DEFAULT_WORD_CHARS : value); }
+		}
 
 		public int GetStyleAt(int position) { return 0; }
 		public void StyleClearAll() { }
