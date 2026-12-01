@@ -114,6 +114,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private Docker clipboardhistorydocker;
 		private TextureHistoryPanel texturehistorypanel;
 		private Docker texturehistorydocker;
+		private TextureHistoryPanel texturestrippanel;
+		private QuickMenuSection texturestripsection;
 		private PortalsPanel portalspanel;
 		private Docker portalsdocker;
 		private SectorDrawingOptionsPanel drawingOverridesPanel; //mxd
@@ -273,6 +275,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			texturehistorypanel = new TextureHistoryPanel();
 			texturehistorydocker = new Docker("texturehistory", "Textures", texturehistorypanel);
 			General.Interface.AddDocker(texturehistorydocker);
+			texturestrippanel = new TextureHistoryPanel(true);
+			texturestripsection = new QuickMenuSection("texturepalette", "Textures", texturestrippanel);
+			texturestrippanel.Section = texturestripsection;
+			General.Interface.AddQuickMenuSection(texturestripsection);
 
 			//mxd. Create Overrides docker
 			drawingOverridesPanel = new SectorDrawingOptionsPanel();
@@ -298,6 +304,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				clipboardhistorypanel.Dispose();
 				General.Interface.RemoveDocker(texturehistorydocker);
 				texturehistorypanel.Dispose();
+				General.Interface.RemoveQuickMenuSection(texturestripsection);
+				texturestrippanel.Dispose();
 
 				undoredopanel.Dispose();
 				drawingOverridesPanel.Dispose(); //mxd
@@ -553,6 +561,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		{
 			base.OnReloadResources();
 			texturehistorypanel.Rebuild();
+			texturestrippanel.Rebuild();
 		}
 
 		// New map created
@@ -560,6 +569,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		{
 			base.OnMapNewEnd();
 			texturehistorypanel.WatchHistory(General.Map.TextureHistory);
+			texturestrippanel.WatchHistory(General.Map.TextureHistory);
 			undoredopanel.SetBeginDescription("New Map");
 			UpdatePortalsDocker();
 			undoredopanel.WatchUndoManager(General.Map.UndoRedo);
@@ -577,6 +587,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		{
 			base.OnMapOpenEnd();
 			texturehistorypanel.WatchHistory(General.Map.TextureHistory);
+			texturestrippanel.WatchHistory(General.Map.TextureHistory);
 			undoredopanel.SetBeginDescription("Opened Map");
 			UpdatePortalsDocker();
 			undoredopanel.WatchUndoManager(General.Map.UndoRedo);
@@ -594,6 +605,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public override void OnMapCloseBegin()
 		{
 			texturehistorypanel.WatchHistory(null);
+			texturestrippanel.WatchHistory(null);
 			undoredopanel.WatchUndoManager(null);
 			drawingOverridesPanel.Terminate();
 			RemovePortalsDocker();

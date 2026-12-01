@@ -1,6 +1,9 @@
 using System.Drawing;
 using System.Reflection;
 using CodeImp.DoomBuilder.Controls;
+using CodeImp.DoomBuilder.Data;
+using CodeImp.DoomBuilder.Editing;
+using CodeImp.DoomBuilder.IO;
 using CodeImp.DoomBuilder.Windows;
 
 namespace Builder.Tests
@@ -55,6 +58,51 @@ namespace Builder.Tests
 			SetField(form, "mouseexclusivebreaklevel", 1);
 			// No display exists: an attempted reclip would access it and throw.
 			typeof(MainForm).GetMethod("ReclipExclusiveMouse", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(form, null);
+		}
+
+		[Fact]
+		public void CompactRowsPutPinsFirstDropDuplicatesAndTruncate()
+		{
+			var history = new TextureHistory(TextureHistory.MAX_CAPACITY, false);
+			foreach(string name in new[] { "C", "B", "A" }) history.Touch(name, TextureHistoryKind.Texture);
+			history.Touch("F1", TextureHistoryKind.Flat);
+			var favorites = new TextureFavorites(new Configuration(), "doom");
+			favorites.Add(TextureHistoryKind.Texture, "PIN");
+			favorites.Add(TextureHistoryKind.Texture, "b");
+
+			var groups = TextureHistoryView.BuildCompactGroups(history, favorites, 6);
+			Assert.Equal(2, groups.Count);
+			Assert.Equal(new[] { "PIN", "b", "A", "C" }, groups[0].Entries.Select(e => e.Name).ToArray());
+			Assert.Equal(new[] { true, true, false, false }, groups[0].Entries.Select(e => e.Pinned).ToArray());
+			Assert.Equal(new[] { "F1" }, groups[1].Entries.Select(e => e.Name).ToArray());
+			Assert.Equal(TextureHistoryKind.Flat, groups[1].Entries[0].Kind);
+
+			var narrow = TextureHistoryView.BuildCompactGroups(history, favorites, 3);
+			Assert.Equal(new[] { "PIN", "b", "A" }, narrow[0].Entries.Select(e => e.Name).ToArray());
+			Assert.Empty(TextureHistoryView.BuildCompactGroups(null, favorites, 6));
+		}
+
+		[Fact]
+		public void MixedHistoryGivesOneCompactRow()
+		{
+			var history = new TextureHistory(TextureHistory.MAX_CAPACITY, true);
+			history.Touch("A", TextureHistoryKind.Texture);
+			history.Touch("F1", TextureHistoryKind.Flat);
+			var favorites = new TextureFavorites(new Configuration(), "doom");
+			favorites.Add(TextureHistoryKind.Flat, "PINF");
+			var groups = TextureHistoryView.BuildCompactGroups(history, favorites, 6);
+			Assert.Equal(new[] { "PINF", "F1", "A" }, Assert.Single(groups).Entries.Select(e => e.Name).ToArray());
+		}
+
+		[Fact]
+		public void StripFitsMoreThanThePopupsSixColumns()
+		{
+			using(var view = new TextureHistoryView())
+			{
+				view.ImageSize = 48;
+				Assert.True(view.FitColumns(48 * 20) > 6);
+				Assert.Equal(1, view.FitColumns(0));
+			}
 		}
 
 		private static void SetField(object target, string name, object value)

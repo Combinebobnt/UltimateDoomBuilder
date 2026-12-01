@@ -37,13 +37,17 @@ namespace CodeImp.DoomBuilder.Controls
 			if(section == null || sections.Contains(section)) return;
 			sections.Add(section);
 			Controls.Add(section.Control);
+			section.LayoutRequested += SectionLayoutRequested;
 		}
 
 		internal void RemoveSection(QuickMenuSection section)
 		{
 			if(section == null || !sections.Remove(section)) return;
 			Controls.Remove(section.Control);
+			section.LayoutRequested -= SectionLayoutRequested;
 		}
+
+		private void SectionLayoutRequested(object sender, EventArgs e) { if(Visible) Relayout(); }
 
 		internal int ApplicableCount(EditMode mode)
 		{

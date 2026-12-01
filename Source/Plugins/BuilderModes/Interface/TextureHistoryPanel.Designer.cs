@@ -6,6 +6,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private CodeImp.DoomBuilder.Controls.TextureHistoryView view;
 		private System.Windows.Forms.Label state;
 		private System.Windows.Forms.Button clear;
+		private System.Windows.Forms.Panel header;
 
 		protected override void Dispose(bool disposing)
 		{
@@ -25,7 +26,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			state = new System.Windows.Forms.Label { Dock = System.Windows.Forms.DockStyle.Fill, TextAlign = System.Drawing.ContentAlignment.MiddleLeft, AutoEllipsis = true };
 			clear = new System.Windows.Forms.Button { Dock = System.Windows.Forms.DockStyle.Right, Text = "Clear", Width = 60 };
 			clear.Click += ClearClicked;
-			var header = new System.Windows.Forms.Panel { Dock = System.Windows.Forms.DockStyle.Top, Height = 28 };
+			header = new System.Windows.Forms.Panel { Dock = System.Windows.Forms.DockStyle.Top, Height = 28 };
 			header.Controls.Add(state);
 			header.Controls.Add(clear);
 			var tooltip = new System.Windows.Forms.ToolTip(components);

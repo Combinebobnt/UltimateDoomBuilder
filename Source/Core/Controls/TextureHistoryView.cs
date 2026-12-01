@@ -62,9 +62,14 @@ namespace CodeImp.DoomBuilder.Controls
 		private List<EntryGroup> entrygroups = new List<EntryGroup>();
 		private bool showtextures, showflats;
 		private int groups;
+		private bool compact;
+		private int compactcolumns = 6;
 		public event EventHandler<TextureHistoryClickEventArgs> EntryClicked;
 		public event EventHandler EntriesChanged;
 		public string Source { get; set; }
+		// One merged row per kind (pinned first), truncated to CompactColumns: the quick menu strip
+		public bool Compact { get { return compact; } set { compact = value; } }
+		public int CompactColumns { get { return compactcolumns; } set { compactcolumns = Math.Max(1, value); } }
 		public int ImageSize { get { return list.ImageSize; } set { list.ImageSize = Math.Max(1, value); } }
 		public int MaximumColumns { get { return list.MaximumColumns; } set { list.MaximumColumns = value; } }
 		public int EntryCount { get { return list.Items.Count; } }
@@ -128,7 +133,7 @@ namespace CodeImp.DoomBuilder.Controls
 		{
 			timer.Stop();
 			List<ImageBrowserItemGroup> result = new List<ImageBrowserItemGroup>();
-			entrygroups = BuildEntryGroups(history, favorites, showtextures, showflats);
+			entrygroups = compact ? BuildCompactGroups(history, favorites, compactcolumns) : BuildEntryGroups(history, favorites, showtextures, showflats);
 			if(history != null && General.Map != null && General.Map.Data != null)
 			{
 				list.ClassicView = true;
@@ -174,6 +179,47 @@ namespace CodeImp.DoomBuilder.Controls
 			return result;
 		}
 
+		internal static List<EntryGroup> BuildCompactGroups(TextureHistory history, TextureFavorites favorites, int columns)
+		{
+			var result = new List<EntryGroup>();
+			if(history == null) return result;
+			if(history.Mixed)
+			{
+				AddCompactGroup(result, "Textures and flats", columns,
+					PinnedInfos(favorites, TextureHistoryKind.Texture).Concat(PinnedInfos(favorites, TextureHistoryKind.Flat))
+					.Concat(RecentInfos(history, TextureHistoryKind.Texture)));
+			}
+			else
+			{
+				AddCompactGroup(result, "Textures", columns, PinnedInfos(favorites, TextureHistoryKind.Texture).Concat(RecentInfos(history, TextureHistoryKind.Texture)));
+				AddCompactGroup(result, "Flats", columns, PinnedInfos(favorites, TextureHistoryKind.Flat).Concat(RecentInfos(history, TextureHistoryKind.Flat)));
+			}
+			return result;
+		}
+
+		private static IEnumerable<EntryInfo> PinnedInfos(TextureFavorites favorites, TextureHistoryKind kind)
+		{
+			if(favorites == null) return Enumerable.Empty<EntryInfo>();
+			return favorites.Get(kind).Select((name, i) => new EntryInfo { Name = name, Kind = kind, Index = i, Pinned = true });
+		}
+
+		private static IEnumerable<EntryInfo> RecentInfos(TextureHistory history, TextureHistoryKind kind)
+		{
+			return history.Get(kind).Select((name, i) => new EntryInfo { Name = name, Kind = kind, Index = i, Pinned = false });
+		}
+
+		private static void AddCompactGroup(List<EntryGroup> groups, string title, int columns, IEnumerable<EntryInfo> entries)
+		{
+			var group = new EntryGroup { Title = title };
+			var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			foreach(EntryInfo info in entries)
+			{
+				if(group.Entries.Count >= columns) break;
+				if(seen.Add(info.Name)) group.Entries.Add(info);
+			}
+			if(group.Entries.Count > 0) groups.Add(group);
+		}
+
 		private static void AddEntryGroup(List<EntryGroup> groups, string title, IReadOnlyList<string> names, TextureHistoryKind kind, bool pinned)
 		{
 			if(names.Count == 0) return;
@@ -185,13 +231,28 @@ namespace CodeImp.DoomBuilder.Controls
 		// Fits every row: recents are capped, so only the screen limits the height
 		public Size GetPaletteSize(int columns)
 		{
-			columns = Math.Max(1, Math.Min(6, columns));
-			int rows = int.MaxValue;
+			return GetGridSize(Math.Max(1, Math.Min(6, columns)));
+		}
+
+		// The strip has no column cap: as many cells as the width fits
+		public Size GetStripSize(int width)
+		{
+			return GetGridSize(FitColumns(width));
+		}
+
+		public int FitColumns(int width)
+		{
+			int cell = CellWidth(list.Items.Select(item => item.TextureNameWidth), ImageSize) + (list.ClassicView ? 26 : 4);
+			return Math.Max(1, (width - SystemInformation.VerticalScrollBarWidth) / cell);
+		}
+
+		private Size GetGridSize(int columns)
+		{
 			int padding = list.ClassicView ? 26 : 4;
 			int width = CellWidth(list.Items.Select(item => item.TextureNameWidth), ImageSize);
 			int font = SystemFonts.MessageBoxFont.Height + 4;
 			int rowheight = ImageSize + 4 + font + (General.Settings.ShowTextureSizes && General.Settings.TextureSizesBelow ? font : 0);
-			int height = PaletteHeight(entrygroups.Select(group => group.Entries.Count), columns, rows, rowheight, font + 18);
+			int height = PaletteHeight(entrygroups.Select(group => group.Entries.Count), columns, int.MaxValue, rowheight, font + 18);
 			int widest = entrygroups.Count == 0 ? 1 : entrygroups.Max(group => group.Entries.Count);
 			return new Size(Math.Min(columns, Math.Max(1, widest)) * (width + padding) + SystemInformation.VerticalScrollBarWidth,
 				Math.Max(rowheight, height));

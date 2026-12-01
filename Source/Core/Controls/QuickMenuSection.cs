@@ -12,6 +12,7 @@ namespace CodeImp.DoomBuilder.Controls
 		public string Title { get; private set; }
 		public Control Control { get; private set; }
 		public Func<EditMode, bool> AppliesTo { get; set; }
+		internal event EventHandler LayoutRequested;
 
 		public QuickMenuSection(string name, string title, Control control)
 		{
@@ -20,6 +21,12 @@ namespace CodeImp.DoomBuilder.Controls
 			Title = title;
 			Control = control;
 			AppliesTo = mode => mode is VisualMode;
+		}
+
+		// The section's preferred size changed
+		public void RequestLayout()
+		{
+			if(LayoutRequested != null) LayoutRequested(this, EventArgs.Empty);
 		}
 	}
 }
