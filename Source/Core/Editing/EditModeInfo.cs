@@ -61,6 +61,7 @@ namespace CodeImp.DoomBuilder.Editing
 		public Type Type { get { return type; } }
 		public bool IsOptional { get { return ((switchactionattr != null) || (buttonimage != null)) && attribs.Optional; } }
 		public BeginActionAttribute SwitchAction { get { return switchactionattr; } }
+		public bool SwitchActionBound { get { return (switchactiondel != null); } }
 		public Image ButtonImage { get { return buttonimage; } }
 		public string ButtonDesc { get { return buttondesc; } }
 		public EditModeAttribute Attributes { get { return attribs; } }

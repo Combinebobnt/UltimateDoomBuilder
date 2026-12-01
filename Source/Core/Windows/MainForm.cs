@@ -357,6 +357,12 @@ namespace CodeImp.DoomBuilder.Windows
 				geomergemodesitems[i].Enabled = isclassicmode;
 			}
 
+			// Mode items work only while their switch action is bound (Visual Mode binds only its own)
+			foreach(ToolStripItem item in editmodeitems)
+			{
+				if(item.Tag is EditModeInfo modeinfo) item.Enabled = modeinfo.SwitchActionBound;
+			}
+
 			UpdateEditMenu();
 			UpdatePrefabsMenu();
 		}
@@ -2471,6 +2477,7 @@ namespace CodeImp.DoomBuilder.Windows
 			item.Padding = new Padding(0, 2, 0, 2);
 			item.Margin = new Padding();
 			item.Tag = modeinfo;
+			item.Enabled = modeinfo.SwitchActionBound;
 			((ToolStripActionButton)item).UpdateToolTip();
 			modestoolbar.Items.Add(item); //mxd
 			editmodeitems.Add(item);
@@ -2479,6 +2486,7 @@ namespace CodeImp.DoomBuilder.Windows
 			int index = menumode.DropDownItems.Count;
 			item = new ToolStripMenuItem(controlname, modeinfo.ButtonImage, EditModeButtonHandler);
 			item.Tag = modeinfo;
+			item.Enabled = modeinfo.SwitchActionBound;
 			menumode.DropDownItems.Insert(index, item);
 			editmodeitems.Add(item);
 			item.Visible = true;
