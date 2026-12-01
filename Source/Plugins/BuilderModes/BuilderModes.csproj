@@ -444,6 +444,7 @@
       <DependentUpon>PlaceThingsOptionsPanel.cs</DependentUpon>
     </Compile>
     <Compile Include="General\ExtrudePath.cs" />
+    <Compile Include="General\LinedefSplit.cs" />
     <Compile Include="General\CameraFall.cs" />
     <Compile Include="General\SelectionLabel.cs" />
     <Compile Include="General\UndoGroup.cs" />

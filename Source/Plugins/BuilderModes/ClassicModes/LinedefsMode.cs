@@ -1707,68 +1707,76 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			ICollection<Linedef> selected = General.Map.Map.GetSelectedLinedefs(true);
 			if((selected.Count == 0) && (highlighted != null) && !highlighted.IsDisposed) selected.Add(highlighted);
 
-			// Anything to do?
-			if(selected.Count > 0)
+			// Highlighted line splits at the cursor (grid crossing when snapping), the rest in the middle
+			bool snaptogrid = General.Interface.ShiftState ^ General.Interface.SnapToGrid;
+			List<KeyValuePair<Linedef, Vector2D>> splits = new List<KeyValuePair<Linedef, Vector2D>>(selected.Count);
+			foreach(Linedef ld in selected)
 			{
-				// Make undo
-				if(selected.Count > 1)
+				Vector2D p;
+				if(ld == highlighted)
 				{
-					General.Map.UndoRedo.CreateUndo("Split " + selected.Count + " linedefs");
-					General.Interface.DisplayStatus(StatusType.Action, "Split " + selected.Count + " linedefs.");
+					List<Vector2D> grid = snaptogrid ? ld.GetGridIntersections(General.Map.Grid.GridRotate, General.Map.Grid.GridOriginX, General.Map.Grid.GridOriginY) : null;
+					p = LinedefSplit.CursorPoint(ld.Start.Position, ld.End.Position, mousemappos, grid);
 				}
 				else
 				{
-					General.Map.UndoRedo.CreateUndo("Split linedef");
-					General.Interface.DisplayStatus(StatusType.Action, "Split a linedef.");
+					p = LinedefSplit.Midpoint(ld.Start.Position, ld.End.Position);
 				}
-				
-				// Go for all linedefs to split
-				foreach(Linedef ld in selected)
-				{
-					Vertex splitvertex;
-
-					// Linedef highlighted?
-					if(ld == highlighted)
-					{
-						// Split at nearest position on the line
-						Vector2D nearestpos = ld.NearestOnLine(mousemappos);
-						splitvertex = General.Map.Map.CreateVertex(nearestpos);
-					}
-					else
-					{
-						// Split in middle of line
-						splitvertex = General.Map.Map.CreateVertex(ld.GetCenterPoint());
-					}
-
-					if(splitvertex == null)
-					{
-						General.Map.UndoRedo.WithdrawUndo();
-						break;
-					}
-					
-					// Snap to map format accuracy
-					splitvertex.SnapToAccuracy();
-
-					// Split the line
-					Linedef sld = ld.Split(splitvertex);
-					if(sld == null)
-					{
-						General.Map.UndoRedo.WithdrawUndo();
-						break;
-					}
-					//BuilderPlug.Me.AdjustSplitCoordinates(ld, sld);
-				}
-
-				// Create the blockmap
-				CreateBlockmap();
-
-				// Update cache values
-				General.Map.IsChanged = true;
-				General.Map.Map.Update();
-				
-				// Redraw screen
-				General.Interface.RedrawDisplay();
+				splits.Add(new KeyValuePair<Linedef, Vector2D>(ld, p));
 			}
+
+			ApplySplits(splits);
+		}
+
+		[BeginAction("splitlinedefsmiddle")]
+		public void SplitLinedefsMiddle()
+		{
+			ICollection<Linedef> selected = General.Map.Map.GetSelectedLinedefs(true);
+			if((selected.Count == 0) && (highlighted != null) && !highlighted.IsDisposed) selected.Add(highlighted);
+
+			List<KeyValuePair<Linedef, Vector2D>> splits = new List<KeyValuePair<Linedef, Vector2D>>(selected.Count);
+			foreach(Linedef ld in selected)
+				splits.Add(new KeyValuePair<Linedef, Vector2D>(ld, LinedefSplit.Midpoint(ld.Start.Position, ld.End.Position)));
+
+			ApplySplits(splits);
+		}
+
+		private void ApplySplits(List<KeyValuePair<Linedef, Vector2D>> splits)
+		{
+			if(splits.Count == 0) return;
+
+			General.Map.UndoRedo.CreateUndo(splits.Count > 1 ? "Split " + splits.Count + " linedefs" : "Split linedef");
+
+			int skipped;
+			int count = LinedefSplit.Split(splits, out skipped);
+			if(count == 0)
+			{
+				General.Map.UndoRedo.WithdrawUndo();
+				General.Interface.DisplayStatus(StatusType.Warning, "Nothing split: the split point is on a vertex.");
+				return;
+			}
+			else if(count < 0)
+			{
+				General.Map.UndoRedo.WithdrawUndo();
+			}
+			else if(skipped > 0)
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "Split " + count + (count == 1 ? " linedef" : " linedefs") + ". Skipped " + skipped + ": the split point is on a vertex.");
+			}
+			else
+			{
+				General.Interface.DisplayStatus(StatusType.Action, count > 1 ? "Split " + count + " linedefs." : "Split a linedef.");
+			}
+
+			// Create the blockmap
+			CreateBlockmap();
+
+			// Update cache values
+			General.Map.IsChanged = true;
+			General.Map.Map.Update();
+
+			// Redraw screen
+			General.Interface.RedrawDisplay();
 		}
 		
 		[BeginAction("curvelinesmode")]

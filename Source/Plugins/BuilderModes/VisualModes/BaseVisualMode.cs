@@ -4211,6 +4211,76 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		}
 
+		[BeginAction("splitlinedefsmiddle")]
+		public void SplitLinedefsMiddleVisual()
+		{
+			// Lines of the selected walls, else of the targeted wall
+			List<Linedef> lines = new List<Linedef>();
+			HashSet<Linedef> seen = new HashSet<Linedef>();
+			foreach(IVisualEventReceiver i in GetSelectedObjects(false, true, false, false, false))
+			{
+				BaseVisualGeometrySidedef side = i as BaseVisualGeometrySidedef;
+				if(side == null || side.Sidedef == null || side.Sidedef.IsDisposed) continue;
+				if(seen.Add(side.Sidedef.Line)) lines.Add(side.Sidedef.Line);
+			}
+
+			if(lines.Count == 0)
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "Select or point at a wall to split its linedef.");
+				return;
+			}
+
+			List<KeyValuePair<Linedef, Vector2D>> splits = new List<KeyValuePair<Linedef, Vector2D>>(lines.Count);
+			foreach(Linedef ld in lines)
+				splits.Add(new KeyValuePair<Linedef, Vector2D>(ld, LinedefSplit.Midpoint(ld.Start.Position, ld.End.Position)));
+
+			// Sectors to refresh, taken before the split
+			List<Sector> sectors = new List<Sector>();
+			foreach(Linedef ld in lines)
+			{
+				if(ld.Front != null && ld.Front.Sector != null) sectors.Add(ld.Front.Sector);
+				if(ld.Back != null && ld.Back.Sector != null) sectors.Add(ld.Back.Sector);
+			}
+
+			PreActionNoChange();
+			General.Map.UndoRedo.ClearAllRedos();
+			General.Map.UndoRedo.CreateUndo(lines.Count > 1 ? "Split " + lines.Count + " linedefs (visual mode)" : "Split linedef (visual mode)");
+
+			int skipped;
+			int count = LinedefSplit.Split(splits, out skipped);
+			if(count <= 0)
+			{
+				General.Map.UndoRedo.WithdrawUndo();
+				if(count == 0) General.Interface.DisplayStatus(StatusType.Warning, "Nothing split: the split point is on a vertex.");
+				PostAction();
+				return;
+			}
+
+			RefreshAfterSplit(sectors);
+
+			if(skipped > 0)
+				General.Interface.DisplayStatus(StatusType.Warning, "Split " + count + (count == 1 ? " linedef" : " linedefs") + ". Skipped " + skipped + ": the split point is on a vertex.");
+			else
+				General.Interface.DisplayStatus(StatusType.Action, count > 1 ? "Split " + count + " linedefs." : "Split a linedef.");
+			PostAction();
+		}
+
+		// The PR's post-split refresh, for the fork's split actions
+		private void RefreshAfterSplit(IEnumerable<Sector> sectors)
+		{
+			General.Map.IsChanged = true;
+			General.Map.Map.Update();
+			FillBlockMap();
+
+			foreach(Sector s in sectors)
+				if(!s.IsDisposed && VisualSectorExists(s)) ((BaseVisualSector)GetVisualSector(s)).Changed = true;
+
+			RebuildElementData();
+			UpdateChangedObjects();
+			RebuildSelectedObjectsList();
+			PickTarget();
+		}
+
 		//mxd
 		[BeginAction("deleteitem", BaseAction = true)]
 		public void Delete()

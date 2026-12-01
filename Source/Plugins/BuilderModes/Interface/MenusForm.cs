@@ -250,6 +250,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			sectorsmenu.DropDownItems.AddRange(sectoritems);
 			EnableInMode(sectorsmenu, typeof(SectorsMode), sectoritems);
 
+			linedefsmenu.DropDownItems.Insert(linedefsmenu.DropDownItems.IndexOf(splitlinedefsitem) + 1,
+				ActionItem("Split Linedefs in &Middle", "splitlinedefsmiddle"));
+
 			int index = thingsmenu.DropDownItems.IndexOf(pointAtCursorItem) + 1;
 			ToolStripItem[] thingitems = { ActionItem("Rotate Clockwise", "rotateclockwise"),
 				ActionItem("Rotate Counterclockwise", "rotatecounterclockwise") };
@@ -394,6 +397,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				ActionItem("Look Through Selection", "lookthroughthing"),
 				ActionItem("Apply Camera Rotation to Things", "applycamerarotationtothings"));
 
+			ToolStripMenuItem linedefs = Submenu("Line&defs",
+				ActionItem("Split Linedef at Crosshair", "splitlinedefsvisualmode"),
+				ActionItem("Split Linedefs in Middle", "splitlinedefsmiddle"));
+
 			ToolStripMenuItem groups = Submenu("&Groups",
 				ActionItem("Select Group", "selectgroup"),
 				ActionItem("Create Group", "creategroup"),
@@ -403,7 +410,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			ToolStripMenuItem alphahighlight = ActionItem("Alpha-based Texture Highlighting", "alphabasedtexturehighlighting");
 
 			ToolStripMenuItem menu = Submenu("V&isual", freecursor, new ToolStripSeparator(),
-				offsets, scale, align, textures, heights, properties, slopes, things, groups,
+				offsets, scale, align, textures, heights, properties, slopes, things, linedefs, groups,
 				new ToolStripSeparator(),
 				ActionItem("Cycle Thing Display", "showvisualthings"),
 				gravity,

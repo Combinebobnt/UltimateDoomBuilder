@@ -335,33 +335,17 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				Linedef l = MapSet.NearestLinedefRange(blockmap, mousemappos, BuilderPlug.Me.SplitLinedefsRange / renderer.Scale);
 				if(l != null)
 				{
+					// Nearest grid crossing when snapping, else (or when no grid line crosses) the projection
+					List<Vector2D> points = snaptogrid ? l.GetGridIntersections(General.Map.Grid.GridRotate, General.Map.Grid.GridOriginX, General.Map.Grid.GridOriginY) : null;
+					Vector2D insertpos = LinedefSplit.CursorPoint(l.Start.Position, l.End.Position, mousemappos, points);
+					if(LinedefSplit.LandsOnEnd(insertpos, l.Start.Position, l.End.Position, General.Map.FormatInterface.VertexDecimals))
+					{
+						General.Interface.DisplayStatus(StatusType.Info, "There's already a vertex here.");
+						return;
+					}
+
 					// Create undo
 					General.Map.UndoRedo.CreateUndo("Split linedef");
-
-					Vector2D insertpos;
-
-					// Snip to grid also?
-					if(snaptogrid)
-					{
-						// Find all points where the grid intersects the line
-						List<Vector2D> points = l.GetGridIntersections(General.Map.Grid.GridRotate, General.Map.Grid.GridOriginX, General.Map.Grid.GridOriginY);
-						insertpos = mousemappos;
-						double distance = double.MaxValue;
-						foreach(Vector2D p in points)
-						{
-							double pdist = Vector2D.DistanceSq(p, mousemappos);
-							if(pdist < distance)
-							{
-								insertpos = p;
-								distance = pdist;
-							}
-						}
-					}
-					else
-					{
-						// Just use the nearest point on line
-						insertpos = l.NearestOnLine(mousemappos);
-					}
 
 					// Make the vertex
 					Vertex v = General.Map.Map.CreateVertex(insertpos);
