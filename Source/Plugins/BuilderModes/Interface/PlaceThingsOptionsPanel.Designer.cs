@@ -185,7 +185,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.radius.AutoSize = false;
 			this.radius.Margin = new System.Windows.Forms.Padding(3, 0, 6, 0);
 			this.radius.Maximum = new decimal(new int[] {
-            4096,
+            1024,
             0,
             0,
             0});

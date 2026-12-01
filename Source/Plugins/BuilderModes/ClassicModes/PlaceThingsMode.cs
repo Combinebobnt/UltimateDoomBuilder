@@ -46,6 +46,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private const string SETTINGS = "placethingsmode.";
 		private static readonly PixelColor REFUSED_COLOR = new PixelColor(255, 255, 48, 48);
 		private const int BRUSH_OUTLINE_SEGMENTS = 64;
+		private const int MAX_BRUSH_THINGS = 4096;
 
 		#endregion
 
@@ -75,6 +76,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private Vector2D lastbrushpos;
 		private List<Thing> brushplaced;
 		private int brushrefused;
+		private bool brushcapped;
+		private bool rightselects;
 
 		#endregion
 
@@ -294,7 +297,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private BrushCells MakeBrushCells(bool snap)
 		{
 			double diameter = template.Size * 2;
-			double spacing = (panel.Spacing > 0) ? panel.Spacing : BrushCells.AutoSpacing(diameter);
+			double spacing = (panel.Spacing > 0) ? Math.Max(BrushCells.MIN_SPACING, panel.Spacing) : BrushCells.AutoSpacing(diameter);
 			double jitter = 0;
 			if(snap) spacing = BrushCells.GridSpacing(spacing, General.Map.Grid.GridSizeF);
 			else jitter = BrushCells.Jitter(spacing, diameter);
@@ -311,6 +314,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			brushcells = MakeBrushCells(SnapOn);
 			brushplaced = new List<Thing>();
 			brushrefused = 0;
+			brushcapped = false;
+			rightselects = (General.Interface.MouseButtons & MouseButtons.Right) != 0;
 			brushing = true;
 			lastbrushpos = mousemappos;
 			BrushStroke(mousemappos);
@@ -321,6 +326,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		{
 			foreach(Vector2D p in brushcells.Stroke(lastbrushpos, to, panel.BrushRadius))
 			{
+				if(brushplaced.Count >= MAX_BRUSH_THINGS)
+				{
+					brushcapped = true;
+					break;
+				}
+
 				Vector2D pos = RoundToFormat(p);
 				int angle = BatchAngle(pos);
 				preview.Move(pos);
@@ -338,7 +349,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 			lastbrushpos = to;
 
-			General.Interface.DisplayStatus(StatusType.Info, "Brushing: " + brushplaced.Count + " placed, " + brushrefused + " refused.");
+			General.Interface.DisplayStatus(StatusType.Info, "Brushing: " + brushplaced.Count + " placed, " + brushrefused + " refused" + (brushcapped ? "; stopped at " + MAX_BRUSH_THINGS + " things per drag." : "."));
 			// The things layer shows them once the batch updates the filter; until then the overlay does
 			RefreshPreview();
 		}
@@ -361,6 +372,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			else
 			{
 				FinishBatch(brushplaced, brushrefused);
+				if(brushcapped) Report(StatusType.Warning, "Placed " + brushplaced.Count + " things (the most one drag places), refused " + brushrefused + ".");
 			}
 			brushplaced = null;
 			RefreshPreview();
@@ -689,7 +701,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(panning) return;
 			UpdateHighlight();
 			// Mono may report a right press during the drag only as button state on the next move
-			if(brushing && (e.Button & MouseButtons.Right) != 0) EndBrush(true);
+			if(brushing && !rightselects && (e.Button & MouseButtons.Right) != 0) EndBrush(true);
 			else if(brushing) BrushStroke(mousemappos);
 			else RefreshPreview();
 		}
@@ -733,7 +745,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public override void OnMouseDown(MouseEventArgs e)
 		{
 			base.OnMouseDown(e);
-			if(brushing && e.Button == MouseButtons.Right) EndBrush(true);
+			if(brushing && !rightselects && e.Button == MouseButtons.Right) EndBrush(true);
 		}
 
 		protected override void OnSelectEnd()
