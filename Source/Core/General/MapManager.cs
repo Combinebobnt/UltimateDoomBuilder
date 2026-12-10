@@ -2789,16 +2789,26 @@ namespace CodeImp.DoomBuilder
 		private Dictionary<string, string> LightBakedBaseNames(out string error)
 		{
 			error = null;
-			try
-			{
-				GeneratedPack pack = AlignedFlatBaker.OpenMapPack();
-				return LightBakeBases.BaseNames(pack != null ? pack.Manifest : null);
-			}
-			catch(Exception e) when(e is IOException || e is UnauthorizedAccessException || e is FormatException)
+			GeneratedPack pack;
+			try { pack = AlignedFlatBaker.OpenMapPack(); }
+			catch(Exception e) when(e is IOException || e is UnauthorizedAccessException)
 			{
 				error = "The generated texture pack could not be read: " + e.Message;
 				return null;
 			}
+			if(pack != null && pack.ReadOnlyReason != null)
+			{
+				error = "The generated texture pack can't be used: " + pack.ReadOnlyReason;
+				return null;
+			}
+			Dictionary<string, string> names = LightBakeBases.BaseNames(pack != null ? pack.Manifest : null);
+			string unknown = LightBakeBases.UnknownLightName(map, names);
+			if(unknown != null)
+			{
+				error = "The map uses the light-baked texture " + unknown + ", which the generated texture pack doesn't list, so its base is unknown.";
+				return null;
+			}
+			return names;
 		}
 
 		// Writes the map into a new WAD for the baker, never into the map's temp WAD, and starts it. A Textures
@@ -2859,8 +2869,7 @@ namespace CodeImp.DoomBuilder
 				}
 			}
 
-			LightmapBakeJob job = new LightmapBakeJob(input, output, fingerprint, emissivepath, emissivesummary, settings.EffectiveQuality());
-			job.Purpose = purpose;
+			LightmapBakeJob job = new LightmapBakeJob(purpose, input, output, fingerprint, emissivepath, emissivesummary, settings.EffectiveQuality());
 			job.Features = settings.Features;
 			job.Threads = settings.EffectiveThreads(Environment.ProcessorCount);
 			job.EstimatedTexels = EstimateLightmapTexels(job.Quality);

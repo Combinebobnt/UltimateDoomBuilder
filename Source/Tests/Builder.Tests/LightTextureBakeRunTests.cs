@@ -105,12 +105,12 @@ namespace Builder.Tests
 		{
 			string input = Path.Combine(directory, "in.wad"), output = Path.Combine(directory, "out.wad");
 			File.WriteAllBytes(input, new byte[] { 1 });
-			using(var job = new LightmapBakeJob(input, output, "fp") { Purpose = LightmapBakePurpose.Textures })
+			using(var job = new LightmapBakeJob(LightmapBakePurpose.Textures, input, output, "fp"))
 			{
 				string message;
 				Assert.Throws<InvalidOperationException>(() => General.Map.FinishLightmapBake(job, 0, out message));
 			}
-			using(var job = new LightmapBakeJob(input, output, "fp"))
+			using(var job = new LightmapBakeJob(LightmapBakePurpose.Lightmap, input, output, "fp"))
 			{
 				Assert.Throws<InvalidOperationException>(() =>
 				{

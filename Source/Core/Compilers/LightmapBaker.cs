@@ -95,7 +95,7 @@ namespace CodeImp.DoomBuilder.Compilers
 	// One bake run: its input and output files, deleted on Dispose unless the output was taken
 	internal sealed class LightmapBakeJob : IDisposable
 	{
-		public LightmapBakePurpose Purpose = LightmapBakePurpose.Lightmap;
+		public readonly LightmapBakePurpose Purpose;
 		public readonly string InputPath;
 		public readonly string OutputPath;
 		public readonly string Fingerprint;
@@ -108,8 +108,9 @@ namespace CodeImp.DoomBuilder.Compilers
 		public readonly LightmapBaker Baker = new LightmapBaker();
 		private bool outputtaken;
 
-		public LightmapBakeJob(string inputpath, string outputpath, string fingerprint, string emissivepath = null, string emissivesummary = null, LightmapBakeQuality quality = null)
+		public LightmapBakeJob(LightmapBakePurpose purpose, string inputpath, string outputpath, string fingerprint, string emissivepath = null, string emissivesummary = null, LightmapBakeQuality quality = null)
 		{
+			Purpose = purpose;
 			InputPath = inputpath;
 			OutputPath = outputpath;
 			Fingerprint = fingerprint;

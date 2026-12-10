@@ -15,7 +15,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private readonly Timer timer = new Timer();
 		private int shownlines; // the running bake's lines already reported
 
-		public LightmapBakeJob Job { get; private set; }
+		private LightmapBakeJob Job { get; set; }
 		public bool Running { get { return Job != null; } }
 
 		// The status line ("Tracing... (12 s)") and the fraction done, negative when unknown
@@ -25,9 +25,9 @@ namespace CodeImp.DoomBuilder.Windows
 		// The baker exited, was cancelled or failed: the job and its exit code. Job is null by then.
 		public event Action<LightmapBakeJob, int> Finished;
 
-		public LightmapBakeRunner(int interval = 200)
+		public LightmapBakeRunner()
 		{
-			timer.Interval = interval;
+			timer.Interval = 200;
 			timer.Tick += (s, e) => Tick();
 		}
 

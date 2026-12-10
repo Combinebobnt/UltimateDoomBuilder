@@ -195,6 +195,22 @@ namespace CodeImp.DoomBuilder.Data
 			return basenames != null && name != null && basenames.TryGetValue(name, out result) ? result : name;
 		}
 
+		// The first light-baked name ("LB" and six base-36 digits) on the map that basenames lacks; null when none
+		internal static string UnknownLightName(MapSet set, IDictionary<string, string> basenames)
+		{
+			Func<string, bool> unknown = n => n != null && n.Length == 8 && n.StartsWith(GeneratedPack.LIGHT_TEXTURE_PREFIX, StringComparison.OrdinalIgnoreCase)
+				&& n.Skip(2).All(char.IsLetterOrDigit) && (basenames == null || !basenames.ContainsKey(n));
+			foreach(Sidedef sd in set.Sidedefs)
+				foreach(string n in new[] { sd.HighTexture, sd.MiddleTexture, sd.LowTexture })
+					if(unknown(n)) return n;
+			foreach(Sector s in set.Sectors)
+			{
+				if(unknown(s.FloorTexture)) return s.FloorTexture;
+				if(unknown(s.CeilTexture)) return s.CeilTexture;
+			}
+			return null;
+		}
+
 		// Puts the base back on every light-baked surface of a copy, so a bake sees the original textures; returns the count
 		internal static int SubstituteBaseNames(MapSet set, IDictionary<string, string> basenames)
 		{

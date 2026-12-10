@@ -126,6 +126,13 @@ namespace Builder.Tests
 			Assert.Equal("LB000002", LightBakeBases.BaseName(null!, "LB000002"));
 			Assert.Empty(LightBakeBases.BaseNames(null!));
 			Assert.Equal(0, LightBakeBases.SubstituteBaseNames(map, null!));
+
+			// A light-baked name the pack doesn't list refuses the bake rather than reaching the baker
+			Assert.Null(LightBakeBases.UnknownLightName(map, basenames));
+			west.SetCeilTexture("LB00000Z");
+			Assert.Equal("LB00000Z", LightBakeBases.UnknownLightName(map, basenames));
+			west.SetCeilTexture("LBRICK1");
+			Assert.Null(LightBakeBases.UnknownLightName(map, basenames));
 		}
 
 		#endregion
