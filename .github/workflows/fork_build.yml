@@ -149,9 +149,9 @@ jobs:
           MESA_URL: https://github.com/pal1000/mesa-dist-win/releases/download/26.3.1/mesa3d-26.3.1-release-msvc.7z
           MESA_SHA256: 64e84cf13d67dd354640bf443ed0445e6a83afd06a5729f0750b3744d633b3f1
           FREEDOOM_URL: https://github.com/freedoom/freedoom/releases/download/v0.12.1/freedoom-0.12.1.zip
-          # Empty pins are trusted on first use: the step prints the shas to pin
-          FREEDOOM_ZIP_SHA256: ''
-          FREEDOOM_WAD_SHA256: ''
+          # An empty pin is trusted on first use: the step prints the sha to pin
+          FREEDOOM_ZIP_SHA256: f42c6810fc89b0282de1466c2c9c7c9818031a8d556256a6db1b69f6a77b5806
+          FREEDOOM_WAD_SHA256: 729f100448d0b48e12ecc8004e096a9ea6df024467d962f002bb286805be3a8e
         run: |
           function Check($what, $sha, $pin) {
             "$what sha256: $sha"
@@ -196,6 +196,11 @@ jobs:
           path: ui-census/
           if-no-files-found: warn
           retention-days: 7
+      # Every theme must start: a failed census start fails the job, after its artifact uploaded
+      - name: Require every UI census start to succeed
+        if: ${{ !cancelled() && matrix.platform == 'x64' && steps.build.outcome == 'success' && steps.census.outcome != 'success' }}
+        shell: pwsh
+        run: throw 'UI census failed; see the Run the UI census step and the ui-census artifact'
 
   linux:
     needs: version
