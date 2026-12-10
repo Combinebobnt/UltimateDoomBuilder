@@ -106,6 +106,7 @@ namespace CodeImp.DoomBuilder.Windows
 		// Input
 		private bool shift, ctrl, alt;
 		private MouseButtons mousebuttons;
+		private readonly Cursor2DPick cursor2dpick = new Cursor2DPick();
 		private MouseInput mouseinput;
 		private bool mouseexclusive;
 		private int mouseexclusivebreaklevel;
@@ -332,6 +333,8 @@ namespace CodeImp.DoomBuilder.Windows
 		// Editing mode changed!
 		internal void EditModeChanged()
 		{
+			if(cursor2dpick.IsArmed) EndCursor2DPick(null);
+
 			// Check appropriate button on interface
 			// And show the mode name
 			if(General.Editing.Mode != null)
@@ -1155,6 +1158,20 @@ namespace CodeImp.DoomBuilder.Windows
 			this.Update();
 		}
 
+		internal void ArmCursor2DPick()
+		{
+			cursor2dpick.Arm(General.Editing.Mode);
+			SetCursor(Cursors.Cross);
+			DisplayStatus(StatusType.Info, "Click on the map to place the 2D cursor. Right-click or Esc cancels.");
+		}
+
+		private void EndCursor2DPick(string status)
+		{
+			cursor2dpick.Cancel();
+			SetCursor(Cursors.Default);
+			if(status != null) DisplayStatus(StatusType.Info, status);
+		}
+
 		// This sets the display cursor
 		public void SetCursor(Cursor cursor)
 		{
@@ -1262,6 +1279,7 @@ namespace CodeImp.DoomBuilder.Windows
 		// Mouse click
 		private void display_MouseClick(object sender, MouseEventArgs e)
 		{
+			if(cursor2dpick.MouseClick(e.Button)) return;
 			if((General.Map != null) && (General.Editing.Mode != null))
 			{
 				General.Plugins.OnEditMouseClick(e);
@@ -1293,6 +1311,18 @@ namespace CodeImp.DoomBuilder.Windows
 			
 			// Apply button
 			mousebuttons |= e.Button;
+
+			if(cursor2dpick.IsArmed && General.Map == null) cursor2dpick.Cancel();
+			switch(cursor2dpick.MouseDown(e.Button, General.Editing.Mode))
+			{
+				case Cursor2DPickInput.Place:
+					SetCursor(Cursors.Default);
+					General.Map.PlaceCursor2DAtPoint(General.Map.Renderer2D.DisplayToMap(new Vector2D(e.X, e.Y)));
+					return;
+				case Cursor2DPickInput.Cancel:
+					EndCursor2DPick("Cancelled placing the 2D cursor.");
+					return;
+			}
 			
 			// Create key
 			switch(e.Button)
@@ -1348,6 +1378,9 @@ namespace CodeImp.DoomBuilder.Windows
 				General.Plugins.OnEditMouseMove(e);
 				General.Editing.Mode.OnMouseMove(e);
 			}
+
+			// Modes set their own hover cursors on move; keep the crosshair while a pick is armed
+			if(cursor2dpick.IsArmed) SetCursor(Cursors.Cross);
 		}
 
 		// Mouse up
@@ -1362,6 +1395,7 @@ namespace CodeImp.DoomBuilder.Windows
 			
 			// Apply button
 			mousebuttons &= ~e.Button;
+			if(cursor2dpick.MouseUp(e.Button)) return;
 			
 			// Create key
 			switch(e.Button)
@@ -1566,6 +1600,14 @@ namespace CodeImp.DoomBuilder.Windows
 			// Don't process any keys when they are meant for other input controls
 			if((e.KeyData != Keys.None) && ((ActiveControl == null) || (ActiveControl == display)))
 			{
+				// Escape cancels a pending 2D cursor pick instead of reaching builder_cancelmode
+				if(cursor2dpick.KeyDown(e.KeyData))
+				{
+					EndCursor2DPick("Cancelled placing the 2D cursor.");
+					e.Handled = true;
+					return;
+				}
+
 				// Invoke any actions associated with this key
 				General.Actions.UpdateModifiers(mod);
 				e.Handled = General.Actions.KeyPressed((int)e.KeyData);

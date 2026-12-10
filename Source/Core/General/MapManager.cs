@@ -3147,21 +3147,49 @@ namespace CodeImp.DoomBuilder
 				return;
 			}
 
-			Vector2D pos = mode.MouseMapPos;
-			if(!mode.IsMouseInside || !pos.IsFinite())
+			if(!mode.IsMouseInside)
 			{
-				General.Interface.DisplayStatus(StatusType.Warning, "Point at the map to place the 2D cursor.");
+				General.Interface.DisplayStatus(StatusType.Warning, CURSOR2D_POINT_AT_MAP);
 				return;
 			}
 
+			PlaceCursor2DAtPoint(mode.MouseMapPos);
+		}
+
+		private const string CURSOR2D_POINT_AT_MAP = "Point at the map to place the 2D cursor, or use Edit > 2D Cursor > Place by Click.";
+
+		internal Vector2D SnapCursor2DPosition(Vector2D pos)
+		{
 			Vertex nearest = null;
 			if(General.Interface.AutoMerge && renderer2d != null)
 				nearest = map.NearestVertexSquareRange(pos, 10.0 / renderer2d.Scale);
 
-			if(nearest != null) pos = nearest.Position;
-			else if(General.Interface.SnapToGrid) pos = grid.SnappedToGrid(pos);
+			if(nearest != null) return nearest.Position;
+			if(General.Interface.SnapToGrid) return grid.SnappedToGrid(pos);
+			return pos;
+		}
 
-			PlaceCursor2DWithStatus(pos);
+		internal void PlaceCursor2DAtPoint(Vector2D pos)
+		{
+			if(!pos.IsFinite())
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, CURSOR2D_POINT_AT_MAP);
+				return;
+			}
+
+			PlaceCursor2DWithStatus(SnapCursor2DPosition(pos));
+		}
+
+		[BeginAction("place2dcursorbyclick")]
+		internal void PlaceCursor2DByClick()
+		{
+			if(!(General.Editing.Mode is ClassicMode))
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "The 2D cursor can only be placed in a classic mode.");
+				return;
+			}
+
+			General.MainWindow.ArmCursor2DPick();
 		}
 
 		[BeginAction("place2dcursoratselection")]

@@ -309,6 +309,7 @@
     <Compile Include="Editing\EditModeAttribute.cs" />
     <Compile Include="Editing\EditModeInfo.cs" />
     <Compile Include="Editing\Cursor2D.cs" />
+    <Compile Include="Editing\Cursor2DPick.cs" />
     <Compile Include="Editing\GridSetup.cs" />
     <Compile Include="Editing\NullThingsFilter.cs" />
     <Compile Include="Editing\ThingsFilter.cs" />
