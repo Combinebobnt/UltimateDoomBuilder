@@ -115,42 +115,20 @@ namespace CodeImp.DoomBuilder.Data
 			}
 
 			pack.Exists = true;
-			string text;
 			try
 			{
-				text = ReadLumps(pack.Path, pack.lumpnames);
-			}
-			catch(Exception e) when(e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is OverflowException)
-			{
-				pack.Manifest = new GeneratedManifest();
-				pack.ReadOnlyReason = "\"" + pack.Path + "\" can't be read as a WAD (" + e.Message + ").";
-				return pack;
-			}
-
-			if(text == null)
-			{
-				pack.Manifest = new GeneratedManifest();
-				pack.ReadOnlyReason = "\"" + pack.Path + "\" already exists and has no " + GeneratedManifest.LUMP_NAME + " lump, so UDB didn't make it. Choose another file.";
-				return pack;
-			}
-
-			try
-			{
-				pack.Manifest = GeneratedManifest.Parse(text);
+				pack.ReadLumps();
 			}
 			catch(FormatException e)
 			{
 				pack.Manifest = new GeneratedManifest();
 				pack.ReadOnlyReason = "\"" + pack.Path + "\" has a damaged " + GeneratedManifest.LUMP_NAME + " lump: " + e.Message;
-				return pack;
 			}
-
-			if(!pack.Manifest.IsKnownVersion)
-				pack.ReadOnlyReason = "\"" + pack.Path + "\" was written by a newer UDB (" + GeneratedManifest.LUMP_NAME + " version " + pack.Manifest.Version + "), so this one only reads it.";
-			GeneratedEntry missing = pack.Manifest.Entries.FirstOrDefault(e => !pack.lumpnames.Contains(e.Name));
-			if(pack.ReadOnlyReason == null && missing != null)
-				pack.ReadOnlyReason = "\"" + pack.Path + "\" lists " + missing.Name + " in its " + GeneratedManifest.LUMP_NAME + " lump, but the lump itself was removed outside UDB.";
-			pack.openedmanifest = text;
+			catch(Exception e) when(e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is OverflowException)
+			{
+				pack.Manifest = new GeneratedManifest();
+				pack.ReadOnlyReason = "\"" + pack.Path + "\" can't be read as a WAD (" + e.Message + ").";
+			}
 			return pack;
 		}
 
@@ -188,8 +166,69 @@ namespace CodeImp.DoomBuilder.Data
 			string directory = MaterialEditing.DirectoryResourceHolding(full, resources);
 			if(directory != null)
 				return "\"" + file + "\" is inside the loaded directory resource \"" + directory + "\", which would load it a second time. Choose a file outside it.";
+
+#if MONO_WINFORMS
+			try
+			{
+				string target = PhysicalPath(full);
+				if(target != PhysicalPath(file)) return "Use the unambiguous pack path \"" + target + "\".";
+				if(target == PhysicalPath(mapfile))
+					return "\"" + file + "\" is the map's own file. Choose a separate file for generated textures.";
+				if(current != full && target == PhysicalPath(currentpack))
+					return "Use the registered pack path \"" + currentpack + "\", not an alias of it.";
+				foreach(DataLocation resource in resources)
+				{
+					string location = MaterialEditing.FullPath(resource.location);
+					string real = PhysicalPath(resource.location);
+					if(real == null) continue;
+					if(resource.type == DataLocation.RESOURCE_DIRECTORY)
+					{
+						if(target == real || target.StartsWith(real.TrimEnd('/') + "/", StringComparison.Ordinal))
+							return "\"" + file + "\" is inside the loaded directory resource \"" + resource.location + "\".";
+					}
+					else if(target == real && (full != location || full != current))
+						return "\"" + file + "\" is a loaded resource at \"" + resource.location + "\". Choose another file.";
+				}
+				Mono.Unix.Native.Stat st;
+				if(Mono.Unix.Native.Syscall.stat(target, out st) == 0 && st.st_nlink > 1)
+					return "\"" + file + "\" has multiple hard links. Choose a separate file for generated textures.";
+			}
+			catch(Exception e) when(e is IOException || e is UnauthorizedAccessException || e is DllNotFoundException || e is EntryPointNotFoundException)
+			{
+				return "Cannot verify the generated pack path: " + e.Message;
+			}
+#endif
 			return null;
 		}
+
+#if MONO_WINFORMS
+		[System.Runtime.InteropServices.DllImport("libc", SetLastError = true)]
+		private static extern IntPtr realpath(string path, IntPtr buffer);
+		[System.Runtime.InteropServices.DllImport("libc")]
+		private static extern void free(IntPtr buffer);
+
+		// Resolve the deepest existing ancestor for new files. A dangling link is not a free name.
+		private static string PhysicalPath(string path)
+		{
+			if(string.IsNullOrEmpty(path)) return null;
+			var missing = new Stack<string>();
+			string existing = System.IO.Path.Combine(Environment.CurrentDirectory, path);
+			IntPtr buffer;
+			while((buffer = realpath(existing, IntPtr.Zero)) == IntPtr.Zero)
+			{
+				Mono.Unix.Native.Stat st;
+				if(System.Runtime.InteropServices.Marshal.GetLastWin32Error() != (int)Mono.Unix.Native.Errno.ENOENT || Mono.Unix.Native.Syscall.lstat(existing, out st) == 0)
+					throw new IOException("Cannot resolve \"" + existing + "\".");
+				missing.Push(System.IO.Path.GetFileName(existing));
+				existing = System.IO.Path.GetDirectoryName(existing);
+			}
+			string real;
+			try { real = System.Runtime.InteropServices.Marshal.PtrToStringAnsi(buffer); }
+			finally { free(buffer); }
+			while(missing.Count > 0) real = System.IO.Path.Combine(real, missing.Pop());
+			return real;
+		}
+#endif
 
 		#endregion
 
@@ -265,39 +304,68 @@ namespace CodeImp.DoomBuilder.Data
 
 		#region ================== Writing
 
+		internal string PrepareComposite(string name, string definition, string previousDefinition, Func<string, bool> taken, out GeneratedManifest manifest)
+		{
+			manifest = null;
+			if(!IsWritable) return ReadOnlyReason;
+			name = (name ?? string.Empty).ToUpperInvariant();
+			if(!IsValidName(name) || name == GeneratedManifest.TEXTURES || name == "-") return "Choose a valid, non-reserved texture name (1 to 8 characters).";
+			if(previousDefinition == null)
+			{
+				string refusal = NameRefusal(name, null, taken);
+				if(refusal != null) return refusal;
+			}
+			else
+			{
+				GeneratedEntry old = Manifest.Find(name);
+				if(old == null || old.Kind != GeneratedEntryKind.Composite || old.Definition != previousDefinition)
+					return name + " was removed or changed since it was opened. Reopen the composite before editing it.";
+			}
+			if(lumpnames.Contains(GeneratedManifest.TEXTURES) && !Manifest.SharedLumps.Contains(GeneratedManifest.TEXTURES))
+				return "The pack already contains a TEXTURES lump not owned by the composite editor.";
+
+			manifest = GeneratedManifest.Parse(Manifest.ToText());
+			GeneratedEntry entry = manifest.Find(name);
+			if(entry == null)
+			{
+				entry = new GeneratedEntry { Name = name, Kind = GeneratedEntryKind.Composite,
+					Recipe = GeneratedRecipe.Stored(name, GeneratedEntryKind.Composite, FlatOrientation.Identity, 0, 0, GeneratedOutputFormat.ZDoom) };
+				manifest.Entries.Add(entry);
+			}
+			try { entry.Definition = definition; }
+			catch(FormatException e) { manifest = null; return e.Message; }
+			return null;
+		}
+
 		// Writes the manifest plus the changed lumps beside the pack and swaps it in. Owned lumps keep their place,
 		// new ones go at the end of their namespace, and entries the new manifest dropped lose their lump.
 		internal void Write(GeneratedManifest manifest, IEnumerable<GeneratedLump> changed)
 		{
 			if(!IsWritable) throw new InvalidOperationException(ReadOnlyReason);
 			if(manifest == null || !manifest.IsKnownVersion) throw new ArgumentException("Only a current manifest can be written.");
+			GeneratedPack current = Open(Path);
+			if(current.Exists != Exists || !current.IsWritable || current.openedmanifest != openedmanifest || !current.lumpnames.SetEquals(lumpnames))
+				throw new IOException("\"" + Path + "\" changed on disk since it was opened. Try again.");
+			var oldowned = new HashSet<string>(current.Manifest.OwnedLumps, StringComparer.OrdinalIgnoreCase);
+			var newowned = new HashSet<string>(manifest.OwnedLumps, StringComparer.OrdinalIgnoreCase);
 			Dictionary<string, GeneratedLump> lumps = new Dictionary<string, GeneratedLump>(StringComparer.OrdinalIgnoreCase);
 			foreach(GeneratedLump lump in changed ?? new GeneratedLump[0])
 			{
-				if(manifest.Find(lump.Name) == null) throw new ArgumentException(lump.Name + " is not in the manifest.");
-				if(lumpnames.Contains(lump.Name) && !Manifest.Owns(lump.Name)) throw new ArgumentException(lump.Name + " is a lump UDB doesn't own.");
+				if(!newowned.Contains(lump.Name) || manifest.SharedLumps.Contains(lump.Name)) throw new ArgumentException(lump.Name + " is not a physical entry in the manifest.");
 				lumps[lump.Name] = lump;
 			}
 
-			if(Exists)
+			if(manifest.SharedLumps.Contains(GeneratedManifest.TEXTURES))
+				lumps.Add(GeneratedManifest.TEXTURES, new GeneratedLump(GeneratedManifest.TEXTURES, GeneratedNamespace.Global, manifest.TexturesData()));
+			foreach(string name in newowned)
 			{
-				HashSet<string> current = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-				string text;
-				try { text = ReadLumps(Path, current); }
-				catch(FileNotFoundException) { text = null; current = null; }
-				// A lump added outside UDB could carry a name the allocator thought was free
-				if(current == null || text != openedmanifest || !current.SetEquals(lumpnames)) throw new IOException("\"" + Path + "\" changed on disk since it was opened. Try again.");
+				if(lumpnames.Contains(name) && !oldowned.Contains(name)) throw new ArgumentException(name + " is a lump UDB doesn't own.");
+				if(!lumps.ContainsKey(name) && !oldowned.Contains(name)) throw new ArgumentException(name + " has no lump to write.");
 			}
-			else if(File.Exists(Path))
-			{
-				throw new IOException("\"" + Path + "\" was created by something else since it was opened. Try again.");
-			}
-
-			foreach(GeneratedEntry entry in manifest.Entries)
-				if(!lumps.ContainsKey(entry.Name) && !(Manifest.Owns(entry.Name) && lumpnames.Contains(entry.Name)))
-					throw new ArgumentException(entry.Name + " has no lump to write.");
+			if(manifest.Entries.Any(e => e.Definition != null && lumpnames.Contains(e.Name))) throw new ArgumentException("A composite name is already a lump in the pack.");
 
 			string manifesttext = manifest.ToText();
+			GeneratedManifest snapshot = GeneratedManifest.Parse(manifesttext);
 			byte[] manifestdata = Encoding.UTF8.GetBytes(manifesttext);
 			HashSet<string> newnames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 			using(WadSaveTransaction transaction = new WadSaveTransaction(Path, null))
@@ -318,13 +386,13 @@ namespace CodeImp.DoomBuilder.Data
 
 							Lump lump = source.Lumps[i];
 							if(lump.Name == GeneratedManifest.LUMP_NAME) continue;
-							bool owned = Manifest.Owns(lump.Name) || manifest.Owns(lump.Name);
+							bool owned = oldowned.Contains(lump.Name);
 							GeneratedLump replacement;
 							if(owned && lumps.TryGetValue(lump.Name, out replacement) && written.Add(lump.Name))
 							{
 								Insert(target, lump.Name, replacement.Data);
 							}
-							else if(!owned || (manifest.Owns(lump.Name) && written.Add(lump.Name)))
+							else if(!owned || (newowned.Contains(lump.Name) && written.Add(lump.Name)))
 							{
 								Lump copy = target.Insert(lump.Name, target.Lumps.Count, lump.Length, false);
 								lump.CopyTo(copy);
@@ -345,12 +413,13 @@ namespace CodeImp.DoomBuilder.Data
 				foreach(Lump lump in target.Lumps)
 					if(lump.Name != GeneratedManifest.LUMP_NAME) newnames.Add(lump.Name);
 				transaction.Seal();
-				transaction.Swap();
+				if(Exists) transaction.Swap();
+				else File.Move(transaction.SiblingPath, Path); // Create only: never replace a file that appeared during the write.
 			}
 
-			// The new file is what this pack now is. Nothing reads it back, so once Swap returns the write has landed.
+			// The new file is what this pack now is. Nothing reads it back after the swap.
 			Exists = true;
-			Manifest = GeneratedManifest.Parse(manifesttext);
+			Manifest = snapshot;
 			lumpnames.Clear();
 			lumpnames.UnionWith(newnames);
 			openedmanifest = manifesttext;
@@ -408,31 +477,42 @@ namespace CodeImp.DoomBuilder.Data
 			}
 		}
 
-		// Collects every lump name and returns the manifest text, or null when there is none
-		private static string ReadLumps(string path, HashSet<string> names)
+		private void ReadLumps()
 		{
-			CheckHeader(path);
-			using(WAD wad = new WAD(path, true))
+			CheckHeader(Path);
+			using(WAD wad = new WAD(Path, true))
 			{
-				string text = null;
+				var duplicates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 				foreach(Lump lump in wad.Lumps)
 				{
 					if(lump.Name == GeneratedManifest.LUMP_NAME)
 					{
-						if(text != null) throw new IOException("\"" + path + "\" has more than one " + GeneratedManifest.LUMP_NAME + " lump.");
-						using(Stream stream = lump.GetSafeStream())
-						using(MemoryStream data = new MemoryStream())
-						{
-							stream.CopyTo(data);
-							text = Encoding.UTF8.GetString(data.ToArray());
-						}
+						if(openedmanifest != null) throw new IOException("More than one " + GeneratedManifest.LUMP_NAME + " lump.");
+						using(BinaryReader reader = new BinaryReader(lump.GetSafeStream())) openedmanifest = Encoding.UTF8.GetString(reader.ReadBytes(lump.Length));
 					}
 					else
 					{
-						names.Add(lump.Name);
+						if(!lumpnames.Add(lump.Name)) duplicates.Add(lump.Name);
 					}
 				}
-				return text;
+				Manifest = openedmanifest == null ? new GeneratedManifest() : GeneratedManifest.Parse(openedmanifest);
+				if(openedmanifest == null) ReadOnlyReason = "\"" + Path + "\" has no UDBGEN lump, so UDB didn't make it. Choose another file.";
+				else if(!Manifest.IsKnownVersion) ReadOnlyReason = "\"" + Path + "\" has an unsupported UDBGEN version " + Manifest.Version + ".";
+				else
+				{
+					foreach(string name in Manifest.OwnedLumps)
+					{
+						if(!lumpnames.Contains(name)) { ReadOnlyReason = name + " was removed outside UDB."; return; }
+						if(duplicates.Contains(name)) { ReadOnlyReason = name + " appears more than once; ownership is ambiguous."; return; }
+					}
+					if(Manifest.SharedLumps.Contains(GeneratedManifest.TEXTURES))
+					{
+						Lump lump = wad.Lumps[wad.FindLumpIndex(GeneratedManifest.TEXTURES)];
+						byte[] expected = Manifest.TexturesData();
+						using(BinaryReader reader = new BinaryReader(lump.GetSafeStream()))
+							if(expected.Length != lump.Length || !reader.ReadBytes(lump.Length).SequenceEqual(expected)) ReadOnlyReason = "The owned TEXTURES lump was changed outside UDB.";
+					}
+				}
 			}
 		}
 

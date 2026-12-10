@@ -160,13 +160,14 @@ namespace Builder.Tests
 		public void UnknownVersionOpensReadOnly()
 		{
 			string path = Path.Combine(dir, "future.wad");
-			WriteWad(path, (GeneratedManifest.LUMP_NAME, Encoding.UTF8.GetBytes("version = 2;\nentries { thing { shape = \"new\"; } }\n")), ("FF_START", new byte[0]), ("FUT_01", Data("f", 4096)), ("FF_END", new byte[0]));
+			int future = GeneratedManifest.VERSION + 1;
+			WriteWad(path, (GeneratedManifest.LUMP_NAME, Encoding.UTF8.GetBytes("version = " + future + ";\nentries { thing { shape = \"new\"; } }\n")), ("FF_START", new byte[0]), ("FUT_01", Data("f", 4096)), ("FF_END", new byte[0]));
 			byte[] before = File.ReadAllBytes(path);
 
 			GeneratedPack pack = GeneratedPack.Open(path);
 
 			Assert.False(pack.IsWritable);
-			Assert.Contains("version 2", pack.ReadOnlyReason);
+			Assert.Contains("version " + future, pack.ReadOnlyReason);
 			Assert.Throws<InvalidOperationException>(() => pack.Write(new GeneratedManifest(), null));
 			Assert.Equal(before, File.ReadAllBytes(path));
 		}
@@ -244,6 +245,108 @@ namespace Builder.Tests
 		#endregion
 
 		#region ================== Writing
+
+		private const string Wall = "WallTexture Optional \"WALL\", 64, 64\r\n{\r\n\tPatch \"FLOOR_01\", 0, 0\r\n}\r\n";
+		private const string Floor = "Flat TILE, 32, 32 { Patch WALL, 1, 2 { FlipX } }";
+
+		private static GeneratedManifest Composite(GeneratedPack pack, string name, string definition, string previous = null)
+		{
+			GeneratedManifest manifest;
+			Assert.Null(pack.PrepareComposite(name, definition, previous, null, out manifest));
+			return manifest;
+		}
+
+		[Fact]
+		public void CompositesShareOneLumpAcrossEditsAndRemovals()
+		{
+			string path = NewPack();
+			var lumps = ReadWad(path);
+			byte[] foreign = Data("private", 31);
+			lumps.Add(("README", foreign));
+			WriteWad(path, lumps.ToArray());
+			GeneratedPack pack = GeneratedPack.Open(path);
+			Assert.Equal(1, pack.Manifest.Version);
+			pack.Write(Composite(pack, "wall", Wall), null);
+			pack.Write(Composite(pack, "TILE", Floor), null);
+			pack = GeneratedPack.Open(path);
+			Assert.True(pack.IsWritable, pack.ReadOnlyReason);
+			Assert.Equal(2, pack.Manifest.Version);
+			Assert.Equal(new[] { "TEXTURES" }, pack.Manifest.SharedLumps.ToArray());
+			Assert.Equal(Wall, pack.Manifest.Find("WALL").Definition);
+			Assert.Equal(new[] { "UDBGEN", "FF_START", "FLOOR_01", "FF_END", "README", "TEXTURES" }, Names(path));
+
+			string revised = Wall.Replace("0, 0", "4, 8");
+			pack.Write(Composite(pack, "WALL", revised, Wall), null);
+			Assert.Equal(revised + "\n" + Floor, Encoding.UTF8.GetString(ReadWad(path).Single(l => l.name == "TEXTURES").data));
+			GeneratedManifest manifest = GeneratedManifest.Parse(pack.Manifest.ToText());
+			GeneratedTexturesBookkeeping.Remove(manifest, new[] { "TILE" });
+			pack.Write(manifest, null);
+			Assert.Equal(revised, Encoding.UTF8.GetString(ReadWad(path).Single(l => l.name == "TEXTURES").data));
+			GeneratedTexturesBookkeeping.Remove(manifest, new[] { "WALL" });
+			pack.Write(manifest, null);
+			Assert.Equal(1, GeneratedPack.Open(path).Manifest.Version);
+			Assert.DoesNotContain("TEXTURES", Names(path));
+			Assert.Equal(new[] { "TILE", "WALL" }, pack.Manifest.Retired.ToArray());
+			Assert.Equal(foreign, ReadWad(path).Single(l => l.name == "README").data);
+			Assert.Equal(Data("one", 4096), ReadWad(path).Single(l => l.name == "FLOOR_01").data);
+		}
+
+		[Fact]
+		public void EditedDependenciesAreWrittenFirstAndCyclesCannotReplaceThePack()
+		{
+			GeneratedPack pack = GeneratedPack.Open(NewPack());
+			string tile = Floor.Replace("Patch WALL", "Patch BASE");
+			pack.Write(Composite(pack, "WALL", Wall), null);
+			pack.Write(Composite(pack, "TILE", tile), null);
+			string usesTile = Wall.Replace("FLOOR_01", "tile");
+			pack.Write(Composite(pack, "WALL", usesTile, Wall), null);
+			Assert.Equal(tile + "\n" + usesTile, Encoding.UTF8.GetString(ReadWad(pack.Path).Single(l => l.name == "TEXTURES").data));
+			byte[] before = File.ReadAllBytes(pack.Path);
+			Assert.Throws<FormatException>(() => pack.Write(Composite(pack, "TILE", Floor, tile), null));
+			Assert.Equal(before, File.ReadAllBytes(pack.Path));
+		}
+
+		[Fact]
+		public void CompositeCreateAndEditCannotTakeOverAnotherDefinition()
+		{
+			GeneratedPack pack = GeneratedPack.Open(NewPack());
+			GeneratedManifest manifest;
+			Assert.NotNull(pack.PrepareComposite("WALL", Wall, null, n => n == "WALL", out manifest));
+			Assert.NotNull(pack.PrepareComposite("WALL", Wall, Wall, null, out manifest));
+			Assert.NotNull(pack.PrepareComposite("WALL", Floor, null, null, out manifest));
+			Assert.NotNull(pack.PrepareComposite("WALL", Wall + Floor, null, null, out manifest));
+			pack.Write(Composite(pack, "WALL", Wall), null);
+			Assert.NotNull(pack.PrepareComposite("WALL", Wall, null, null, out manifest));
+			Assert.NotNull(pack.PrepareComposite("WALL", Wall, "stale", null, out manifest));
+			Assert.Null(pack.PrepareComposite("WALL", Wall, Wall, n => true, out manifest));
+		}
+
+		[Theory]
+		[InlineData("foreign")]
+		[InlineData("edited")]
+		[InlineData("duplicate")]
+		[InlineData("missing")]
+		public void ForeignOrChangedTexturesAreNeverOverwritten(string change)
+		{
+			GeneratedPack pack = GeneratedPack.Open(NewPack());
+			if(change != "foreign") pack.Write(Composite(pack, "WALL", Wall), null);
+			GeneratedManifest pending = Composite(pack, "TILE", Floor);
+			var lumps = ReadWad(pack.Path);
+			if(change == "edited" || change == "missing") lumps.RemoveAll(l => l.name == "TEXTURES");
+			if(change != "missing") lumps.Add(("TEXTURES", Encoding.UTF8.GetBytes("Texture USER, 8, 8 {}")));
+			WriteWad(pack.Path, lumps.ToArray());
+			byte[] before = File.ReadAllBytes(pack.Path);
+			Assert.Throws<IOException>(() => pack.Write(pending, null));
+			GeneratedPack fresh = GeneratedPack.Open(pack.Path);
+			if(change == "foreign")
+			{
+				Assert.True(fresh.IsWritable, fresh.ReadOnlyReason);
+				Assert.NotNull(fresh.PrepareComposite("TILE", Floor, null, null, out _));
+				Assert.Throws<ArgumentException>(() => fresh.Write(pending, null));
+			}
+			else Assert.False(fresh.IsWritable);
+			Assert.Equal(before, File.ReadAllBytes(pack.Path));
+		}
 
 		[Fact]
 		public void NewPackHasManifestFirstAndFlatsInRange()
@@ -348,6 +451,51 @@ namespace Builder.Tests
 		#endregion
 
 		#region ================== Targets
+
+		[System.Runtime.InteropServices.DllImport("libc", SetLastError = true)] private static extern int symlink(string target, string path);
+		[System.Runtime.InteropServices.DllImport("libc", SetLastError = true)] private static extern int link(string target, string path);
+		[System.Runtime.InteropServices.DllImport("libc", SetLastError = true)] private static extern int unlink(string path);
+
+		[Fact]
+		public void AliasesCannotBypassPackTargetRefusals()
+		{
+			if(Environment.OSVersion.Platform != PlatformID.Unix) return;
+			string pack = NewPack(), alias = Path.Combine(dir, "alias.wad");
+			Assert.Equal(0, symlink(pack, alias));
+			var none = new List<DataLocation>();
+			Assert.NotNull(GeneratedPack.TargetRefusal(alias, pack, null, none));
+			Assert.NotNull(GeneratedPack.TargetRefusal(pack, alias, null, none));
+			Assert.NotNull(GeneratedPack.TargetRefusal(alias, null, pack, new[] { Wad(pack) }));
+			Assert.NotNull(GeneratedPack.TargetRefusal(pack, null, alias, new[] { Wad(alias) }));
+			Assert.NotNull(GeneratedPack.TargetRefusal(pack, null, null, new[] { Wad(alias) }));
+			Assert.NotNull(GeneratedPack.TargetRefusal(alias, null, pack, none));
+			Assert.Null(GeneratedPack.TargetRefusal(pack, null, pack, new[] { Wad(pack) }));
+
+			string other = Path.Combine(dir, "other.wad");
+			Assert.Equal(0, link(pack, other));
+			Assert.NotNull(GeneratedPack.TargetRefusal(other, pack, null, none));
+			File.Delete(other);
+			File.Delete(pack);
+			Assert.NotNull(GeneratedPack.TargetRefusal(alias, null, null, none)); // Dangling link, not a new pack.
+		}
+
+		[Fact]
+		public void NewPackResolvesItsParentAndTheResourceDirectory()
+		{
+			if(Environment.OSVersion.Platform != PlatformID.Unix) return;
+			string folder = Directory.CreateDirectory(Path.Combine(dir, "textures")).FullName;
+			string alias = Path.Combine(dir, "link");
+			Assert.Equal(0, symlink(folder, alias));
+			try
+			{
+				DataLocation real = new DataLocation(DataLocation.RESOURCE_DIRECTORY, folder, false, false, false, null);
+				DataLocation linked = new DataLocation(DataLocation.RESOURCE_DIRECTORY, alias, false, false, false, null);
+				Assert.Contains("directory resource", GeneratedPack.TargetRefusal(Path.Combine(alias, "new.wad"), null, null, new[] { real }));
+				Assert.Contains("directory resource", GeneratedPack.TargetRefusal(Path.Combine(folder, "new.wad"), null, null, new[] { linked }));
+				Assert.Null(GeneratedPack.TargetRefusal(Path.Combine(dir, "textures2", "new.wad"), null, null, new[] { linked }));
+			}
+			finally { Assert.Equal(0, unlink(alias)); }
+		}
 
 		[Fact]
 		public void TargetRefusals()

@@ -755,6 +755,10 @@
     <Compile Include="Data\FlatBaker.cs" />
     <Compile Include="Data\AlignedFlatBaker.cs" />
     <Compile Include="Data\GeneratedTexturesBookkeeping.cs" />
+    <Compile Include="ZDoom\CompositeTexture.cs" />
+    <Compile Include="Windows\CompositeTextureForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Windows\GeneratedTexturesForm.cs">
       <SubType>Form</SubType>
     </Compile>

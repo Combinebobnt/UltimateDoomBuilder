@@ -157,6 +157,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.itemtestoptions = new System.Windows.Forms.ToolStripMenuItem();
 			this.itembakelightmaps = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemgeneratedtextures = new System.Windows.Forms.ToolStripMenuItem();
+			this.itemnewcompositetexture = new System.Windows.Forms.ToolStripMenuItem();
 			this.menuhelp = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemhelprefmanual = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemShortcutReference = new System.Windows.Forms.ToolStripMenuItem();
@@ -1333,6 +1334,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.separatortoolsscreenshots,
 			this.itembakelightmaps,
 			this.itemgeneratedtextures,
+			this.itemnewcompositetexture,
 			this.itemtestmap,
 			this.itemtestoptions});
 			this.menutools.Name = "menutools";
@@ -1467,6 +1469,13 @@ namespace CodeImp.DoomBuilder.Windows
 			this.itemgeneratedtextures.Tag = "builder_managegeneratedtextures";
 			this.itemgeneratedtextures.Text = "Ge&nerated Textures...";
 			this.itemgeneratedtextures.Click += new System.EventHandler(this.InvokeTaggedAction);
+			//
+			// itemnewcompositetexture
+			//
+			this.itemnewcompositetexture.Name = "itemnewcompositetexture";
+			this.itemnewcompositetexture.Tag = "builder_newcompositetexture";
+			this.itemnewcompositetexture.Text = "New &Composite Texture...";
+			this.itemnewcompositetexture.Click += new System.EventHandler(this.InvokeTaggedAction);
 			//
 			// menuhelp
 			// 
@@ -3347,6 +3356,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private System.Windows.Forms.ToolStripMenuItem itemtestmap;
 		private System.Windows.Forms.ToolStripMenuItem itembakelightmaps;
 		private System.Windows.Forms.ToolStripMenuItem itemgeneratedtextures;
+		private System.Windows.Forms.ToolStripMenuItem itemnewcompositetexture;
 		private System.Windows.Forms.ToolStripMenuItem menuprefabs;
 		private System.Windows.Forms.ToolStripMenuItem itemcreateprefab;
 		private System.Windows.Forms.ToolStripSeparator seperatorprefabsinsert;

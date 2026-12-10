@@ -34,6 +34,7 @@ namespace CodeImp.DoomBuilder.Data
 		#region ================== Variables
 
 		private List<TexturePatch> patches;
+		internal IEnumerable<TexturePatch> Patches { get { return patches; } }
 		
 		#endregion
 

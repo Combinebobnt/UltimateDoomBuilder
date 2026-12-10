@@ -57,6 +57,31 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void RetainedCompositeProtectsItsGeneratedLayersTransitively()
+		{
+			var manifest = new GeneratedManifest();
+			var layer = Entry("LAYER");
+			var middle = Entry("MIDDLE");
+			middle.Kind = GeneratedEntryKind.Composite;
+			middle.Definition = "Texture MIDDLE, 32, 32 { Patch \"layer\", 0, 0 }";
+			var top = Entry("TOP");
+			top.Kind = GeneratedEntryKind.Composite;
+			top.Definition = "Texture TOP, 32, 32 { Patch MIDDLE, 0, 0 }";
+			manifest.Entries.AddRange(new[] { layer, middle, top, Entry("SPARE") });
+			var statuses = manifest.Entries.Select(e => new GeneratedEntryStatus { Entry = e, InHistory = e == top }).ToList();
+			GeneratedTexturesBookkeeping.MarkDependencies(statuses);
+			Assert.Equal(new[] { "SPARE" }, GeneratedTexturesBookkeeping.Unused(statuses).Select(e => e.Name));
+
+			// A request to remove only the layers also has to respect the surviving recipe.
+			GeneratedTexturesBookkeeping.Remove(manifest, new[] { "MIDDLE", "LAYER" });
+			Assert.Equal(4, manifest.Entries.Count);
+			statuses.Single(s => s.Entry == top).InHistory = false;
+			GeneratedTexturesBookkeeping.MarkDependencies(statuses);
+			GeneratedTexturesBookkeeping.Remove(manifest, GeneratedTexturesBookkeeping.Unused(statuses).Select(e => e.Name));
+			Assert.Empty(manifest.Entries);
+		}
+
+		[Fact]
 		public void RemovedEntriesLoseTheirLumpAndRetireTheirName()
 		{
 			string path = Path.Combine(dir, "map_udbgen.wad");

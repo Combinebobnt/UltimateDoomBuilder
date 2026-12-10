@@ -21,8 +21,9 @@ namespace CodeImp.DoomBuilder.Data
 		// The open map uses it, or its undo/redo history mentions it
 		internal bool UsedByOpenMap;
 		internal bool InHistory;
+		internal bool UsedByRecipe;
 
-		internal bool IsUnused { get { return Entry.Users.Count == 0 && !UsedByOpenMap && !InHistory; } }
+		internal bool IsUnused { get { return Entry.Users.Count == 0 && !UsedByOpenMap && !InHistory && !UsedByRecipe; } }
 	}
 
 	// Users, unused and stale entries of a generated pack's manifest
@@ -65,6 +66,31 @@ namespace CodeImp.DoomBuilder.Data
 
 		#region ================== Remove Unused
 
+		private static HashSet<string> Removable(IEnumerable<GeneratedEntry> entries, IEnumerable<string> requested)
+		{
+			var candidates = new HashSet<string>(requested, StringComparer.OrdinalIgnoreCase);
+			var byname = entries.ToDictionary(e => e.Name, StringComparer.OrdinalIgnoreCase);
+			var keep = new Stack<GeneratedEntry>(byname.Values.Where(e => !candidates.Contains(e.Name)));
+			while(keep.Count > 0)
+			{
+				GeneratedEntry entry = keep.Pop();
+				if(entry.Definition != null)
+				{
+					foreach(string layer in entry.LayerNames)
+						if(byname.ContainsKey(layer) && candidates.Remove(layer)) keep.Push(byname[layer]);
+				}
+				else if(byname.ContainsKey(entry.Recipe.SourceName) && candidates.Remove(entry.Recipe.SourceName)) keep.Push(byname[entry.Recipe.SourceName]);
+			}
+			return candidates;
+		}
+
+		internal static void MarkDependencies(ICollection<GeneratedEntryStatus> statuses)
+		{
+			foreach(GeneratedEntryStatus status in statuses) status.UsedByRecipe = false;
+			var free = Removable(statuses.Select(s => s.Entry), statuses.Where(s => s.IsUnused).Select(s => s.Entry.Name));
+			foreach(GeneratedEntryStatus status in statuses) status.UsedByRecipe = status.IsUnused && !free.Contains(status.Entry.Name);
+		}
+
 		internal static List<GeneratedEntry> Unused(IEnumerable<GeneratedEntryStatus> statuses)
 		{
 			return statuses.Where(s => s.IsUnused).Select(s => s.Entry).ToList();
@@ -73,7 +99,7 @@ namespace CodeImp.DoomBuilder.Data
 		// Drops the entries and retires their names, so no later recipe gets them
 		internal static void Remove(GeneratedManifest manifest, IEnumerable<string> names)
 		{
-			foreach(string name in names.ToList())
+			foreach(string name in Removable(manifest.Entries, names))
 			{
 				GeneratedEntry entry = manifest.Find(name);
 				if(entry == null) continue;

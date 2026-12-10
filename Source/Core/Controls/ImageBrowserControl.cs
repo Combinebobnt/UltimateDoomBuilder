@@ -63,6 +63,7 @@ namespace CodeImp.DoomBuilder.Controls
 
 		public event SelectedItemChangedDelegate SelectedItemChanged;
 		public event SelectedItemDoubleClickDelegate SelectedItemDoubleClicked;
+		internal event Action<ImageData> EditCompositeCopy;
 		
 		#endregion
 
@@ -540,6 +541,11 @@ namespace CodeImp.DoomBuilder.Controls
 			var first = new ToolStripMenuItem("Favorites first") { Checked = favoritesfirst, CheckOnClick = true };
 			first.CheckedChanged += (sender, args) => { favoritesfirst = first.Checked; RefillList(false, true, "favorites"); };
 			menu.Items.Add(first);
+			if(EditCompositeCopy != null)
+			{
+				menu.Items.Add(new ToolStripSeparator());
+				menu.Items.Add("Edit Copy as Composite...", null, (sender, args) => EditCompositeCopy(image));
+			}
 			menu.Closed += (sender, args) => menu.Dispose();
 			menu.Show(Cursor.Position);
 		}

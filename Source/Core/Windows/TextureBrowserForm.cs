@@ -24,6 +24,7 @@ using CodeImp.DoomBuilder.IO;
 using CodeImp.DoomBuilder.Data;
 using CodeImp.DoomBuilder.Config;
 using CodeImp.DoomBuilder.Editing;
+using CodeImp.DoomBuilder.ZDoom;
 using System.IO;
 
 #endregion
@@ -51,6 +52,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private TextureFavorites favorites;
 		private TreeNode favoritesnode;
 		private bool favoriteschanged;
+		private CompositeTexture compositecopy;
 		
 		// Properties
 		public string SelectedName { get { return selectedname; } }
@@ -82,6 +84,7 @@ namespace CodeImp.DoomBuilder.Windows
 			// Setup texture browser
 			browser.ApplySettings("windows." + configname, browseflats);
 			browser.ShowFavorites = true;
+			browser.EditCompositeCopy += EditCompositeCopy;
 			favorites = General.Map.Favorites;
 			if(favorites != null) favorites.Changed += FavoritesChanged;
 			Disposed += (sender, e) => UnwatchFavorites();
@@ -523,6 +526,18 @@ namespace CodeImp.DoomBuilder.Windows
 			get { return "filterlen=" + browser.FilterLength + ",usedfirst=" + (browser.UsedFirst ? "1" : "0"); }
 		}
 
+		private void EditCompositeCopy(ImageData image)
+		{
+			try { compositecopy = CompositeTexture.FromImage(image); }
+			catch(Exception ex) when(ex is FormatException || ex is InvalidDataException || ex is InvalidOperationException || ex is IOException || ex is ArgumentException)
+			{
+				MessageBox.Show(this, ex.Message, "Edit Copy as Composite", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+				return;
+			}
+			DialogResult = DialogResult.Cancel; // Copying is not a texture assignment.
+			Close();
+		}
+
 		// Static method to browse for texture or flat.
 		public static string Browse(IWin32Window parent, string select, bool browseflats)
 		{
@@ -542,7 +557,25 @@ namespace CodeImp.DoomBuilder.Windows
 					? parentform.GetType().Name + parentform.Bounds
 					: (parent == null ? "none" : parent.GetType().Name)));
 
-				return (browser.ShowDialog(parent) == DialogResult.OK ? browser.SelectedName : select);
+				using(browser)
+				{
+					if(browser.ShowDialog(parent) == DialogResult.OK) return browser.SelectedName;
+					CompositeTexture copy = browser.compositecopy;
+					if(copy != null)
+					{
+						var options = General.Map.Options;
+						MethodInvoker open = () => { if(General.Map?.Options == options) General.MainWindow.ShowNewComposite(copy, copy.Name); };
+						// A properties dialog above the browser still holds map data until it closes.
+						Form caller = (parent as Control)?.FindForm();
+						if(caller != null && caller.Modal)
+						{
+							caller.FormClosed += (s, e) => General.MainWindow.BeginInvoke(open);
+							General.Interface.DisplayStatus(StatusType.Info, "The composite editor will open when the properties dialog closes.");
+						}
+						else General.MainWindow.BeginInvoke(open);
+					}
+					return select;
+				}
 			}
 			finally { suspend.Dispose(); }
 		}

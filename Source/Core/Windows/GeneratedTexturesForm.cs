@@ -24,6 +24,8 @@ namespace CodeImp.DoomBuilder.Windows
 		private readonly Button removebutton;
 		private readonly Button regeneratebutton;
 		private readonly Button folderbutton;
+		private readonly Button editbutton;
+		internal string EditDefinition { get; private set; }
 		private GeneratedPack pack;
 		private List<GeneratedEntryStatus> statuses = new List<GeneratedEntryStatus>();
 
@@ -38,12 +40,12 @@ namespace CodeImp.DoomBuilder.Windows
 			MinimizeBox = false;
 			StartPosition = FormStartPosition.CenterParent;
 			ClientSize = new Size(760, 420);
-			MinimumSize = new Size(560, 300);
+			MinimumSize = new Size(690, 300);
 
 			packlabel = new Label { Location = new Point(12, 10), Size = new Size(736, 34), AutoEllipsis = true, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
 			list = new ListView
 			{
-				Location = new Point(12, 48), Size = new Size(736, 268), View = View.Details, FullRowSelect = true, HideSelection = false,
+				Location = new Point(12, 48), Size = new Size(736, 268), View = View.Details, FullRowSelect = true, HideSelection = false, MultiSelect = false,
 				Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
 			};
 			list.Columns.Add("Name", 80);
@@ -62,20 +64,39 @@ namespace CodeImp.DoomBuilder.Windows
 			removebutton = new Button { Text = "Remove Unused...", Location = new Point(12, 384), Width = 130, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
 			regeneratebutton = new Button { Text = "Regenerate Stale", Location = new Point(148, 384), Width = 130, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
 			folderbutton = new Button { Text = "Open Containing Folder", Location = new Point(284, 384), Width = 170, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+			editbutton = new Button { Text = "Edit...", Location = new Point(460, 384), Width = 75, Enabled = false, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
 			Button close = new Button { Text = "Close", Location = new Point(673, 384), Width = 75, DialogResult = DialogResult.Cancel, Anchor = AnchorStyles.Bottom | AnchorStyles.Right };
 			CancelButton = close;
 
 			removebutton.Click += RemoveUnused;
 			regeneratebutton.Click += RegenerateStale;
 			folderbutton.Click += OpenFolder;
+			list.SelectedIndexChanged += (sender, args) => editbutton.Enabled = SelectedComposite != null;
+			editbutton.Click += (sender, args) =>
+			{
+				GeneratedEntry entry = SelectedComposite;
+				if(entry == null) return;
+				EditDefinition = entry.Definition;
+				DialogResult = DialogResult.OK;
+			};
 
-			Controls.AddRange(new Control[] { packlabel, list, messagelabel, removebutton, regeneratebutton, folderbutton, close });
+			Controls.AddRange(new Control[] { packlabel, list, messagelabel, removebutton, regeneratebutton, folderbutton, editbutton, close });
 			RefreshList();
 		}
 
 		#endregion
 
 		#region ================== Methods
+
+		private GeneratedEntry SelectedComposite
+		{
+			get
+			{
+				if(pack == null || !pack.IsWritable || list.SelectedItems.Count == 0) return null;
+				GeneratedEntry entry = (GeneratedEntry)list.SelectedItems[0].Tag;
+				return entry.Definition != null ? entry : null;
+			}
+		}
 
 		private void RefreshList()
 		{
@@ -84,7 +105,7 @@ namespace CodeImp.DoomBuilder.Windows
 			statuses = pack != null && pack.Exists ? AlignedFlatBaker.Statuses(pack) : new List<GeneratedEntryStatus>();
 
 			if(pack == null || !pack.Exists)
-				packlabel.Text = "This map has no generated texture pack yet. Bake Aligned Flat (Sectors menu) makes one.";
+				packlabel.Text = "No generated pack yet. Use Bake Aligned Flat or New Composite Texture to create one.";
 			else
 				packlabel.Text = pack.Path + (pack.IsWritable ? "" : Environment.NewLine + pack.ReadOnlyReason);
 
@@ -94,10 +115,10 @@ namespace CodeImp.DoomBuilder.Windows
 			foreach(GeneratedEntryStatus status in statuses)
 			{
 				GeneratedEntry entry = status.Entry;
-				ListViewItem item = new ListViewItem(entry.Name);
+				ListViewItem item = new ListViewItem(entry.Name) { Tag = entry };
 				item.SubItems.Add(GeneratedFormats.Name(entry.Kind));
 				item.SubItems.Add(entry.Recipe.SourceName);
-				item.SubItems.Add(GeneratedTexturesBookkeeping.DescribeRecipe(entry.Recipe));
+				item.SubItems.Add(entry.Kind == GeneratedEntryKind.Composite ? "Layered TEXTURES definition" : GeneratedTexturesBookkeeping.DescribeRecipe(entry.Recipe));
 				item.SubItems.Add(DescribeState(status));
 				item.SubItems.Add(DescribeUse(status, openmap));
 				if(status.State == GeneratedEntryState.Stale || status.State == GeneratedEntryState.SourceMissing) item.ForeColor = Color.DarkRed;
@@ -131,6 +152,7 @@ namespace CodeImp.DoomBuilder.Windows
 			if(users.Length > 0) parts.Add(users);
 			if(status.UsedByOpenMap && !status.Entry.Users.Contains(openmap)) parts.Add("open map (unsaved)");
 			if(status.InHistory) parts.Add("undo history");
+			if(status.UsedByRecipe) parts.Add("generated texture layer");
 			return parts.Count > 0 ? string.Join("; ", parts) : "unused";
 		}
 

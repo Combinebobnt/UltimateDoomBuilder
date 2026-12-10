@@ -17,6 +17,7 @@
 #region ================== Namespaces
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using CodeImp.DoomBuilder.Data;
@@ -72,7 +73,7 @@ namespace CodeImp.DoomBuilder.ZDoom
 		#region ================== Constructor / Disposer
 
 		// Constructor
-		internal PatchStructure(TexturesParser parser)
+		internal PatchStructure(TexturesParser parser, List<string> skippedkeywords = null)
 		{
 			// Initialize
 			alpha = 1.0f;
@@ -154,6 +155,7 @@ namespace CodeImp.DoomBuilder.ZDoom
 						if(rotation != 0 && rotation != 90 && rotation != 180 && rotation != 270) 
 						{
 							parser.LogWarning("Unsupported rotation (" + rotation + ") in patch \"" + name + "\"");
+							TextureStructure.RecordSkippedKeyword(skippedkeywords, "rotate");
 							rotation = 0;
 						}
 						break;
@@ -162,6 +164,7 @@ namespace CodeImp.DoomBuilder.ZDoom
 						string s;
 						if(!ReadTokenString(parser, token, out s)) return;
 						int index = Array.IndexOf(renderStyles, s.ToLowerInvariant());
+						if(index < 0) TextureStructure.RecordSkippedKeyword(skippedkeywords, "style");
 						renderstyle = index == -1 ? TexturePathRenderStyle.COPY : (TexturePathRenderStyle) index;
 						break;
 
@@ -227,12 +230,20 @@ namespace CodeImp.DoomBuilder.ZDoom
 						{
 							// Ignore Blend when alpha == 0
 							parser.LogWarning("Blend with zero alpha will be ignored by ZDoom");
+							TextureStructure.RecordSkippedKeyword(skippedkeywords, "blend");
 							break;
 						}
 
 						// Store the color
 						blendcolor = color;
 						break;
+
+					case "translation":
+						TextureStructure.RecordSkippedKeyword(skippedkeywords, token);
+						parser.SkipArguments();
+						break;
+					case "{": parser.SkipUnknownBlock(); break;
+					default: TextureStructure.RecordSkippedKeyword(skippedkeywords, token); break;
 
 					case "}":
 						// Patch scope ends here,
@@ -241,7 +252,10 @@ namespace CodeImp.DoomBuilder.ZDoom
 						break;
 				}
 			}
+			if(!done) parser.ReportError("Expected end of patch definition");
 		}
+
+		internal static string RenderStyleName(TexturePathRenderStyle style) { return renderStyles[(int)style]; }
 
 		#endregion
 

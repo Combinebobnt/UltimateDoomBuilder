@@ -42,6 +42,7 @@ using CodeImp.DoomBuilder.Plugins;
 using CodeImp.DoomBuilder.Properties;
 using CodeImp.DoomBuilder.Rendering;
 using CodeImp.DoomBuilder.VisualModes;
+using CodeImp.DoomBuilder.ZDoom;
 
 #endregion
 
@@ -3939,6 +3940,7 @@ namespace CodeImp.DoomBuilder.Windows
 			itemtestmap.Visible = enabled;
 			itembakelightmaps.Visible = (enabled && General.Map.Config.LightmapBaking);
 			itemgeneratedtextures.Visible = enabled;
+			itemnewcompositetexture.Visible = enabled;
 
 			bool supported = (enabled && !string.IsNullOrEmpty(General.Map.Config.DecorateGames));
 			itemReloadGldefs.Visible = supported;
@@ -3951,7 +3953,37 @@ namespace CodeImp.DoomBuilder.Windows
 		internal void ShowGeneratedTextures()
 		{
 			if(General.Map == null) return;
-			using(GeneratedTexturesForm form = new GeneratedTexturesForm()) form.ShowDialog(this);
+			using(GeneratedTexturesForm form = new GeneratedTexturesForm())
+			{
+				if(form.ShowDialog(this) == DialogResult.OK && form.EditDefinition != null)
+				{
+					try { new CompositeTextureForm(CompositeTexture.Parse(form.EditDefinition), form.EditDefinition).Show(this); }
+					catch(Exception ex) when(ex is FormatException || ex is InvalidDataException || ex is InvalidOperationException)
+					{
+						MessageBox.Show(this, ex.Message, "Edit Composite", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+					}
+				}
+			}
+		}
+
+		[BeginAction("newcompositetexture")]
+		internal void NewCompositeTexture()
+		{
+			if(General.Map != null) ShowNewComposite(new CompositeTexture(), "TEX");
+		}
+
+		internal void ShowNewComposite(CompositeTexture model, string source)
+		{
+			string path = AlignedFlatBaker.PackPath;
+			model.Name = GeneratedPack.NamePrefix(source) + "_01";
+			if(!string.IsNullOrEmpty(path))
+			{
+				GeneratedPack pack = GeneratedPack.Open(path);
+				var data = General.Map.Data;
+				var taken = data.LoadedLumpNames(pack.Path);
+				model.Name = pack.AllocateName(source, null, n => taken.Contains(n) || data.GetTextureExists(n) || data.GetFlatExists(n)) ?? "";
+			}
+			new CompositeTextureForm(model).Show(this);
 		}
 
 		// Errors and Warnings

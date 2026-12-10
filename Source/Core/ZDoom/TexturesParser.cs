@@ -21,6 +21,7 @@ using System.Collections.Generic;
 using System.IO;
 using CodeImp.DoomBuilder.Config;
 using CodeImp.DoomBuilder.Data;
+using CodeImp.DoomBuilder.Data.Scripting;
 
 #endregion
 
@@ -55,6 +56,8 @@ namespace CodeImp.DoomBuilder.ZDoom
 		public IEnumerable<TextureStructure> Flats { get { return flats.Values; } }
 		public IEnumerable<TextureStructure> Sprites { get { return sprites.Values; } }
 		public bool ZandronumTextureBlend { get; set; }
+		internal ScriptResource DefinitionSource { get; private set; }
+		internal bool ReportSkippedKeywords { get; set; }
 		
 		#endregion
 		
@@ -92,6 +95,7 @@ namespace CodeImp.DoomBuilder.ZDoom
 
 			// Cannot process?
 			if(!base.Parse(data, clearerrors)) return false;
+			DefinitionSource = data.Trackable ? scriptresources[textresourcepath] : null;
 
 			//mxd. Make vitrual path from filename
 			string virtualpath;
@@ -254,6 +258,47 @@ namespace CodeImp.DoomBuilder.ZDoom
 			
 			// Return true when no errors occurred
 			return (ErrorDescription == null);
+		}
+
+		// Parse one editor definition without registering a resource or consulting the map's namespace tables.
+		internal TextureStructure ParseDefinition(TextResourceData data)
+		{
+			if(!base.Parse(data, true) || !SkipWhitespace(true)) throw new InvalidDataException("Expected a texture definition.");
+			TextureNamespace ns;
+			switch(ReadToken().ToLowerInvariant())
+			{
+				case "texture": ns = TextureNamespace.TEXTURE; break;
+				case "walltexture": ns = TextureNamespace.WALLTEXTURE; break;
+				case "flat": ns = TextureNamespace.FLAT; break;
+				default: throw new InvalidDataException("Expected Texture, WallTexture or Flat.");
+			}
+			var result = new TextureStructure(this, ns, null);
+			if(HasError) throw new InvalidDataException(ErrorDescription);
+			if(SkipWhitespace(true) && DataStream.Position < DataStream.Length) throw new InvalidDataException("Expected only one texture definition.");
+			return result;
+		}
+
+		// Translation ranges and the argument lists of unsupported layer types aren't keywords.
+		internal void SkipArguments()
+		{
+			do
+			{
+				if(!SkipWhitespace(true)) return;
+				long start = DataStream.Position;
+				string token = ReadToken();
+				if(token == "}" || token == "{") { DataStream.Position = start; return; }
+			} while(NextTokenIs(",", false));
+		}
+
+		internal void SkipUnknownBlock()
+		{
+			int depth = 1;
+			while(depth > 0 && SkipWhitespace(true))
+			{
+				string token = ReadToken();
+				if(token == "{") depth++;
+				else if(token == "}") depth--;
+			}
 		}
 
 		public List<TextureStructure> GetMixedWallTextures()

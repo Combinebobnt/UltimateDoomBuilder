@@ -19,6 +19,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using CodeImp.DoomBuilder.Data;
+using CodeImp.DoomBuilder.Data.Scripting;
 
 #endregion
 
@@ -50,6 +51,8 @@ namespace CodeImp.DoomBuilder.ZDoom
 		
 		// Patches
 		private readonly List<PatchStructure> patches;
+		private readonly ScriptResource definitionsource;
+		private readonly List<string> skippedkeywords;
 		
 		#endregion
 
@@ -64,6 +67,8 @@ namespace CodeImp.DoomBuilder.ZDoom
 		public int XOffset { get { return xoffset; } }
 		public int YOffset { get { return yoffset; } }
 		public bool Optional { get { return optional; } }
+		public bool WorldPanning { get { return worldpanning; } }
+		internal IEnumerable<string> SkippedKeywords { get { return (IEnumerable<string>)skippedkeywords ?? System.Linq.Enumerable.Empty<string>(); } }
 		public bool NullTexture { get { return nulltexture; } }
 		public ICollection<PatchStructure> Patches { get { return patches; } }
 
@@ -76,6 +81,8 @@ namespace CodeImp.DoomBuilder.ZDoom
 		{
 			// Initialize
 			this.virtualpath = virtualpath;
+			definitionsource = parser.DefinitionSource;
+			if(parser.ReportSkippedKeywords) skippedkeywords = new List<string>();
 			this.texturenamespace = texturenamespace;
 			patches = new List<PatchStructure>(4);
 			xscale = 0.0f;
@@ -84,17 +91,10 @@ namespace CodeImp.DoomBuilder.ZDoom
 			// There should be 3 tokens separated by 2 commas now:
 			// Name, Width, Height
 
-			// First token is the texture name
+			// Only an unquoted Optional before the name is a modifier.
+			optional = parser.NextTokenIs("optional", false);
 			parser.SkipWhitespace(true);
-			if(!parser.ReadTextureName(out name, texturenamespace)) return; //mxd
-
-			//mxd. It can also be "optional" keyword.
-			if(name.ToLowerInvariant() == "optional")
-			{
-				optional = true;
-				parser.SkipWhitespace(true);
-				if(!parser.ReadTextureName(out name, texturenamespace)) return; //mxd
-			}
+			if(!parser.ReadTextureName(out name, texturenamespace)) return;
 
 			if(string.IsNullOrEmpty(name))
 			{
@@ -171,12 +171,21 @@ namespace CodeImp.DoomBuilder.ZDoom
 
 					case "patch":
 						// Read patch structure
-						PatchStructure pt = new PatchStructure(parser);
-						if(parser.HasError) break;
+						PatchStructure pt = new PatchStructure(parser, skippedkeywords);
+						if(parser.HasError) return;
 
 						// Add the patch
 						patches.Add(pt);
 						break;
+
+					case "graphic":
+					case "sprite":
+						// An unsupported layer can have its own braced properties.
+						RecordSkippedKeyword(skippedkeywords, token);
+						parser.SkipArguments();
+						break;
+					case "{": parser.SkipUnknownBlock(); break;
+					default: RecordSkippedKeyword(skippedkeywords, token); break;
 
 					case "}":
 						// Actor scope ends here,
@@ -185,6 +194,12 @@ namespace CodeImp.DoomBuilder.ZDoom
 						break;
 				}
 			}
+			if(!done) parser.ReportError("Expected end of texture definition");
+		}
+
+		internal static void RecordSkippedKeyword(List<string> skipped, string token)
+		{
+			if(skipped != null && token.Length > 0 && char.IsLetter(token[0]) && !skipped.Contains(token)) skipped.Add(token);
 		}
 
 		#endregion
@@ -250,6 +265,7 @@ namespace CodeImp.DoomBuilder.ZDoom
 
 			// Make texture
 			TEXTURESImage tex = new TEXTURESImage(name, virtualpath, width, height, xoffset, yoffset, scalex, scaley, worldpanning, texturenamespace, optional, nulltexture);
+			tex.DefinitionSource = definitionsource;
 
 			// Add patches
 			foreach(PatchStructure p in patches) tex.AddPatch(new TexturePatch(p));//mxd

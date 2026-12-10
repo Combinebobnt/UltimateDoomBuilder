@@ -5,10 +5,12 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using CodeImp.DoomBuilder.IO;
+using CodeImp.DoomBuilder.ZDoom;
 
 #endregion
 
@@ -159,6 +161,23 @@ namespace CodeImp.DoomBuilder.Data
 		internal string Name;
 		internal GeneratedEntryKind Kind;
 		internal GeneratedRecipe Recipe;
+		// A virtual entry in the shared TEXTURES lump, not a same-named physical lump.
+		private string definition;
+		internal string[] LayerNames { get; private set; }
+		internal string Definition
+		{
+			get { return definition; }
+			set
+			{
+				CompositeTexture texture;
+				try { texture = CompositeTexture.Parse(value); }
+				catch(InvalidDataException e) { throw new FormatException("Invalid composite definition: " + e.Message, e); }
+				if(!string.Equals(texture.Name, Name, StringComparison.OrdinalIgnoreCase) || texture.SkippedKeywords.Count > 0 || !texture.HasPortableScales || texture.Width <= 0 || texture.Height <= 0)
+					throw new FormatException("Expected one supported composite definition named " + Name + ".");
+				LayerNames = texture.Layers.Select(l => l.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+				definition = value;
+			}
+		}
 		internal string PaletteHash = string.Empty;
 		internal string SourceHash = string.Empty;
 		internal readonly List<GeneratedUser> Users = new List<GeneratedUser>();
@@ -177,14 +196,15 @@ namespace CodeImp.DoomBuilder.Data
 		#region ================== Constants
 
 		internal const string LUMP_NAME = "UDBGEN";
-		internal const int VERSION = 1;
+		internal const int VERSION = 2;
+		internal const string TEXTURES = "TEXTURES";
 
 		#endregion
 
 		#region ================== Properties
 
 		internal int Version { get; private set; }
-		internal bool IsKnownVersion { get { return Version == VERSION; } }
+		internal bool IsKnownVersion { get { return Version >= 1 && Version <= VERSION; } }
 		internal readonly List<GeneratedEntry> Entries = new List<GeneratedEntry>();
 		// Names given up by removed entries, never handed to another recipe
 		internal readonly SortedSet<string> Retired = new SortedSet<string>(StringComparer.Ordinal);
@@ -193,7 +213,7 @@ namespace CodeImp.DoomBuilder.Data
 
 		#region ================== Constructor
 
-		internal GeneratedManifest() { Version = VERSION; }
+		internal GeneratedManifest() { Version = 1; }
 
 		#endregion
 
@@ -209,9 +229,41 @@ namespace CodeImp.DoomBuilder.Data
 			return Entries.FirstOrDefault(e => recipe.Equals(e.Recipe));
 		}
 
-		internal bool Owns(string name)
+		// Derive shared ownership from the recipes so removing the last definition also releases the lump.
+		internal IEnumerable<string> SharedLumps
 		{
-			return Find(name) != null;
+			get { if(Entries.Any(e => e.Definition != null)) yield return TEXTURES; }
+		}
+
+		internal IEnumerable<string> OwnedLumps
+		{
+			get { return Entries.Where(e => e.Definition == null).Select(e => e.Name).Concat(SharedLumps); }
+		}
+
+		internal byte[] TexturesData()
+		{
+			// Dependencies must precede textures that use them, including after edits to an older entry.
+			var composites = Entries.Where(e => e.Definition != null).ToList();
+			var users = composites.ToDictionary(e => e.Name, e => new List<GeneratedEntry>(), StringComparer.OrdinalIgnoreCase);
+			var pending = new Dictionary<GeneratedEntry, int>();
+			var ready = new Queue<GeneratedEntry>();
+			foreach(var entry in composites)
+			{
+				int count = 0;
+				foreach(string layer in entry.LayerNames)
+					if(users.TryGetValue(layer, out var list)) { list.Add(entry); count++; }
+				pending.Add(entry, count);
+				if(count == 0) ready.Enqueue(entry);
+			}
+			var ordered = new List<string>();
+			while(ready.Count > 0)
+			{
+				var entry = ready.Dequeue();
+				ordered.Add(entry.Definition);
+				foreach(var user in users[entry.Name]) if(--pending[user] == 0) ready.Enqueue(user);
+			}
+			if(ordered.Count != composites.Count) throw new FormatException("Composite layers form a circular reference.");
+			return Encoding.UTF8.GetBytes(string.Join("\n", ordered));
 		}
 
 		// Throws FormatException when the text isn't a manifest. An unknown version parses its version only.
@@ -245,6 +297,9 @@ namespace CodeImp.DoomBuilder.Data
 				if(manifest.Find(entry.Name) != null) throw new FormatException("Manifest entry " + entry.Name + " appears twice.");
 				manifest.Entries.Add(entry);
 			}
+			string shared = string.Join(" ", manifest.SharedLumps);
+			if(cfg.ReadSetting("ownedlumps", string.Empty) != shared || (shared.Length > 0 && (version < 2 || manifest.Find(TEXTURES) != null)))
+				throw new FormatException("The shared lump list does not match the manifest entries.");
 			return manifest;
 		}
 
@@ -273,6 +328,12 @@ namespace CodeImp.DoomBuilder.Data
 				PaletteHash = Text(fields, "palette"),
 				SourceHash = Text(fields, "sourcehash"),
 			};
+			if(fields.Contains("definition"))
+			{
+				if(kind != GeneratedEntryKind.Composite || entry.Recipe.Format != GeneratedOutputFormat.ZDoom)
+					throw new FormatException("Manifest entry " + name + " has an invalid composite definition.");
+				entry.Definition = fields["definition"] as string;
+			}
 
 			IDictionary users = fields["users"] as IDictionary;
 			if(users != null)
@@ -289,12 +350,16 @@ namespace CodeImp.DoomBuilder.Data
 		internal string ToText()
 		{
 			Configuration cfg = new Configuration(true);
-			cfg.WriteSetting("version", VERSION);
+			string shared = string.Join(" ", SharedLumps);
+			cfg.WriteSetting("version", shared.Length > 0 ? VERSION : 1);
+			if(shared.Length > 0) cfg.WriteSetting("ownedlumps", shared);
 			if(Retired.Count > 0) cfg.WriteSetting("retired", string.Join(" ", Retired));
 
 			ListDictionary entries = new ListDictionary();
 			int counter = 1;
-			foreach(GeneratedEntry entry in Entries.OrderBy(e => e.Name, StringComparer.Ordinal))
+			// Preserve declaration order: a later composite may use an earlier one as a patch.
+			foreach(GeneratedEntry entry in Entries.Where(e => e.Definition == null).OrderBy(e => e.Name, StringComparer.Ordinal)
+				.Concat(Entries.Where(e => e.Definition != null)))
 			{
 				ListDictionary fields = new ListDictionary
 				{
@@ -310,6 +375,7 @@ namespace CodeImp.DoomBuilder.Data
 					{ "palette", entry.PaletteHash ?? string.Empty },
 					{ "sourcehash", entry.SourceHash ?? string.Empty },
 				};
+				if(entry.Definition != null) fields.Add("definition", entry.Definition);
 				if(entry.Users.Count > 0)
 				{
 					ListDictionary users = new ListDictionary();

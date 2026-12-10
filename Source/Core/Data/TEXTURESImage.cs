@@ -22,6 +22,7 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
+using CodeImp.DoomBuilder.Data.Scripting;
 using CodeImp.DoomBuilder.Rendering;
 
 #endregion
@@ -44,6 +45,9 @@ namespace CodeImp.DoomBuilder.Data
 		private readonly List<TexturePatch> patches; //mxd
 		private readonly bool optional; //mxd
 		private readonly bool nulltexture; //mxd
+		internal ScriptResource DefinitionSource { get; set; }
+		internal string DefinitionName { get; private set; }
+		[ThreadStatic] private static HashSet<ImageData> loadinglayers;
 
 		#endregion
 
@@ -68,6 +72,7 @@ namespace CodeImp.DoomBuilder.Data
 
 			//mxd
 			SetName(name);
+			DefinitionName = name;
 			this.virtualname = (!string.IsNullOrEmpty(virtualpath) ? virtualpath : "[TEXTURES]") + Path.AltDirectorySeparatorChar + this.name;
 			
 			// We have no destructor
@@ -141,6 +146,7 @@ namespace CodeImp.DoomBuilder.Data
 				//mxd. Empty image will suffice here, I suppose...
 				if(nulltexture)
 				{
+					g?.Dispose();
                     return new LocalLoadResult(bitmap, messages);
 				}
 
@@ -209,12 +215,16 @@ namespace CodeImp.DoomBuilder.Data
 						if(General.Map.Config.MixTexturesFlats)
 						{
 							ImageData img = General.Map.Data.GetTextureImage(p.LumpName);
-							if(!(img is UnknownImage) && img != this)
+							if(img != null && !(img is UnknownImage) && img != this)
 							{
-								//mxd. Apply transformations from TexturePatch. We don't want to modify the original bitmap here, so make a copy
-								// biwa. Make sure to get the image without color correction, as the final texture would be too bright if the patch
-								// is also a texture
-								Bitmap bmp = new Bitmap(img.LocalGetBitmap(false));
+								// Decode fresh uncorrected pixels; never transform a cached bitmap or correct either image twice.
+								Bitmap bmp = LoadLayerBitmap(img);
+								if(bmp == null)
+								{
+									missingpatches++;
+									if(!nulltexture) messages.Add(new LogMessage(optional ? ErrorType.Warning : ErrorType.Error, "Cannot load layer \"" + p.LumpName + "\" in texture \"" + Name + "\""));
+									continue;
+								}
 								Bitmap patchbmp = TransformPatch(bitmap, p, bmp);
 
 								// Draw the patch on the texture image
@@ -233,6 +243,7 @@ namespace CodeImp.DoomBuilder.Data
 				}
 			}
 				
+			g?.Dispose();
 			// Dispose bitmap if load failed
 			if(!nulltexture && (bitmap != null) && (messages.Any(x => x.Type == ErrorType.Error) || missingpatches >= patches.Count)) //mxd. We can still display texture if at least one of the patches was loaded
 			{
@@ -242,6 +253,15 @@ namespace CodeImp.DoomBuilder.Data
 
             return new LocalLoadResult(bitmap, messages);
         }
+
+		private static Bitmap LoadLayerBitmap(ImageData image)
+		{
+			// Named textures can reference other textures. A cycle must fail without overflowing the loader thread.
+			if(loadinglayers == null) loadinglayers = new HashSet<ImageData>();
+			if(!loadinglayers.Add(image)) return null;
+			try { return image.LocalGetBitmapOrNull(false); }
+			finally { loadinglayers.Remove(image); }
+		}
 
         //mxd
         private Bitmap TransformPatch(Bitmap bitmap, TexturePatch p, Bitmap patchbmp)
@@ -402,6 +422,7 @@ namespace CodeImp.DoomBuilder.Data
 
 							source.UnlockBits(texturebmpdata);
 						}
+						source.Dispose();
 					}
 
 					patchbmp.UnlockBits(bmpdata);

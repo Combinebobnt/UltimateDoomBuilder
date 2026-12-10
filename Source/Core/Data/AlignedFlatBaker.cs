@@ -128,13 +128,19 @@ namespace CodeImp.DoomBuilder.Data
 		// Why a file can't be the map's pack, or null
 		public static string PackRefusal(string path)
 		{
+			return PackTargetRefusal(path) ?? GeneratedPack.Open(path).ReadOnlyReason;
+		}
+
+		private static string PackTargetRefusal(string path)
+		{
 			if(General.Map == null) return "No map is open.";
 			IEnumerable<DataLocation> resources = General.Map.Options.Resources;
 			if(General.Map.ConfigSettings != null) resources = General.Map.ConfigSettings.Resources.Concat(resources);
-			string refusal = GeneratedPack.TargetRefusal(path, General.Map.FilePathName, General.Map.Options.GeneratedTextures.PackPath, resources);
-			if(refusal != null) return refusal;
-			GeneratedPack pack = GeneratedPack.Open(path);
-			return pack.ReadOnlyReason;
+			// A symlink at a directory resource's root can load a WAD physically outside that directory.
+			if(General.Map.Data != null && General.Map.Data.Containers != null)
+				resources = resources.Concat(General.Map.Data.Containers.Select(r => r.Location))
+					.Concat(General.Map.Data.Containers.OfType<DirectoryReader>().SelectMany(r => r.Wads).Select(r => r.Location));
+			return GeneratedPack.TargetRefusal(path, General.Map.FilePathName, General.Map.Options.GeneratedTextures.PackPath, resources.ToList());
 		}
 
 		#endregion
@@ -249,11 +255,34 @@ namespace CodeImp.DoomBuilder.Data
 
 			if(!WritePack(pack, manifest, lumps.Values, out error)) return false;
 			General.WriteLogLine("Wrote " + lumps.Count + " generated flat(s) to \"" + pack.Path + "\"");
+			LoadWrittenPack(pack);
+			return true;
+		}
 
+		private static void LoadWrittenPack(GeneratedPack pack)
+		{
 			General.Map.Options.GeneratedTextures.PackPath = pack.Path;
 			GeneratedTexturesMapSettings.AppendPackResource(General.Map.Options.Resources, pack.Path);
 			General.Map.IsChanged = true;
 			General.Map.ReloadChangedResources();
+		}
+
+		// A null previousDefinition creates a new entry. An edit must name the exact definition the editor opened.
+		public static bool SaveComposite(string packpath, string name, string definition, string previousDefinition, out string error)
+		{
+			if(General.Map == null || General.Map.Data == null) { error = "No map is open."; return false; }
+			if(General.Map.Config.GeneratedTextures != GeneratedOutputFormat.ZDoom) { error = "Composite TEXTURES output requires a ZDoom game configuration."; return false; }
+			error = PackTargetRefusal(packpath);
+			if(error != null) return false;
+			GeneratedPack pack = GeneratedPack.Open(packpath);
+			DataManager data = General.Map.Data;
+			HashSet<string> taken = previousDefinition == null ? data.LoadedLumpNames(pack.Path) : null;
+			GeneratedManifest manifest;
+			error = pack.PrepareComposite(name, definition, previousDefinition, n => taken != null && (taken.Contains(n) || data.GetTextureExists(n) || data.GetFlatExists(n)), out manifest);
+			if(error == null) error = ZDoom.CompositeTexture.DependencyRefusal(manifest, name, pack.Path);
+			if(error != null || !WritePack(pack, manifest, null, out error)) return false;
+			General.WriteLogLine("Wrote composite " + name + " to \"" + pack.Path + "\"");
+			LoadWrittenPack(pack);
 			return true;
 		}
 
@@ -290,7 +319,8 @@ namespace CodeImp.DoomBuilder.Data
 		// One pack write with its reader suspended; the caller reloads the changed resources after a true
 		private static bool WritePack(GeneratedPack pack, GeneratedManifest manifest, IEnumerable<GeneratedLump> lumps, out string error)
 		{
-			error = null;
+			error = PackTargetRefusal(pack.Path);
+			if(error != null) return false;
 			bool suspended = General.Map.Data.SuspendReader(pack.Path);
 			bool wrote = false;
 			try
@@ -299,15 +329,15 @@ namespace CodeImp.DoomBuilder.Data
 				wrote = true;
 				return true;
 			}
-			catch(Exception e) when(e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is InvalidOperationException)
+			catch(Exception e) when(e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is InvalidOperationException || e is FormatException)
 			{
 				error = "The generated texture pack wasn't written: " + e.Message;
 				return false;
 			}
 			finally
 			{
-				// A false SuspendReader already restarted the loader
-				if(!wrote && suspended) General.Map.Data.ResumeReader(pack.Path);
+				// A failed write may have found an externally replaced WAD. Resume would reuse its old lump ranges.
+				if(!wrote && suspended) General.Map.ReloadChangedResources();
 			}
 		}
 
@@ -357,6 +387,7 @@ namespace CodeImp.DoomBuilder.Data
 				}
 				result.Add(status);
 			}
+			GeneratedTexturesBookkeeping.MarkDependencies(result);
 			return result;
 		}
 
