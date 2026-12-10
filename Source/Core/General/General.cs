@@ -1294,8 +1294,10 @@ namespace CodeImp.DoomBuilder
 		[BeginAction("interactionlogtoggle")]
 		internal static void InteractionLogToggle()
 		{
-			InteractionLog.SetEnabled(!InteractionLog.Enabled, true);
+			bool want = !InteractionLog.Enabled;
+			InteractionLog.SetEnabled(want, true);
 			if(InteractionLog.Enabled) Interface.DisplayStatus(StatusType.Info, "Perf trace on: " + Path.Combine(SettingsPath, InteractionLog.FILE_NAME));
+			else if(want) Interface.DisplayStatus(StatusType.Warning, "Perf trace could not start (log file in use by another instance, or not writable)");
 			else Interface.DisplayStatus(StatusType.Info, "Perf trace off");
 		}
 

@@ -63,7 +63,7 @@ namespace CodeImp.DoomBuilder
 		private static int visibledialogs;
 		private static string glinfo;
 		private static readonly InteractionTexBatch texbatch = new InteractionTexBatch();
-		private static int suppresstex;
+		[ThreadStatic] private static int suppresstex; // per thread: a script's MakeSector mustn't hide the UI thread's edits
 
 		// The map whose texture changes count; tests point it at their own MapSet
 		internal static Func<MapSet> LiveMap = () => General.Map != null ? General.Map.Map : null;
@@ -136,7 +136,7 @@ namespace CodeImp.DoomBuilder
 			{
 				Stop();
 			}
-			if(!persist) return;
+			if(!persist || enabled != on) return; // a failed start keeps the saved choice
 			try
 			{
 				General.Settings.WriteSetting(SETTING, enabled);
@@ -549,12 +549,12 @@ namespace CodeImp.DoomBuilder
 		// Texture changes the editor makes on its own (conversion, bake, drawing defaults) are not edits
 		internal static void BeginSuppressTex()
 		{
-			lock(writelock) suppresstex++;
+			suppresstex++;
 		}
 
 		internal static void EndSuppressTex()
 		{
-			lock(writelock) if(suppresstex > 0) suppresstex--;
+			if(suppresstex > 0) suppresstex--;
 		}
 
 		internal static void TextureCopied(MapElement owner, int part)

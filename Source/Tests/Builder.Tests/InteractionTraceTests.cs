@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Windows.Forms;
 using CodeImp.DoomBuilder;
+using CodeImp.DoomBuilder.Controls;
+using CodeImp.DoomBuilder.Data;
 using CodeImp.DoomBuilder.IO;
 using CodeImp.DoomBuilder.Map;
 using Xunit;
@@ -411,6 +414,48 @@ namespace Builder.Tests
 			Assert.Equal("tag", close["changed"]);
 			Assert.Equal("cancel", close["clicked"]);
 			Assert.True(close.ContainsKey("snap_ms"));
+		}
+
+		[Fact]
+		public void ClicksPastTheCapAreCounted()
+		{
+			using(Form form = new Form())
+			{
+				Button apply = new Button { Name = "apply" };
+				form.Controls.Add(apply);
+				Assert.True(InteractionLog.Open(path));
+				var state = InteractionLog.DialogShown(null, form, false);
+				MethodInfo click = typeof(Control).GetMethod("OnClick", BindingFlags.NonPublic | BindingFlags.Instance)!;
+				for(int i = 0; i < 20; i++) click.Invoke(apply, new object[] { EventArgs.Empty });
+				InteractionLog.DialogHidden(state, form);
+				InteractionLog.Stop();
+			}
+			string clicked = Lines().Single(l => l["ev"] == "dialog-close")["clicked"];
+			Assert.True(clicked.EndsWith(",apply,+4"), clicked);
+		}
+
+		private sealed class StubImageSelector : ImageSelectorControl
+		{
+			protected override Image FindImage(string imagename) { return null; }
+			protected override ImageData GetImageData(string imagename) { return null; }
+			protected override string BrowseImage(string imagename) { return imagename; }
+		}
+
+		[Fact]
+		public void ATextureBoxReportsItsRouteAndNameDifference()
+		{
+			using(Form form = new Form())
+			{
+				var typed = new StubImageSelector { Name = "frontupper", TextureName = "STARTAN2" };
+				var mixed = new StubImageSelector { Name = "frontlow", TextureName = "", MultipleTextures = true };
+				form.Controls.AddRange(new Control[] { typed, mixed });
+				DialogSnapshot snap = DialogSnapshot.Take(form);
+				Control box = (Control)typeof(ImageSelectorControl).GetField("name", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(typed)!;
+				typeof(Control).GetMethod("OnKeyPress", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(box, new object[] { new KeyPressEventArgs('3') });
+				typed.TextureName = "STARTAN3";
+				mixed.TextureName = "STARTAN3";
+				Assert.Equal(new[] { "frontupper:typed:last1", "frontlow:other:multi" }, snap.Changed().ToArray());
+			}
 		}
 
 		#endregion

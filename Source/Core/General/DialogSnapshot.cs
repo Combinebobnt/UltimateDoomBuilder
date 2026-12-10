@@ -20,6 +20,7 @@ namespace CodeImp.DoomBuilder
 
 		internal const int MAX_CONTROLS = 2000;
 		internal const int MAX_ENTRIES = 16;
+		private const int MAX_CLICKS = 1000;
 
 		#endregion
 
@@ -29,6 +30,7 @@ namespace CodeImp.DoomBuilder
 		{
 			internal Control Control;
 			internal object Value;
+			internal bool Multi; // a texture box shown blank for a selection with mixed names
 		}
 
 		private sealed class ClickRecorder
@@ -95,7 +97,8 @@ namespace CodeImp.DoomBuilder
 					object v;
 					if(TryValue(c, out v))
 					{
-						items.Add(new Item { Control = c, Value = v });
+						ImageSelectorControl image = c as ImageSelectorControl;
+						items.Add(new Item { Control = c, Value = v, Multi = image != null && image.MultipleTextures });
 						continue; // a value control's children are its own parts
 					}
 				}
@@ -106,7 +109,8 @@ namespace CodeImp.DoomBuilder
 
 		private void OnButtonClick(object sender, EventArgs e)
 		{
-			if(clicks.Clicks.Count < MAX_ENTRIES) clicks.Clicks.Add(Name((Control)sender));
+			// Kept past MAX_ENTRIES so Join can write the "+N" overflow count
+			if(clicks.Clicks.Count < MAX_CLICKS) clicks.Clicks.Add(Name((Control)sender));
 		}
 
 		private static bool TryValue(Control c, out object v)
@@ -157,7 +161,7 @@ namespace CodeImp.DoomBuilder
 				string entry = Name(c);
 				ImageSelectorControl image = c as ImageSelectorControl;
 				if(image != null)
-					entry += ":" + (image.ChangeRoute ?? "other") + ":" + InteractionTexBatch.DiffClass((string)item.Value, (string)now);
+					entry += ":" + (image.ChangeRoute ?? "other") + ":" + (item.Multi ? "multi" : InteractionTexBatch.DiffClass((string)item.Value, (string)now));
 				changed.Add(entry);
 			}
 			return changed;
