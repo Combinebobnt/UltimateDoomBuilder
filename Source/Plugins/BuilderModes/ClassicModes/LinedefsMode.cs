@@ -272,16 +272,24 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 
 			// As in the UDMF version, a sector aligned to several lines takes the last one
-			Dictionary<Sector, AlignedFlatRequest> requests = new Dictionary<Sector, AlignedFlatRequest>();
-			Dictionary<Sector, bool> rotated = new Dictionary<Sector, bool>();
+			List<Linedef> aligned = new List<Linedef>();
+			List<AlignedFlatRequest> perline = new List<AlignedFlatRequest>();
 			foreach(Linedef l in lines)
 			{
 				Sidedef side = alignToFrontSide ? l.Front : l.Back;
 				if(side == null || side.Sector == null) continue;
 				// A sky or animated flat is skipped, not a reason to bake nothing (the UDMF version aligns past it)
-				AlignedFlatRequest request = new AlignedFlatRequest { Flat = alignFloors ? side.Sector.FloorTexture : side.Sector.CeilTexture, SkipRefused = true };
-				rotated[side.Sector] = AlignedFlatBaker.AlignRequest(request, l.Start.Position, l.End.Position, l.Angle, alignToFrontSide);
-				requests[side.Sector] = request;
+				aligned.Add(l);
+				perline.Add(new AlignedFlatRequest { Flat = alignFloors ? side.Sector.FloorTexture : side.Sector.CeilTexture, SkipRefused = true });
+			}
+			bool[] square = AlignedFlatBaker.AlignRequests(perline, aligned, alignToFrontSide);
+			Dictionary<Sector, AlignedFlatRequest> requests = new Dictionary<Sector, AlignedFlatRequest>();
+			Dictionary<Sector, bool> rotated = new Dictionary<Sector, bool>();
+			for(int i = 0; i < aligned.Count; i++)
+			{
+				Sector s = alignToFrontSide ? aligned[i].Front.Sector : aligned[i].Back.Sector;
+				rotated[s] = square[i];
+				requests[s] = perline[i];
 			}
 			if(requests.Count == 0)
 			{

@@ -10,6 +10,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using CodeImp.DoomBuilder.Geometry;
 using CodeImp.DoomBuilder.IO;
+using CodeImp.DoomBuilder.Map;
 using CodeImp.DoomBuilder.Windows;
 
 #endregion
@@ -256,13 +257,21 @@ namespace CodeImp.DoomBuilder.Data
 			return true;
 		}
 
-		// The Align Floor/Ceiling to Front/Back Side bake for one line. False when the line isn't at a multiple of
-		// 90 degrees, so only the panning was baked.
-		public static bool AlignRequest(AlignedFlatRequest request, Vector2D start, Vector2D end, double lineangle, bool front)
+		// The Align Floor/Ceiling to Front/Back Side bake, requests[i] aligned to lines[i]. An entry is false when
+		// its line isn't at a multiple of 90 degrees, so only the panning was baked.
+		public static bool[] AlignRequests(IList<AlignedFlatRequest> requests, IList<Linedef> lines, bool front)
+		{
+			GeneratedPack pack = OpenForRead(PackPath);
+			bool[] square = new bool[requests.Count];
+			for(int i = 0; i < requests.Count; i++)
+				square[i] = AlignRequest(requests[i], pack, lines[i].Start.Position, lines[i].End.Position, lines[i].Angle, front);
+			return square;
+		}
+
+		private static bool AlignRequest(AlignedFlatRequest request, GeneratedPack pack, Vector2D start, Vector2D end, double lineangle, bool front)
 		{
 			ImageData image = General.Map.Data.GetFlatImage(request.Flat);
 			int width = 64, height = 64;
-			GeneratedPack pack = OpenForRead(PackPath);
 			GeneratedEntry entry = pack == null ? null : pack.Manifest.Find(request.Flat);
 			if(entry != null && entry.Kind == GeneratedEntryKind.Flat) image = General.Map.Data.GetFlatImage(entry.Recipe.SourceName);
 			if(image != null && image.IsImageLoaded && image.Width > 0 && image.Height > 0) { width = image.Width; height = image.Height; }
