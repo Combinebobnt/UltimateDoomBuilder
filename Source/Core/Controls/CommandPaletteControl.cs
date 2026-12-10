@@ -356,7 +356,10 @@ namespace CodeImp.DoomBuilder.Controls
 				// We have to do the sorting on our own, because otherwise the groups will screw with the selection logic when pressing the up/down keys
 				foreach (Actions.Action a in usableactions.OrderBy(o => o.Title)) AddActionToList(a);
 				foreach (Actions.Action a in unusableactions.OrderBy(o => o.Title)) AddActionToList(a);
-				
+
+				// Mono lays out items only once the update ends, so row bounds read 0 before that
+				commandlist.EndUpdate();
+
 				// We want to show at most MAX_ITEMS items before having a scroll bar
 				int numitems = commandlist.Items.Count > MAX_ITEMS ? MAX_ITEMS : commandlist.Items.Count;
 
@@ -377,13 +380,12 @@ namespace CodeImp.DoomBuilder.Controls
 			}
 			else // No matching actions, hide line command list and tell the user that there are no matches
 			{
+				commandlist.EndUpdate();
 				commandlist.Visible = false;
 				noresults.Visible = true;
 
 				Height = noresults.Location.Y + noresults.Height + noresults.Margin.Left * 2;
 			}
-
-			commandlist.EndUpdate();
 		}
 
 		#endregion
