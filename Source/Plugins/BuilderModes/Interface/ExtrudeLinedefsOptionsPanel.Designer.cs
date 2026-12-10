@@ -93,6 +93,7 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 			this.distance.Name = "distance";
 			this.distance.Size = new System.Drawing.Size(56, 25);
 			this.distance.Text = "64";
+			this.distance.ToolTipText = "How far the new sectors reach out from the lines, in map units; a negative value extrudes the other way";
 			this.distance.Value = new decimal(new int[] {
             64,
             0,

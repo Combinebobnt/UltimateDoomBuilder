@@ -142,11 +142,17 @@ namespace CodeImp.DoomBuilder.Windows
 			buttonmacrorecord.Image = itemmacrorecord.Image;
 			buttonmacrorecord.Checked = recording;
 			buttonmacrorecord.Enabled = itemmacrorecord.Enabled;
-			buttonmacrorecord.ToolTipText = recording ? "Stop Recording" : "Record Macro";
+			buttonmacrorecord.ToolTipText = WithShortcut(recording ? "Stop Recording" : "Record Macro", "builder_macrorecord");
 			buttonmacrorun.Visible = General.Settings.ToolbarMacros && maploaded;
 			buttonmacrorun.Enabled = maploaded && !recording && !running;
 			Macro last = (macros != null) ? macros.LastMacro : null;
-			buttonmacrorun.ToolTipText = (last != null) ? "Run Last Macro (" + last.Name + ")" : "Run Last Macro";
+			string runtip = WithShortcut("Run Last Macro", "builder_macrorunlast");
+			buttonmacrorun.ToolTipText = (last != null) ? runtip + ": " + last.Name : runtip;
+		}
+
+		private static string WithShortcut(string text, string action)
+		{
+			return (General.Actions != null) ? General.Actions.WithShortcut(text, action) : text;
 		}
 
 		// Rebuilds a macro list between two anchors (or into an empty dropdown)

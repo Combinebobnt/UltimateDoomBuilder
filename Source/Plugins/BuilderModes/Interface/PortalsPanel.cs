@@ -172,18 +172,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private TreeNode LinkNode(PortalLink link, PortalMapData data)
 		{
 			int image = link.HasErrors ? IMAGE_ERROR : link.HasWarnings ? IMAGE_WARNING : IMAGE_OK;
-			// Classic modes select one element type, so a line-to-thing row selects its line and centers on both
-			bool mixed = link.Origin != null && link.Destination != null && link.Origin.Element.Type != link.Destination.Element.Type;
-			string tip = mixed ? "Click to select the line and center on both ends. Right-click an end to edit it."
-				: "Click to select both ends. Right-click an end to edit it.";
-			TreeNode node = new TreeNode(LinkText(link), image, image) { Tag = link, ToolTipText = tip };
+			TreeNode node = new TreeNode(LinkText(link), image, image) { Tag = link, ToolTipText = ClickTip(link) };
 
 			if(link.Origin != null) node.Nodes.Add(EndNode(link.Origin, data));
 			if(link.Destination != null) node.Nodes.Add(EndNode(link.Destination, data));
 			else if(link.Kind != PortalKind.PlaneHorizon && link.Kind != PortalKind.Copy && link.Kind != PortalKind.Ignored) node.Nodes.Add(new TreeNode("Missing end", IMAGE_ELEMENT, IMAGE_ELEMENT));
 			foreach(PortalEnd dependent in link.Dependents) node.Nodes.Add(EndNode(dependent, data));
 			if(link.Sectors.Count > 0 && link.Kind != PortalKind.LinePortal && link.Kind != PortalKind.QuickPortal && link.Kind != PortalKind.LinkedLineEE)
-				node.Nodes.Add(new TreeNode(SectorsText(link.Sectors), IMAGE_ELEMENT, IMAGE_ELEMENT) { Tag = new SectorList(link.Sectors), ToolTipText = "Click to select these sectors" });
+				node.Nodes.Add(new TreeNode(SectorsText(link.Sectors), IMAGE_ELEMENT, IMAGE_ELEMENT) { Tag = new SectorList(link.Sectors), ToolTipText = ClickTip(new SectorList(link.Sectors)) });
 			foreach(PortalIssue issue in link.Issues)
 			{
 				int issueimage = issue.Severity == PortalSeverity.Error ? IMAGE_ERROR : IMAGE_WARNING;
@@ -192,7 +188,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			return node;
 		}
 
-		private static TreeNode EndNode(PortalEnd end, PortalMapData data)
+		private TreeNode EndNode(PortalEnd end, PortalMapData data)
 		{
 			string text = end.Role + ": " + end.Element;
 			if(end.Element.Type == PortalElementType.Linedef && end.Element.Index < data.Lines.Count)
@@ -205,7 +201,53 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				PortalThing t = data.Things[end.Element.Index];
 				if(t.Sector >= 0) text += " (sector " + t.Sector + ")";
 			}
-			return new TreeNode(text, IMAGE_ELEMENT, IMAGE_ELEMENT) { Tag = end, ToolTipText = "Click to select. Right-click to edit." };
+			return new TreeNode(text, IMAGE_ELEMENT, IMAGE_ELEMENT) { Tag = end, ToolTipText = ClickTip(end) };
+		}
+
+		// Follows the Select and Center on click options, which tree_NodeMouseClick applies
+		private string ClickTip(object tag)
+		{
+			PortalLink link = tag as PortalLink;
+			string select = null, center = null;
+			if(link != null)
+			{
+				// Classic modes select one element type, so a mixed row selects only its origin's type
+				bool mixed = link.Origin != null && link.Destination != null && link.Origin.Element.Type != link.Destination.Element.Type;
+				select = mixed ? "select the " + ElementTypeName(link.Origin.Element.Type) : "select both ends";
+				center = "center on both ends";
+			}
+			else if(tag is PortalEnd)
+			{
+				select = "select it";
+				center = "center on it";
+			}
+			else if(tag is SectorList)
+			{
+				select = "select these sectors";
+				center = "center on them";
+			}
+
+			List<string> parts = new List<string>();
+			if(selectonclick.Checked && select != null) parts.Add(select);
+			if(centeronclick.Checked && center != null) parts.Add(center);
+			string tip = (parts.Count > 0) ? "Click to " + string.Join(" and ", parts) + "." : "";
+			if(link != null) tip += " Right-click an end to edit it.";
+			else if(tag is PortalEnd) tip += " Right-click to edit it.";
+			return tip.Trim();
+		}
+
+		private static string ElementTypeName(PortalElementType type)
+		{
+			return type == PortalElementType.Linedef ? "line" : type == PortalElementType.Thing ? "thing" : "sector";
+		}
+
+		private void RefreshClickTips(TreeNodeCollection nodes)
+		{
+			foreach(TreeNode node in nodes)
+			{
+				if(node.Tag is PortalLink || node.Tag is PortalEnd || node.Tag is SectorList) node.ToolTipText = ClickTip(node.Tag);
+				RefreshClickTips(node.Nodes);
+			}
 		}
 
 		// Only kind and link rows have a key; the first visible row is restored only when it is one of them
@@ -520,6 +562,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(loading) return;
 			General.Settings.WritePluginSetting("portalsselectonclick", selectonclick.Checked);
 			General.Settings.WritePluginSetting("portalscenteronclick", centeronclick.Checked);
+			RefreshClickTips(tree.Nodes);
 		}
 
 		private void create_Click(object sender, EventArgs e)

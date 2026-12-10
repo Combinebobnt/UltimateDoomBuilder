@@ -25,6 +25,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private readonly Button regeneratebutton;
 		private readonly Button folderbutton;
 		private readonly Button editbutton;
+		private readonly ToolTip tips = new ToolTip();
 		internal string EditDefinition { get; private set; }
 		private GeneratedPack pack;
 		private List<GeneratedEntryStatus> statuses = new List<GeneratedEntryStatus>();
@@ -81,12 +82,22 @@ namespace CodeImp.DoomBuilder.Windows
 			};
 
 			Controls.AddRange(new Control[] { packlabel, list, messagelabel, removebutton, regeneratebutton, folderbutton, editbutton, close });
+			tips.SetToolTip(removebutton, "Remove the textures nothing uses from the pack, after a confirmation. Their names are never reused.");
+			tips.SetToolTip(regeneratebutton, "Rebuild the stale textures from their sources. Light-baked ones need Bake Light into Textures instead.");
+			tips.SetToolTip(folderbutton, "Show the generated pack in the file manager");
+			tips.SetToolTip(editbutton, "Open the selected layered texture in the composite texture editor");
 			RefreshList();
 		}
 
 		#endregion
 
 		#region ================== Methods
+
+		protected override void Dispose(bool disposing)
+		{
+			if(disposing) tips.Dispose();
+			base.Dispose(disposing);
+		}
 
 		private GeneratedEntry SelectedComposite
 		{

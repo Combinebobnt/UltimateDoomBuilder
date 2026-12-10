@@ -29,10 +29,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private void InitializeComponent()
 		{
 			this.toolStrip1 = new System.Windows.Forms.ToolStrip();
-			this.toolplace = new System.Windows.Forms.ToolStripButton();
-			this.toolbrush = new System.Windows.Forms.ToolStripButton();
-			this.toolline = new System.Windows.Forms.ToolStripButton();
-			this.toolshape = new System.Windows.Forms.ToolStripButton();
+			this.toolplace = new CodeImp.DoomBuilder.Controls.ToolStripActionButton();
+			this.toolbrush = new CodeImp.DoomBuilder.Controls.ToolStripActionButton();
+			this.toolline = new CodeImp.DoomBuilder.Controls.ToolStripActionButton();
+			this.toolshape = new CodeImp.DoomBuilder.Controls.ToolStripActionButton();
 			this.toolStripSeparator1 = new System.Windows.Forms.ToolStripSeparator();
 			this.typebutton = new System.Windows.Forms.ToolStripButton();
 			this.pickbutton = new System.Windows.Forms.ToolStripButton();
@@ -44,8 +44,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.toolStripSeparator3 = new System.Windows.Forms.ToolStripSeparator();
 			this.radiuslabel = new System.Windows.Forms.ToolStripLabel();
 			this.radius = new CodeImp.DoomBuilder.Controls.ToolStripNumericUpDown();
-			this.brushsmaller = new System.Windows.Forms.ToolStripButton();
-			this.brushbigger = new System.Windows.Forms.ToolStripButton();
+			this.brushsmaller = new CodeImp.DoomBuilder.Controls.ToolStripActionButton();
+			this.brushbigger = new CodeImp.DoomBuilder.Controls.ToolStripActionButton();
 			this.spacinglabel = new System.Windows.Forms.ToolStripLabel();
 			this.spacing = new CodeImp.DoomBuilder.Controls.ToolStripNumericUpDown();
 			this.densitylabel = new System.Windows.Forms.ToolStripLabel();
@@ -96,6 +96,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.toolplace.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
 			this.toolplace.Name = "toolplace";
 			this.toolplace.Size = new System.Drawing.Size(23, 22);
+			this.toolplace.Tag = "placethingstool_place";
 			this.toolplace.Text = "&Place";
 			this.toolplace.ToolTipText = "Place: one thing per click";
 			this.toolplace.Click += new System.EventHandler(this.tool_Click);
@@ -105,6 +106,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.toolbrush.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
 			this.toolbrush.Name = "toolbrush";
 			this.toolbrush.Size = new System.Drawing.Size(23, 22);
+			this.toolbrush.Tag = "placethingstool_brush";
 			this.toolbrush.Text = "&Brush";
 			this.toolbrush.ToolTipText = "Brush: scatter things over an area in one drag";
 			this.toolbrush.Click += new System.EventHandler(this.tool_Click);
@@ -114,6 +116,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.toolline.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
 			this.toolline.Name = "toolline";
 			this.toolline.Size = new System.Drawing.Size(23, 22);
+			this.toolline.Tag = "placethingstool_line";
 			this.toolline.Text = "&Line";
 			this.toolline.ToolTipText = "Line: a row of things from where the drag starts to where it ends";
 			this.toolline.Click += new System.EventHandler(this.tool_Click);
@@ -123,6 +126,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.toolshape.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
 			this.toolshape.Name = "toolshape";
 			this.toolshape.Size = new System.Drawing.Size(23, 22);
+			this.toolshape.Tag = "placethingstool_shape";
 			this.toolshape.Text = "&Shape";
 			this.toolshape.ToolTipText = "Shape: things on the outline of a dragged shape, or filling it";
 			this.toolshape.Click += new System.EventHandler(this.tool_Click);
@@ -174,7 +178,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.anglemode.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
 			this.anglemode.Name = "anglemode";
 			this.anglemode.Size = new System.Drawing.Size(164, 25);
-			this.anglemode.ToolTipText = "&Angle";
+			this.anglemode.ToolTipText = "Which way each placed thing faces: the preview's angle, random, toward or away from the 2D cursor, or toward or away from the brush or shape centre";
 			this.anglemode.SelectedIndexChanged += new System.EventHandler(this.ValueChanged);
 			//
 			// freeplacement
@@ -228,6 +232,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.brushsmaller.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
 			this.brushsmaller.Name = "brushsmaller";
 			this.brushsmaller.Size = new System.Drawing.Size(23, 22);
+			this.brushsmaller.Tag = "placethingsbrushsmaller";
 			this.brushsmaller.Text = "Brush &Smaller";
 			this.brushsmaller.ToolTipText = "Brush smaller";
 			this.brushsmaller.Click += new System.EventHandler(this.brushsmaller_Click);
@@ -237,6 +242,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.brushbigger.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
 			this.brushbigger.Name = "brushbigger";
 			this.brushbigger.Size = new System.Drawing.Size(23, 22);
+			this.brushbigger.Tag = "placethingsbrushbigger";
 			this.brushbigger.Text = "Brush B&igger";
 			this.brushbigger.ToolTipText = "Brush bigger";
 			this.brushbigger.Click += new System.EventHandler(this.brushbigger_Click);
@@ -319,7 +325,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.shapekind.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
 			this.shapekind.Name = "shapekind";
 			this.shapekind.Size = new System.Drawing.Size(110, 25);
-			this.shapekind.ToolTipText = "Shape &Kind";
+			this.shapekind.ToolTipText = "The outline the Shape tool places things on, or fills";
 			this.shapekind.SelectedIndexChanged += new System.EventHandler(this.ValueChanged);
 			//
 			// filled
@@ -349,10 +355,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		#endregion
 
 		private System.Windows.Forms.ToolStrip toolStrip1;
-		private System.Windows.Forms.ToolStripButton toolplace;
-		private System.Windows.Forms.ToolStripButton toolbrush;
-		private System.Windows.Forms.ToolStripButton toolline;
-		private System.Windows.Forms.ToolStripButton toolshape;
+		private CodeImp.DoomBuilder.Controls.ToolStripActionButton toolplace;
+		private CodeImp.DoomBuilder.Controls.ToolStripActionButton toolbrush;
+		private CodeImp.DoomBuilder.Controls.ToolStripActionButton toolline;
+		private CodeImp.DoomBuilder.Controls.ToolStripActionButton toolshape;
 		private System.Windows.Forms.ToolStripSeparator toolStripSeparator1;
 		private System.Windows.Forms.ToolStripButton typebutton;
 		private System.Windows.Forms.ToolStripButton pickbutton;
@@ -364,8 +370,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private System.Windows.Forms.ToolStripSeparator toolStripSeparator3;
 		private System.Windows.Forms.ToolStripLabel radiuslabel;
 		private CodeImp.DoomBuilder.Controls.ToolStripNumericUpDown radius;
-		private System.Windows.Forms.ToolStripButton brushsmaller;
-		private System.Windows.Forms.ToolStripButton brushbigger;
+		private CodeImp.DoomBuilder.Controls.ToolStripActionButton brushsmaller;
+		private CodeImp.DoomBuilder.Controls.ToolStripActionButton brushbigger;
 		private System.Windows.Forms.ToolStripLabel spacinglabel;
 		private CodeImp.DoomBuilder.Controls.ToolStripNumericUpDown spacing;
 		private System.Windows.Forms.ToolStripLabel densitylabel;

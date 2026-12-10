@@ -508,12 +508,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		// A top-level menu mirroring an options panel's buttons; the panel adds and removes it with its buttons
 		internal static ToolStripMenuItem CreatePanelMenu(string title, params ToolStripItem[] buttons)
 		{
-			return CreatePanelMenu(title, new ToolStripButton[0], buttons);
+			return CreatePanelMenu(title, new ToolStripButton[0], new Dictionary<ToolStripItem, string>(), buttons);
 		}
 
 		// As above; radio buttons become checked items whose click only selects, a combo box becomes
-		// a submenu of checked items titled by its tooltip, and a dropdown button a copy of its dropdown
-		internal static ToolStripMenuItem CreatePanelMenu(string title, ICollection<ToolStripButton> radio, params ToolStripItem[] buttons)
+		// a submenu of checked items titled from menutitles (else its tooltip), and a dropdown button a copy of its dropdown
+		internal static ToolStripMenuItem CreatePanelMenu(string title, ICollection<ToolStripButton> radio, IDictionary<ToolStripItem, string> menutitles, params ToolStripItem[] buttons)
 		{
 			ToolStripMenuItem menu = new ToolStripMenuItem(title);
 			foreach(ToolStripItem b in buttons)
@@ -526,7 +526,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 				if(b is ToolStripComboBox)
 				{
-					menu.DropDownItems.Add(ComboSubmenu((ToolStripComboBox)b));
+					string combotitle;
+					menutitles.TryGetValue(b, out combotitle);
+					menu.DropDownItems.Add(ComboSubmenu((ToolStripComboBox)b, combotitle));
 					continue;
 				}
 
@@ -566,9 +568,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			return menu;
 		}
 
-		private static ToolStripMenuItem ComboSubmenu(ToolStripComboBox combo)
+		private static ToolStripMenuItem ComboSubmenu(ToolStripComboBox combo, string title)
 		{
-			ToolStripMenuItem submenu = new ToolStripMenuItem(combo.ToolTipText) { Enabled = combo.Enabled };
+			ToolStripMenuItem submenu = new ToolStripMenuItem(string.IsNullOrEmpty(title) ? combo.ToolTipText : title) { Enabled = combo.Enabled };
 			submenu.DropDownItems.Add(new ToolStripSeparator()); // Lets the submenu open before it is filled
 			combo.EnabledChanged += delegate { submenu.Enabled = combo.Enabled; };
 			submenu.DropDownOpening += delegate

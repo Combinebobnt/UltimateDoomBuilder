@@ -30,7 +30,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			header.Controls.Add(state);
 			header.Controls.Add(clear);
 			var tooltip = new System.Windows.Forms.ToolTip(components);
-			tooltip.SetToolTip(view, "Click to set the brush and apply to the selection only. Right-click a flat for ceilings. In Visual mode (cursor unlocked) a click applies to the selection or the highlighted surface. Alt-right-click toggles a pin without applying; Shift-right-click opens pin/recent actions. Namespace mixing stays fixed until the map is reopened.");
+			view.HintText = "Click to set the brush and apply to the selection only. Right-click a flat for ceilings. In Visual mode (cursor unlocked) a click applies to the selection or the highlighted surface. Alt-right-click toggles a pin without applying; Shift-right-click opens pin/recent actions. Namespace mixing stays fixed until the map is reopened.";
 			tooltip.SetToolTip(clear, "Clear this map session's recent textures and flats");
 			AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
 			AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;

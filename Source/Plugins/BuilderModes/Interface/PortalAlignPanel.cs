@@ -17,6 +17,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private readonly Button cancel;
 		private readonly Button makeexact;
 		private readonly Button reset;
+		private readonly Label exactnote;
 		private readonly ToolTip tooltip;
 		private bool updating;
 
@@ -46,14 +47,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			offset = new Label { AutoSize = false, Dock = DockStyle.Top, Height = 22, Padding = new Padding(3) };
 
 			FlowLayoutPanel buttons = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
-			accept = MakeButton(buttons, "Accept", "Apply the move as one undo step (Enter)", delegate { Raise(AcceptClicked); });
-			cancel = MakeButton(buttons, "Cancel", "Leave without changing the map (Escape)", delegate { Raise(CancelClicked); });
+			accept = MakeButton(buttons, "Accept", WithShortcut("Apply the move as one undo step", "builder_acceptmode"), delegate { Raise(AcceptClicked); });
+			cancel = MakeButton(buttons, "Cancel", WithShortcut("Leave without changing the map", "builder_cancelmode"), delegate { Raise(CancelClicked); });
 			reset = MakeButton(buttons, "Reset", "Put the handle back where it started", delegate { Raise(ResetClicked); });
 			makeexact = MakeButton(buttons, "Make Exact", "Move the exit line's vertices so the linked pair is exactly reversed and equally long", delegate { Raise(MakeExactClicked); });
+
+			// WinForms shows no tooltip on a disabled button, so the refusal is spelled out under the buttons
+			exactnote = new Label { AutoSize = false, Dock = DockStyle.Top, Padding = new Padding(3), Visible = false };
 
 			results = new ListBox { Dock = DockStyle.Fill, HorizontalScrollbar = true, IntegralHeight = false, SelectionMode = SelectionMode.None };
 
 			Controls.Add(results);
+			Controls.Add(exactnote);
 			Controls.Add(buttons);
 			Controls.Add(offset);
 			Controls.Add(numbers);
@@ -68,7 +73,30 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			dx.Enabled = dy.Enabled = candrag;
 			reset.Enabled = candrag;
 			makeexact.Enabled = canexact;
-			if(!canexact && !string.IsNullOrEmpty(exactreason)) tooltip.SetToolTip(makeexact, exactreason);
+			bool refused = !canexact && !string.IsNullOrEmpty(exactreason);
+			if(refused) tooltip.SetToolTip(makeexact, exactreason);
+			exactnote.Text = refused ? "Make Exact unavailable: " + exactreason : "";
+			exactnote.Visible = refused;
+			FitNote();
+		}
+
+		// The note wraps, so its height follows the panel width
+		private void FitNote()
+		{
+			if(!exactnote.Visible) return;
+			int width = Math.Max(1, ClientSize.Width - exactnote.Padding.Horizontal);
+			exactnote.Height = TextRenderer.MeasureText(exactnote.Text, exactnote.Font, new System.Drawing.Size(width, int.MaxValue), TextFormatFlags.WordBreak).Height + exactnote.Padding.Vertical;
+		}
+
+		protected override void OnResize(EventArgs e)
+		{
+			base.OnResize(e);
+			if(exactnote != null) FitNote();
+		}
+
+		private static string WithShortcut(string text, string action)
+		{
+			return (General.Actions != null) ? General.Actions.WithShortcut(text, action) : text;
 		}
 
 		public void SetDelta(Vector2D delta)

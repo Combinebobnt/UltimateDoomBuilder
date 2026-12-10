@@ -31,6 +31,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private readonly ProgressBar progress;
 		private readonly TextBox output;
 		private readonly LightmapBakeRunner runner = new LightmapBakeRunner();
+		private readonly ToolTip tips = new ToolTip();
 		private readonly HashSet<int> selectedsectors, selectedlines;
 
 		private string packpath;
@@ -140,6 +141,16 @@ namespace CodeImp.DoomBuilder.Windows
 			runner.Finished += BakerFinished;
 
 			bakerbutton.Click += (s, e) => BrowseBaker();
+			tips.SetToolTip(bake, "Runs the baker on the chosen surfaces and lists what would change. The map is untouched until Apply.");
+			tips.SetToolTip(apply, "Writes the light patches to the pack and retextures the baked surfaces, as one undo step");
+			tips.SetToolTip(bakerbutton, "Choose the ZDRay executable, the same one Bake Lightmaps uses");
+			string curvetip = "Which renderer's sector light the baked textures reproduce: Zandronum's OpenGL renderer or its software renderer";
+			tips.SetToolTip(curvelabel, curvetip);
+			tips.SetToolTip(curve, curvetip);
+			string qualitytip = "As in Bake Lightmaps uses the map's lightmap quality settings; Quick bakes at Draft quality with a capped texture size";
+			tips.SetToolTip(qualitylabel, qualitytip);
+			tips.SetToolTip(qualitybox, qualitytip);
+			tips.SetToolTip(packbutton, "Choose the pack the light textures are written to");
 			UpdateAvailability();
 		}
 
@@ -482,6 +493,7 @@ namespace CodeImp.DoomBuilder.Windows
 				if(runner.Running) runner.CancelAndWait();
 				runner.Dispose();
 				if(cancel != null) { cancel.Cancel(); cancel.Dispose(); }
+				tips.Dispose();
 			}
 			base.Dispose(disposing);
 		}

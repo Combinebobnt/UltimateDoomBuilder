@@ -86,6 +86,9 @@ namespace CodeImp.DoomBuilder.Controls
 			}
 		}
 
+		// The list fills the view, so its tooltip is the one that shows
+		public string HintText { get { return tooltip.GetToolTip(list); } set { tooltip.SetToolTip(list, value); } }
+
 		public TextureHistoryView()
 		{
 			list = new ImageSelectorPanel() { Dock = DockStyle.Fill, HideSelection = true, TakeFocusOnClick = false, Title = null };

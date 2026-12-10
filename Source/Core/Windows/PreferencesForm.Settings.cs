@@ -331,11 +331,12 @@ namespace CodeImp.DoomBuilder.Windows
 			loadedsensy = visualmousesensy.Value;
 			visualframechain = new CheckBox { Text = "Frame pacing", AutoSize = true, Location = new Point(16, 78), Checked = General.Settings.VisualFrameChain };
 			visualminframetime = MakeNumber(150, 104, 1, FrameChain.MAX_MIN_FRAME_MS, General.Settings.VisualMinFrameTime);
+			Label minframetimelabel = MakeLabel("Minimum frame time:", 16, 106, false);
 			visual.Controls.AddRange(new Control[] {
 				MakeLabel("Horizontal look speed:", 16, 22, false), visualmousesensx, MakeLabel("x Mouse speed", 216, 22, true),
 				MakeLabel("Vertical look speed:", 16, 48, false), visualmousesensy, MakeLabel("x Mouse speed", 216, 48, true),
 				visualframechain, MakeLabel("(after restart)", 216, 80, true),
-				MakeLabel("Minimum frame time:", 16, 106, false), visualminframetime, MakeLabel("ms", 216, 106, true) });
+				minframetimelabel, visualminframetime, MakeLabel("ms", 216, 106, true) });
 			toolTip1.SetToolTip(visualmousesensx, "Multiplies the Mouse speed setting for horizontal mouse look (default 40)");
 			toolTip1.SetToolTip(visualmousesensy, "Multiplies the Mouse speed setting for vertical mouse look (default 40)");
 			toolTip1.SetToolTip(visualminframetime, "Shortest time between Visual Mode frames when frame pacing is on");
@@ -347,6 +348,10 @@ namespace CodeImp.DoomBuilder.Windows
 				const string tip = "Only used by the Linux build.";
 				toolTip1.SetToolTip(nativefiledialogs, tip);
 				toolTip1.SetToolTip(visualframechain, tip);
+				toolTip1.SetToolTip(minframetimelabel, tip);
+				// Windows shows no tooltip on a disabled checkbox, so the reason goes in its text
+				nativefiledialogs.Text = "Desktop file chooser (Linux only)";
+				visualframechain.Text = "Frame pacing (Linux only)";
 			}
 
 			tabadvanced.Controls.AddRange(new Control[] { options, visual });

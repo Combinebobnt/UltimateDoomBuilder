@@ -36,6 +36,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 	{
 		#region ================== Constants
 
+		private const string SET_KEY_TIP = "Which argument, flag, texture part or UDMF field to set";
+		private const string SET_VALUE_TIP = "The new value. A number list such as 3001,3004-3006 picks one per object.";
+
 		#endregion
 
 		#region ================== Variables
@@ -141,9 +144,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			tooltip.SetToolTip(usagesbutton, "List what points at the ticked rows' tags and TIDs. References in script text aren't seen.");
 			tooltip.SetToolTip(backbutton, "Return to the list before Show usages");
 			tooltip.SetToolTip(setsubject, "What to set on the ticked rows");
-			tooltip.SetToolTip(setkey, "Which argument, flag, texture part or UDMF field to set");
+			tooltip.SetToolTip(setkey, SET_KEY_TIP);
 			tooltip.SetToolTip(setbrowse, "Browse for the value: thing type, action, effect, texture or flat");
-			tooltip.SetToolTip(setvalue, "The new value. A number list such as 3001,3004-3006 picks one per object.");
+			tooltip.SetToolTip(setvalue, SET_VALUE_TIP);
 		}
 
 		#endregion
@@ -1175,6 +1178,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(setter != null && setter.Error != null) tip = setter.Error;
 			else if(setter != null && setter.IsTagSet) tip += ". Offers to retarget whatever points at the old value.";
 			tooltip.SetToolTip(setbutton, tip);
+
+			// A disabled Set button shows no tooltip on Windows, so the fields it reads carry the error too
+			bool error = (setter != null && setter.Error != null);
+			tooltip.SetToolTip(setkey, error ? setter.Error : SET_KEY_TIP);
+			tooltip.SetToolTip(setvalue, error ? setter.Error : SET_VALUE_TIP);
 		}
 
 		#endregion

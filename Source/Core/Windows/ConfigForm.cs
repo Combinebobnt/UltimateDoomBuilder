@@ -371,10 +371,12 @@ namespace CodeImp.DoomBuilder.Windows
 			bool scriptbuild = false;
 			foreach(MapLumpInfo info in gameconfig.MapLumps.Values) if(info.ScriptBuild) { scriptbuild = true; break; }
 			defaultscriptcompiler.Enabled = scriptbuild;
-			defaultscriptcompilerlabel.Enabled = scriptbuild;
-			scriptcompilertooltip.SetToolTip(defaultscriptcompiler, scriptbuild
+			string compilertip = scriptbuild
 				? "Script compiler preselected in Map Options for new maps of this game.\nMaps whose Map Options were already confirmed keep the compiler stored in them."
-				: "This game configuration has no compiled script lump.");
+				: "This game configuration has no compiled script lump.";
+			scriptcompilertooltip.SetToolTip(defaultscriptcompiler, compilertip);
+			// The label stays enabled so it can show the reason, which a disabled combo can't on Windows
+			scriptcompilertooltip.SetToolTip(defaultscriptcompilerlabel, compilertip);
 		}
 
 		// "Add..." right of the default script compiler combo; enabled with the combo

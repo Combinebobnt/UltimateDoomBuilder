@@ -57,7 +57,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			shapekind.SelectedIndex = 0;
 
 			// Built before the mode sets the type text, so the menu keeps "Type..."
-			menu = MenusForm.CreatePanelMenu("&Place", toolbuttons, toolplace, toolbrush, toolline, toolshape, toolStripSeparator1,
+			Dictionary<ToolStripItem, string> menutitles = new Dictionary<ToolStripItem, string> { { anglemode, "&Angle" }, { shapekind, "Shape &Kind" } };
+			menu = MenusForm.CreatePanelMenu("&Place", toolbuttons, menutitles, toolplace, toolbrush, toolline, toolshape, toolStripSeparator1,
 											 typebutton, pickbutton, mixbutton, toolStripSeparator2, anglemode, freeplacement,
 											 toolStripSeparator3, brushsmaller, brushbigger, toolStripSeparator4, shapekind, filled);
 			SetTool(PlaceThingsTool.Place, false);

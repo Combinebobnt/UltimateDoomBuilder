@@ -418,6 +418,14 @@ namespace CodeImp.DoomBuilder.Actions
             return actions[fullname];
         }
 
+        // This appends the action's shortcut key to a tooltip text, when it has one
+        public string WithShortcut(string text, string action)
+        {
+            if(!actions.ContainsKey(action) || actions[action].ShortcutKey == 0) return text;
+            string key = Action.GetShortcutKeyDesc(actions[action].ShortcutKey);
+            return string.IsNullOrEmpty(key) ? text : text + " (" + key + ")";
+        }
+
         // This saves the control settings
         internal void SaveSettings()
         {
