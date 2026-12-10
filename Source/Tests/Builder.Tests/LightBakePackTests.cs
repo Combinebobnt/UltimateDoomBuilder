@@ -454,7 +454,10 @@ namespace Builder.Tests
 			floor.Mapping = LightBakeFields.PlaneMapping(west, false);
 			LightBakeRecord wall = Record(Map01, LightBakeSurface.Upper, LightBakeGeometry.Wall(upper, LightBakeSurface.Upper, rules.SkyFlat));
 			wall.Mapping = LightBakeFields.WallMapping(upper, LightBakeSurface.Upper, rules);
-			GeneratedEntry flat = Lit("LB000001", "LP000001", records: new[] { floor, Record(Map02, LightBakeSurface.Floor, "elsewhere") });
+			// Map02's record of the same floor has another mapping: only the open map's own records count
+			LightBakeRecord other = Record(Map02, LightBakeSurface.Floor, floor.Geometry);
+			other.Mapping = "elsewhere";
+			GeneratedEntry flat = Lit("LB000001", "LP000001", records: new[] { floor, other });
 			GeneratedEntry tex = Lit("LB000002", "LP000002", records: new[] { wall });
 			string reason = null!;
 			Func<GeneratedEntry, string?, string?, GeneratedEntryState> state = (entry, hash, refusal) =>
@@ -471,6 +474,7 @@ namespace Builder.Tests
 			Assert.Equal(GeneratedEntryState.Stale, state(flat, HashB, null));
 			Assert.Contains("FLOOR0_1 changed", reason);
 			Assert.Equal(GeneratedEntryState.SourceMissing, state(flat, null, LightBakeBases.Missing));
+			Assert.Equal(GeneratedEntryState.SourceMissing, state(flat, null, null));
 			Assert.Equal(GeneratedEntryState.Stale, state(flat, null, LightBakeBases.Scaled));
 			Assert.Contains(LightBakeBases.Scaled, reason);
 

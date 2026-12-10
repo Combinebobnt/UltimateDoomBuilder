@@ -531,11 +531,34 @@ namespace Builder.Tests
 			Assert.Empty(lines);
 
 			var options = new LightTextureBakeOptions { SelectionOnly = true, Floors = false, Ceilings = false };
-			LightTextureBakePlan plan = LightTextureBakeSession.Plan(r.Map, r.Source, new GeneratedManifest(), new GeneratedUser("/maps/m.wad", "MAP01"),
-				LightTextureBakeSession.Scope(options, sectors, lines), r.Resolve, r.Rules);
+			GeneratedManifest manifest = new GeneratedManifest();
+			GeneratedUser user = new GeneratedUser("/maps/m.wad", "MAP01");
+			LightBakeScope scope = LightTextureBakeSession.Scope(options, sectors, lines);
+			LightTextureBakePlan plan = LightTextureBakeSession.Plan(r.Map, r.Source, manifest, user, scope, r.Resolve, r.Rules);
 			Assert.All(plan.Groups, g => Assert.Equal(r.A.Index, g.Sidedef!.Sector.Index));
 			Assert.Contains(plan.Groups, g => g.Refusal == null && g.Parts.Count > 0);
 			Assert.DoesNotContain(plan.Groups, g => g.Refusal == LightTexturePlanner.TooLarge || g.Refusal == LightTexturePlanner.NoSize);
+
+			// Records written from the copy match the real walls, so the manager sees them current until one is rescaled
+			LightTextureBakeSession.Bake(plan, Linear, System.Threading.CancellationToken.None, null);
+			GeneratedPack pack = GeneratedPack.Open(Path.Combine(Path.GetTempPath(), "udb-wallstale-" + Guid.NewGuid().ToString("N") + ".wad"));
+			LightBakeWrite w = LightBakeWriter.Prepare(pack, manifest, r.Map, plan.Planned, plan.Baked, user, "bake", "linear", r.Rules, n => false);
+			LightBakeWriter.Apply(w, r.Map, manifest, user, r.Rules.SkyFlat, scope);
+			List<string> lit = manifest.Entries.Where(e => e.Light != null).Select(e => e.Name).ToList();
+			Assert.NotEmpty(lit);
+			Func<string, string> state = name =>
+			{
+				GeneratedEntry e = manifest.Find(name);
+				Dictionary<string, List<LightBakeShown>> shown = LightBakeGeometry.Shown(r.Map, lit, r.Rules.SkyFlat, r.Rules);
+				Assert.True(shown.ContainsKey(name));
+				string why;
+				return GeneratedTexturesBookkeeping.LightStaleness(e, e.Light.BaseHash, null!, shown[name], user, out why) + ":" + why;
+			};
+			Assert.All(lit, name => Assert.Equal("Current:", state(name)));
+			var baked = r.Map.Sidedefs.SelectMany(sd => new[] { (sd, tier: "top", name: sd.HighTexture), (sd, tier: "mid", name: sd.MiddleTexture), (sd, tier: "bottom", name: sd.LowTexture) })
+				.First(t => lit.Contains(t.name));
+			baked.sd.Fields.Add("scaley_" + baked.tier, new UniValue(CodeImp.DoomBuilder.Types.UniversalType.Float, 2.0));
+			Assert.Equal("Stale:1 surface(s) realigned", state(baked.name));
 		}
 
 		private static void Transfer(Rooms r, int action)

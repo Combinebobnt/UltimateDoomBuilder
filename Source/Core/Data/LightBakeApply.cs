@@ -83,7 +83,8 @@ namespace CodeImp.DoomBuilder.Data
 		{
 			string tier = part == LightBakeSurface.Upper ? "top" : part == LightBakeSurface.Lower ? "bottom" : "mid";
 			return "offset " + sd.OffsetX + "," + sd.OffsetY + " " + tier + " " + N(LightTexturePlanner.Number(sd.Fields, "offsetx_" + tier, 0)) + ","
-				+ N(LightTexturePlanner.Number(sd.Fields, "offsety_" + tier, 0)) + " peg " + (sd.Line.IsFlagSet(rules.UpperUnpeggedFlag) ? "u" : "")
+				+ N(LightTexturePlanner.Number(sd.Fields, "offsety_" + tier, 0)) + " scale " + N(LightTexturePlanner.Number(sd.Fields, "scalex_" + tier, 1)) + ","
+				+ N(LightTexturePlanner.Number(sd.Fields, "scaley_" + tier, 1)) + " peg " + (sd.Line.IsFlagSet(rules.UpperUnpeggedFlag) ? "u" : "")
 				+ (sd.Line.IsFlagSet(rules.LowerUnpeggedFlag) ? "l" : "");
 		}
 	}

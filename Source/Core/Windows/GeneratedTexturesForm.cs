@@ -192,8 +192,8 @@ namespace CodeImp.DoomBuilder.Windows
 		internal static string LightStaleMessage(ICollection<string> names)
 		{
 			return "Regenerate Stale skips " + names.Count + " light-baked texture(s): " + string.Join(", ", names) + "." + Environment.NewLine + Environment.NewLine
-				+ "Run Tools > Bake Light into Textures again on their surfaces. A surface whose geometry changed has no matching record, so the bake "
-				+ "and Restore Baked Textures list it instead: give it its base texture (the Source column) by hand first.";
+				+ "Run Tools > Bake Light into Textures again on their surfaces. A reshaped surface has no matching record, so the bake skips it "
+				+ "and Restore Baked Textures lists it instead: give it its base texture (the Source column) by hand first.";
 		}
 
 		private void OpenFolder(object sender, EventArgs e)

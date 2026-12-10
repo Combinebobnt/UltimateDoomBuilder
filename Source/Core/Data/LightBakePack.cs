@@ -259,7 +259,7 @@ namespace CodeImp.DoomBuilder.Data
 			if(image == null || image is UnknownImage || image == data.UnknownImage || image == data.WhiteTexture) return f;
 			f.Found = true;
 			// A flat's scale is set only when it loads, and a resource reload unloads it. Callers are on the UI thread.
-			if(!image.IsImageLoaded) image.LoadImageNow(false);
+			if(!image.IsImageLoaded) image.LoadImageNow();
 			f.Animated = data.IsAnimated(image);
 			f.ScaleX = image.Scale.x;
 			f.ScaleY = image.Scale.y;

@@ -214,9 +214,8 @@ namespace CodeImp.DoomBuilder.Data
 			return GeneratedEntryState.Current;
 		}
 
-		// A light-baked entry: basehash is its base's current pixel hash, or null with baserefusal when the base can't be
-		// one now. shown: the open map's surfaces showing it, with mappings. A surface is stale when no record of user
-		// has its geometry, or the record's mapping differs. Other maps' records can't be checked from the open map.
+		// basehash: the base's pixel hash now, or null with baserefusal. Only the open map's shown surfaces are checked:
+		// stale with no record of user for their geometry, or a record whose mapping differs.
 		internal static GeneratedEntryState LightStaleness(GeneratedEntry entry, string basehash, string baserefusal,
 			ICollection<LightBakeShown> shown, GeneratedUser user, out string reason)
 		{
@@ -236,7 +235,7 @@ namespace CodeImp.DoomBuilder.Data
 			int moved = 0, realigned = 0;
 			foreach(LightBakeShown s in shown ?? new LightBakeShown[0])
 			{
-				LightBakeRecord record = light.Records.LastOrDefault(r => r.User.Equals(user) && r.Surface == s.Surface && r.Geometry == s.Geometry);
+				LightBakeRecord record = LightBakeRestore.Find(entry, user, s.Surface, s.Geometry);
 				if(record == null) moved++;
 				else if(s.Mapping != null && record.Mapping != s.Mapping) realigned++;
 			}
