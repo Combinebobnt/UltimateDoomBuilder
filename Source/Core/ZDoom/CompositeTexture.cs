@@ -10,9 +10,13 @@ using CodeImp.DoomBuilder.Data;
 
 namespace CodeImp.DoomBuilder.ZDoom
 {
+	public enum CompositeLayerSource { Automatic, Patch, Wall, Flat }
+
 	public sealed class CompositeLayer
 	{
 		public string Name { get; set; }
+		[Description("Which resource to use if a patch, wall, and flat share this name. Classic output only.")]
+		public CompositeLayerSource Source { get; set; }
 		public int X { get; set; }
 		public int Y { get; set; }
 		[Description("Omit this layer from the preview and saved definition.")]
@@ -61,6 +65,11 @@ namespace CodeImp.DoomBuilder.ZDoom
 
 		public string Write()
 		{
+			return Write(false);
+		}
+
+		internal string Write(bool classic)
+		{
 			if(Width <= 0 || Height <= 0) throw new InvalidOperationException("Width and height must be positive.");
 			if(!HasPortableScales) throw new InvalidOperationException("Generated pack scales must fit signed 16.16 fixed point for ZDoom-family ports. Use zero for the default scale.");
 			string type;
@@ -73,15 +82,17 @@ namespace CodeImp.DoomBuilder.ZDoom
 			}
 
 			var text = new StringBuilder();
+			var active = Layers.Where(l => !l.Hidden).ToList();
+			if(classic && active.Any(l => l.Source != CompositeLayerSource.Automatic))
+				text.Append(LAYER_SOURCES).Append(string.Join(" ", active.Select(l => l.Source.ToString()))).Append('\n');
 			text.AppendFormat(CultureInfo.InvariantCulture, "{0}{1} {2}, {3}, {4}\n{{\n", type, Optional ? " Optional" : "", Quote(Name), Width, Height);
 			if(XScale != 0f) text.Append("\tXScale ").Append(Number(XScale)).Append('\n');
 			if(YScale != 0f) text.Append("\tYScale ").Append(Number(YScale)).Append('\n');
 			if(XOffset != 0 || YOffset != 0) text.AppendFormat(CultureInfo.InvariantCulture, "\tOffset {0}, {1}\n", XOffset, YOffset);
 			if(WorldPanning) text.Append("\tWorldPanning\n");
 			if(NullTexture) text.Append("\tNullTexture\n");
-			foreach(CompositeLayer layer in Layers)
+			foreach(CompositeLayer layer in active)
 			{
-				if(layer.Hidden) continue;
 				text.AppendFormat(CultureInfo.InvariantCulture, "\tPatch {0}, {1}, {2}\n", Quote(layer.Name), layer.X, layer.Y);
 				if(!layer.FlipX && !layer.FlipY && layer.Rotation == 0 && layer.Alpha == 1f && layer.RenderStyle == TexturePathRenderStyle.COPY && layer.BlendStyle == TexturePathBlendStyle.NONE) continue;
 				text.Append("\t{\n");
@@ -142,7 +153,23 @@ namespace CodeImp.DoomBuilder.ZDoom
 			}
 		}
 
-		public static CompositeTexture Parse(string definition) { return Copy(ReadDefinition(definition)); }
+		private const string LAYER_SOURCES = "// UDB layer sources: ";
+
+		public static CompositeTexture Parse(string definition)
+		{
+			var model = Copy(ReadDefinition(definition));
+			if(!definition.StartsWith(LAYER_SOURCES, StringComparison.Ordinal)) return model;
+			string[] sources = definition.Substring(LAYER_SOURCES.Length, definition.IndexOf('\n') - LAYER_SOURCES.Length)
+				.Split(new[] { ' ', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+			if(sources.Length != model.Layers.Count) throw new FormatException("Invalid composite layer sources.");
+			for(int i = 0; i < sources.Length; i++)
+			{
+				if(!Enum.TryParse(sources[i], out CompositeLayerSource source) || !Enum.IsDefined(typeof(CompositeLayerSource), source))
+					throw new FormatException("Invalid composite layer source: " + sources[i]);
+				model.Layers[i].Source = source;
+			}
+			return model;
+		}
 
 		private static CompositeTexture Copy(TextureStructure source)
 		{
@@ -200,7 +227,8 @@ namespace CodeImp.DoomBuilder.ZDoom
 			};
 			var classic = image as TextureImage;
 			if(classic != null)
-				foreach(TexturePatch patch in classic.Patches) copy.Layers.Add(new CompositeLayer { Name = patch.LumpName, X = patch.X, Y = patch.Y });
+				foreach(TexturePatch patch in classic.Patches)
+					copy.Layers.Add(new CompositeLayer { Name = patch.LumpName, X = patch.X, Y = patch.Y, Source = CompositeLayerSource.Patch });
 			else
 			{
 				if(copy.Width <= 0 || copy.Height <= 0)
@@ -210,7 +238,8 @@ namespace CodeImp.DoomBuilder.ZDoom
 						copy.Width = bitmap.Width;
 						copy.Height = bitmap.Height;
 					}
-				copy.Layers.Add(new CompositeLayer { Name = image.Name });
+				copy.Layers.Add(new CompositeLayer { Name = image.Name,
+					Source = image.TextureNamespace == TextureNamespace.FLAT ? CompositeLayerSource.Flat : CompositeLayerSource.Wall });
 			}
 			return copy;
 		}
@@ -318,11 +347,19 @@ namespace CodeImp.DoomBuilder.ZDoom
 		// The bitmap is independent of the image cache and is owned by the caller.
 		public Bitmap CreatePreview()
 		{
+			return CreatePreview(false);
+		}
+
+		internal Bitmap CreatePreview(bool flatten)
+		{
 			if((long)Width * Height > 16777216) throw new InvalidOperationException("Preview is limited to 16 megapixels.");
 			var definition = ReadDefinition(Write());
 			if(definition.Patches.Count == 0) return new Bitmap(Width, Height);
 			using(var image = definition.MakeImage())
+			{
+				if(flatten) image.FlatteningSources = Layers.Where(l => !l.Hidden).Select(l => l.Source).ToArray();
 				return image.LocalGetBitmapOrNull(false) ?? throw new InvalidOperationException("Unable to render the composite. Check that the layer images exist.");
+			}
 		}
 	}
 }

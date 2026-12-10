@@ -118,7 +118,8 @@ namespace CodeImp.DoomBuilder.Windows
 				ListViewItem item = new ListViewItem(entry.Name) { Tag = entry };
 				item.SubItems.Add(GeneratedFormats.Name(entry.Kind));
 				item.SubItems.Add(entry.Recipe.SourceName);
-				item.SubItems.Add(entry.Kind == GeneratedEntryKind.Composite ? "Layered TEXTURES definition" : GeneratedTexturesBookkeeping.DescribeRecipe(entry.Recipe));
+				item.SubItems.Add(entry.IsClassicComposite ? "Flattened " + (entry.IsClassicWall ? "wall" : "flat") + " (" + GeneratedFormats.Name(entry.Recipe.Format) + ")"
+					: entry.Kind == GeneratedEntryKind.Composite ? "Layered TEXTURES definition" : GeneratedTexturesBookkeeping.DescribeRecipe(entry.Recipe));
 				item.SubItems.Add(DescribeState(status));
 				item.SubItems.Add(DescribeUse(status, openmap));
 				if(status.State == GeneratedEntryState.Stale || status.State == GeneratedEntryState.SourceMissing) item.ForeColor = Color.DarkRed;

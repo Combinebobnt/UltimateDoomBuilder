@@ -50,6 +50,19 @@ namespace CodeImp.DoomBuilder.Data
 			resources.Add(location);
 			return true;
 		}
+
+		internal static void MoveListedPackLast(DataLocationList resources, string pack, string mapPath = null)
+		{
+			string full = MaterialEditing.FullPath(pack);
+			if(full == null) return;
+			int index = resources.FindIndex(r => r.type == DataLocation.RESOURCE_WAD && MaterialEditing.SamePath(MaterialEditing.FullPath(r.location), full));
+			if(index < 0) return;
+			DataLocation resource = resources[index];
+			resources.RemoveAt(index);
+			string map = MaterialEditing.FullPath(mapPath);
+			int last = resources.FindIndex(r => r.type == DataLocation.RESOURCE_WAD && MaterialEditing.SamePath(MaterialEditing.FullPath(r.location), map));
+			resources.Insert(last < 0 ? resources.Count : last, resource);
+		}
 	}
 
 	// A lump the pack writes: new, or replacing one the manifest already owns
@@ -272,6 +285,7 @@ namespace CodeImp.DoomBuilder.Data
 			if(Manifest.Retired.Contains(name)) return false;
 			GeneratedEntry entry = Manifest.Find(name);
 			if(entry != null) return recipe != null && recipe.Equals(entry.Recipe);
+			if(name == GeneratedManifest.TEXTURES || ClassicComposite.TableNames.Contains(name)) return false;
 			if(lumpnames.Contains(name)) return false;
 			return takenelsewhere == null || !takenelsewhere(name);
 		}
@@ -304,7 +318,8 @@ namespace CodeImp.DoomBuilder.Data
 
 		#region ================== Writing
 
-		internal string PrepareComposite(string name, string definition, string previousDefinition, Func<string, bool> taken, out GeneratedManifest manifest)
+		internal string PrepareComposite(string name, string definition, string previousDefinition, Func<string, bool> taken, out GeneratedManifest manifest,
+			GeneratedOutputFormat format = GeneratedOutputFormat.ZDoom)
 		{
 			manifest = null;
 			if(!IsWritable) return ReadOnlyReason;
@@ -320,7 +335,12 @@ namespace CodeImp.DoomBuilder.Data
 				GeneratedEntry old = Manifest.Find(name);
 				if(old == null || old.Kind != GeneratedEntryKind.Composite || old.Definition != previousDefinition)
 					return name + " was removed or changed since it was opened. Reopen the composite before editing it.";
+				if(old.Recipe.Format != format) return "Open the composite in its original output format before editing it.";
 			}
+			if(format != GeneratedOutputFormat.ZDoom && lumpnames.Contains(GeneratedManifest.TEXTURES))
+				return "Choose a pack without a TEXTURES lump for classic composites.";
+			if(format == GeneratedOutputFormat.ZDoom && Manifest.Entries.Any(e => e.IsClassicComposite))
+				return "Choose a separate pack for ZDoom composites; this pack contains classic composites.";
 			if(lumpnames.Contains(GeneratedManifest.TEXTURES) && !Manifest.SharedLumps.Contains(GeneratedManifest.TEXTURES))
 				return "The pack already contains a TEXTURES lump not owned by the composite editor.";
 
@@ -329,11 +349,18 @@ namespace CodeImp.DoomBuilder.Data
 			if(entry == null)
 			{
 				entry = new GeneratedEntry { Name = name, Kind = GeneratedEntryKind.Composite,
-					Recipe = GeneratedRecipe.Stored(name, GeneratedEntryKind.Composite, FlatOrientation.Identity, 0, 0, GeneratedOutputFormat.ZDoom) };
+					Recipe = GeneratedRecipe.Stored(name, GeneratedEntryKind.Composite, FlatOrientation.Identity, 0, 0, format) };
 				manifest.Entries.Add(entry);
 			}
 			try { entry.Definition = definition; }
 			catch(FormatException e) { manifest = null; return e.Message; }
+			if(entry.IsClassicWall)
+			{
+				string foreign = ClassicComposite.TableNames.FirstOrDefault(n => lumpnames.Contains(n) && !Manifest.ClassicTables.ContainsKey(n));
+				if(foreign != null) return "The pack already contains " + foreign + " and UDB does not own it. Choose a different pack.";
+			}
+			if(previousDefinition != null && entry.IsClassicComposite && Manifest.Find(name).IsClassicWall != entry.IsClassicWall)
+				return "A saved classic composite cannot switch between wall and flat. Save a new composite instead.";
 			return null;
 		}
 
@@ -351,7 +378,11 @@ namespace CodeImp.DoomBuilder.Data
 			Dictionary<string, GeneratedLump> lumps = new Dictionary<string, GeneratedLump>(StringComparer.OrdinalIgnoreCase);
 			foreach(GeneratedLump lump in changed ?? new GeneratedLump[0])
 			{
-				if(!newowned.Contains(lump.Name) || manifest.SharedLumps.Contains(lump.Name)) throw new ArgumentException(lump.Name + " is not a physical entry in the manifest.");
+				if(!newowned.Contains(lump.Name) || (lump.Name == GeneratedManifest.TEXTURES && manifest.SharedLumps.Contains(lump.Name)))
+					throw new ArgumentException(lump.Name + " is not a physical entry in the manifest.");
+				if(manifest.ClassicTables.TryGetValue(lump.Name, out var table)
+					&& (lump.Namespace != GeneratedNamespace.Global || GeneratedManifest.Sha256(lump.Data) != table.CopyHash))
+					throw new ArgumentException(lump.Name + " does not match its recorded copy.");
 				lumps[lump.Name] = lump;
 			}
 
@@ -361,8 +392,15 @@ namespace CodeImp.DoomBuilder.Data
 			{
 				if(lumpnames.Contains(name) && !oldowned.Contains(name)) throw new ArgumentException(name + " is a lump UDB doesn't own.");
 				if(!lumps.ContainsKey(name) && !oldowned.Contains(name)) throw new ArgumentException(name + " has no lump to write.");
+				if(!lumps.ContainsKey(name) && manifest.ClassicTables.TryGetValue(name, out var table)
+					&& (!current.Manifest.ClassicTables.TryGetValue(name, out var oldTable) || table.CopyHash != oldTable.CopyHash))
+					throw new ArgumentException(name + " has no updated table to write.");
 			}
-			if(manifest.Entries.Any(e => e.Definition != null && lumpnames.Contains(e.Name))) throw new ArgumentException("A composite name is already a lump in the pack.");
+			if(manifest.ClassicTables.Count > 0)
+				foreach(string name in ClassicComposite.TableNames)
+					if(lumpnames.Contains(name) && !current.Manifest.ClassicTables.ContainsKey(name))
+						throw new ArgumentException(name + " is a lump UDB doesn't own.");
+			if(manifest.Entries.Any(e => e.Definition != null && !e.IsClassicComposite && lumpnames.Contains(e.Name))) throw new ArgumentException("A composite name is already a lump in the pack.");
 
 			string manifesttext = manifest.ToText();
 			GeneratedManifest snapshot = GeneratedManifest.Parse(manifesttext);
@@ -511,6 +549,16 @@ namespace CodeImp.DoomBuilder.Data
 						byte[] expected = Manifest.TexturesData();
 						using(BinaryReader reader = new BinaryReader(lump.GetSafeStream()))
 							if(expected.Length != lump.Length || !reader.ReadBytes(lump.Length).SequenceEqual(expected)) ReadOnlyReason = "The owned TEXTURES lump was changed outside UDB.";
+					}
+					foreach(var table in Manifest.ClassicTables)
+					{
+						Lump lump = wad.FindLump(table.Key);
+						using(var reader = new BinaryReader(lump.GetSafeStream()))
+							if(GeneratedManifest.Sha256(reader.ReadBytes(lump.Length)) != table.Value.CopyHash)
+							{
+								ReadOnlyReason = "The owned " + table.Key + " lump was changed outside UDB.";
+								return;
+							}
 					}
 				}
 			}

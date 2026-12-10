@@ -139,7 +139,7 @@ namespace Builder.Tests
 			using(var form = new CompositeTextureForm(model))
 			{
 				var refusal = typeof(CompositeTextureForm).GetMethod("SaveRefusal", Instance);
-				Assert.Contains("ZDoom", (string)refusal.Invoke(form, null));
+				Assert.Null(refusal.Invoke(form, null)); // Classic configs can now save the flattened draft.
 				Set(General.Map.Config, "generatedtextures", GeneratedOutputFormat.ZDoom);
 				Assert.Null(refusal.Invoke(form, null));
 				Set(General.Map, "options", new MapOptions { CurrentName = "MAP02" });

@@ -21,6 +21,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using CodeImp.DoomBuilder.ZDoom;
 using System.Linq;
 using CodeImp.DoomBuilder.Data.Scripting;
 using CodeImp.DoomBuilder.Rendering;
@@ -47,6 +48,7 @@ namespace CodeImp.DoomBuilder.Data
 		private readonly bool nulltexture; //mxd
 		internal ScriptResource DefinitionSource { get; set; }
 		internal string DefinitionName { get; private set; }
+		internal CompositeLayerSource[] FlatteningSources { get; set; }
 		[ThreadStatic] private static HashSet<ImageData> loadinglayers;
 
 		#endregion
@@ -156,14 +158,17 @@ namespace CodeImp.DoomBuilder.Data
 			else if(!messages.Any(x => x.Type == ErrorType.Error))
 			{
 				// Go for all patches
-				foreach(TexturePatch p in patches)
+				for(int index = 0; index < patches.Count; index++)
 				{
+					TexturePatch p = patches[index];
+					var source = FlatteningSources == null ? CompositeLayerSource.Automatic : FlatteningSources[index];
 					//mxd. Some patches (like "TNT1A0") should be skipped
-					if(p.Skip) continue;
+					if(p.Skip && source != CompositeLayerSource.Wall && source != CompositeLayerSource.Flat) continue;
 						
 					// Get the patch data stream
 					string patchlocation = string.Empty; //mxd
-					Stream patchdata = General.Map.Data.GetPatchData(p.LumpName, p.HasLongName, ref patchlocation);
+					bool imageOnly = source == CompositeLayerSource.Wall || source == CompositeLayerSource.Flat;
+					Stream patchdata = imageOnly ? null : General.Map.Data.GetPatchData(p.LumpName, p.HasLongName, ref patchlocation);
 					if(patchdata != null)
 					{
 						// Copy patch data to memory
@@ -182,7 +187,7 @@ namespace CodeImp.DoomBuilder.Data
 						if(patchbmp == null)
 						{
 							//mxd. Probably that's a flat?..
-							if(General.Map.Config.MixTexturesFlats) 
+							if(source == CompositeLayerSource.Automatic && (General.Map.Config.MixTexturesFlats || FlatteningSources != null))
 							{
 								patchbmp = ImageDataFormat.TryLoadImage(mem, ImageDataFormat.DOOMFLAT, General.Map.Data.Palette);
 							}
@@ -208,13 +213,16 @@ namespace CodeImp.DoomBuilder.Data
 
 						// Done
 						mem.Dispose();
+						patchdata.Dispose();
 					}
 					else
 					{
 						//mxd. ZDoom can use any known graphic as patch
-						if(General.Map.Config.MixTexturesFlats)
+						if(source != CompositeLayerSource.Patch && (General.Map.Config.MixTexturesFlats || FlatteningSources != null))
 						{
-							ImageData img = General.Map.Data.GetTextureImage(p.LumpName);
+							ImageData img = source == CompositeLayerSource.Flat ? General.Map.Data.GetFlatImage(p.LumpName) : General.Map.Data.GetTextureImage(p.LumpName);
+							if((img == null || img is UnknownImage) && source == CompositeLayerSource.Automatic && FlatteningSources != null)
+								img = General.Map.Data.GetFlatImage(p.LumpName);
 							if(img != null && !(img is UnknownImage) && img != this)
 							{
 								// Decode fresh uncorrected pixels; never transform a cached bitmap or correct either image twice.

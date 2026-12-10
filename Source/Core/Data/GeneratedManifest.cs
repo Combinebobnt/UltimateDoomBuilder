@@ -161,9 +161,14 @@ namespace CodeImp.DoomBuilder.Data
 		internal string Name;
 		internal GeneratedEntryKind Kind;
 		internal GeneratedRecipe Recipe;
-		// A virtual entry in the shared TEXTURES lump, not a same-named physical lump.
+		// ZDoom definitions are virtual; classic definitions describe a same-named physical lump.
 		private string definition;
 		internal string[] LayerNames { get; private set; }
+		internal TextureNamespace CompositeNamespace { get; private set; }
+		internal int CompositeWidth { get; private set; }
+		internal int CompositeHeight { get; private set; }
+		internal bool IsClassicComposite { get { return Definition != null && Recipe.Format != GeneratedOutputFormat.ZDoom; } }
+		internal bool IsClassicWall { get { return IsClassicComposite && CompositeNamespace != TextureNamespace.FLAT; } }
 		internal string Definition
 		{
 			get { return definition; }
@@ -175,6 +180,9 @@ namespace CodeImp.DoomBuilder.Data
 				if(!string.Equals(texture.Name, Name, StringComparison.OrdinalIgnoreCase) || texture.SkippedKeywords.Count > 0 || !texture.HasPortableScales || texture.Width <= 0 || texture.Height <= 0)
 					throw new FormatException("Expected one supported composite definition named " + Name + ".");
 				LayerNames = texture.Layers.Select(l => l.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+				CompositeNamespace = texture.Namespace;
+				CompositeWidth = texture.Width;
+				CompositeHeight = texture.Height;
 				definition = value;
 			}
 		}
@@ -190,13 +198,25 @@ namespace CodeImp.DoomBuilder.Data
 		}
 	}
 
+	internal sealed class ClassicTableCopy
+	{
+		internal readonly string Origin, SourceHash, CopyHash;
+
+		internal ClassicTableCopy(string origin, string sourceHash, string copyHash)
+		{
+			Origin = origin;
+			SourceHash = sourceHash;
+			CopyHash = copyHash;
+		}
+	}
+
 	// The pack's UDBGEN lump, in UDB's configuration syntax: which lumps UDB owns and how each was made
 	internal sealed class GeneratedManifest
 	{
 		#region ================== Constants
 
 		internal const string LUMP_NAME = "UDBGEN";
-		internal const int VERSION = 2;
+		internal const int VERSION = 3;
 		internal const string TEXTURES = "TEXTURES";
 
 		#endregion
@@ -206,6 +226,7 @@ namespace CodeImp.DoomBuilder.Data
 		internal int Version { get; private set; }
 		internal bool IsKnownVersion { get { return Version >= 1 && Version <= VERSION; } }
 		internal readonly List<GeneratedEntry> Entries = new List<GeneratedEntry>();
+		internal readonly Dictionary<string, ClassicTableCopy> ClassicTables = new Dictionary<string, ClassicTableCopy>(StringComparer.Ordinal);
 		// Names given up by removed entries, never handed to another recipe
 		internal readonly SortedSet<string> Retired = new SortedSet<string>(StringComparer.Ordinal);
 
@@ -232,18 +253,22 @@ namespace CodeImp.DoomBuilder.Data
 		// Derive shared ownership from the recipes so removing the last definition also releases the lump.
 		internal IEnumerable<string> SharedLumps
 		{
-			get { if(Entries.Any(e => e.Definition != null)) yield return TEXTURES; }
+			get
+			{
+				if(Entries.Any(e => e.Definition != null && !e.IsClassicComposite)) yield return TEXTURES;
+				foreach(string name in ClassicComposite.TableNames) if(ClassicTables.ContainsKey(name)) yield return name;
+			}
 		}
 
 		internal IEnumerable<string> OwnedLumps
 		{
-			get { return Entries.Where(e => e.Definition == null).Select(e => e.Name).Concat(SharedLumps); }
+			get { return Entries.Where(e => e.Definition == null || e.IsClassicComposite).Select(e => e.Name).Concat(SharedLumps); }
 		}
 
 		internal byte[] TexturesData()
 		{
 			// Dependencies must precede textures that use them, including after edits to an older entry.
-			var composites = Entries.Where(e => e.Definition != null).ToList();
+			var composites = Entries.Where(e => e.Definition != null && !e.IsClassicComposite).ToList();
 			var users = composites.ToDictionary(e => e.Name, e => new List<GeneratedEntry>(), StringComparer.OrdinalIgnoreCase);
 			var pending = new Dictionary<GeneratedEntry, int>();
 			var ready = new Queue<GeneratedEntry>();
@@ -293,15 +318,32 @@ namespace CodeImp.DoomBuilder.Data
 			{
 				IDictionary fields = item.Value as IDictionary;
 				if(fields == null) throw new FormatException("Manifest entry " + item.Key + " is not a structure.");
-				GeneratedEntry entry = ParseEntry(item.Key.ToString(), fields);
+				GeneratedEntry entry = ParseEntry(item.Key.ToString(), fields, version);
 				if(manifest.Find(entry.Name) != null) throw new FormatException("Manifest entry " + entry.Name + " appears twice.");
 				manifest.Entries.Add(entry);
 			}
-			string shared = string.Join(" ", manifest.SharedLumps);
-			if(cfg.ReadSetting("ownedlumps", string.Empty) != shared || (shared.Length > 0 && (version < 2 || manifest.Find(TEXTURES) != null)))
+			foreach(DictionaryEntry item in cfg.ReadSetting("classictables", new ListDictionary()))
+			{
+				string name = item.Key.ToString().ToUpperInvariant();
+				var fields = item.Value as IDictionary;
+				if(version < 3 || !ClassicComposite.TableNames.Contains(name) || fields == null || manifest.ClassicTables.ContainsKey(name))
+					throw new FormatException("Invalid classic texture table metadata.");
+				var copy = new ClassicTableCopy(Text(fields, "origin"), Text(fields, "sourcehash"), Text(fields, "copyhash"));
+				if(copy.Origin.Length == 0 || !IsHash(copy.SourceHash) || !IsHash(copy.CopyHash))
+					throw new FormatException("Invalid source or hash for " + name + ".");
+				manifest.ClassicTables.Add(name, copy);
+			}
+			bool hasWalls = manifest.Entries.Any(e => e.IsClassicWall);
+			if(hasWalls ? !manifest.ClassicTables.ContainsKey(ClassicComposite.PNAMES) || !manifest.ClassicTables.ContainsKey(ClassicComposite.TEXTURE1)
+				: manifest.ClassicTables.Count != 0) throw new FormatException("Classic wall composites and their copied tables must be stored together.");
+			var sharedNames = manifest.SharedLumps.ToList();
+			string shared = string.Join(" ", sharedNames);
+			if(cfg.ReadSetting("ownedlumps", string.Empty) != shared || (shared.Length > 0 && (version < 2 || sharedNames.Any(n => manifest.Find(n) != null))))
 				throw new FormatException("The shared lump list does not match the manifest entries.");
 			return manifest;
 		}
+
+		private static bool IsHash(string value) { return value.Length == 64 && value.All(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')); }
 
 		// Markers and the manifest's own lump can never be entries: dropping one would break the pack
 		internal static bool IsReservedName(string name)
@@ -309,7 +351,7 @@ namespace CodeImp.DoomBuilder.Data
 			return name == LUMP_NAME || name.EndsWith("_START", StringComparison.Ordinal) || name.EndsWith("_END", StringComparison.Ordinal);
 		}
 
-		private static GeneratedEntry ParseEntry(string key, IDictionary fields)
+		private static GeneratedEntry ParseEntry(string key, IDictionary fields, int version)
 		{
 			string name = Text(fields, "name").ToUpperInvariant();
 			if(!GeneratedPack.IsValidName(name) || IsReservedName(name)) throw new FormatException("Manifest entry " + key + " has no valid name.");
@@ -330,9 +372,11 @@ namespace CodeImp.DoomBuilder.Data
 			};
 			if(fields.Contains("definition"))
 			{
-				if(kind != GeneratedEntryKind.Composite || entry.Recipe.Format != GeneratedOutputFormat.ZDoom)
+				if(kind != GeneratedEntryKind.Composite || (entry.Recipe.Format != GeneratedOutputFormat.ZDoom && version < 3))
 					throw new FormatException("Manifest entry " + name + " has an invalid composite definition.");
 				entry.Definition = fields["definition"] as string;
+				string refusal = ClassicComposite.OutputRefusal(CompositeTexture.Parse(entry.Definition), entry.Recipe.Format, null);
+				if(refusal != null) throw new FormatException(refusal);
 			}
 
 			IDictionary users = fields["users"] as IDictionary;
@@ -351,8 +395,16 @@ namespace CodeImp.DoomBuilder.Data
 		{
 			Configuration cfg = new Configuration(true);
 			string shared = string.Join(" ", SharedLumps);
-			cfg.WriteSetting("version", shared.Length > 0 ? VERSION : 1);
+			cfg.WriteSetting("version", Entries.Any(e => e.IsClassicComposite) || ClassicTables.Count > 0 ? 3 : shared.Length > 0 ? 2 : 1);
 			if(shared.Length > 0) cfg.WriteSetting("ownedlumps", shared);
+			if(ClassicTables.Count > 0)
+			{
+				var tables = new ListDictionary();
+				foreach(string name in ClassicComposite.TableNames)
+					if(ClassicTables.TryGetValue(name, out var table))
+						tables.Add(name.ToLowerInvariant(), new ListDictionary { { "origin", table.Origin }, { "sourcehash", table.SourceHash }, { "copyhash", table.CopyHash } });
+				cfg.WriteSetting("classictables", tables);
+			}
 			if(Retired.Count > 0) cfg.WriteSetting("retired", string.Join(" ", Retired));
 
 			ListDictionary entries = new ListDictionary();

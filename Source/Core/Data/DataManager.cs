@@ -422,6 +422,8 @@ namespace CodeImp.DoomBuilder.Data
 			
 			// Go for all locations
 			DataLocationList locations = DataLocationList.Combined(configlist, maplist); //mxd
+			if(General.Map.Options != null)
+				GeneratedTexturesMapSettings.MoveListedPackLast(locations, General.Map.Options.GeneratedTextures.PackPath, General.Map.FilePathName);
 			string prevofficialiwad = string.Empty; //mxd
 			timing.Mark("collections");
 			foreach(DataLocation dl in locations)
@@ -492,6 +494,8 @@ namespace CodeImp.DoomBuilder.Data
 
 			// Engine filter/<name>/ content, before anything reads the containers
 			if(General.Map.Config.UseLumpFilters) ApplyLumpFilters();
+			if(General.Map.Options != null && !string.IsNullOrEmpty(General.Map.Options.GeneratedTextures.PackPath))
+				AlignedFlatBaker.WarnIfClassicTablesStale(containers);
 			timing.Mark("lump filters");
 
 			// Load stuff

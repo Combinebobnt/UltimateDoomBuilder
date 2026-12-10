@@ -578,12 +578,16 @@ namespace CodeImp.DoomBuilder.Data
 			texturedata.Seek(0, SeekOrigin.Begin);
 			uint numtextures = reader.ReadUInt32();
 			
-			// Skip offset bytes (we will read all textures sequentially)
-			texturedata.Seek(4 * numtextures, SeekOrigin.Current);
+			long bodystart = 4 + 4L * numtextures;
+			if(bodystart > texturedata.Length) throw new InvalidDataException(sourcename + " has a truncated texture directory.");
 
 			// Go for all textures defined in this lump
 			for(uint i = 0; i < numtextures; i++)
 			{
+				texturedata.Seek(4 + 4L * i, SeekOrigin.Begin);
+				int offset = reader.ReadInt32();
+				if(offset < bodystart || offset > texturedata.Length - 18) throw new InvalidDataException(sourcename + " has an invalid texture offset.");
+				texturedata.Seek(offset, SeekOrigin.Begin);
 				// Read texture properties
 				byte[] namebytes = reader.ReadBytes(8);
 				int flags = reader.ReadUInt16();

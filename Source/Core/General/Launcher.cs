@@ -20,6 +20,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using CodeImp.DoomBuilder.Actions;
 using CodeImp.DoomBuilder.Data;
@@ -212,6 +214,7 @@ namespace CodeImp.DoomBuilder
 			
 			// Make a list of all data locations, including map location
 			DataLocationList locations = DataLocationList.Combined(General.Map.ConfigSettings.Resources, General.Map.Options.Resources);
+			GeneratedTexturesMapSettings.MoveListedPackLast(locations, General.Map.Options.GeneratedTextures.PackPath);
 
 			//mxd. General.Map.FilePathName will be empty when a newly created map was not saved yet.
 			if(!string.IsNullOrEmpty(General.Map.FilePathName))
@@ -320,6 +323,18 @@ namespace CodeImp.DoomBuilder
 			outp = outp.Replace("%nM", "%NM");
 			outp = outp.Replace("%Nm", "%NM");
 			outp = outp.Replace("%nm", "%NM");
+
+			if(mergepack != null && GeneratedPack.Open(mergepack).Manifest.ClassicTables.Count > 0)
+			{
+				string path = shortpaths ? General.GetShortFilePath(mergepack) : (linuxpaths ? General.GetLinuxFilePath(mergepack) : mergepack);
+				string mergeargs = MergeClassicResourceList(outp, path);
+				if(mergeargs != null)
+				{
+					outp = mergeargs;
+					General.WriteLogLine("Generated texture pack merged after the other resources (vanilla format): " + mergepack);
+				}
+				mergepack = null; // Test Map refuses incompatible templates rather than adding a competing -merge.
+			}
 			
 			// Replace placeholders with actual values
 			outp = outp.Replace("%F", f);
@@ -367,6 +382,22 @@ namespace CodeImp.DoomBuilder
 		{
 			if(string.IsNullOrEmpty(pack) || parameters == null || parameters.IndexOf("%AP", StringComparison.OrdinalIgnoreCase) == -1) return args;
 			return args + " -merge \"" + pack + "\"";
+		}
+
+		// Chocolate Doom processes -merge before -file regardless of flag order. Keep stock test arguments in one ordered list.
+		internal static string MergeClassicResourceList(string parameters, string pack)
+		{
+			if(string.IsNullOrEmpty(parameters)) return null;
+			var resources = Regex.Match(parameters, @"(?<!\S)-(?:file|merge)\s+(""%AP""|%AP)\s+(""%F""|%F)(?=\s|$)", RegexOptions.IgnoreCase);
+			if(!resources.Success) return null;
+			if(Regex.IsMatch(parameters.Remove(resources.Index, resources.Length), @"(?<!\S)-(?:file|merge)(?=\s|$)", RegexOptions.IgnoreCase)) return null;
+			return parameters.Substring(0, resources.Index) + "-merge " + resources.Groups[1].Value.ToUpperInvariant() + " \"" + pack + "\" "
+				+ resources.Groups[2].Value.ToUpperInvariant() + parameters.Substring(resources.Index + resources.Length);
+		}
+
+		internal static bool HasClassicResourceOverride(string additional)
+		{
+			return !string.IsNullOrEmpty(additional) && Regex.IsMatch(additional, @"(?<!\S)(?:-iwad\b|-(?:file|merge|af|as|aa)(?=\s|$)|@)", RegexOptions.IgnoreCase);
 		}
 
 		#endregion
@@ -425,6 +456,18 @@ namespace CodeImp.DoomBuilder
 				General.Map.ConfigSettings.TestLinuxPaths = General.Map.Config.TestLinuxPaths;
 			}
 			
+			// Classic wall composites must load after the source texture tables in Chocolate Doom.
+			string generatedPath = General.Map.Options.GeneratedTextures.PackPath;
+			if(General.Map.Config.GeneratedTextures == GeneratedOutputFormat.Vanilla && !string.IsNullOrEmpty(generatedPath)
+				&& DataLocationList.Combined(General.Map.ConfigSettings.Resources, General.Map.Options.Resources).Any(l => !l.notfortesting && IsMergedPack(l, GeneratedOutputFormat.Vanilla, generatedPath))
+				&& GeneratedPack.Open(generatedPath).Manifest.ClassicTables.Count > 0
+				&& (MergeClassicResourceList(General.Map.ConfigSettings.TestParameters, generatedPath) == null
+					|| HasClassicResourceOverride(General.Map.ConfigSettings.TestAdditionalParameters)))
+			{
+				General.ShowWarningMessage("Classic composites need one ordered test resource list. Use -merge \"%AP\" \"%F\" in the test parameters, without resource overrides in Additional Parameters.", MessageBoxButtons.OK);
+				return;
+			}
+
 			// Remove temporary file
 			if(File.Exists(tempwad) && !processes.ContainsValue(tempwad))
 			{

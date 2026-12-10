@@ -189,7 +189,7 @@ namespace CodeImp.DoomBuilder.Windows
 			if(!SameMap) return;
 			string name = TextureBrowserForm.Browse(this, null, false);
 			if(!SameMap || string.IsNullOrEmpty(name) || name == "-") return;
-			model.Layers.Add(new CompositeLayer { Name = name });
+			model.Layers.Add(new CompositeLayer { Name = name, Source = CompositeLayerSource.Wall });
 			RefreshLayers(model.Layers.Count - 1);
 			Changed();
 		}
@@ -229,7 +229,7 @@ namespace CodeImp.DoomBuilder.Windows
 			previewresources.Target = SameMap ? General.Map.Data : null;
 			if(SameMap)
 			{
-				try { preview = model.CreatePreview(); }
+				try { preview = model.CreatePreview(General.Map.Config.GeneratedTextures != GeneratedOutputFormat.ZDoom); }
 				catch(Exception ex) { previewerror = "Preview: " + ex.Message; }
 			}
 			canvas.Invalidate();
@@ -282,8 +282,8 @@ namespace CodeImp.DoomBuilder.Windows
 		private string SaveRefusal()
 		{
 			if(!SameMap) return "The original map is no longer open here. Reopen the editor for the current map.";
-			if(General.Map.Config.GeneratedTextures != GeneratedOutputFormat.ZDoom)
-				return "Save requires a ZDoom configuration. Vanilla and Boom packs do not support TEXTURES definitions.";
+			string outputRefusal = ClassicComposite.OutputRefusal(model, General.Map.Config.GeneratedTextures, General.Map.Config.BaseGame);
+			if(outputRefusal != null) return outputRefusal;
 			if(mapoptions.GeneratedTextures.PackPath != originalpack) return "This map's generated pack changed. Reopen the editor before saving.";
 			if(savedname != null && !string.Equals(model.Name, savedname, StringComparison.OrdinalIgnoreCase))
 				return "A saved composite cannot be renamed. Restore its name: " + savedname;
@@ -301,7 +301,18 @@ namespace CodeImp.DoomBuilder.Windows
 			bool approximate = model.Layers.Exists(l => !l.Hidden && (l.RenderStyle == TexturePathRenderStyle.COPY_ALPHA
 				|| l.RenderStyle == TexturePathRenderStyle.COPY_NEW_ALPHA || l.RenderStyle == TexturePathRenderStyle.OVERLAY));
 			status.Text = reason ?? message ?? "Select a layer and drag on the preview to move it.";
-			if(approximate) status.Text += Environment.NewLine + "Overlay and copy-alpha styles are approximated in UDB's preview.";
+			if(SameMap && reason == null && General.Map.Config.GeneratedTextures != GeneratedOutputFormat.ZDoom)
+			{
+				bool vanilla = General.Map.Config.GeneratedTextures == GeneratedOutputFormat.Vanilla;
+				if(vanilla && model.Height > 128) status.Text += Environment.NewLine + "Vanilla walls over 128 pixels can render incorrectly.";
+				else status.Text += Environment.NewLine + (vanilla ? "Palette output: load with -merge (doom.exe needs a merge utility)." : "Palette output: load with -file.");
+				if(model.Namespace != TextureNamespace.FLAT && (model.Width & (model.Width - 1)) != 0)
+					status.Text += " Classic solid walls can clip non-power-of-two widths.";
+				if(model.XScale != 0f && model.XScale != 1f || model.YScale != 0f && model.YScale != 1f
+					|| model.WorldPanning || model.XOffset != 0 || model.YOffset != 0)
+					status.Text += " Texture scale, offsets and WorldPanning are not exported.";
+			}
+			else if(approximate) status.Text += Environment.NewLine + "Overlay and copy-alpha styles are approximated in UDB's preview.";
 			// A disabled button may not receive mouse events; the visible status line carries the same reason.
 			tips.SetToolTip(save, reason ?? string.Empty);
 			if(tips.GetToolTip(status) != status.Text) tips.SetToolTip(status, status.Text);
@@ -332,7 +343,7 @@ namespace CodeImp.DoomBuilder.Windows
 			UseWaitCursor = true;
 			try
 			{
-				string error, definition = model.Write();
+				string error, definition = model.Write(General.Map.Config.GeneratedTextures != GeneratedOutputFormat.ZDoom);
 				if(AlignedFlatBaker.SaveComposite(packpath, model.Name, definition, previousDefinition, out error))
 				{
 					previousDefinition = definition;

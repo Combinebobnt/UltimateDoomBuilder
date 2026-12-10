@@ -271,16 +271,39 @@ namespace CodeImp.DoomBuilder.Data
 		public static bool SaveComposite(string packpath, string name, string definition, string previousDefinition, out string error)
 		{
 			if(General.Map == null || General.Map.Data == null) { error = "No map is open."; return false; }
-			if(General.Map.Config.GeneratedTextures != GeneratedOutputFormat.ZDoom) { error = "Composite TEXTURES output requires a ZDoom game configuration."; return false; }
 			error = PackTargetRefusal(packpath);
 			if(error != null) return false;
 			GeneratedPack pack = GeneratedPack.Open(packpath);
 			DataManager data = General.Map.Data;
+			var config = General.Map.Config;
+			var format = config.GeneratedTextures;
 			HashSet<string> taken = previousDefinition == null ? data.LoadedLumpNames(pack.Path) : null;
 			GeneratedManifest manifest;
-			error = pack.PrepareComposite(name, definition, previousDefinition, n => taken != null && (taken.Contains(n) || data.GetTextureExists(n) || data.GetFlatExists(n)), out manifest);
-			if(error == null) error = ZDoom.CompositeTexture.DependencyRefusal(manifest, name, pack.Path);
-			if(error != null || !WritePack(pack, manifest, null, out error)) return false;
+			error = pack.PrepareComposite(name, definition, previousDefinition, n => taken != null && (taken.Contains(n) || data.GetTextureExists(n) || data.GetFlatExists(n)), out manifest, format);
+			if(error != null) return false;
+			List<GeneratedLump> lumps = null;
+			if(format == GeneratedOutputFormat.ZDoom)
+				error = ZDoom.CompositeTexture.DependencyRefusal(manifest, name, pack.Path);
+			else
+			{
+				var model = ZDoom.CompositeTexture.Parse(definition);
+				error = ClassicComposite.OutputRefusal(model, format, config.BaseGame);
+				if(error != null) return false;
+				try
+				{
+					var source = ReadClassicTables(pack.Path, manifest, data.Containers);
+					if(source.MapRefusal != null) { error = source.MapRefusal; return false; }
+					var entry = manifest.Find(name);
+					lumps = entry.IsClassicWall ? source.BuildTables(manifest) : new List<GeneratedLump>();
+					using(var bitmap = model.CreatePreview(true)) lumps.Add(ClassicComposite.Bake(entry, model, bitmap, data.Palette));
+				}
+				catch(Exception e) when(e is IOException || e is InvalidDataException || e is ArgumentException || e is InvalidOperationException
+					|| e is UnauthorizedAccessException || e is OverflowException)
+				{
+					error = "Cannot flatten " + name + ": " + e.Message;
+				}
+			}
+			if(error != null || !WritePack(pack, manifest, lumps, out error)) return false;
 			General.WriteLogLine("Wrote composite " + name + " to \"" + pack.Path + "\"");
 			LoadWrittenPack(pack);
 			return true;
@@ -351,6 +374,28 @@ namespace CodeImp.DoomBuilder.Data
 			return HasPack ? OpenForRead(General.Map.Options.GeneratedTextures.PackPath) : null;
 		}
 
+		private static ClassicComposite ReadClassicTables(string packPath, GeneratedManifest manifest, IEnumerable<DataReader> readers)
+		{
+			return ClassicComposite.Read(readers, packPath, General.Map.FilePathName, General.Map.Config.BaseGame,
+				manifest.Entries.Where(e => e.IsClassicComposite).Select(e => e.Name));
+		}
+
+		private static string ClassicStaleReason(GeneratedPack pack, IEnumerable<DataReader> readers)
+		{
+			if(pack.Manifest.ClassicTables.Count == 0) return null;
+			try { return ReadClassicTables(pack.Path, pack.Manifest, readers).StaleReason(pack.Manifest); }
+			catch(Exception e) when(e is IOException || e is InvalidDataException || e is UnauthorizedAccessException) { return "cannot read the effective texture tables: " + e.Message; }
+		}
+
+		internal static void WarnIfClassicTablesStale(IEnumerable<DataReader> readers)
+		{
+			var pack = OpenMapPack();
+			if(pack == null || !pack.IsWritable) return;
+			string reason = ClassicStaleReason(pack, readers);
+			if(reason != null)
+				General.ErrorLogger.Add(ErrorType.Warning, "Generated texture tables are stale: " + reason + ". Use Tools > Generated Textures > Regenerate Stale.");
+		}
+
 		// A map opened from an archive works on a temporary copy, so it is named by the archive and its entry
 		internal static GeneratedUser OpenMapUser
 		{
@@ -370,13 +415,19 @@ namespace CodeImp.DoomBuilder.Data
 			List<string> names = pack.Manifest.Entries.Select(e => e.Name).ToList();
 			HashSet<string> history = General.Map.UndoRedo.NamesInHistory(names);
 			string palettehash = GeneratedManifest.PaletteHash(General.Map.Data.Palette);
+			string tableStale = ClassicStaleReason(pack, General.Map.Data.Containers);
 			foreach(GeneratedEntry entry in pack.Manifest.Entries.OrderBy(e => e.Name, StringComparer.Ordinal))
 			{
 				GeneratedEntryStatus status = new GeneratedEntryStatus { Entry = entry, UsedByOpenMap = used.Contains(entry.Name), InHistory = history.Contains(entry.Name) };
-				if(entry.Kind != GeneratedEntryKind.Flat || entry.Recipe.SourceKind != GeneratedEntryKind.Flat)
+				if(entry.IsClassicWall && tableStale != null)
+				{
+					status.State = GeneratedEntryState.Stale;
+					status.Reason = tableStale;
+				}
+				else if(entry.Kind != GeneratedEntryKind.Flat || entry.Recipe.SourceKind != GeneratedEntryKind.Flat)
 				{
 					status.State = GeneratedEntryState.NotChecked;
-					status.Reason = "only flats are checked";
+					status.Reason = entry.IsClassicWall ? "texture tables current" : "not checked";
 				}
 				else
 				{
@@ -397,19 +448,23 @@ namespace CodeImp.DoomBuilder.Data
 			if(!pack.IsWritable) { error = pack.ReadOnlyReason; return false; }
 			GeneratedManifest manifest = GeneratedManifest.Parse(pack.Manifest.ToText());
 			GeneratedTexturesBookkeeping.Remove(manifest, names);
-			if(!WritePack(pack, manifest, null, out error)) return false;
+			List<GeneratedLump> lumps = new List<GeneratedLump>();
+			if(pack.Manifest.Entries.Count(e => e.IsClassicWall) != manifest.Entries.Count(e => e.IsClassicWall)
+				&& !RebuildClassicTables(pack, manifest, lumps, out error)) return false;
+			if(!WritePack(pack, manifest, lumps, out error)) return false;
 			General.WriteLogLine("Removed " + names.Count + " unused generated texture(s) from \"" + pack.Path + "\"");
 			General.Map.ReloadChangedResources();
 			return true;
 		}
 
-		// Rebakes the named flats from their recipes and current sources. A refused one fails the whole write.
+		// Rebakes named flats and rebuilds stale classic texture tables. A refusal fails the whole write.
 		internal static bool Regenerate(GeneratedPack pack, ICollection<string> names, out string error)
 		{
 			if(!pack.IsWritable) { error = pack.ReadOnlyReason; return false; }
 			GeneratedManifest manifest = GeneratedManifest.Parse(pack.Manifest.ToText());
 			string palettehash = GeneratedManifest.PaletteHash(General.Map.Data.Palette);
 			List<GeneratedLump> lumps = new List<GeneratedLump>();
+			if(names.Any(n => manifest.Find(n)?.IsClassicWall == true) && !RebuildClassicTables(pack, manifest, lumps, out error)) return false;
 			foreach(string name in names)
 			{
 				GeneratedEntry entry = manifest.Find(name);
@@ -434,6 +489,22 @@ namespace CodeImp.DoomBuilder.Data
 			General.WriteLogLine("Regenerated " + lumps.Count + " generated flat(s) in \"" + pack.Path + "\"");
 			General.Map.ReloadChangedResources();
 			return true;
+		}
+
+		private static bool RebuildClassicTables(GeneratedPack pack, GeneratedManifest manifest, List<GeneratedLump> lumps, out string error)
+		{
+			error = null;
+			try
+			{
+				if(manifest.Entries.Any(e => e.IsClassicWall)) lumps.AddRange(ReadClassicTables(pack.Path, manifest, General.Map.Data.Containers).BuildTables(manifest));
+				else manifest.ClassicTables.Clear();
+				return true;
+			}
+			catch(Exception e) when(e is IOException || e is InvalidDataException || e is UnauthorizedAccessException || e is OverflowException)
+			{
+				error = "Cannot rebuild the generated texture tables: " + e.Message;
+				return false;
+			}
 		}
 
 		// After a save into a file: the saved map becomes a user of exactly the entries it shows. Writes only on a
@@ -574,7 +645,7 @@ namespace CodeImp.DoomBuilder.Data
 			return baked;
 		}
 
-		private static int[] ToArgb(Bitmap bitmap)
+		internal static int[] ToArgb(Bitmap bitmap)
 		{
 			// LockBits converts the format pixel for pixel; drawing into a copy would rescale by DPI
 			int[] pixels = new int[bitmap.Width * bitmap.Height];

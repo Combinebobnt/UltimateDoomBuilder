@@ -10,7 +10,7 @@ using System.Text;
 namespace Builder.Tests
 {
 	[Collection("GeneralStatics")]
-	public class GeneratedPackTests : IDisposable
+	public partial class GeneratedPackTests : IDisposable
 	{
 		private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.NonPublic;
 		private const BindingFlags Static = BindingFlags.Static | BindingFlags.NonPublic;
