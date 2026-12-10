@@ -135,7 +135,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			fieldtabsheight = tabs.Height;
 			querytabsheight = (int)Math.Round(tabs.Height * 288.0 / 156.0);
 
-			tooltip.SetToolTip(gotobutton, "Centre the map on the highlighted row (or double-click it)");
+			tooltip.SetToolTip(gotobutton, "Centre and zoom the map on the highlighted row (or double-click it)");
 			tooltip.SetToolTip(editbutton, "Edit the ticked objects (or right-click a row)");
 			tooltip.SetToolTip(exportbutton, "Save the ticked rows as a CSV file");
 			tooltip.SetToolTip(usagesbutton, "List what points at the ticked rows' tags and TIDs. References in script text aren't seen.");
