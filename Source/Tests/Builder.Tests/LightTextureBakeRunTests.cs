@@ -173,8 +173,9 @@ namespace Builder.Tests
 
 		private static void Field(MapElement e, string key, UniversalType type, object value) { e.Fields[key] = new UniValue(type, value); }
 
-		// Two rooms, a point light, a spotlight, a ZDRayInfo and a plain thing; reversed builds everything in the other order
-		private static (MapSet set, Sector west, Thing point, Thing spot, Thing info, Thing plain) LitRooms(bool reversed)
+		// Two rooms, a point light, a spotlight, a ZDRayInfo, a plain thing and a light on the rooms' shared vertex;
+		// reversed builds everything in the other order
+		private static (MapSet set, Sector west, Sector east, Thing point, Thing spot, Thing info, Thing plain) LitRooms(bool reversed)
 		{
 			var (set, west, east, shared) = LightBakePackTests.Rooms(reversed);
 			foreach(Sector s in set.Sectors) s.UpdateBBox();
@@ -187,19 +188,19 @@ namespace Builder.Tests
 				return t;
 			};
 			var made = new Dictionary<int, Thing>();
-			var specs = new List<(int type, Vector3D pos)> { (9876, new Vector3D(64.5, 64, 8)), (9881, new Vector3D(200, 64, 0)), (9890, new Vector3D(10, 10, 0)), (3004, new Vector3D(30, 30, 0)) };
+			var specs = new List<(int type, Vector3D pos)> { (9876, new Vector3D(64.5, 64, 8)), (-9876, new Vector3D(128, 0, 0)),(9881, new Vector3D(200, 64, 0)), (9890, new Vector3D(10, 10, 0)), (3004, new Vector3D(30, 30, 0)) };
 			if(reversed) specs.Reverse();
-			foreach(var (type, pos) in specs) made[type] = add(type, pos);
+			foreach(var (type, pos) in specs) made[type] = add(Math.Abs(type), pos);
 			made[9876].Args[0] = 128;
 			Field(made[9876], "lm_falloff", UniversalType.Float, 1.5);
-			return (set, west, made[9876], made[9881], made[9890], made[3004]);
+			return (set, west, east, made[9876], made[9881], made[9890], made[3004]);
 		}
 
 		[Fact]
 		public void TheLightSourceHashFollowsWhatTheBakerReads()
 		{
 			UdmfMap();
-			var (set, west, point, spot, info, plain) = LitRooms(false);
+			var (set, west, east, point, spot, info, plain) = LitRooms(false);
 			Sidedef wall = west.Sidedefs.First();
 			string emissive = null!;
 			Func<string> hash = () => LightBakeSourceHash.Compute(set, emissive);
@@ -220,7 +221,11 @@ namespace Builder.Tests
 				("spot pitched", () => SetField(spot, "pitch", 20), () => SetField(spot, "pitch", 0)),
 				("info pitched", () => SetField(info, "pitch", 30), () => SetField(info, "pitch", 0)),
 				("info lm key", () => Field(info, "lm_sampledistance", UniversalType.Integer, 8), () => info.Fields.Remove("lm_sampledistance")),
+				("soft shadow", () => Field(point, "light_softshadowradius", UniversalType.Float, 4.0), () => point.Fields.Remove("light_softshadowradius")),
+				("spot arg0str", () => Field(spot, "arg0str", UniversalType.String, "ff0000"), () => spot.Fields.Remove("arg0str")),
+				("far floor under a light on a shared vertex", () => SetField(east, "floorheight", 24), () => SetField(east, "floorheight", 16)),
 				("surface light", () => Field(wall, "lm_lightintensity", UniversalType.Float, 2.0), () => wall.Fields.Remove("lm_lightintensity")),
+				("sector light", () => Field(west, "lm_lightcolorfloor", UniversalType.Integer, 0xff0000), () => west.Fields.Remove("lm_lightcolorfloor")),
 				("emissive table", () => emissive = "digest", () => emissive = null!),
 			};
 			foreach(var (what, change, undo) in changes)
@@ -241,6 +246,7 @@ namespace Builder.Tests
 				("point turned", () => SetField(point, "angledoom", 45)),
 				("point pitched", () => SetField(point, "pitch", 10)),
 				("fraction under a unit", () => point.Move(new Vector3D(64.9, 64.2, 8.4))),
+				("a hair under the unit, which 16.16 rounds up", () => point.Move(new Vector3D(63.99999999999999, 64, 8))),
 				("comment", () => Field(point, "comment", UniversalType.String, "lamp")),
 				("user field", () => Field(spot, "user_note", UniversalType.Integer, 3)),
 				("falloff 2 as int", () => Field(point, "lm_falloff", UniversalType.Integer, 2)),
@@ -264,10 +270,15 @@ namespace Builder.Tests
 			GC.SuppressFinalize(info);
 			info.LinedefColorPresets = new CodeImp.DoomBuilder.GZBuilder.Data.LinedefColorPreset[0];
 			SetMap("configinfo", info);
-			var (set, west, point, spot, zdray, plain) = LitRooms(false);
+			var (set, west, east, point, spot, zdray, plain) = LitRooms(false);
 			SetField(west, "floorslope", new Vector3D(0.1, 0.05, 1).GetNormal());
 			SetField(west, "flooroffset", -3.3);
-			point.Move(new Vector3D(40.6, 50.3, 16.5));
+			// Coordinates the writer's 15 decimals can't keep
+			SetField(set.Vertices.First(v => v.Position.x == 0 && v.Position.y == 0), "pos", new Vector2D(0.1 + 0.2, 0));
+			foreach(Sector s in set.Sectors) s.UpdateBBox();
+			point.Move(new Vector3D(2.9999999999999996, 50.3, 16.5));
+			SetField(spot, "angledoom", 90);
+			SetField(spot, "pitch", 20);
 			Field(point, "alpha", UniversalType.Float, 1.0 / 3);
 			Field(spot, "arg0str", UniversalType.String, "ff8000");
 			Field(west.Sidedefs.First(), "lm_lightintensity", UniversalType.Float, 0.7);

@@ -26,7 +26,7 @@ namespace CodeImp.DoomBuilder.Data
 					lines.Add("info|" + t.AngleDoom + "|" + t.Pitch + "|" + Fields(t.Fields, k => k.StartsWith("lm_", StringComparison.Ordinal)));
 					continue;
 				}
-				int x = (int)Math.Floor(t.Position.x), y = (int)Math.Floor(t.Position.y);
+				int x = Whole(t.Position.x), y = Whole(t.Position.y);
 				bool spot = t.Type == 9881;
 				string[] keys = spot ? SPOT_FIELDS : POINT_FIELDS;
 				string line = t.Type + "|" + x + "," + y + "|" + (int)t.Position.z + "|" + FloorZ(map, x, y)
@@ -38,8 +38,7 @@ namespace CodeImp.DoomBuilder.Data
 			{
 				string keys = Fields(sd.Fields, k => k.StartsWith("lm_light", StringComparison.Ordinal));
 				if(keys.Length == 0) continue;
-				lines.Add("side|" + Number(sd.Line.Start.Position.x) + "," + Number(sd.Line.Start.Position.y) + ">" + Number(sd.Line.End.Position.x)
-					+ "," + Number(sd.Line.End.Position.y) + "|" + (sd.IsFront ? "front" : "back") + "|" + sd.Sector.FloorHeight + "," + sd.Sector.CeilHeight + "|" + keys);
+				lines.Add("side|" + Edge(sd) + "|" + sd.Sector.FloorHeight + "," + sd.Sector.CeilHeight + "|" + keys);
 			}
 			foreach(Sector s in map.Sectors)
 			{
@@ -47,7 +46,9 @@ namespace CodeImp.DoomBuilder.Data
 				{
 					string suffix = ceiling ? "ceiling" : "floor";
 					string keys = Fields(s.Fields, k => k.StartsWith("lm_light", StringComparison.Ordinal) && k.EndsWith(suffix, StringComparison.Ordinal));
-					if(keys.Length > 0) lines.Add("plane|" + LightBakeGeometry.Plane(s, ceiling) + "|" + keys);
+					if(keys.Length == 0) continue;
+					string outline = string.Join(";", s.Sidedefs.Select(Edge).OrderBy(e => e, StringComparer.Ordinal));
+					lines.Add("plane|" + suffix + "|" + (ceiling ? s.CeilHeight : s.FloorHeight) + "|" + outline + "|" + keys);
 				}
 			}
 			if(emissivedigest != null) lines.Add("emissive " + emissivedigest);
@@ -86,24 +87,21 @@ namespace CodeImp.DoomBuilder.Data
 			return string.Join(",", z.Select(Number));
 		}
 
-		// Sector.GetFloorPlane without its General.Map read; line slope specials aren't followed
+		// ZDRay's floor: floorplane_a..d or floorheight; it parses vertex zfloor but never uses it
 		private static Plane FloorPlane(Sector s)
 		{
 			if(s.FloorSlope.GetLengthSq() > 0 && !double.IsNaN(s.FloorSlopeOffset / s.FloorSlope.z)) return new Plane(s.FloorSlope, s.FloorSlopeOffset);
-			Plane flat = new Plane(new Vector3D(0, 0, 1), -s.FloorHeight);
-			if(s.Sidedefs.Count != 3) return flat;
-			Vector3D[] verts = new Vector3D[3];
-			bool sloped = false;
-			int i = 0;
-			foreach(Sidedef sd in s.Sidedefs)
-			{
-				Vertex v = sd.IsFront ? sd.Line.End : sd.Line.Start;
-				verts[i] = new Vector3D(v.Position);
-				if(!double.IsNaN(v.ZFloor)) { verts[i].z = v.ZFloor; sloped = true; }
-				else verts[i].z = flat.GetZ(v.Position);
-				i++;
-			}
-			return sloped ? new Plane(verts[0], verts[1], verts[2], true) : flat;
+			return new Plane(new Vector3D(0, 0, 1), -s.FloorHeight);
+		}
+
+		// ZDRay rounds to 16.16 fixed point, then drops the fraction
+		private static int Whole(double value) { return (int)Math.Floor(Math.Round(value * 65536) / 65536); }
+
+		// The sidedef's edge in its own direction at the file's precision
+		private static string Edge(Sidedef sd)
+		{
+			Vertex a = sd.IsFront ? sd.Line.Start : sd.Line.End, b = sd.IsFront ? sd.Line.End : sd.Line.Start;
+			return Number(a.Position.x) + "," + Number(a.Position.y) + ">" + Number(b.Position.x) + "," + Number(b.Position.y);
 		}
 
 		private static string Fields(UniFields fields, Func<string, bool> wanted)

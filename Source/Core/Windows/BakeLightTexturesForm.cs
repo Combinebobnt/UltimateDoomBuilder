@@ -176,12 +176,13 @@ namespace CodeImp.DoomBuilder.Windows
 			string unavailable = General.Map.LightmapBakeUnavailable(LightmapBakePurpose.Textures) ?? General.Settings.LightmapBake.BakerProblem();
 			status.Text = unavailable ?? "Choose the surfaces and press Bake. Nothing changes until Apply.";
 			bake.Enabled = unavailable == null;
-			if(unavailable != null) return;
+			// A pending write already carries the current sources
+			if(unavailable != null || write != null) return;
 			int predate = PredatingSurfaces();
 			if(predate == 0) return;
 			status.Text = predate + " baked surface(s) predate a light change: bake again.";
-			if(output.TextLength == 0) output.Text = "Light sources changed since " + predate + " baked surface(s) here were baked. Bake them again; "
-				+ "Restore Baked Textures any the bake now refuses.";
+			if(output.TextLength == 0) output.Text = "Light sources changed since " + predate + " baked surface(s) here were baked." + Environment.NewLine
+				+ "Bake them again; Restore Baked Textures any the bake now refuses.";
 		}
 
 		// The open map's shown light-baked surfaces baked from other light sources than the map has now

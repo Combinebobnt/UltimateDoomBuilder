@@ -516,7 +516,39 @@ namespace Builder.Tests
 			Assert.Equal(name, r.A.FloorTexture);
 			Assert.StartsWith("LB", r.B.FloorTexture);
 			Assert.Equal("1111111111111111", manifest.Find(name).Light.Records.Single(x => x.User.File == "/maps/m.wad").Sources);
-			Assert.All(manifest.Find(r.B.FloorTexture).Light.Records.Where(x => x.User.File == "/maps/n.wad"), x => Assert.Equal("2222222222222222", x.Sources));
+			Assert.Equal("2222222222222222", manifest.Find(r.B.FloorTexture).Light.Records.Single(x => x.User.File == "/maps/n.wad").Sources);
+		}
+
+		[Fact]
+		public void ASelectionRebakeLeavesTheRestOfTheMapsSources()
+		{
+			var info = (CodeImp.DoomBuilder.Config.ConfigurationInfo)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(CodeImp.DoomBuilder.Config.ConfigurationInfo));
+			GC.SuppressFinalize(info);
+			info.LinedefColorPresets = new CodeImp.DoomBuilder.GZBuilder.Data.LinedefColorPreset[0];
+			typeof(MapManager).GetField("configinfo", Instance)!.SetValue(General.Map, info);
+			var r = new Rooms();
+			foreach(Sector s in r.Map.Sectors) r.Source.Square(s, false, 0, 0, 128, 128);
+			r.Source.Light = (layer, uv) => new Vector3f(0.3f * (float)uv.x, 0.3f * (float)uv.x, 0.3f * (float)uv.x);
+			GeneratedPack pack = GeneratedPack.Open(Path.Combine(Path.GetTempPath(), "udb-bakesources-" + Guid.NewGuid().ToString("N") + ".wad"));
+			GeneratedManifest manifest = new GeneratedManifest();
+			GeneratedUser user = new GeneratedUser("/maps/m.wad", "MAP01");
+			var options = new LightTextureBakeOptions { SelectionOnly = true, Ceilings = false, Walls = false };
+			Action<HashSet<int>, string> bake = (sectors, sources) =>
+			{
+				LightBakeScope scope = LightTextureBakeSession.Scope(options, sectors, new HashSet<int>());
+				LightTextureBakePlan plan = LightTextureBakeSession.Plan(r.Map, r.Source, manifest, user, scope, r.Resolve, r.Rules);
+				LightTextureBakeSession.Bake(plan, Linear, System.Threading.CancellationToken.None, null);
+				LightBakeWriter.Apply(LightBakeWriter.Prepare(pack, manifest, r.Map, plan.Planned, plan.Baked, user, "bake", "linear", r.Rules, n => false, sources),
+					r.Map, manifest, user, "F_SKY1", scope);
+			};
+			Func<Sector, string> sourcesof = s => manifest.Find(s.FloorTexture).Light.Records.Single(x => x.Geometry == LightBakeGeometry.Plane(s, false)).Sources;
+
+			bake(new HashSet<int> { r.A.Index, r.B.Index }, "1111111111111111");
+			Assert.Equal("1111111111111111", sourcesof(r.A));
+			Assert.Equal("1111111111111111", sourcesof(r.B));
+			bake(new HashSet<int> { r.B.Index }, "2222222222222222");
+			Assert.Equal("1111111111111111", sourcesof(r.A));
+			Assert.Equal("2222222222222222", sourcesof(r.B));
 		}
 
 		[Fact]
