@@ -32,10 +32,14 @@ namespace CodeImp.DoomBuilder.Controls
 		#region ================== Variables
 
 		private int eventcount;
-		
+		private bool selectallonclick = true;
+
 		#endregion
 
 		#region ================== Properties
+
+		// When false, the click that gives focus places the caret like a plain TextBox
+		public bool SelectAllOnClick { get { return selectallonclick; } set { selectallonclick = value; } }
 
 		#endregion
 
@@ -69,7 +73,7 @@ namespace CodeImp.DoomBuilder.Controls
 			base.OnMouseDown(e);
 
 			// Select all text when this mouseclick gives focus
-			if(eventcount == 0) this.SelectAll();
+			if(eventcount == 0 && selectallonclick) this.SelectAll();
 			eventcount++;
 		}
 

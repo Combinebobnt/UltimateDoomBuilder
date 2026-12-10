@@ -67,6 +67,7 @@ namespace CodeImp.DoomBuilder.Controls
 			// set the max length of texture names
 			name.MaxLength = General.Map.Config.MaxTextureNameLength;
 			if(!General.Map.Options.UseLongTextureNames) this.name.CharacterCasing = CharacterCasing.Upper; //mxd
+			name.SelectAllOnClick = !General.Settings.TextureNameClickPlacesCaret;
 			labelSize.BackColor = Color.FromArgb(196, labelSize.BackColor);
 		}
 		

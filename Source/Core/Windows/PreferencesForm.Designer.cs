@@ -49,6 +49,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.checkforupdates = new System.Windows.Forms.CheckBox();
 			this.cbStoreEditTab = new System.Windows.Forms.CheckBox();
 			this.locatetexturegroup = new System.Windows.Forms.CheckBox();
+			this.texturenameclickplacescaret = new System.Windows.Forms.CheckBox();
 			this.recentFiles = new CodeImp.DoomBuilder.Controls.TransparentTrackBar();
 			this.labelRecentFiles = new System.Windows.Forms.Label();
 			this.label25 = new System.Windows.Forms.Label();
@@ -319,6 +320,7 @@ namespace CodeImp.DoomBuilder.Windows
 			groupBox1.Controls.Add(this.checkforupdates);
 			groupBox1.Controls.Add(this.cbStoreEditTab);
 			groupBox1.Controls.Add(this.locatetexturegroup);
+			groupBox1.Controls.Add(this.texturenameclickplacescaret);
 			groupBox1.Controls.Add(this.recentFiles);
 			groupBox1.Controls.Add(this.labelRecentFiles);
 			groupBox1.Controls.Add(this.label25);
@@ -338,7 +340,7 @@ namespace CodeImp.DoomBuilder.Windows
 			groupBox1.Controls.Add(this.defaultviewmode);
 			groupBox1.Location = new System.Drawing.Point(8, 8);
 			groupBox1.Name = "groupBox1";
-			groupBox1.Size = new System.Drawing.Size(331, 462);
+			groupBox1.Size = new System.Drawing.Size(331, 485);
 			groupBox1.TabIndex = 0;
 			groupBox1.TabStop = false;
 			groupBox1.Text = " Options ";
@@ -346,7 +348,7 @@ namespace CodeImp.DoomBuilder.Windows
 			// autolaunchontest
 			// 
 			this.autolaunchontest.AutoSize = true;
-			this.autolaunchontest.Location = new System.Drawing.Point(16, 392);
+			this.autolaunchontest.Location = new System.Drawing.Point(16, 415);
 			this.autolaunchontest.Name = "autolaunchontest";
 			this.autolaunchontest.Size = new System.Drawing.Size(301, 17);
 			this.autolaunchontest.TabIndex = 50;
@@ -356,7 +358,7 @@ namespace CodeImp.DoomBuilder.Windows
 			// uithemelabel
 			// 
 			this.uithemelabel.AutoSize = true;
-			this.uithemelabel.Location = new System.Drawing.Point(35, 417);
+			this.uithemelabel.Location = new System.Drawing.Point(35, 440);
 			this.uithemelabel.Name = "uithemelabel";
 			this.uithemelabel.Size = new System.Drawing.Size(84, 13);
 			this.uithemelabel.TabIndex = 51;
@@ -366,7 +368,7 @@ namespace CodeImp.DoomBuilder.Windows
 			// 
 			this.uitheme.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
 			this.uitheme.FormattingEnabled = true;
-			this.uitheme.Location = new System.Drawing.Point(135, 414);
+			this.uitheme.Location = new System.Drawing.Point(135, 437);
 			this.uitheme.Name = "uitheme";
 			this.uitheme.Size = new System.Drawing.Size(80, 21);
 			this.uitheme.TabIndex = 52;
@@ -375,7 +377,7 @@ namespace CodeImp.DoomBuilder.Windows
 			// 
 			this.uithemenote.AutoSize = true;
 			this.uithemenote.ForeColor = System.Drawing.SystemColors.GrayText;
-			this.uithemenote.Location = new System.Drawing.Point(221, 417);
+			this.uithemenote.Location = new System.Drawing.Point(221, 440);
 			this.uithemenote.Name = "uithemenote";
 			this.uithemenote.Size = new System.Drawing.Size(76, 13);
 			this.uithemenote.TabIndex = 53;
@@ -394,7 +396,7 @@ namespace CodeImp.DoomBuilder.Windows
 			// blackbrowsers
 			// 
 			this.blackbrowsers.AutoSize = true;
-			this.blackbrowsers.Location = new System.Drawing.Point(16, 300);
+			this.blackbrowsers.Location = new System.Drawing.Point(16, 323);
 			this.blackbrowsers.Name = "blackbrowsers";
 			this.blackbrowsers.Size = new System.Drawing.Size(195, 17);
 			this.blackbrowsers.TabIndex = 10;
@@ -404,7 +406,7 @@ namespace CodeImp.DoomBuilder.Windows
 			// checkforupdates
 			// 
 			this.checkforupdates.AutoSize = true;
-			this.checkforupdates.Location = new System.Drawing.Point(16, 369);
+			this.checkforupdates.Location = new System.Drawing.Point(16, 392);
 			this.checkforupdates.Name = "checkforupdates";
 			this.checkforupdates.Size = new System.Drawing.Size(160, 17);
 			this.checkforupdates.TabIndex = 14;
@@ -414,7 +416,7 @@ namespace CodeImp.DoomBuilder.Windows
 			// cbStoreEditTab
 			// 
 			this.cbStoreEditTab.AutoSize = true;
-			this.cbStoreEditTab.Location = new System.Drawing.Point(16, 346);
+			this.cbStoreEditTab.Location = new System.Drawing.Point(16, 369);
 			this.cbStoreEditTab.Name = "cbStoreEditTab";
 			this.cbStoreEditTab.Size = new System.Drawing.Size(203, 17);
 			this.cbStoreEditTab.TabIndex = 13;
@@ -432,6 +434,18 @@ namespace CodeImp.DoomBuilder.Windows
 			this.toolTip1.SetToolTip(this.locatetexturegroup, "When enabled, the group current texture belongs to\r\nwill be selected when opening" +
         " image browsers.\r\nWhen disabled, \"All\" texture group will be selected.");
 			this.locatetexturegroup.UseVisualStyleBackColor = true;
+			// 
+			// texturenameclickplacescaret
+			// 
+			this.texturenameclickplacescaret.AutoSize = true;
+			this.texturenameclickplacescaret.Location = new System.Drawing.Point(16, 300);
+			this.texturenameclickplacescaret.Name = "texturenameclickplacescaret";
+			this.texturenameclickplacescaret.Size = new System.Drawing.Size(272, 17);
+			this.texturenameclickplacescaret.TabIndex = 9;
+			this.texturenameclickplacescaret.Text = "Clicking a texture name places the caret";
+			this.toolTip1.SetToolTip(this.texturenameclickplacescaret, "When enabled, clicking a texture or flat name box\r\nin edit windows places the caret where you click." +
+        "\r\nWhen disabled, the click selects the whole name.");
+			this.texturenameclickplacescaret.UseVisualStyleBackColor = true;
 			// 
 			// recentFiles
 			// 
@@ -503,7 +517,7 @@ namespace CodeImp.DoomBuilder.Windows
 			// cbSynchCameras
 			// 
 			this.cbSynchCameras.AutoSize = true;
-			this.cbSynchCameras.Location = new System.Drawing.Point(16, 323);
+			this.cbSynchCameras.Location = new System.Drawing.Point(16, 346);
 			this.cbSynchCameras.Name = "cbSynchCameras";
 			this.cbSynchCameras.Size = new System.Drawing.Size(294, 17);
 			this.cbSynchCameras.TabIndex = 12;
@@ -840,7 +854,7 @@ namespace CodeImp.DoomBuilder.Windows
 			// apply
 			// 
 			this.apply.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
-			this.apply.Location = new System.Drawing.Point(467, 596);
+			this.apply.Location = new System.Drawing.Point(467, 619);
 			this.apply.Name = "apply";
 			this.apply.Size = new System.Drawing.Size(112, 25);
 			this.apply.TabIndex = 0;
@@ -852,7 +866,7 @@ namespace CodeImp.DoomBuilder.Windows
 			// 
 			this.cancel.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
 			this.cancel.DialogResult = System.Windows.Forms.DialogResult.Cancel;
-			this.cancel.Location = new System.Drawing.Point(585, 596);
+			this.cancel.Location = new System.Drawing.Point(585, 619);
 			this.cancel.Name = "cancel";
 			this.cancel.Size = new System.Drawing.Size(112, 25);
 			this.cancel.TabIndex = 1;
@@ -878,7 +892,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.tabs.Name = "tabs";
 			this.tabs.Padding = new System.Drawing.Point(24, 3);
 			this.tabs.SelectedIndex = 0;
-			this.tabs.Size = new System.Drawing.Size(688, 575);
+			this.tabs.Size = new System.Drawing.Size(688, 598);
 			this.tabs.TabIndex = 0;
 			this.tabs.SelectedIndexChanged += new System.EventHandler(this.tabs_SelectedIndexChanged);
 			// 
@@ -982,7 +996,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.groupBox3.Controls.Add(this.resetscreenshotsdir);
 			this.groupBox3.Controls.Add(this.browsescreenshotsdir);
 			this.groupBox3.Controls.Add(this.screenshotsfolderpath);
-			this.groupBox3.Location = new System.Drawing.Point(345, 449);
+			this.groupBox3.Location = new System.Drawing.Point(345, 472);
 			this.groupBox3.Name = "groupBox3";
 			this.groupBox3.Size = new System.Drawing.Size(331, 48);
 			this.groupBox3.TabIndex = 4;
@@ -1120,7 +1134,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.groupBox4.Controls.Add(this.collapsedockers);
 			this.groupBox4.Controls.Add(this.dockersposition);
 			this.groupBox4.Controls.Add(this.label17);
-			this.groupBox4.Location = new System.Drawing.Point(8, 449);
+			this.groupBox4.Location = new System.Drawing.Point(8, 472);
 			this.groupBox4.Name = "groupBox4";
 			this.groupBox4.Size = new System.Drawing.Size(331, 48);
 			this.groupBox4.TabIndex = 1;
@@ -2879,7 +2893,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
 			this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
 			this.CancelButton = this.cancel;
-			this.ClientSize = new System.Drawing.Size(709, 633);
+			this.ClientSize = new System.Drawing.Size(709, 656);
 			this.Controls.Add(this.cancel);
 			this.Controls.Add(this.apply);
 			this.Controls.Add(this.tabs);
@@ -3076,6 +3090,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private System.Windows.Forms.Label vertexScale3DLabel;
 		private System.Windows.Forms.Label label26;
 		private System.Windows.Forms.CheckBox locatetexturegroup;
+		private System.Windows.Forms.CheckBox texturenameclickplacescaret;
 		private System.Windows.Forms.CheckBox cbStoreEditTab;
 		private System.Windows.Forms.CheckBox checkforupdates;
 		private System.Windows.Forms.TabPage tabscripteditor;
