@@ -88,7 +88,7 @@ namespace CodeImp.DoomBuilder.Controls
 
 		public TextureHistoryView()
 		{
-			list = new ImageSelectorPanel(false) { Dock = DockStyle.Fill, HideSelection = true, TakeFocusOnClick = false, Title = null };
+			list = new ImageSelectorPanel() { Dock = DockStyle.Fill, HideSelection = true, TakeFocusOnClick = false, Title = null };
 			// Same as the texture browser; the group headers draw white text with black browsers
 			if(General.Settings != null && General.Settings.BlackBrowsers)
 			{

@@ -189,16 +189,9 @@ namespace CodeImp.DoomBuilder.Controls
 
 		#region ================== Constructor / Disposer
 
-		public ImageSelectorPanel() : this(true) { }
-
-		// Mono can't unset VScroll before the handle exists, so a panel without the frame scrollbar must never set it
-		internal ImageSelectorPanel(bool framescrollbar)
+		// Scrolling is the docked bar only: a forced VScroll frame bar is drawn by Mono even with nothing to scroll
+		public ImageSelectorPanel()
 		{
-			if(framescrollbar)
-			{
-				VScroll = true;
-				AutoScroll = true;
-			}
 			DoubleBuffered = true;
 
 			scrollbar = new VScrollBar { Dock = DockStyle.Right };
