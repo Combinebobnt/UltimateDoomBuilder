@@ -83,6 +83,8 @@ namespace CodeImp.DoomBuilder.Data
 		internal LightCurve Source = LightCurves.UZDoomGl;
 		internal bool BakeLightSpecials, BakeGlowingPlanes;
 		internal Func<int, int, bool> SectorTagArgument = (action, arg) => false;
+		// GLDEFS gives the sector's floor or ceiling flat a glow
+		internal Func<Sector, bool, bool> GldefsGlow = (s, ceiling) => false;
 
 		internal static LightBakeMapRules FromMap(MapManager map)
 		{
@@ -102,6 +104,7 @@ namespace CodeImp.DoomBuilder.Data
 					Config.LinedefActionInfo ai = map.Config.GetLinedefActionInfo(action);
 					return ai != null && arg < ai.Args.Length && ai.Args[arg].Used && ai.Args[arg].Type == (int)Types.UniversalType.SectorTag;
 				},
+				GldefsGlow = (s, ceiling) => map.Data.GlowingFlats != null && map.Data.GlowingFlats.ContainsKey(ceiling ? s.LongCeilTexture : s.LongFloorTexture),
 			};
 		}
 	}
@@ -167,7 +170,7 @@ namespace CodeImp.DoomBuilder.Data
 				if(Number(s.Fields, "lightcolor", 0xffffff) != 0xffffff) get(s).Sector = get(s).Sector ?? Coloured;
 				if(Number(s.Fields, "desaturation", 0) != 0) get(s).Sector = get(s).Sector ?? Desaturated;
 				if(colourfields.Any(f => Number(s.Fields, f, 0xffffff) != 0xffffff)) get(s).Sector = get(s).Sector ?? SurfaceColour;
-				if(!rules.BakeGlowingPlanes && (Glows(s, "floorglowcolor") || Glows(s, "ceilingglowcolor"))) get(s).Sector = get(s).Sector ?? Glow;
+				if(!rules.BakeGlowingPlanes && (Glows(s, false, rules) || Glows(s, true, rules))) get(s).Sector = get(s).Sector ?? Glow;
 				bool sloped = s.FloorSlope.GetLengthSq() > 0 || s.CeilSlope.GetLengthSq() > 0
 					|| s.Sidedefs.Any(sd => VertexHeight(sd.Line.Start) || VertexHeight(sd.Line.End));
 				if(sloped) whole(s, Slope);
@@ -238,10 +241,12 @@ namespace CodeImp.DoomBuilder.Data
 			}
 		}
 
-		private static bool Glows(Sector s, string field)
+		// The plane's glow colour field, else (0, the default) its flat's GLDEFS glow; -1 turns both off.
+		// A glowing plane also lights the sector's walls, so the whole sector is refused.
+		private static bool Glows(Sector s, bool ceiling, LightBakeMapRules rules)
 		{
-			int value = (int)Number(s.Fields, field, 0);
-			return value != 0 && value != -1;
+			int value = (int)Number(s.Fields, ceiling ? "ceilingglowcolor" : "floorglowcolor", 0);
+			return value != -1 && (value != 0 || rules.GldefsGlow(s, ceiling));
 		}
 
 		private static bool VertexHeight(Vertex v) { return !double.IsNaN(v.ZFloor) || !double.IsNaN(v.ZCeiling); }

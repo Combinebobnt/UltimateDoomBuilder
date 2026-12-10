@@ -45,14 +45,13 @@ namespace CodeImp.DoomBuilder.Windows
 		private readonly Button copylog = new Button();
 		private readonly Button savelog = new Button();
 		private readonly Button exportatlas = new Button();
-		private int shownlines; // the running bake's lines the log shows
 		private readonly Label status = new Label();
 		private readonly ProgressBar progress = new ProgressBar();
 		private readonly Button quickbake = new Button();
 		private readonly Button bake = new Button();
 		private readonly Button close = new Button();
 		private readonly ToolTip tips = new ToolTip();
-		private readonly Timer timer = new Timer();
+		private readonly LightmapBakeRunner runner = new LightmapBakeRunner();
 
 		private LightmapLighting original; // the map's lighting when last read
 		private LightmapLighting edited;
@@ -60,8 +59,8 @@ namespace CodeImp.DoomBuilder.Windows
 		private readonly LightmapBakeQuality quality;
 		private bool loading;
 
-		private LightmapBakeJob job;
 		private bool showingresult;
+		private bool closing; // a bake finishing as the form closes doesn't close it again
 		private readonly bool autostart;
 		private readonly bool closeonsuccess;
 		private bool bakesucceeded;
@@ -156,8 +155,9 @@ namespace CodeImp.DoomBuilder.Windows
 			CancelButton = close; // Escape cancels a running bake, else closes
 			close.DialogResult = DialogResult.None; // The CancelButton setter makes it close the form, even mid-bake
 
-			timer.Interval = 200;
-			timer.Tick += TimerTick;
+			runner.Progress += ShowProgress;
+			runner.LogChanged += AppendLog;
+			runner.Finished += Finish;
 
 			LoadRows();
 			UpdateAvailability();
@@ -561,7 +561,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private void ApplyLighting()
 		{
 			CommitTypedNumbers();
-			if(!edited.DiffersFrom(original) || General.Map.LightmapBakeUnavailable() != null) return;
+			if(!edited.DiffersFrom(original) || General.Map.LightmapBakeUnavailable(LightmapBakePurpose.Lightmap) != null) return;
 			General.Map.ApplyLightmapLighting(original, edited);
 			original = General.Map.ReadLightmapLighting(out infocount);
 			edited = original.Clone();
@@ -623,15 +623,15 @@ namespace CodeImp.DoomBuilder.Windows
 
 		private void UpdateState()
 		{
-			bool running = (job != null);
+			bool running = runner.Running;
 			foreach(KeyValuePair<LightmapOptionTab, TabPage> p in pages)
 				if(p.Key != LightmapOptionTab.Output) p.Value.Enabled = !running;
 			close.Text = (running ? "Cancel" : "Close");
 			// Not tied to a pending edit: a number still being typed isn't one until Apply commits it
-			apply.Enabled = !running && General.Map.LightmapBakeUnavailable() == null;
+			apply.Enabled = !running && General.Map.LightmapBakeUnavailable(LightmapBakePurpose.Lightmap) == null;
 			if(running) return;
 
-			string problem = General.Map.LightmapBakeUnavailable() ?? Settings.BakerProblem();
+			string problem = General.Map.LightmapBakeUnavailable(LightmapBakePurpose.Lightmap) ?? Settings.BakerProblem();
 			bake.Enabled = quickbake.Enabled = (problem == null);
 			string estimated = UpdateEstimate();
 			if(problem != null) status.Text = problem;
@@ -767,7 +767,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 		private void StartBake(bool quick)
 		{
-			if(job != null) return;
+			if(runner.Running) return;
 			LightmapBakeSettings settings = Settings;
 			settings.Features = Features(settings.BakerPath, true);
 			UpdateAvailability();
@@ -792,7 +792,7 @@ namespace CodeImp.DoomBuilder.Windows
 			LightmapBakeSettings run = settings.With(runquality);
 
 			string error;
-			job = General.Map.StartLightmapBake(run, out error);
+			LightmapBakeJob job = General.Map.StartLightmapBake(run, LightmapBakePurpose.Lightmap, out error);
 			if(job == null)
 			{
 				SetResult("Bake failed: " + error);
@@ -801,61 +801,44 @@ namespace CodeImp.DoomBuilder.Windows
 			}
 
 			output.Text = string.Empty;
-			shownlines = 0;
 			tabs.SelectedTab = pages[LightmapOptionTab.Output];
 			status.Text = "Starting the baker...";
 			progress.Style = ProgressBarStyle.Marquee;
 			bake.Enabled = quickbake.Enabled = false;
+			runner.Start(job);
 			UpdateState();
-			timer.Start();
 		}
 
-		private void TimerTick(object sender, EventArgs e)
+		private void ShowProgress(string text, double fraction)
 		{
-			if(job == null) return;
-
-			string stage;
-			double fraction;
-			int linecount;
-			job.Baker.Snapshot(out stage, out fraction, out linecount);
-			status.Text = stage + "... (" + job.Baker.Elapsed.TotalSeconds.ToString("0") + " s)";
+			status.Text = text;
 			if(fraction < 0) progress.Style = ProgressBarStyle.Marquee;
 			else
 			{
 				progress.Style = ProgressBarStyle.Continuous;
 				progress.Value = (int)Math.Round(fraction * progress.Maximum);
 			}
-			if(linecount != shownlines)
-			{
-				// Only new lines are appended, so a long log isn't rewritten every tick
-				string[] added = job.Baker.LinesFrom(shownlines, out linecount);
-				if(added == null) ShowLog(job.Baker.Lines);
-				else foreach(string line in added) output.AppendText((output.TextLength > 0 ? Environment.NewLine : "") + line);
-				shownlines = linecount;
-			}
-
-			int exitcode;
-			if(job.Baker.Poll(out exitcode))
-			{
-				Finish(exitcode);
-				if(bakesucceeded && closeonsuccess) Close();
-			}
 		}
 
-		private void Finish(int exitcode)
+		private void AppendLog(string[] lines, bool replace)
 		{
-			timer.Stop();
+			if(replace) ShowLog(lines);
+			else foreach(string line in lines) output.AppendText((output.TextLength > 0 ? Environment.NewLine : "") + line);
+		}
+
+		private void Finish(LightmapBakeJob job, int exitcode)
+		{
 			string message;
 			string[] log = job.Baker.Lines;
 			bool ok = General.Map.FinishLightmapBake(job, exitcode, out message);
 			bakesucceeded = ok;
-			job = null;
 			progress.Style = ProgressBarStyle.Continuous;
 			progress.Value = (ok ? progress.Maximum : 0);
 			SetResult(message);
 			UpdateState();
 			ShowLog(log);
 			UpdateOutput(false, !ok);
+			if(ok && closeonsuccess && !closing) Close();
 		}
 
 		private void SaveLog()
@@ -903,25 +886,23 @@ namespace CodeImp.DoomBuilder.Windows
 
 		private void CloseClick(object sender, EventArgs e)
 		{
-			if(job != null) job.Baker.Cancel();
+			if(runner.Running) runner.Cancel();
 			else Close();
 		}
 
 		protected override void OnFormClosing(FormClosingEventArgs e)
 		{
-			if(job != null)
+			if(runner.Running)
 			{
-				job.Baker.Cancel();
-				job.Baker.WaitForExit();
-				int exitcode;
-				job.Baker.Poll(out exitcode);
-				Finish(exitcode);
+				closing = true;
+				try { runner.CancelAndWait(); }
+				finally { closing = false; }
 			}
 			else
 			{
 				CommitTypedNumbers();
 			}
-			if(job == null && edited.DiffersFrom(original) && General.Map.LightmapBakeUnavailable() == null)
+			if(!runner.Running && edited.DiffersFrom(original) && General.Map.LightmapBakeUnavailable(LightmapBakePurpose.Lightmap) == null)
 			{
 				DialogResult answer = MessageBox.Show(this, "Some ZDRayInfo values (the Lighting tab and Sky samples) aren't on the map yet. Apply them?",
 					"Bake Lightmaps", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
@@ -939,7 +920,7 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			if(disposing)
 			{
-				timer.Dispose();
+				runner.Dispose();
 				tips.Dispose();
 			}
 			base.Dispose(disposing);

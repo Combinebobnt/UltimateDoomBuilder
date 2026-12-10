@@ -39,6 +39,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			// Go for all things
 			foreach(Thing t in General.Map.Map.Things) 
 			{
+				// A light bake source is meant to have no skill flags: Check light bake sources covers it
+				if(LightBakeSources.IsSource(General.Map.Config, t.Type)) continue;
+
 				// Gather enabled flags
 				HashSet<string> activeflags = new HashSet<string>();
 				foreach(KeyValuePair<string, bool> group in t.GetFlags())

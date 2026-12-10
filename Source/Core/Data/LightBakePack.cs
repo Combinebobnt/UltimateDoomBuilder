@@ -179,6 +179,42 @@ namespace CodeImp.DoomBuilder.Data
 			return refusal != null ? null : new LightBakeBase(name, f.Width, f.Height, LightBakeComposite.PixelHash(f.Pixels, f.Width, f.Height), f.WorldPanning);
 		}
 
+		// Each light-baked texture's base, by its LB name
+		internal static Dictionary<string, string> BaseNames(GeneratedManifest manifest)
+		{
+			Dictionary<string, string> names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+			if(manifest == null) return names;
+			foreach(GeneratedEntry e in manifest.Entries)
+				if(e.Light != null) names[e.Name] = e.Light.Base;
+			return names;
+		}
+
+		internal static string BaseName(IDictionary<string, string> basenames, string name)
+		{
+			string result;
+			return basenames != null && name != null && basenames.TryGetValue(name, out result) ? result : name;
+		}
+
+		// Puts the base back on every light-baked surface of a copy, so a bake sees the original textures; returns the count
+		internal static int SubstituteBaseNames(MapSet set, IDictionary<string, string> basenames)
+		{
+			if(basenames == null || basenames.Count == 0) return 0;
+			int count = 0;
+			string b;
+			foreach(Sidedef sd in set.Sidedefs)
+			{
+				if(basenames.TryGetValue(sd.HighTexture, out b)) { sd.SetTextureHigh(b); count++; }
+				if(basenames.TryGetValue(sd.MiddleTexture, out b)) { sd.SetTextureMid(b); count++; }
+				if(basenames.TryGetValue(sd.LowTexture, out b)) { sd.SetTextureLow(b); count++; }
+			}
+			foreach(Sector s in set.Sectors)
+			{
+				if(basenames.TryGetValue(s.FloorTexture, out b)) { s.SetFloorTexture(b); count++; }
+				if(basenames.TryGetValue(s.CeilTexture, out b)) { s.SetCeilTexture(b); count++; }
+			}
+			return count;
+		}
+
 		// The resolver over loaded resources; answers are cached for one bake
 		internal static LightBakeBaseResolver FromData(DataManager data, bool mixtexturesflats)
 		{

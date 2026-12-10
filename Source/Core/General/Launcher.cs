@@ -501,7 +501,7 @@ namespace CodeImp.DoomBuilder
 						General.Map.MarkLightmapStaleAsked();
 						MessageBoxButtons buttons;
 						MessageBoxDefaultButton defaultbutton;
-						string question = StaleLightmapQuestion(General.Map.LightmapBakeUnavailable() == null, out buttons, out defaultbutton);
+						string question = StaleLightmapQuestion(General.Map.LightmapBakeUnavailable(Compilers.LightmapBakePurpose.Lightmap) == null, out buttons, out defaultbutton);
 						DialogResult answer = General.ShowWarningMessage(question, buttons, defaultbutton);
 						if (answer == DialogResult.Yes)
 						{

@@ -85,9 +85,17 @@ namespace CodeImp.DoomBuilder.Compilers
 		}
 	}
 
+	// What a bake is for: the map's LIGHTMAP lump, or light baked into generated textures (consumed, never kept)
+	internal enum LightmapBakePurpose
+	{
+		Lightmap,
+		Textures
+	}
+
 	// One bake run: its input and output files, deleted on Dispose unless the output was taken
 	internal sealed class LightmapBakeJob : IDisposable
 	{
+		public LightmapBakePurpose Purpose = LightmapBakePurpose.Lightmap;
 		public readonly string InputPath;
 		public readonly string OutputPath;
 		public readonly string Fingerprint;

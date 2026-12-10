@@ -22,11 +22,18 @@ namespace Builder.Tests
 		[InlineData("UZDoom_DoomUDMF.cfg")]
 		[InlineData("UZDoom_HereticUDMF.cfg")]
 		[InlineData("UZDoom_HexenUDMF.cfg")]
+		[InlineData("Zandronum_DoomUDMF.cfg")]
+		[InlineData("Zandronum_HereticUDMF.cfg")]
+		[InlineData("Zandronum_HexenUDMF.cfg")]
+		[InlineData("Zandronum_StrifeUDMF.cfg")]
 		public void BakingConfigs_OfferOnlyWhatTheBakerReads(string name)
 		{
 			Configuration cfg = Load(name);
 			string[] types = Keys(cfg, "thingtypes.lightmaplights").Where(k => k.All(char.IsDigit)).ToArray();
 			Assert.Equal(new[] { "9876", "9881", "9890" }, types);
+			// Zandronum bakes them into textures; its category says so, and keeps the block's other settings
+			Assert.Equal(name.StartsWith("Zandronum") ? "Light Bake Sources" : "Lightmap Lights", cfg.ReadSetting("thingtypes.lightmaplights.title", ""));
+			Assert.Equal("internal:light", cfg.ReadSetting("thingtypes.lightmaplights.sprite", ""));
 			Assert.Equal(new[] { "lm_ao", "lm_bounce", "lm_gridsize", "lm_sampledistance", "lm_skycolor", "lm_skyintensity", "lm_skysamples", "lm_suncolor", "lm_sunintensity" }, Keys(cfg, "thingtypes.lightmaplights.9890.adduniversalfields"));
 
 			// Merged into the standard UDMF fields, not replacing them
@@ -89,7 +96,6 @@ namespace Builder.Tests
 		[Theory]
 		[InlineData("GZDoom_DoomUDMF.cfg")]
 		[InlineData("ZDoom_DoomUDMF.cfg")]
-		[InlineData("Zandronum_DoomUDMF.cfg")]
 		public void OtherConfigs_HaveNoLightmapThingsOrFields(string name)
 		{
 			Configuration cfg = Load(name);

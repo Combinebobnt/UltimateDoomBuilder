@@ -2534,7 +2534,7 @@ namespace CodeImp.DoomBuilder
 		// The map's baker can run without asking anything first
 		private bool CanAutoBake()
 		{
-			return LightmapBakeUnavailable() == null && General.Settings.LightmapBake.BakerProblem() == null;
+			return LightmapBakeUnavailable(LightmapBakePurpose.Lightmap) == null && General.Settings.LightmapBake.BakerProblem() == null;
 		}
 
 		internal bool AutoBakesOnTest()
@@ -2610,8 +2610,9 @@ namespace CodeImp.DoomBuilder
 			lightmapbakemissed = false;
 		}
 
-		// The map's TEXTMAP as the output set writes it, and its bake fingerprint (null when it doesn't parse back)
-		private byte[] OutputTextmap(out string fingerprint)
+		// The map's TEXTMAP as the output set writes it, and its bake fingerprint (null when it doesn't parse back).
+		// basenames, when given, puts each light-baked surface's base texture back in the copy.
+		private byte[] OutputTextmap(out string fingerprint, IDictionary<string, string> basenames)
 		{
 			// Creating and disposing the copy's sidedefs sets the changed flag (Sidedef.SetSectorP); the copy is no edit
 			bool waschanged = changed;
@@ -2620,6 +2621,7 @@ namespace CodeImp.DoomBuilder
 			try
 			{
 				outputset = CloneForOutput();
+				LightBakeBases.SubstituteBaseNames(outputset, basenames);
 				data = WriteTextmap(new UniversalStreamWriter(), outputset, config.EngineName);
 			}
 			finally
@@ -2635,19 +2637,19 @@ namespace CodeImp.DoomBuilder
 		// The loaded emissive table's digest, part of every bake fingerprint; null without a table
 		private string EmissiveDigest { get { return data != null ? data.EmissiveTable.Digest : null; } }
 
-		// Every wall and flat texture string the map uses, for the baker's emissive file
-		private IEnumerable<KeyValuePair<string, ZDoom.EmissiveSurface>> EmissiveMapNames()
+		// Every wall and flat texture string the map uses, for the baker's emissive file; basenames as in OutputTextmap
+		private IEnumerable<KeyValuePair<string, ZDoom.EmissiveSurface>> EmissiveMapNames(IDictionary<string, string> basenames)
 		{
 			foreach(Sidedef sd in map.Sidedefs)
 			{
-				yield return new KeyValuePair<string, ZDoom.EmissiveSurface>(sd.HighTexture, ZDoom.EmissiveSurface.Walls);
-				yield return new KeyValuePair<string, ZDoom.EmissiveSurface>(sd.MiddleTexture, ZDoom.EmissiveSurface.Walls);
-				yield return new KeyValuePair<string, ZDoom.EmissiveSurface>(sd.LowTexture, ZDoom.EmissiveSurface.Walls);
+				yield return new KeyValuePair<string, ZDoom.EmissiveSurface>(LightBakeBases.BaseName(basenames, sd.HighTexture), ZDoom.EmissiveSurface.Walls);
+				yield return new KeyValuePair<string, ZDoom.EmissiveSurface>(LightBakeBases.BaseName(basenames, sd.MiddleTexture), ZDoom.EmissiveSurface.Walls);
+				yield return new KeyValuePair<string, ZDoom.EmissiveSurface>(LightBakeBases.BaseName(basenames, sd.LowTexture), ZDoom.EmissiveSurface.Walls);
 			}
 			foreach(Sector s in map.Sectors)
 			{
-				yield return new KeyValuePair<string, ZDoom.EmissiveSurface>(s.FloorTexture, ZDoom.EmissiveSurface.Flats);
-				yield return new KeyValuePair<string, ZDoom.EmissiveSurface>(s.CeilTexture, ZDoom.EmissiveSurface.Flats);
+				yield return new KeyValuePair<string, ZDoom.EmissiveSurface>(LightBakeBases.BaseName(basenames, s.FloorTexture), ZDoom.EmissiveSurface.Flats);
+				yield return new KeyValuePair<string, ZDoom.EmissiveSurface>(LightBakeBases.BaseName(basenames, s.CeilTexture), ZDoom.EmissiveSurface.Flats);
 			}
 		}
 
@@ -2737,7 +2739,7 @@ namespace CodeImp.DoomBuilder
 				if(error != null) error = "the opened map's lumps don't validate (" + error + ")";
 				else
 				{
-					OutputTextmap(out fingerprint);
+					OutputTextmap(out fingerprint, null);
 					if(fingerprint == null) error = "the map's TEXTMAP could not be parsed back";
 				}
 			}
@@ -2765,22 +2767,56 @@ namespace CodeImp.DoomBuilder
 				(quality != null ? quality.Describe() : "unknown") + ") in " + timer.ElapsedMilliseconds + " ms.");
 		}
 
-		// Null when this map can be baked, else why not
-		internal string LightmapBakeUnavailable()
+		// Null when this map can be baked for the purpose, else why not
+		internal string LightmapBakeUnavailable(LightmapBakePurpose purpose)
 		{
-			if(!config.LightmapBaking) return "The game configuration does not support lightmap baking (UZDoom UDMF configurations do).";
-			if(!(io is UniversalMapSetIO)) return "Lightmap baking needs a UDMF map.";
-			return null;
+			return BakeUnavailable(purpose, config.LightmapBaking, config.LightTextureBaking, io is UniversalMapSetIO);
 		}
 
-		// Writes the map into a new WAD for the baker, never into the map's temp WAD, and starts it
-		internal LightmapBakeJob StartLightmapBake(LightmapBakeSettings settings, out string error)
+		internal static string BakeUnavailable(LightmapBakePurpose purpose, bool lightmapbaking, bool lighttexturebaking, bool udmf)
 		{
-			error = LightmapBakeUnavailable() ?? settings.BakerProblem();
+			if(purpose == LightmapBakePurpose.Lightmap)
+			{
+				if(!lightmapbaking) return "The game configuration does not support lightmap baking (UZDoom UDMF configurations do).";
+				return udmf ? null : "Lightmap baking needs a UDMF map.";
+			}
+			if(lightmapbaking) return "This engine reads baked lightmaps: use Tools > Bake Lightmaps instead.";
+			if(!lighttexturebaking) return "The game configuration does not support baking light into textures (Zandronum UDMF configurations do).";
+			return udmf ? null : "Baking light into textures needs a UDMF map.";
+		}
+
+		// Each light-baked texture's base by its LB name, from the map's generated pack; null with an error when it can't be read
+		private Dictionary<string, string> LightBakedBaseNames(out string error)
+		{
+			error = null;
+			try
+			{
+				GeneratedPack pack = AlignedFlatBaker.OpenMapPack();
+				return LightBakeBases.BaseNames(pack != null ? pack.Manifest : null);
+			}
+			catch(Exception e) when(e is IOException || e is UnauthorizedAccessException || e is FormatException)
+			{
+				error = "The generated texture pack could not be read: " + e.Message;
+				return null;
+			}
+		}
+
+		// Writes the map into a new WAD for the baker, never into the map's temp WAD, and starts it. A Textures
+		// bake sees each light-baked surface's base texture, and its result is never the map's lightmap.
+		internal LightmapBakeJob StartLightmapBake(LightmapBakeSettings settings, LightmapBakePurpose purpose, out string error)
+		{
+			error = LightmapBakeUnavailable(purpose) ?? settings.BakerProblem();
 			if(error != null) return null;
 
+			Dictionary<string, string> basenames = null;
+			if(purpose == LightmapBakePurpose.Textures)
+			{
+				basenames = LightBakedBaseNames(out error);
+				if(basenames == null) return null;
+			}
+
 			string fingerprint;
-			byte[] data = OutputTextmap(out fingerprint);
+			byte[] data = OutputTextmap(out fingerprint, basenames);
 			if(fingerprint == null)
 			{
 				error = "The map's TEXTMAP could not be parsed back.";
@@ -2805,7 +2841,7 @@ namespace CodeImp.DoomBuilder
 			if(table.EntryCount > 0)
 			{
 				int used;
-				string text = table.BuildBakeFile(EmissiveMapNames(), w => General.ErrorLogger.Add(ErrorType.Warning, w), out used);
+				string text = table.BuildBakeFile(EmissiveMapNames(basenames), w => General.ErrorLogger.Add(ErrorType.Warning, w), out used);
 				emissivesummary = "Emissive textures: " + table.EntryCount + (table.EntryCount == 1 ? " entry, " : " entries, ") + used + " used by this map";
 				General.WriteLogLine(emissivesummary + ".");
 				if(text != null)
@@ -2824,6 +2860,7 @@ namespace CodeImp.DoomBuilder
 			}
 
 			LightmapBakeJob job = new LightmapBakeJob(input, output, fingerprint, emissivepath, emissivesummary, settings.EffectiveQuality());
+			job.Purpose = purpose;
 			job.Features = settings.Features;
 			job.Threads = settings.EffectiveThreads(Environment.ProcessorCount);
 			job.EstimatedTexels = EstimateLightmapTexels(job.Quality);
@@ -2837,36 +2874,29 @@ namespace CodeImp.DoomBuilder
 			return job;
 		}
 
-		// Validates a finished bake and makes it the map's bake. A failed or cancelled bake changes nothing.
-		internal bool FinishLightmapBake(LightmapBakeJob job, int exitcode, out string message)
+		// Why a finished bake's output can't be used, null when it validates
+		private static string FinishedBakeError(LightmapBakeJob job, int exitcode, out LightmapLump lightmap, out string lumpsha)
 		{
-			LightmapLump lightmap = null;
-			string error = null, lumpsha = null;
-			if(job.Baker.Cancelled) error = "cancelled";
-			else if(exitcode != 0 || !File.Exists(job.OutputPath))
-				error = BakeFailure(exitcode, job.Baker.LastLine, job.EmissivePath != null, job.Features.Has(LightmapBakeOptions.FEATURE_EMISSIVE));
-			else
+			lightmap = null;
+			lumpsha = null;
+			if(job.Baker.Cancelled) return "cancelled";
+			if(exitcode != 0 || !File.Exists(job.OutputPath))
+				return BakeFailure(exitcode, job.Baker.LastLine, job.EmissivePath != null, job.Features.Has(LightmapBakeOptions.FEATURE_EMISSIVE));
+			try
 			{
-				try
+				using(WAD wad = new WAD(job.OutputPath, true))
 				{
-					using(WAD wad = new WAD(job.OutputPath, true))
-					{
-						error = ValidateBakeOutput(wad, BUILD_MAP_HEADER, out lightmap);
-						if(error == null) lumpsha = LightmapLumpSha(wad, BUILD_MAP_HEADER);
-					}
+					string error = ValidateBakeOutput(wad, BUILD_MAP_HEADER, out lightmap);
+					if(error == null) lumpsha = LightmapLumpSha(wad, BUILD_MAP_HEADER);
+					return error;
 				}
-				catch(Exception e) { error = "the output could not be read: " + e.Message; }
 			}
+			catch(Exception e) { return "the output could not be read: " + e.Message; }
+		}
 
-			if(error != null)
-			{
-				message = "Bake failed: " + error + ".";
-				General.WriteLogLine("Lightmap bake failed: " + error);
-				job.Dispose();
-				return false;
-			}
-
-			ResetLightmapCache("a new bake replaces it");
+		// The quality a finished bake ran at; calibrates this machine's cost estimate from its wall time
+		private static LightmapBakeQuality RecordBakeTiming(LightmapBakeJob job)
+		{
 			LightmapBakeQuality quality = job.Quality;
 			if(quality != null && job.Baker.GpuIgnoredSamples)
 			{
@@ -2885,6 +2915,27 @@ namespace CodeImp.DoomBuilder
 			}
 			General.WriteLogLine("Lightmap bake estimate: " + job.EstimatedTexels + " texels estimated, " + traced + " traced" +
 				(cpu ? " by the CPU tracer" : "") + " in " + seconds.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " s on " + job.Threads + " threads");
+			return quality;
+		}
+
+		// Validates a finished bake and makes it the map's bake. A failed or cancelled bake changes nothing.
+		internal bool FinishLightmapBake(LightmapBakeJob job, int exitcode, out string message)
+		{
+			if(job.Purpose != LightmapBakePurpose.Lightmap) throw new InvalidOperationException("A " + job.Purpose + " bake is never the map's lightmap.");
+			LightmapLump lightmap;
+			string lumpsha;
+			string error = FinishedBakeError(job, exitcode, out lightmap, out lumpsha);
+			if(error != null)
+			{
+				message = "Bake failed: " + error + ".";
+				General.WriteLogLine("Lightmap bake failed: " + error);
+				job.Dispose();
+				return false;
+			}
+
+			ResetLightmapCache("a new bake replaces it");
+			LightmapBakeQuality quality = RecordBakeTiming(job);
+			double seconds = job.Baker.Elapsed.TotalSeconds;
 			lightmapbake = new LightmapBakeCache(job.TakeOutput(), job.Fingerprint, lightmap.ToString(), quality, lumpsha, seconds, job.Baker.Lines);
 			lightmapsourceversion++;
 			ClearLightmapStale();
@@ -2898,11 +2949,77 @@ namespace CodeImp.DoomBuilder
 			return true;
 		}
 
+		// Reads a finished Textures bake into a preview of the map as it is now, then deletes the bake: it is
+		// consumed, never the map's lightmap. bakeid is the inflated LIGHTMAP's SHA-256.
+		internal bool FinishLightTextureBake(LightmapBakeJob job, int exitcode, out LightmapPreview preview, out string bakeid, out string message)
+		{
+			if(job.Purpose != LightmapBakePurpose.Textures) throw new InvalidOperationException("A " + job.Purpose + " bake is not a light texture bake.");
+			preview = null;
+			bakeid = null;
+			LightmapLump lightmap;
+			string lumpsha;
+			string error = FinishedBakeError(job, exitcode, out lightmap, out lumpsha);
+			if(error == null) error = ReadLightTextureBake(job.OutputPath, MapTopology.FromMapSet(map), out preview, out bakeid);
+
+			if(error != null)
+			{
+				preview = null;
+				bakeid = null;
+				message = "Bake failed: " + error + ".";
+				General.WriteLogLine("Light texture bake failed: " + error);
+				job.Dispose();
+				return false;
+			}
+
+			LightmapBakeQuality quality = RecordBakeTiming(job);
+			double seconds = job.Baker.Elapsed.TotalSeconds;
+			job.Dispose();
+			message = "Baked in " + seconds.ToString("0.0") + " s: " + lightmap + (quality != null ? ", quality " + quality.Describe() : "") + "." +
+				(job.EmissiveSummary != null ? " " + job.EmissiveSummary + "." : "");
+			General.WriteLogLine("Light texture bake done: " + lightmap + (quality != null ? ", quality " + quality.Describe() : ""));
+			return true;
+		}
+
+		// The bake at path as a preview of the current map, and its bake id; null when it can be used, else why not
+		internal static string ReadLightTextureBake(string path, MapTopology current, out LightmapPreview preview, out string bakeid)
+		{
+			preview = null;
+			bakeid = null;
+			LightmapData data;
+			GlSubsectors gl;
+			MapTopology baker;
+			string error = LightmapPreviewState.ReadInputs(path, out data, out gl, out baker);
+			if(error != null) return error;
+			preview = LightmapPreview.Build(data, gl, baker, current, out error);
+			if(preview == null) return "the bake does not fit the map: " + error;
+			try
+			{
+				using(WAD wad = new WAD(path, true))
+					bakeid = InflatedLightmapSha(ReadLightmapLump(wad, BUILD_MAP_HEADER));
+			}
+			catch(Exception e) when(e is IOException || e is InvalidDataException) { bakeid = null; }
+			if(bakeid == null)
+			{
+				preview = null;
+				return "the bake's LIGHTMAP could not be inflated";
+			}
+			return null;
+		}
+
+		// SHA-256 (hex) of a stored LIGHTMAP lump's inflated bytes, null for no lump
+		internal static string InflatedLightmapSha(byte[] stored)
+		{
+			if(stored == null || stored.Length < 2) return null;
+			using(BinaryReader reader = LightmapData.Inflate(stored))
+			using(System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create())
+				return BitConverter.ToString(sha.ComputeHash(reader.BaseStream)).Replace("-", "").ToLowerInvariant();
+		}
+
 		// The EMITDEFS entries some texture of the map uses
 		internal HashSet<ZDoom.EmitdefsEntry> EmissiveEntriesUsed()
 		{
 			HashSet<ZDoom.EmitdefsEntry> used;
-			data.EmissiveTable.BuildBakeFile(EmissiveMapNames(), null, out used);
+			data.EmissiveTable.BuildBakeFile(EmissiveMapNames(null), null, out used);
 			return used;
 		}
 

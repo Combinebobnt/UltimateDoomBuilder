@@ -159,6 +159,7 @@
     <Compile Include="Config\GeneralizedBit.cs" />
     <Compile Include="Config\GeneralizedOption.cs" />
     <Compile Include="Config\GameConfiguration.cs" />
+    <Compile Include="Config\LightBakeSources.cs" />
     <Compile Include="Config\XlatTable.cs" />
     <Compile Include="Config\GeneralizedCategory.cs" />
     <Compile Include="Config\INumberedTitle.cs" />
@@ -1356,6 +1357,7 @@
     <Compile Include="Windows\ErrorsForm.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Windows\LightmapBakeRunner.cs" />
     <Compile Include="Windows\LightmapBakeForm.cs">
       <SubType>Form</SubType>
     </Compile>

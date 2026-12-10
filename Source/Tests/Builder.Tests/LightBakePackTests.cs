@@ -97,6 +97,39 @@ namespace Builder.Tests
 
 		#endregion
 
+		#region ================== Bake input
+
+		[Fact]
+		public void ABakeInputCarriesBaseNamesNotLightBakedNames()
+		{
+			GeneratedManifest manifest = LitManifest();
+			manifest.Entries.Add(Patch("LP000002", "LB000002"));
+			manifest.Entries.Add(Lit("LB000002", "LP000002", basename: "STARTAN2"));
+			Dictionary<string, string> basenames = LightBakeBases.BaseNames(manifest);
+			Assert.Equal(new[] { "LB000001", "LB000002" }, basenames.Keys.OrderBy(k => k));
+
+			var (map, west, east, shared) = Rooms(false);
+			west.SetFloorTexture("LB000001");
+			west.SetCeilTexture("CEIL1_1");
+			east.SetFloorTexture("FLOOR4_8");
+			shared.Front.SetTextureHigh("LB000002");
+			shared.Back.SetTextureLow("LB000002");
+			shared.Front.SetTextureMid("-");
+			Assert.Equal(3, LightBakeBases.SubstituteBaseNames(map, basenames));
+			Assert.Equal(new[] { "FLOOR0_1", "CEIL1_1", "FLOOR4_8" }, new[] { west.FloorTexture, west.CeilTexture, east.FloorTexture });
+			Assert.Equal(new[] { "STARTAN2", "-", "STARTAN2" }, new[] { shared.Front.HighTexture, shared.Front.MiddleTexture, shared.Back.LowTexture });
+			Assert.Equal(Lump.MakeLongName("FLOOR0_1"), west.LongFloorTexture);
+
+			// The emissive lookup maps names the same way; no pack maps nothing
+			Assert.Equal("STARTAN2", LightBakeBases.BaseName(basenames, "LB000002"));
+			Assert.Equal("CEIL1_1", LightBakeBases.BaseName(basenames, "CEIL1_1"));
+			Assert.Equal("LB000002", LightBakeBases.BaseName(null!, "LB000002"));
+			Assert.Empty(LightBakeBases.BaseNames(null!));
+			Assert.Equal(0, LightBakeBases.SubstituteBaseNames(map, null!));
+		}
+
+		#endregion
+
 		#region ================== Manifest
 
 		[Fact]

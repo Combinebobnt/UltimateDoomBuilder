@@ -87,6 +87,7 @@ namespace CodeImp.DoomBuilder.Config
 		private readonly bool mixtexturesflats;
 		private readonly bool zandronumtextureblend;
 		private readonly bool lightmapbaking;
+		private readonly bool lighttexturebaking;
 		private readonly string lightmaptestparameter;
 		private readonly GeneratedOutputFormat generatedtextures;
 		private readonly bool generalizedactions;
@@ -264,6 +265,7 @@ namespace CodeImp.DoomBuilder.Config
 		public bool MixTexturesFlats { get { return mixtexturesflats; } }
 		public bool ZandronumTextureBlend { get { return zandronumtextureblend; } }
 		public bool LightmapBaking { get { return lightmapbaking; } }
+		public bool LightTextureBaking { get { return lighttexturebaking; } }
 		public string LightmapTestParameter { get { return lightmaptestparameter; } }
 		internal GeneratedOutputFormat GeneratedTextures { get { return generatedtextures; } }
 		public bool GeneralizedActions { get { return generalizedactions; } }
@@ -484,6 +486,7 @@ namespace CodeImp.DoomBuilder.Config
 			mixtexturesflats = cfg.ReadSetting("mixtexturesflats", false);
 			zandronumtextureblend = cfg.ReadSetting("zandronumtextureblend", false);
 			lightmapbaking = cfg.ReadSetting("lightmapbaking", false);
+			lighttexturebaking = cfg.ReadSetting("lighttexturebaking", false);
 			lightmaptestparameter = cfg.ReadSetting("lightmaptestparameter", "");
 			string generatedformat = cfg.ReadSetting("generatedtextures", "vanilla");
 			if(!GeneratedFormats.IsKnownFormat(generatedformat))

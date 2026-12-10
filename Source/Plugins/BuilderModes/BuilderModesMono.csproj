@@ -361,6 +361,7 @@
     <Compile Include="ErrorChecks\CheckMissingFlats.cs" />
     <Compile Include="ErrorChecks\CheckMissingTextures.cs" />
     <Compile Include="ErrorChecks\CheckObsoleteThings.cs" />
+    <Compile Include="ErrorChecks\CheckLightBakeSources.cs" />
     <Compile Include="ErrorChecks\CheckOverlappingVertices.cs" />
     <Compile Include="ErrorChecks\CheckPolyobjects.cs" />
     <Compile Include="ErrorChecks\CheckPortals.cs" />
@@ -380,6 +381,7 @@
     <Compile Include="ErrorChecks\ResultMissingFlat.cs" />
     <Compile Include="ErrorChecks\ResultNoErrors.cs" />
     <Compile Include="ErrorChecks\ResultObsoleteThing.cs" />
+    <Compile Include="ErrorChecks\ResultLightBakeSourceSpawns.cs" />
     <Compile Include="ErrorChecks\ResultPortalIssues.cs" />
     <Compile Include="ErrorChecks\ResultSectorInvalid.cs" />
     <Compile Include="ErrorChecks\ResultShortLinedef.cs" />
