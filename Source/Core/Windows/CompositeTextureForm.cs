@@ -326,7 +326,8 @@ namespace CodeImp.DoomBuilder.Windows
 					|| model.WorldPanning || model.XOffset != 0 || model.YOffset != 0)
 					status.Text += " Texture scale, offsets and WorldPanning are not exported.";
 			}
-			if(approximate) status.Text += Environment.NewLine + (classic ? "Overlay and copy-alpha styles are flattened as UDB's preview approximates them."
+			// On classic output the note joins the palette line, since the status row fits two lines
+			if(approximate) status.Text += (classic && reason == null ? " " : Environment.NewLine) + (classic ? "Overlay and copy-alpha styles are flattened as UDB's preview approximates them."
 				: "Overlay and copy-alpha styles are approximated in UDB's preview.");
 			// A disabled button may not receive mouse events; the visible status line carries the same reason.
 			tips.SetToolTip(save, reason ?? string.Empty);

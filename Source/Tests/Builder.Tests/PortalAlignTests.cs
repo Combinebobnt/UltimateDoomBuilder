@@ -367,6 +367,11 @@ namespace Builder.Tests
 			// An offset link and a plain link selected: the offset link
 			Assert.Same(offset1, PortalAlign.Pick(links, Lines(0, 5), null, out ambiguous));
 			Assert.Equal(0, ambiguous);
+			// Two plain links selected: one of them, for Target to refuse, not the ambiguity warning
+			PortalLink plain2 = PickLink(6, 7, false);
+			links.Add(plain2);
+			Assert.False(PortalAlign.Pick(links, Lines(4, 6), offset1.Key, out ambiguous).HasDisplacement);
+			Assert.Equal(0, ambiguous);
 		}
 	}
 }

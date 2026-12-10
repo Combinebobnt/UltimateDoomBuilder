@@ -47,7 +47,7 @@
 	<ul>
 		<li>The middle half of an existing row adds the strip to that row. Dropped on the first half of another strip, it takes that strip's place and pushes it along; elsewhere it goes where you dropped it, so a row can have gaps.</li>
 		<li>The outer or inner quarter of a row opens a new row on that side of it.</li>
-		<li>Just inside the last row of an edge (within about 24 pixels) opens a new row there (the distance grows with the display scaling setting). An edge with no strips yet takes a drop within about 24 pixels of where its rows would start: just below the menu bar for the top, just above the status bar for the bottom, and the window's left or right side (outside the side panel) for the sides.</li>
+		<li>Just inside the last row of an edge (within about 24 pixels) opens a new row there. An edge with no strips yet takes a drop within about 24 pixels of where its rows would start: just below the menu bar for the top, just above the status bar for the bottom, and the window's left or right side (outside the side panel) for the sides. Both distances grow with the display scaling setting.</li>
 	</ul>
 	<p>
 		Rows are counted from the window border inwards, and each row is as thick as its thickest strip. When a row is longer than the window, its strips are pushed back and the last ones shortened; buttons that no longer fit move into the strip's overflow arrow. On the left and right sides, buttons that show text and have an icon show only the icon.

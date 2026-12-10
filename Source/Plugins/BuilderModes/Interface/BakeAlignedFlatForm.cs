@@ -240,7 +240,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			autoname.Text = proposed == null ? string.Empty : "Blank: " + proposed;
 			// A map has one pack, so Browse is disabled once it has one and the label says why
 			packlabel.Text = string.IsNullOrEmpty(packpath) ? "(asked on Bake)"
-				: AlignedFlatBaker.HasPack ? "This map's generated texture pack: " + packpath : packpath;
+				: AlignedFlatBaker.HasPack ? "This map's pack: " + packpath : packpath;
 
 			List<string> lines = new List<string>();
 			if(error != null) lines.Add(error);
