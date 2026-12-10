@@ -572,6 +572,7 @@
       <DependentUpon>PortalCreateForm.cs</DependentUpon>
     </Compile>
     <Compile Include="General\TexturePalette.cs" />
+    <Compile Include="General\TextureVariants.cs" />
     <Compile Include="Interface\TexturePaletteForm.cs">
       <SubType>Form</SubType>
     </Compile>

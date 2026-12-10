@@ -361,6 +361,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				ActionItem("Copy Texture", "texturecopy"),
 				ActionItem("Paste Texture", "texturepaste"),
 				ActionItem("Paste Texture Flood-Fill", "floodfilltextures"),
+				ActionItem("Next Texture Variant", "texturevariantnext"),
+				ActionItem("Previous Texture Variant", "texturevariantprevious"),
 				new ToolStripSeparator(),
 				ActionItem("Toggle Upper Unpegged", "toggleupperunpegged"),
 				ActionItem("Toggle Lower Unpegged", "togglelowerunpegged"));

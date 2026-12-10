@@ -3799,6 +3799,59 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			PostAction();
 		}
 
+		[BeginAction("texturevariantnext")]
+		public void TextureVariantNext() { StepTextureVariant(1); }
+
+		[BeginAction("texturevariantprevious")]
+		public void TextureVariantPrevious() { StepTextureVariant(-1); }
+
+		private void StepTextureVariant(int direction)
+		{
+			PreAction(UndoGroup.None);
+			try
+			{
+				List<IVisualEventReceiver> objs = GetSelectedObjects(true, true, false, false, false);
+				if(objs.Count == 0)
+				{
+					General.Interface.DisplayStatus(StatusType.Info, "Highlight or select a surface first.");
+					return;
+				}
+
+				// All steps are computed first: 3D floor parts can share one stored texture
+				var steps = new List<KeyValuePair<IVisualEventReceiver, VariantStep>>();
+				foreach(IVisualEventReceiver i in objs)
+				{
+					bool flat = i is BaseVisualGeometrySector;
+					VariantStep step = TextureVariants.Step(i.GetTextureName(), flat ? General.Map.Data.FlatNames : General.Map.Data.TextureNames, direction);
+					if(step.Name != null) steps.Add(new KeyValuePair<IVisualEventReceiver, VariantStep>(i, step));
+				}
+
+				if(steps.Count == 0)
+				{
+					SetActionResult("No name variants of \"" + objs[0].GetTextureName() + "\" in the loaded resources.");
+					return;
+				}
+
+				foreach(var s in steps)
+				{
+					s.Key.ApplyTexture(s.Value.Name);
+					General.Map.RecordTextureUse(s.Value.Name, s.Key is BaseVisualGeometrySector);
+				}
+
+				if(steps.Count == 1 && objs.Count == 1)
+				{
+					VariantStep only = steps[0].Value;
+					SetActionResult("Texture variant \"" + only.Name + "\" (" + only.Index + " of " + only.Count + ")." + (only.Wrapped ? " Wrapped." : ""));
+				}
+				else
+				{
+					string skipped = steps.Count < objs.Count ? " " + (objs.Count - steps.Count) + " had no variant." : "";
+					SetActionResult("Stepped " + steps.Count + " surface" + (steps.Count == 1 ? "" : "s") + " to their " + (direction < 0 ? "previous" : "next") + " texture variant." + skipped);
+				}
+			}
+			finally { PostAction(); }
+		}
+
 		//mxd
 		[BeginAction("visualautoalign")]
 		public void TextureAutoAlign() 
