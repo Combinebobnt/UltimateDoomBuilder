@@ -792,28 +792,19 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			PortalMapData data = PortalMapSource.FromMap(General.Map.Map, caps);
 			PortalReport report = PortalAnalyzer.Analyze(data, caps);
-			PortalLink link = null;
+			HashSet<PortalElement> selected = new HashSet<PortalElement>();
 			if(fromselection)
 			{
-				HashSet<PortalElement> selected = new HashSet<PortalElement>();
 				foreach(Linedef l in General.Map.Map.GetSelectedLinedefs(true)) selected.Add(new PortalElement(PortalElementType.Linedef, l.Index));
 				foreach(Thing t in General.Map.Map.GetSelectedThings(true)) selected.Add(new PortalElement(PortalElementType.Thing, t.Index));
-				List<PortalLink> candidates = new List<PortalLink>();
-				foreach(PortalLink l in report.Links)
-				{
-					if(!l.HasDisplacement) continue;
-					foreach(PortalEnd e in l.Ends)
-						if(selected.Contains(e.Element)) { candidates.Add(l); break; }
-				}
-				link = candidates.Find(l => l.Key == key);
-				if(link == null && candidates.Count == 1) link = candidates[0];
-				if(link == null && candidates.Count > 1)
-				{
-					General.Interface.DisplayStatus(StatusType.Warning, "The selection belongs to " + candidates.Count + " portals. Click one in the Portals panel and use its Align button.");
-					return;
-				}
 			}
-			if(link == null && key != null) link = report.Links.Find(l => l.Key == key);
+			int ambiguous;
+			PortalLink link = PortalAlign.Pick(report.Links, selected, key, out ambiguous);
+			if(ambiguous > 1)
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "The selection belongs to " + ambiguous + " portals. Click one in the Portals panel and use its Align button.");
+				return;
+			}
 			if(link == null)
 			{
 				General.Interface.DisplayStatus(StatusType.Warning, "Select a portal line or stack thing, or click a row in the Portals panel.");

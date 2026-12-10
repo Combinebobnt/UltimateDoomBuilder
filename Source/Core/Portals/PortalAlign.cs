@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CodeImp.DoomBuilder.Geometry;
 
 namespace CodeImp.DoomBuilder.Portals
@@ -60,6 +61,31 @@ namespace CodeImp.DoomBuilder.Portals
 	public static class PortalAlign
 	{
 		private const double EPSILON = 1e-6;
+
+		// The link Align Portal works on. Selected links with an offset win, then selected ones without (which
+		// Target refuses); key is used only when the selection touches no portal. ambiguous > 1 means pick one.
+		public static PortalLink Pick(IEnumerable<PortalLink> links, ICollection<PortalElement> selected, string key, out int ambiguous)
+		{
+			ambiguous = 0;
+			List<PortalLink> touched = links.Where(l => l.Ends.Any(e => selected.Contains(e.Element))).ToList();
+			List<PortalLink> candidates = touched.Where(l => l.HasDisplacement).ToList();
+			if(candidates.Count > 0)
+			{
+				PortalLink keyed = candidates.Find(l => l.Key == key);
+				if(keyed != null) return keyed;
+			}
+			else
+			{
+				candidates = touched;
+			}
+			if(candidates.Count == 1) return candidates[0];
+			if(candidates.Count > 1)
+			{
+				ambiguous = candidates.Count;
+				return null;
+			}
+			return key == null ? null : links.FirstOrDefault(l => l.Key == key);
+		}
 
 		public static PortalAlignTarget Target(PortalMapData data, PortalCapabilities caps, PortalReport report, PortalLink link)
 		{

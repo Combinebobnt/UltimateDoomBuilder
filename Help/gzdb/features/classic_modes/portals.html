@@ -125,7 +125,7 @@
 		Align Portal sets the offset between a portal's two ends by moving the exit side. It works on portals that have an offset: linked line portals (Line_SetPortal of type Linked, linked quick portals and Eternity-style linked lines), anchored sector portals (visual or linked) and stacked sectors. Nothing in the map changes until you accept, and the whole change is one undo step.
 	</p>
 	<p>
-		To start, either select a portal line or a stack thing and choose <b>Linedefs -&gt; Align Portal...</b> or <b>Things -&gt; Align Portal...</b> (or the Align Portal key), or click the portal's row in the Portals panel and click <b>Align...</b>. The action uses the selection first; when nothing selected belongs to a portal with an offset, it uses the row last clicked in the Portals panel. The editor switches to <b>Portal Align</b> mode and opens a <b>Portal Align</b> side panel.
+		To start, either select a portal line or a stack thing and choose <b>Linedefs -&gt; Align Portal...</b> or <b>Things -&gt; Align Portal...</b> (or the Align Portal key), or click the portal's row in the Portals panel and click <b>Align...</b>. The action uses the selection first: a selected end of a portal with an offset wins (the clicked row picks between several), and a selected end of a portal without one is refused with the message below. Only when nothing selected belongs to any portal does it use the row last clicked in the Portals panel. The editor switches to <b>Portal Align</b> mode and opens a <b>Portal Align</b> side panel.
 	</p>
 
 	<h3>The handle</h3>
@@ -159,7 +159,7 @@
 	<h3>Leaving Portal Align mode</h3>
 	<ul>
 		<li><b>Accept</b> (the button, or the Accept Action key, Enter by default) applies the change as one undo step named <i>Align portal</i>, <i>Make portal exact</i> or <i>Re-pick portal reference line</i>. The status bar shows <i>Aligned the portal.</i>, <i>Made the portal pair exact.</i> or <i>Moved the reference line to line N.</i>, the editor returns to the mode you came from, and the Portals panel shows the portal's row. Accepting with nothing changed just leaves.</li>
-		<li>A move that would put a vertex or thing outside the map format's limits is refused with <i>The move puts a vertex or thing outside the map format's coordinate range (min to max).</i> A move that adds portal errors asks <i>The move adds N portal errors, listed in the Portal Align panel. Apply it anyway?</i>; <b>No</b> keeps you in the mode.</li>
+		<li>A move that would put a vertex or thing (any thing standing in a moved sector, too) outside the map format's limits is refused with <i>The move puts a vertex or thing outside the map format's coordinate range (min to max).</i> A move that adds portal errors asks <i>The move adds N portal errors, listed in the Portal Align panel. Apply it anyway?</i>; <b>No</b> keeps you in the mode.</li>
 		<li><b>Cancel</b> (the button, or the Cancel Action key, Esc by default) leaves without changing the map. Switching to another mode, clicking a row in the Portals panel while <b>Select on click</b> is on, right-clicking an end there, or using Create Portal also leaves without changes.</li>
 	</ul>
 

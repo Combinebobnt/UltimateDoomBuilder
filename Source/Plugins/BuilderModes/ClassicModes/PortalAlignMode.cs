@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Drawing;
 using System.Globalization;
 using System.Windows.Forms;
@@ -143,12 +144,29 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		#region ================== Apply
 
+		// Every thing standing in an island sector, not only the ones the edit lists, read before anything moves
+		private List<KeyValuePair<Thing, Vector2D>> IslandThingMoves(MapSet map)
+		{
+			List<KeyValuePair<Thing, Vector2D>> moves = new List<KeyValuePair<Thing, Vector2D>>();
+			foreach(Thing t in map.Things)
+			{
+				// The sector under the thing, not its cached one, which a plain move leaves stale
+				Sector s = map.GetSectorByCoordinates(new Vector2D(t.Position.x, t.Position.y));
+				if(s == null || !target.IslandSectors.Contains(s.Index)) continue;
+				moves.Add(new KeyValuePair<Thing, Vector2D>(t, new Vector2D(t.Position.x, t.Position.y) + Delta));
+			}
+			return moves;
+		}
+
 		private bool ApplyEdit()
 		{
 			MapSet map = General.Map.Map;
 			float min = General.Map.FormatInterface.MinCoordinate, max = General.Map.FormatInterface.MaxCoordinate;
+			bool island = target.Handle == PortalAlignHandle.Island && !exact && edit.RepickLine < 0;
+			List<KeyValuePair<Thing, Vector2D>> thingmoves = island ? IslandThingMoves(map)
+				: edit.Things.Select(pair => new KeyValuePair<Thing, Vector2D>(map.GetThingByIndex(pair.Key), pair.Value)).ToList();
 			List<Vector2D> moved = new List<Vector2D>(edit.Vertices.Values);
-			moved.AddRange(edit.Things.Values);
+			moved.AddRange(thingmoves.Select(pair => pair.Value));
 			foreach(Vector2D p in moved)
 			{
 				if(p.x < min || p.x > max || p.y < min || p.y > max)
@@ -163,26 +181,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			General.Map.UndoRedo.CreateUndo(exact ? "Make portal exact" : edit.RepickLine >= 0 ? "Re-pick portal reference line" : "Align portal");
 			List<Thing> movedthings = new List<Thing>();
-			if(target.Handle == PortalAlignHandle.Island && !exact && edit.RepickLine < 0)
+			if(island) MoveIslandSectors(Delta);
+			foreach(KeyValuePair<Thing, Vector2D> pair in thingmoves)
 			{
-				MoveIslandSectors(Delta);
-				foreach(Thing t in map.Things)
-				{
-					// The sector under the thing, not its cached one, which a plain move leaves stale
-					Sector s = map.GetSectorByCoordinates(new Vector2D(t.Position.x, t.Position.y));
-					if(s == null || !target.IslandSectors.Contains(s.Index)) continue;
-					t.Move(new Vector2D(t.Position.x, t.Position.y) + Delta);
-					movedthings.Add(t);
-				}
-			}
-			else
-			{
-				foreach(KeyValuePair<int, Vector2D> pair in edit.Things)
-				{
-					Thing t = map.GetThingByIndex(pair.Key);
-					t.Move(pair.Value);
-					movedthings.Add(t);
-				}
+				pair.Key.Move(pair.Value);
+				movedthings.Add(pair.Key);
 			}
 			foreach(KeyValuePair<int, Vector2D> pair in edit.Vertices) map.GetVertexByIndex(pair.Key).Move(pair.Value);
 			foreach(PortalLineEdit e in edit.LineEdits)

@@ -333,5 +333,40 @@ namespace Builder.Tests
 			Assert.False(exact.CanMakeExact);
 			Assert.NotNull(exact.MakeExactRefusal);
 		}
+
+		private static PortalLink PickLink(int a, int b, bool offset)
+		{
+			return new PortalLink { Kind = PortalKind.LinePortal, HasDisplacement = offset,
+				Origin = new PortalEnd(new PortalElement(PortalElementType.Linedef, a), "origin"),
+				Destination = new PortalEnd(new PortalElement(PortalElementType.Linedef, b), "destination") };
+		}
+
+		private static HashSet<PortalElement> Lines(params int[] indices)
+		{
+			return new HashSet<PortalElement>(indices.Select(i => new PortalElement(PortalElementType.Linedef, i)));
+		}
+
+		[Fact]
+		public void PickPrefersTheSelectionOverThePanelRow()
+		{
+			PortalLink offset1 = PickLink(0, 1, true), offset2 = PickLink(2, 3, true), plain = PickLink(4, 5, false);
+			List<PortalLink> links = new List<PortalLink> { offset1, offset2, plain };
+			int ambiguous;
+
+			// No selection: the panel row
+			Assert.Same(offset2, PortalAlign.Pick(links, Lines(), offset2.Key, out ambiguous));
+			// A selected end with an offset beats the panel row
+			Assert.Same(offset1, PortalAlign.Pick(links, Lines(1), offset2.Key, out ambiguous));
+			// A selected end without an offset is returned for Target to refuse, not swapped for the panel row
+			Assert.Same(plain, PortalAlign.Pick(links, Lines(4), offset1.Key, out ambiguous));
+			Assert.False(PortalAlign.Target(new PortalMapData(), Caps(), null, plain).CanAlign);
+			// Two offset links selected: the panel row picks between them, else the selection is ambiguous
+			Assert.Same(offset2, PortalAlign.Pick(links, Lines(0, 2), offset2.Key, out ambiguous));
+			Assert.Null(PortalAlign.Pick(links, Lines(0, 2), null, out ambiguous));
+			Assert.Equal(2, ambiguous);
+			// An offset link and a plain link selected: the offset link
+			Assert.Same(offset1, PortalAlign.Pick(links, Lines(0, 5), null, out ambiguous));
+			Assert.Equal(0, ambiguous);
+		}
 	}
 }
