@@ -24,12 +24,17 @@ namespace CodeImp.DoomBuilder.Editing
 		private MouseButtons held;
 		private MouseButtons released;
 		private MouseButtons clicked;
+		private MouseButtons swallowed;
+		private MouseButtons doublepending;
 
 		#endregion
 
 		#region ================== Properties
 
 		public bool IsArmed { get { return armed; } }
+
+		// Buttons pressed by a swallowed MouseDown and not yet released
+		public MouseButtons Held { get { return held; } }
 
 		#endregion
 
@@ -49,6 +54,10 @@ namespace CodeImp.DoomBuilder.Editing
 
 		public Cursor2DPickInput MouseDown(MouseButtons button, object currentmode)
 		{
+			// The press right after a swallowed one may complete a double click the mode never saw the start of
+			if((swallowed & button) != 0) doublepending |= button;
+			else doublepending &= ~button;
+			swallowed &= ~button;
 			held &= ~button;
 			released &= ~button;
 			clicked &= ~button;
@@ -62,7 +71,18 @@ namespace CodeImp.DoomBuilder.Editing
 
 			Cancel();
 			held |= button;
+			swallowed |= button;
+			doublepending &= ~button;
 			return result;
+		}
+
+		public bool MouseDoubleClick(MouseButtons button)
+		{
+			if(button == MouseButtons.None) return false;
+			if((held & button) != 0) return true;
+			if((doublepending & button) == 0) return false;
+			doublepending &= ~button;
+			return true;
 		}
 
 		public bool MouseUp(MouseButtons button)

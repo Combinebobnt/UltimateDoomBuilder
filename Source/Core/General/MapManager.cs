@@ -3136,7 +3136,6 @@ namespace CodeImp.DoomBuilder
 			General.Interface.DisplayStatus(StatusType.Action, "Placed the 2D cursor at " + FormatCursor2D(cursor2d.Position));
 		}
 
-		// Snaps like Draw Lines without its modifier keys: a nearby vertex with auto-merge on, else the grid with snap on
 		[BeginAction("place2dcursor")]
 		internal void PlaceCursor2DAtMouse()
 		{
@@ -3158,6 +3157,7 @@ namespace CodeImp.DoomBuilder
 
 		private const string CURSOR2D_POINT_AT_MAP = "Point at the map to place the 2D cursor, or use Edit > 2D Cursor > Place by Click.";
 
+		// Snaps like Draw Lines without its modifier keys: a nearby vertex with auto-merge on, else the grid with snap on
 		internal Vector2D SnapCursor2DPosition(Vector2D pos)
 		{
 			Vertex nearest = null;

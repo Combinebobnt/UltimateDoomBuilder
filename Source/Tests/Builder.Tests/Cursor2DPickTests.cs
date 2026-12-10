@@ -104,6 +104,37 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void DoubleClickAfterPlaceIsSwallowedOnce()
+		{
+			Cursor2DPick pick = new Cursor2DPick();
+			pick.Arm(ModeA);
+			pick.MouseDown(MouseButtons.Left, ModeA);
+			Assert.Equal(MouseButtons.Left, pick.Held);
+			pick.MouseClick(MouseButtons.Left);
+			pick.MouseUp(MouseButtons.Left);
+			Assert.Equal(MouseButtons.None, pick.Held);
+
+			// Second press of the double click: acts normally, but its DoubleClick is dropped
+			Assert.Equal(Cursor2DPickInput.PassThrough, pick.MouseDown(MouseButtons.Left, ModeA));
+			Assert.True(pick.MouseDoubleClick(MouseButtons.Left));
+			Assert.False(pick.MouseUp(MouseButtons.Left));
+
+			// A later, real double click passes through
+			Assert.Equal(Cursor2DPickInput.PassThrough, pick.MouseDown(MouseButtons.Left, ModeA));
+			Assert.False(pick.MouseDoubleClick(MouseButtons.Left));
+		}
+
+		[Fact]
+		public void UnarmedDoubleClickPassesThrough()
+		{
+			Cursor2DPick pick = new Cursor2DPick();
+			pick.MouseDown(MouseButtons.Left, ModeA);
+			pick.MouseDown(MouseButtons.Left, ModeA);
+			Assert.False(pick.MouseDoubleClick(MouseButtons.Left));
+			Assert.Equal(MouseButtons.None, pick.Held);
+		}
+
+		[Fact]
 		public void ArmTwiceKeepsLatestMode()
 		{
 			Cursor2DPick pick = new Cursor2DPick();

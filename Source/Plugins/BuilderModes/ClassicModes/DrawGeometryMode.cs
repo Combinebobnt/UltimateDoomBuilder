@@ -46,8 +46,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		#region ================== Constants
 
 		protected const float LINE_THICKNESS = 0.8f;
-		private const string MIRROR_NEEDS_CURSOR = "Mirror drawing needs the 2D cursor (Place 2D Cursor at Mouse).";
-		private const string RADIAL_NEEDS_CURSOR = "Radial symmetry needs the 2D cursor (Place 2D Cursor at Mouse).";
+		private const string MIRROR_NEEDS_CURSOR = "Mirror drawing needs the 2D cursor (Edit > 2D Cursor > Place by Click).";
+		private const string RADIAL_NEEDS_CURSOR = "Radial symmetry needs the 2D cursor (Edit > 2D Cursor > Place by Click).";
 		public const int RADIAL_MIN_COPIES = 2;
 		public const int RADIAL_MAX_COPIES = 64;
 

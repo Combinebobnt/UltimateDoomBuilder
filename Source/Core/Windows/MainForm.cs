@@ -107,6 +107,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private bool shift, ctrl, alt;
 		private MouseButtons mousebuttons;
 		private readonly Cursor2DPick cursor2dpick = new Cursor2DPick();
+		private Cursor cursor2dpickrestore;
 		private MouseInput mouseinput;
 		private bool mouseexclusive;
 		private int mouseexclusivebreaklevel;
@@ -333,7 +334,12 @@ namespace CodeImp.DoomBuilder.Windows
 		// Editing mode changed!
 		internal void EditModeChanged()
 		{
-			if(cursor2dpick.IsArmed) EndCursor2DPick(null);
+			// ChangeMode already reset the pointer before the new mode engaged, so leave it alone
+			if(cursor2dpick.IsArmed)
+			{
+				cursor2dpick.Cancel();
+				cursor2dpickrestore = null;
+			}
 
 			// Check appropriate button on interface
 			// And show the mode name
@@ -1160,6 +1166,8 @@ namespace CodeImp.DoomBuilder.Windows
 
 		internal void ArmCursor2DPick()
 		{
+			// Some modes set their pointer only on engage, so put theirs back when the pick ends
+			if(!cursor2dpick.IsArmed) cursor2dpickrestore = display.Cursor;
 			cursor2dpick.Arm(General.Editing.Mode);
 			SetCursor(Cursors.Cross);
 			DisplayStatus(StatusType.Info, "Click on the map to place the 2D cursor. Right-click or Esc cancels.");
@@ -1168,7 +1176,8 @@ namespace CodeImp.DoomBuilder.Windows
 		private void EndCursor2DPick(string status)
 		{
 			cursor2dpick.Cancel();
-			SetCursor(Cursors.Default);
+			SetCursor(cursor2dpickrestore ?? Cursors.Default);
+			cursor2dpickrestore = null;
 			if(status != null) DisplayStatus(StatusType.Info, status);
 		}
 
@@ -1290,6 +1299,7 @@ namespace CodeImp.DoomBuilder.Windows
 		// Mouse doubleclick
 		private void display_MouseDoubleClick(object sender, MouseEventArgs e)
 		{
+			if(cursor2dpick.MouseDoubleClick(e.Button)) return;
 			if((General.Map != null) && (General.Editing.Mode != null))
 			{
 				General.Plugins.OnEditMouseDoubleClick(e);
@@ -1316,7 +1326,7 @@ namespace CodeImp.DoomBuilder.Windows
 			switch(cursor2dpick.MouseDown(e.Button, General.Editing.Mode))
 			{
 				case Cursor2DPickInput.Place:
-					SetCursor(Cursors.Default);
+					EndCursor2DPick(null);
 					General.Map.PlaceCursor2DAtPoint(General.Map.Renderer2D.DisplayToMap(new Vector2D(e.X, e.Y)));
 					return;
 				case Cursor2DPickInput.Cancel:
@@ -1373,6 +1383,10 @@ namespace CodeImp.DoomBuilder.Windows
 		// Mouse moves
 		private void display_MouseMove(object sender, MouseEventArgs e)
 		{
+			// A button whose press the pick swallowed must not start a drag in the mode
+			if((e.Button & cursor2dpick.Held) != 0)
+				e = new MouseEventArgs(e.Button & ~cursor2dpick.Held, e.Clicks, e.X, e.Y, e.Delta);
+
 			if((General.Map != null) && (mouseinput == null) && (General.Editing.Mode != null))
 			{
 				General.Plugins.OnEditMouseMove(e);
@@ -1597,17 +1611,17 @@ namespace CodeImp.DoomBuilder.Windows
 			if(shift) mod |= (int)Keys.Shift;
 			if(ctrl) mod |= (int)Keys.Control;
 
+			// Escape cancels a pending 2D cursor pick, wherever the focus is, instead of reaching builder_cancelmode
+			if(cursor2dpick.KeyDown(e.KeyData))
+			{
+				EndCursor2DPick("Cancelled placing the 2D cursor.");
+				e.Handled = true;
+				return;
+			}
+
 			// Don't process any keys when they are meant for other input controls
 			if((e.KeyData != Keys.None) && ((ActiveControl == null) || (ActiveControl == display)))
 			{
-				// Escape cancels a pending 2D cursor pick instead of reaching builder_cancelmode
-				if(cursor2dpick.KeyDown(e.KeyData))
-				{
-					EndCursor2DPick("Cancelled placing the 2D cursor.");
-					e.Handled = true;
-					return;
-				}
-
 				// Invoke any actions associated with this key
 				General.Actions.UpdateModifiers(mod);
 				e.Handled = General.Actions.KeyPressed((int)e.KeyData);
