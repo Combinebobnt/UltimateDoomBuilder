@@ -27,7 +27,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private readonly CheckBox floors, ceilings, walls, lightspecials, glowingplanes;
 		private readonly ComboBox curve, qualitybox;
 		private readonly Label packlabel, status;
-		private readonly Button packbutton, bake, apply, close;
+		private readonly Button packbutton, bake, apply, bakerbutton, close;
 		private readonly ProgressBar progress;
 		private readonly TextBox output;
 		private readonly LightmapBakeRunner runner = new LightmapBakeRunner();
@@ -102,11 +102,12 @@ namespace CodeImp.DoomBuilder.Windows
 
 			bake = new Button { Text = "Bake", Location = new Point(12, 562), Width = 90, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
 			apply = new Button { Text = "Apply", Location = new Point(108, 562), Width = 90, Enabled = false, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+			bakerbutton = new Button { Text = "ZDRay...", Location = new Point(204, 562), Width = 90, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
 			close = new Button { Text = "Close", Location = new Point(538, 562), Width = 90, Anchor = AnchorStyles.Bottom | AnchorStyles.Right };
 			CancelButton = close;
 
 			Controls.AddRange(new Control[] { scope, curvelabel, curve, qualitylabel, qualitybox, lightspecials, glowingplanes, packcaption, packlabel,
-				packbutton, note, status, progress, output, bake, apply, close });
+				packbutton, note, status, progress, output, bake, apply, bakerbutton, close });
 
 			packpath = AlignedFlatBaker.PackPath;
 			packchosen = AlignedFlatBaker.HasPack;
@@ -137,14 +138,35 @@ namespace CodeImp.DoomBuilder.Windows
 			};
 			runner.Finished += BakerFinished;
 
-			string unavailable = General.Map.LightmapBakeUnavailable(LightmapBakePurpose.Textures) ?? General.Settings.LightmapBake.BakerProblem();
-			status.Text = unavailable ?? "Choose the surfaces and press Bake. Nothing changes until Apply.";
-			bake.Enabled = unavailable == null;
+			bakerbutton.Click += (s, e) => BrowseBaker();
+			UpdateAvailability();
 		}
 
 		#endregion
 
 		#region ================== Methods
+
+		private void UpdateAvailability()
+		{
+			string unavailable = General.Map.LightmapBakeUnavailable(LightmapBakePurpose.Textures) ?? General.Settings.LightmapBake.BakerProblem();
+			status.Text = unavailable ?? "Choose the surfaces and press Bake. Nothing changes until Apply.";
+			bake.Enabled = unavailable == null;
+		}
+
+		// The same ZDRay setting Bake Lightmaps uses, which Zandronum configurations don't show
+		private void BrowseBaker()
+		{
+			using(OpenFileDialog dialog = new OpenFileDialog())
+			{
+				string current = General.Settings.LightmapBake.BakerPath;
+				dialog.Title = "Select the ZDRay executable";
+				dialog.Filter = (Environment.OSVersion.Platform == PlatformID.Win32NT ? "Programs (*.exe)|*.exe|All files|*.*" : "All files|*");
+				if(System.IO.File.Exists(current)) dialog.InitialDirectory = System.IO.Path.GetDirectoryName(current);
+				if(NativeFileDialogs.Show(dialog) != DialogResult.OK) return;
+				General.Settings.LightmapBake.BakerPath = dialog.FileName;
+			}
+			UpdateAvailability();
+		}
 
 		private void ShowPack()
 		{
@@ -186,6 +208,7 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			busy = value;
 			bake.Enabled = !value;
+			bakerbutton.Enabled = !value;
 			packbutton.Enabled = !value && !AlignedFlatBaker.HasPack;
 			close.Text = value ? "Cancel" : "Close";
 			foreach(Control c in new Control[] { wholemap, floors, ceilings, walls, curve, qualitybox, lightspecials, glowingplanes })
