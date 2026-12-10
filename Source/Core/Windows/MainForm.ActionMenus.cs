@@ -105,8 +105,6 @@ namespace CodeImp.DoomBuilder.Windows
 
 		private QuickMenuHost quickmenu;
 
-		public bool QuickMenuShown { get { return quickmenu != null && quickmenu.Visible; } }
-
 		public void AddQuickMenuSection(QuickMenuSection section)
 		{
 			quickmenu.AddSection(section);

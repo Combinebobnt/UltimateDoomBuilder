@@ -39,7 +39,6 @@ namespace CodeImp.DoomBuilder.Windows
 		bool SnapToGrid { get; }
 		bool MouseExclusive { get; }
 		bool VisualCursorFree { get; }
-		bool QuickMenuShown { get; }
 		MouseButtons MouseButtons { get; }
 		bool IsActiveWindow { get; }
 		string ActiveDockerTabName { get; } //mxd
