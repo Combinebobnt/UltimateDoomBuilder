@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
+using CodeImp.DoomBuilder.Windows;
 
 #endregion
 
@@ -101,6 +102,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		#endregion
 
 		#region ================== Methods
+
+		protected override void WndProc(ref Message m)
+		{
+			MonoHelpKey.NoteMessage(this, ref m);
+			base.WndProc(ref m);
+		}
+
+		protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+		{
+			if(MonoHelpKey.ShouldRaise(this, keyData)) OnHelpRequested(new HelpEventArgs(MousePosition));
+			return base.ProcessCmdKey(ref msg, keyData);
+		}
 
 		// True to go ahead; retarget says whether the references follow
 		public static bool Confirm(IWin32Window owner, string message, string settext, RetargetPlan plan, bool multivalue, string noretarget, out bool retarget)

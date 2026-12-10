@@ -571,6 +571,19 @@ namespace CodeImp.DoomBuilder.Windows
 			}
 		}
 
+		// MainForm's F1 is the mode help action, not a form-level handler
+		protected override void WndProc(ref Message m)
+		{
+			if(!(this is MainForm)) MonoHelpKey.NoteMessage(this, ref m);
+			base.WndProc(ref m);
+		}
+
+		protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+		{
+			if(!(this is MainForm) && MonoHelpKey.ShouldRaise(this, keyData)) OnHelpRequested(new HelpEventArgs(MousePosition));
+			return base.ProcessCmdKey(ref msg, keyData);
+		}
+
 		//mxd. Special handling to call "save screenshot" actions from any form, 
 		//which inherits form DelayedForm and either doesn't override OnKeyUp, or calls base.OnKeyUp
 		private void OnKeyUp(object sender, KeyEventArgs e)

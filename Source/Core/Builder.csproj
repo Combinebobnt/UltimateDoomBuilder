@@ -575,6 +575,7 @@
       <SubType>Component</SubType>
     </Compile>
     <Compile Include="Windows\MessageBeepType.cs" />
+    <Compile Include="Windows\MonoHelpKey.cs" />
     <Compile Include="Windows\OpenMapOptionsForm.cs">
       <SubType>Form</SubType>
     </Compile>
