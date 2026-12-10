@@ -214,6 +214,13 @@ namespace Builder.Tests
 			Assert.True(report.Issues.Count == 0 && report.Dropped.Count == 0, report.ToString());
 			for(int i = 0; i < map.Lines.Count; i++)
 				Assert.True(back.Lines[i].Action == map.Lines[i].Action && back.Lines[i].Args.SequenceEqual(map.Lines[i].Args), "line " + i + ": " + back.Lines[i].Action + "(" + string.Join(", ", back.Lines[i].Args) + ")");
+
+			// A Hexen 3D floor line gets its ID only after TranslucentLine has run (Spawn3DFloors), so it stays opaque
+			map = new MapRecords();
+			map.Lines.Add(new LineRecord { Action = 208, Args = new[] { 5, 128, 0, 0, 0 } });
+			map.Lines.Add(new LineRecord { Action = 160, Args = new[] { 1, 1, 8, 255, 5 } }); // Sector_Set3DFloor, line ID 5 in arg4
+			udmf = Convert(map, "GZDoom_DoomHexen", "GZDoom_DoomUDMF", out report);
+			Assert.True(report.Issues.Count == 0 && udmf.Lines[1].Alpha == 1.0, report.ToString());
 		}
 
 		[Fact]
@@ -258,12 +265,17 @@ namespace Builder.Tests
 			plain.Alpha = 0.5;
 			plain.Fields.Add("alpha");
 			map.Lines.Add(plain);
+			LineRecord style = UdmfRecord(0);
+			style.Additive = true;
+			style.Fields.Add("renderstyle");
+			map.Lines.Add(style);
 
 			ConversionReport report;
 			Convert(map, "GZDoom_DoomUDMF", "GZDoom_DoomDoom", out report);
 			Assert.Equal("1,2", Indices(report, i => i.Severity == ConversionSeverity.Lossy && i.Message.Contains("becomes")));
 			Assert.Contains(report.Issues, i => i.Index == 2 && i.Message.StartsWith("alpha 1 becomes 0.502: TranslucentLine on line 1 (ID 5) reaches it"));
 			Assert.Equal(new[] { 4 }, report.Dropped["Linedef field alpha"].Indices);
+			Assert.Equal(new[] { 5 }, report.Dropped["Linedef field renderstyle"].Indices);
 
 			// Vanilla has no TranslucentLine type: the lines it reached in UDMF lose their alpha
 			map = new MapRecords();
@@ -661,6 +673,8 @@ namespace Builder.Tests
 
 			List<MethodBase> apply = TextureFavoritesRuntimeTests.Calls(typeof(MapSetConversion).GetMethod("Apply", instance)).ToList();
 			Assert.Contains(apply, m => m.Name == "SetConvertedProperties");
+			Assert.Contains(apply, m => m.DeclaringType == typeof(UniFields) && m.Name == "SetFloat"); // a converted line's alpha
+			Assert.Contains(apply, m => m.DeclaringType == typeof(UniFields) && m.Name == "SetString"); // and renderstyle
 			Assert.DoesNotContain(apply, m => m.DeclaringType == typeof(Thing) && (m.Name == "Update" || m.Name == "UpdateCache"));
 			Assert.Contains(apply, m => m.Name == "TranslateFromUDMF" && m.DeclaringType == typeof(Sidedef) && m.GetParameters().Length == 1);
 			// The binary writers store a long name whole, which shifts every later SIDEDEFS record

@@ -33,7 +33,8 @@ namespace CodeImp.DoomBuilder.Map.Conversion
 	}
 
 	// The line alpha and additive style a map loads with (maploader.cpp FinishLoadingLineDef), in either load order.
-	// A translucency-map lump named by a Boom 260 line's mid texture also sets the alpha; lumps aren't read here, so its arg stands in.
+	// A translucency-map lump named by a TranslucentLine line's mid texture also sets the alpha (Doom-format and UDMF loads, not Hexen);
+	// lumps aren't read here, so the arg stands in.
 	public static class LineAlphaModel
 	{
 		// A saved UDMF alpha keeps 15 decimals, and a typed 0.502 means TranslucentLine's 128, so equal is within 0.0005

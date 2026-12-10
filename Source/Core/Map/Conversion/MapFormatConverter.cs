@@ -100,7 +100,7 @@ namespace CodeImp.DoomBuilder.Map.Conversion
 			if(target.Format == MapFormat.Udmf || source.Format == MapFormat.Udmf)
 			{
 				// Binary and UDMF loads reach different lines with a TranslucentLine by ID
-				List<AlphaLine> before = AlphaLines(lines, map.Lines);
+				List<AlphaLine> before = AlphaLines(lines, map.Lines, source.Format);
 				LineAlpha[] want = LineAlphaModel.Resolve(before, source.Format == MapFormat.Udmf ? LoadOrder.Udmf : LoadOrder.Binary);
 				if(target.Format == MapFormat.Udmf) KeepLineAlpha(result.Lines, before, want, target, report);
 				else ReportLineAlpha(map.Lines, result.Lines, before, want, target, report);
@@ -432,7 +432,7 @@ namespace CodeImp.DoomBuilder.Map.Conversion
 
 		#region ================== Line alpha
 
-		private static List<AlphaLine> AlphaLines(List<LineState> states, List<LineRecord> records)
+		private static List<AlphaLine> AlphaLines(List<LineState> states, List<LineRecord> records, MapFormat format)
 		{
 			List<AlphaLine> lines = new List<AlphaLine>(states.Count);
 			for(int i = 0; i < states.Count; i++)
@@ -440,7 +440,8 @@ namespace CodeImp.DoomBuilder.Map.Conversion
 				LineState s = states[i];
 				AlphaLine a = new AlphaLine { Special = s.Line.Special, Alpha = records[i].Alpha, Additive = records[i].Additive, Translucent = IsSet(s.Flags, "translucent"), Transparent = IsSet(s.Flags, "transparent") };
 				for(int k = 0; k < 5; k++) a.Args[k] = s.Line.Args[k];
-				a.Ids.Add(s.Line.LineId);
+				// A Hexen 3D floor line gets its ID in Spawn3DFloors, after every TranslucentLine has run
+				if(!(format == MapFormat.Hexen && s.Line.Special == Specials.Sector_Set3DFloor)) a.Ids.Add(s.Line.LineId);
 				a.Ids.AddRange(s.MoreIds);
 				lines.Add(a);
 			}
@@ -453,7 +454,7 @@ namespace CodeImp.DoomBuilder.Map.Conversion
 			ConversionReport scratch = new ConversionReport();
 			List<LineState> states = new List<LineState>(written.Count);
 			for(int i = 0; i < written.Count; i++) states.Add(ReadLine(written[i], i, target, scratch));
-			return AlphaLines(states, written);
+			return AlphaLines(states, written, target.Format);
 		}
 
 		private static void KeepLineAlpha(List<LineRecord> written, List<AlphaLine> source, LineAlpha[] want, FormatProfile target, ConversionReport report)
@@ -476,9 +477,13 @@ namespace CodeImp.DoomBuilder.Map.Conversion
 					{
 						r.Flags.Remove("translucent");
 						r.Flags.Remove("transparent");
+						what.Add("alpha 1 (its translucent flag removed)");
 					}
-					else if(!r.Fields.Contains(ALPHA)) r.Fields.Add(ALPHA);
-					what.Add("alpha " + Number(r.Alpha));
+					else
+					{
+						if(!r.Fields.Contains(ALPHA)) r.Fields.Add(ALPHA);
+						what.Add("alpha " + Number(r.Alpha));
+					}
 					from = want[i].AlphaFrom;
 				}
 				if(additive)
@@ -528,9 +533,12 @@ namespace CodeImp.DoomBuilder.Map.Conversion
 				}
 
 				if(what.Count == 0) continue;
-				string why = gotfrom >= 0
-					? Translucent(after, gotfrom) + " reaches it: a binary load applies one to every line with its ID, UDMF only to lines up to its own"
-					: Translucent(before, wantfrom) + " no longer reaches it in the target";
+				// Blame the load order only when the same TranslucentLine already reached this ID in the source, from an earlier line
+				string why;
+				if(gotfrom < 0) why = Translucent(before, wantfrom) + " no longer reaches it in the target";
+				else if(gotfrom < i && before[gotfrom].Special == Specials.TranslucentLine && before[gotfrom].Args[0] == after[gotfrom].Args[0] && before[i].Ids.Contains(after[gotfrom].Args[0]))
+					why = Translucent(after, gotfrom) + " reaches it: a binary load applies one to every line with its ID, UDMF only to lines up to its own";
+				else why = Translucent(after, gotfrom) + " reaches it in the target";
 				report.Add(ConversionElement.Linedef, i, ConversionSeverity.Lossy, string.Join(" and ", what) + ": " + why);
 			}
 		}
