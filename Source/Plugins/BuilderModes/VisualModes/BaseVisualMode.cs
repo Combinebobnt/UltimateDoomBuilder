@@ -3832,10 +3832,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					return;
 				}
 
-				foreach(var s in steps)
+				foreach(var s in steps) s.Key.ApplyTexture(s.Value.Name);
+
+				// Like paste, one Recent entry per kind: a big mixed selection would flush the history
+				foreach(bool flat in new[] { false, true })
 				{
-					s.Key.ApplyTexture(s.Value.Name);
-					General.Map.RecordTextureUse(s.Value.Name, s.Key is BaseVisualGeometrySector);
+					var names = steps.Where(s => (s.Key is BaseVisualGeometrySector) == flat).Select(s => s.Value.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+					if(names.Count == 1) General.Map.RecordTextureUse(names[0], flat);
 				}
 
 				if(steps.Count == 1 && objs.Count == 1)
@@ -3846,7 +3849,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				else
 				{
 					string skipped = steps.Count < objs.Count ? " " + (objs.Count - steps.Count) + " had no variant." : "";
-					SetActionResult("Stepped " + steps.Count + " surface" + (steps.Count == 1 ? "" : "s") + " to their " + (direction < 0 ? "previous" : "next") + " texture variant." + skipped);
+					SetActionResult("Stepped " + steps.Count + " surface" + (steps.Count == 1 ? " to its " : "s to their ") + (direction < 0 ? "previous" : "next") + " texture variant." + skipped);
 				}
 			}
 			finally { PostAction(); }
