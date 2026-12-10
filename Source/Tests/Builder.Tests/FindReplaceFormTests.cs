@@ -7,7 +7,6 @@ using CodeImp.DoomBuilder;
 using CodeImp.DoomBuilder.Actions;
 using CodeImp.DoomBuilder.BuilderModes;
 using CodeImp.DoomBuilder.Config;
-using CodeImp.DoomBuilder.Controls;
 using CodeImp.DoomBuilder.IO;
 using CodeImp.DoomBuilder.Windows;
 using UdbAction = CodeImp.DoomBuilder.Actions.Action;
@@ -43,6 +42,8 @@ namespace Builder.Tests
 				FindReplaceForm? form = null;
 				try
 				{
+					// As the editor starts, whatever test ran first on this process
+					Application.EnableVisualStyles();
 					var config = new Configuration();
 					config.WriteSetting("windows.findreplaceform.positionx", 40);
 					config.WriteSetting("windows.findreplaceform.positiony", 40);
@@ -64,11 +65,8 @@ namespace Builder.Tests
 					Set(actions, "actions", known);
 					typeof(General).GetField("actions", Static)!.SetValue(null, actions);
 
-					// RedrawDisplay with no map only invalidates the display, a no-op before its handle exists
-					var window = (MainForm)RuntimeHelpers.GetUninitializedObject(typeof(MainForm));
-					GC.SuppressFinalize(window);
-					Set(window, "display", Uninitialized.Create<RenderTargetControl>());
-					typeof(General).GetField("mainwindow", Static)!.SetValue(null, window);
+					// Only OnLoad's centring fallback reads it, when the saved position above is off-screen
+					typeof(General).GetField("mainwindow", Static)!.SetValue(null, Uninitialized.Create<MainForm>());
 
 					var plug = (BuilderPlug)RuntimeHelpers.GetUninitializedObject(typeof(BuilderPlug));
 					GC.SuppressFinalize(plug);
@@ -104,7 +102,7 @@ namespace Builder.Tests
 			Application.DoEvents();
 		}
 
-		// The event key's field name differs between .NET and Mono, so try every static key on ListView
+		// Mono keeps ItemChecked in Events under a static key, .NET in a delegate field: match both by type, never by name
 		private static List<Delegate> ItemCheckedHandlers(ListView list)
 		{
 			var events = (System.ComponentModel.EventHandlerList)typeof(System.ComponentModel.Component).GetProperty("Events", Instance)!.GetValue(list)!;
@@ -112,9 +110,10 @@ namespace Builder.Tests
 			foreach(FieldInfo key in typeof(ListView).GetFields(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public))
 			{
 				object? value = (key.FieldType == typeof(object) ? key.GetValue(null) : null);
-				if(value == null || !(events[value] is ItemCheckedEventHandler handler)) continue;
-				found.AddRange(handler.GetInvocationList());
+				if(value != null && events[value] is ItemCheckedEventHandler handler) found.AddRange(handler.GetInvocationList());
 			}
+			foreach(FieldInfo field in typeof(ListView).GetFields(Instance))
+				if(field.GetValue(list) is ItemCheckedEventHandler handler) found.AddRange(handler.GetInvocationList());
 			return found;
 		}
 
