@@ -112,7 +112,7 @@ LAVA1                 color ff6020  intensity 1.0  distance 192  on flats
 		<li>Choose <b>Tools -&gt; Bake Lightmaps...</b></li>
 		<li>The first time, set the <b>ZDRay executable</b> on the <b>Run</b> tab (use <b>Browse...</b>). <b>Bake</b> and <b>Quick bake</b> stay disabled until the file exists and the game configuration and map qualify; the status line says why.</li>
 		<li>Set the options on the tabs below.</li>
-		<li>Click <b>Bake</b>, or <b>Quick bake</b> for a fast low-resolution look. The window switches to the <b>Output</b> tab and shows the current stage, a progress bar, the elapsed seconds and the baker's output as it runs. <b>Cancel</b> (or Escape) stops the baker and leaves the map exactly as it was, including its unsaved changes state.</li>
+		<li>Click <b>Bake</b>, or <b>Quick bake</b> for a fast low-resolution look. The window switches to the <b>Output</b> tab and shows the current stage, a progress bar, the elapsed seconds and the baker's output as it runs. <b>Cancel</b> (or Escape) stops the baker. The bake itself changes nothing in the map, but Lighting tab values not yet applied are applied when the bake starts, as the "Edit lightmap lighting" undo step.</li>
 		<li>On success the status line reads "Baked in N s: ... Save or Test to use it." and the map is marked as changed. A bake that lights nothing fails with "the bake lit no surfaces (does the map have static light things or surface lights?)".</li>
 	</ol>
 	<p>

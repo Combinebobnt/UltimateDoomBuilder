@@ -28,25 +28,25 @@
 	<p>
 		The <b>Rules</b> tab holds a list of rules for what the other tabs can't express: lists and ranges of numbers, comparisons, either-or conditions, name matching and other filters. Click <b>Add rule</b>, then pick the rule's <b>Subject</b>, <b>Key</b>, <b>Operator</b> and <b>Value</b> in the row below the list. <b>Move up</b> and <b>Move down</b> change the order the rules are listed in; they don't change the result.<br />
 		<br />
-		<b>Match: All rules</b> shows a Thing only when every rule passes; <b>Match: Any rule</b> shows it when at least one rule passes. A Thing is shown when it passes the other tabs <i>and</i> the rule list. <b>Invert</b> is applied last, to that combined result.
+		<b>Match: All rules</b> shows a Thing only when every rule passes; <b>Match: Any rule</b> shows it when at least one rule passes. A Thing is shown when it passes the other tabs <i>and</i> the rule list. <b>Invert filter</b> is applied last, to that combined result.
 	</p>
 	<table>
 		<tr><th>Subject</th><th>Operators</th><th>Value</th></tr>
 		<tr><td>Type</td><td>is one of, is not one of</td><td>Numbers and ranges</td></tr>
 		<tr><td>Angle, Z height, Tag, Action, Argument</td><td>is one of, is not one of, &lt;, &lt;=, &gt;, &gt;=</td><td>Numbers and ranges; one number for the comparisons. The Key of an Argument rule is the argument, named after the filter's action when the Action tab has one.</td></tr>
-		<tr><td>Category</td><td>is, is not</td><td>A category; the rule's own <b>Subcategories</b> box includes the categories inside it</td></tr>
-		<tr><td>Class name, Title</td><td>equals, not equals, contains, matches</td><td>Text, ignoring case. <b>matches</b> takes wildcards: <b>*</b> for any text, <b>?</b> for one character, so <b>*Light*</b> matches every class with Light in its name.</td></tr>
+		<tr><td>Category</td><td>is, is not, matches regex</td><td>A category; the rule's own <b>Subcategories</b> box includes the categories inside it</td></tr>
+		<tr><td>Class name, Title</td><td>equals, not equals, contains, matches (wildcard), matches regex</td><td>Text, ignoring case. <b>matches (wildcard)</b> takes wildcards: <b>*</b> for any text, <b>?</b> for one character, so <b>*Light*</b> matches every class with Light in its name. <b>matches regex</b> takes a regular expression, ignoring case, matched anywhere in the text.</td></tr>
 		<tr><td>Flag</td><td>is set, is not set</td><td>The Key is the flag</td></tr>
-		<tr><td>UDMF field</td><td>exists, is absent, equals, not equals, &lt;, &lt;=, &gt;, &gt;=, contains</td><td>The Key is the field name, ignoring case. Numbers are compared as numbers, other values as text ignoring case. A field the Thing doesn't have only passes <b>is absent</b> and <b>not equals</b>.</td></tr>
+		<tr><td>UDMF field</td><td>exists, is absent, equals, not equals, &lt;, &lt;=, &gt;, &gt;=, contains, matches regex</td><td>The Key is the field name, ignoring case. Numbers are compared as numbers, other values as text ignoring case. A field the Thing doesn't have only passes <b>is absent</b> and <b>not equals</b>.</td></tr>
 		<tr><td>Unknown type</td><td>is true, is false</td><td>Things whose type the game configuration and resources don't define</td></tr>
-		<tr><td>Matches filter</td><td>is true, is false</td><td>The Key is another filter. Its tabs, rules and Invert apply; its display mode doesn't. That filter doesn't need to be the active one.</td></tr>
+		<tr><td>Matches filter</td><td>is true, is false</td><td>The Key is another filter. Its tabs, rules and Invert filter apply; its display mode doesn't. That filter doesn't need to be the active one.</td></tr>
 	</table>
 	<p>
 		Numbers and ranges are written like <b>3001-3006, 9</b>. For negative numbers use <b>..</b> between the ends of a range, like <b>-10..-1</b>.<br />
 		<br />
 		<b>Rules that don't apply.</b> A rule about something the map format doesn't have (Tag, Action, Argument and UDMF field rules in a Doom-format map, Z height without Thing heights, or a flag the game configuration doesn't define) is shown grayed and skipped: the list is decided by the other rules, and a list with only skipped rules passes every Thing. The rule stays in the filter for maps where it applies.<br />
 		<br />
-		<b>Broken rules.</b> A rule whose value doesn't make sense, that names a filter which doesn't exist, or whose filters refer to each other in a loop, is shown in red with the reason below the list, and the filter gets a warning icon. A broken rule never passes, so with <b>Invert</b> it shows Things, and with <b>Any rule</b> the other rules still decide. If two filters share a name from an older version, a Matches filter rule uses the first one in the list.<br />
+		<b>Broken rules.</b> A rule whose value doesn't make sense, that names a filter which doesn't exist, or whose filters refer to each other in a loop, is shown in red with the reason below the list, and the filter gets a warning icon. A broken rule never passes, so with <b>Invert filter</b> it shows Things, and with <b>Any rule</b> the other rules still decide. If two filters share a name from an older version, a Matches filter rule uses the first one in the list.<br />
 		<br />
 		Renaming a filter updates the Matches filter rules that use it. Deleting a filter that other filters use asks first.<br />
 		<br />

@@ -147,7 +147,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.pickbutton.Name = "pickbutton";
 			this.pickbutton.Size = new System.Drawing.Size(90, 22);
 			this.pickbutton.Text = "Pick from &Map";
-			this.pickbutton.ToolTipText = "Place copies of the highlighted thing: its type, angle, flags, action, arguments and fields (or right-click a thing)";
+			this.pickbutton.ToolTipText = "Place copies of the selected thing, or of the next thing you click: its type, angle, flags, action, arguments and fields (or right-click a thing)";
 			this.pickbutton.Click += new System.EventHandler(this.pickbutton_Click);
 			//
 			// mixbutton

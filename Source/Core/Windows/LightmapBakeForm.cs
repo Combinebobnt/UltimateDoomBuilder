@@ -29,6 +29,7 @@ namespace CodeImp.DoomBuilder.Windows
 			public Label Label;
 			public Label Note;
 			public Button Extra;
+			public string Tip; // The control's own tooltip, shown when no availability reason replaces it
 		}
 
 		#endregion
@@ -220,6 +221,8 @@ namespace CodeImp.DoomBuilder.Windows
 				}
 
 				r.Control = CreateControl(r);
+				r.Tip = tips.GetToolTip(r.Control);
+				if(string.IsNullOrEmpty(r.Tip)) r.Tip = null;
 				if(o.Type != LightmapOptionType.Bool)
 				{
 					r.Label = RowLabel(o.Label);
@@ -616,8 +619,8 @@ namespace CodeImp.DoomBuilder.Windows
 				r.Note.Text = note ?? string.Empty;
 				r.Note.Visible = (note != null);
 				tips.SetToolTip(r.Note, tip);
-				tips.SetToolTip(r.Control, tip);
-				if(r.Label != null) tips.SetToolTip(r.Label, tip);
+				tips.SetToolTip(r.Control, tip ?? r.Tip);
+				if(r.Label != null) tips.SetToolTip(r.Label, tip ?? r.Tip);
 			}
 		}
 

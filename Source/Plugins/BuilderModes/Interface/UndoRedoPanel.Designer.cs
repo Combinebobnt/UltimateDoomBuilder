@@ -72,7 +72,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.restorebranch.UseVisualStyleBackColor = true;
 			this.restorebranch.Visible = false;
 			this.restorebranch.Click += new System.EventHandler(this.restorebranch_Click);
-			this.tooltip.SetToolTip(this.restorebranch, "Bring back the undone changes your last edit discarded");
+			this.tooltip.SetToolTip(this.restorebranch, "Bring back the undone changes an edit discarded. The newer changes are kept; clicking again switches back to them.");
 			//
 			// UndoRedoPanel
 			// 

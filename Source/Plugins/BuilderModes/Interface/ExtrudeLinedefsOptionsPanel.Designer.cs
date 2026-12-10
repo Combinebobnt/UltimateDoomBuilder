@@ -186,6 +186,7 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 			this.reset.Name = "reset";
 			this.reset.Size = new System.Drawing.Size(23, 22);
 			this.reset.Text = "Reset";
+			this.reset.ToolTipText = "Reset the distance to 64 and the floor and ceiling changes to 0";
 			this.reset.Click += new System.EventHandler(this.reset_Click);
 			//
 			// separator2

@@ -43,7 +43,7 @@
 		<li>actions started with a mouse button (selecting, dragging, drawing). Mouse wheel actions are recorded;</li>
 		<li>actions that start or end a drawing, pasting or selection editing mode, and anything done inside such a mode;</li>
 		<li>actions that do nothing in the current mode;</li>
-		<li>view navigation (scrolling, zooming, centering, moving the 3D camera), opening, saving and testing maps, Undo and Redo, Preferences and other settings windows, screenshots, exports and the macro actions themselves.</li>
+		<li>view navigation (scrolling, zooming, centering, moving the 3D camera), opening, saving and testing maps, Undo and Redo, Preferences and other settings windows, screenshots, exports, baking (Bake Lightmaps, Bake Light into Textures), Reload Resources, GLDEFS and MODELDEF, the Map Statistics, Used Tags and Thing Types windows, the script editor and command palette, creating prefabs and inserting a prefab file, and the macro actions themselves.</li>
 	</ul>
 	<p>
 		Changes made by dragging with the mouse or by editing values in a dialog are not part of the macro. When such a change happens while recording, the status bar shows <i>Not recorded: &lt;what changed&gt;</i>. An action that opens an edit dialog (for example Edit Sector) can still be recorded: when the macro runs, the dialog opens for you to fill in.
@@ -83,7 +83,7 @@
 
 	<h2>Managing macros</h2>
 	<p>
-		<b>Tools -&gt; Macros -&gt; Manage Macros...</b> lists every macro with its slot key, steps and mode. From there you can run, edit, duplicate or delete a macro. Editing changes the name, the key slot (giving a macro a slot another macro has moves the slot to it), <b>Run in any mode</b>, and the steps: remove steps, move them up or down, or change how many times each one repeats.
+		<b>Tools -&gt; Macros -&gt; Manage Macros...</b> lists every macro with its slot key, steps and mode. From there you can run, edit, duplicate, reorder (<b>Move Up</b>, <b>Move Down</b>) or delete a macro. Editing changes the name, the key slot (giving a macro a slot another macro has moves the slot to it), <b>Run in any mode</b>, and the steps: remove steps, move them up or down, or change how many times each one repeats.
 	</p>
 	<p>
 		A macro that uses an action from a plugin that is not loaded is kept but marked unavailable, and it does not run until the plugin is back.

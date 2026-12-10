@@ -2494,7 +2494,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.buttontogglematerials.Name = "buttontogglematerials";
 			this.buttontogglematerials.Size = new System.Drawing.Size(23, 20);
 			this.buttontogglematerials.Tag = "builder_gztogglematerials";
-			this.buttontogglematerials.Text = "Render Materials (Visual mode)";
+			this.buttontogglematerials.Text = "Render Materials: brightmaps and shaders (Visual mode)";
 			this.buttontogglematerials.Click += new System.EventHandler(this.InvokeTaggedAction);
 			// 
 			// buttontogglesky

@@ -25,7 +25,7 @@
 		The size of all preview images in the editor and in the <a href="w_imagesbrowser.html">Image Browser</a>. Smaller preview images consume less system memory.
 		<h3>Autoscroll speed:</h3>
 		During some actions, such as drawing and dragging, Doom Builder can automatically scroll the working area when you move your mouse towards the edges. Use this setting to set the scrolling speed to use. Drag the slider completely to the left to turn off automatic scrolling.
-      <h3>Vertex scale factor <span class="red">(GZDB only)</span>:</h3>
+      <h3>Vertex scale (3D) <span class="red">(GZDB only)</span>:</h3>
         Controls the size of vertex handles in Visual modes. The Classic modes setting is on the 2D View tab.
         <h3>Max. recent files <span class="red">(GZDB only)</span>:</h3>
         Controls how many recent files are shown in the File menu.
@@ -34,7 +34,7 @@
         <h3><a href="gzdb/features/all_modes/synch_camera.html">Sync camera position between 2D and 3D modes</a> <span class="red">(GZDB only)</span>:</h3>
         When enabled, GZDoom Builder will center 2D-mode on Visual Camera position when you leave Visual mode, and will place Visual Camera at cursor position when you toggle from 2D mode to Visual Mode (unless you have Visual Mode camera thing in your map).
 	    <h3>Visual Modes:</h3>
-		This area contains several settings for the <a href="e_visualmode.html">Visual Mode</a>. To improve performance, you may want to decrease the <b>View distance</b> setting.
+		This area contains several settings for the <a href="e_visual.html">Visual Mode</a>. To improve performance, you may want to decrease the <b>View distance</b> setting.
 
 	  <h2>Advanced</h2>
 		Settings that could only be changed by editing the program configuration file before.
@@ -45,7 +45,7 @@
 		<h3>Use the desktop's file chooser (zenity) <span class="red">(Linux only)</span>:</h3>
 		Open files and folders with the desktop's file chooser through zenity when it is installed. Turn it off to use Mono's own dialogs.
 		<h3>Horizontal and vertical look speed:</h3>
-		Multipliers of the <b>Mouse speed</b> setting for mouse look in <a href="e_visualmode.html">Visual Mode</a>, one per direction (default 40).
+		Multipliers of the <b>Mouse speed</b> setting for mouse look in <a href="e_visual.html">Visual Mode</a>, one per direction (default 40).
 		<h3>Frame pacing and minimum frame time <span class="red">(Linux only)</span>:</h3>
 		Frame pacing paces Visual Mode frames by the display's refresh and waits at least the minimum frame time between them; raise it to lower the frame rate and the load. Turning frame pacing on or off applies after a restart; the minimum frame time applies at once.
 		
@@ -106,7 +106,7 @@
         <h2>Pasting</h2>
         The default options for pasting geometry. <b>Clipboard history entries</b> sets how many copies the clipboard history panel keeps; 0 turns it off.
         
-        <h2>Appearance</h2>
+        <h2>Editing</h2>
         <h3>Default sector settings <span class="red">(GZDB only)</span>:</h3>
 		Allows you to modify setting used when drawing a new sector. These settings can be overriden using <a href="gzdb/features/classic_modes/drawsettingspanel.html">Draw Settings Panel</a>.
         <h3>Auto-align textures on newly created linedefs <span class="red">(GZDB only)</span>:</h3>

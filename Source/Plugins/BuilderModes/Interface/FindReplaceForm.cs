@@ -141,6 +141,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			tooltip.SetToolTip(usagesbutton, "List what points at the ticked rows' tags and TIDs. References in script text aren't seen.");
 			tooltip.SetToolTip(backbutton, "Return to the list before Show usages");
 			tooltip.SetToolTip(setsubject, "What to set on the ticked rows");
+			tooltip.SetToolTip(setkey, "Which argument, flag, texture part or UDMF field to set");
+			tooltip.SetToolTip(setbrowse, "Browse for the value: thing type, action, effect, texture or flat");
 			tooltip.SetToolTip(setvalue, "The new value. A number list such as 3001,3004-3006 picks one per object.");
 		}
 

@@ -571,6 +571,8 @@ namespace CodeImp.DoomBuilder.Controls
 			colormenu.Items.Add("Off", null, (sender, e) => SetColorSwatch(Color.Empty));
 			filtertooltip.SetToolTip(colorfilter, "Filter by mean or dominant color. Off disables the filter.");
 			filtertooltip.SetToolTip(colortolerance, "Color distance: Tight 15, Normal 25, Loose 40 (CIE Delta E 76).");
+			filtertooltip.SetToolTip(matchmode, "Name: names containing the text. Fuzzy: each word's letters in order, best match first. Regex: a regular expression.");
+			filtertooltip.SetToolTip(sortmode, "Match sorts by how well the name matches; Similar color sorts by distance to the Color filter, or by name with the filter off.");
 		}
 
 		private void colorfilter_Click(object sender, EventArgs e) { colormenu.Show(colorfilter, new Point(0, colorfilter.Height)); }

@@ -339,6 +339,7 @@ namespace CodeImp.DoomBuilder.Windows
 			toolTip1.SetToolTip(visualmousesensx, "Multiplies the Mouse speed setting for horizontal mouse look (default 40)");
 			toolTip1.SetToolTip(visualmousesensy, "Multiplies the Mouse speed setting for vertical mouse look (default 40)");
 			toolTip1.SetToolTip(visualminframetime, "Shortest time between Visual Mode frames when frame pacing is on");
+			toolTip1.SetToolTip(visualframechain, "Draw Visual Mode frames as soon as the previous one is done, paced by vsync and the minimum frame time, instead of on Mono's 15 ms timer");
 
 			if(!IsUnix)
 			{
