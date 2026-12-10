@@ -213,8 +213,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			{
 				// Classic modes select one element type, so a mixed row selects only its origin's type
 				bool mixed = link.Origin != null && link.Destination != null && link.Origin.Element.Type != link.Destination.Element.Type;
-				select = mixed ? "select the " + ElementTypeName(link.Origin.Element.Type) : "select both ends";
-				center = "center on both ends";
+				bool oneend = link.Origin == null || link.Destination == null;
+				select = mixed ? "select the " + ElementTypeName(link.Origin.Element.Type) : oneend ? "select its end" : "select both ends";
+				center = oneend ? "center on its end" : "center on both ends";
 			}
 			else if(tag is PortalEnd)
 			{

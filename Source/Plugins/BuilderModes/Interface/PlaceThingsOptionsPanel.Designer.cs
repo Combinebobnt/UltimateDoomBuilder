@@ -178,7 +178,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.anglemode.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
 			this.anglemode.Name = "anglemode";
 			this.anglemode.Size = new System.Drawing.Size(164, 25);
-			this.anglemode.ToolTipText = "Which way each placed thing faces: the preview's angle, random, toward or away from the 2D cursor, or toward or away from the brush or shape centre";
+			this.anglemode.ToolTipText = "Which way each placed thing faces: the preview's angle, random, toward or away from the 2D cursor, or toward or away from the centre (Brush and Shape) or across the line (Line)";
 			this.anglemode.SelectedIndexChanged += new System.EventHandler(this.ValueChanged);
 			//
 			// freeplacement

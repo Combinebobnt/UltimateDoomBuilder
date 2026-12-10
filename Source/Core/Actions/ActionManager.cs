@@ -426,6 +426,12 @@ namespace CodeImp.DoomBuilder.Actions
             return string.IsNullOrEmpty(key) ? text : text + " (" + key + ")";
         }
 
+        // As above, for callers that may run before the actions exist
+        public static string ShortcutTip(string text, string action)
+        {
+            return (General.Actions != null) ? General.Actions.WithShortcut(text, action) : text;
+        }
+
         // This saves the control settings
         internal void SaveSettings()
         {
