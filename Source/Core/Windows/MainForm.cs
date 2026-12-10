@@ -30,6 +30,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 using CodeImp.DoomBuilder.Actions;
+using CodeImp.DoomBuilder.Compilers;
 using CodeImp.DoomBuilder.Config;
 using CodeImp.DoomBuilder.Controls;
 using CodeImp.DoomBuilder.Data;
@@ -3941,6 +3942,12 @@ namespace CodeImp.DoomBuilder.Windows
 			itembakelightmaps.Visible = (enabled && General.Map.Config.LightmapBaking);
 			itemgeneratedtextures.Visible = enabled;
 			itemnewcompositetexture.Visible = enabled;
+			string lightbake = enabled ? General.Map.LightmapBakeUnavailable(LightmapBakePurpose.Textures) : null;
+			itembakelighttextures.Visible = enabled;
+			itembakelighttextures.Enabled = enabled && lightbake == null;
+			itembakelighttextures.ToolTipText = lightbake;
+			itemrestorebakedtextures.Visible = enabled;
+			itemrestorebakedtextures.Enabled = enabled && General.Map.Config.LightTextureBaking;
 
 			bool supported = (enabled && !string.IsNullOrEmpty(General.Map.Config.DecorateGames));
 			itemReloadGldefs.Visible = supported;
@@ -3964,6 +3971,66 @@ namespace CodeImp.DoomBuilder.Windows
 					}
 				}
 			}
+		}
+
+		[BeginAction("bakelighttextures")]
+		internal void ShowBakeLightTextures()
+		{
+			if(General.Map == null) return;
+			string unavailable = General.Map.LightmapBakeUnavailable(LightmapBakePurpose.Textures);
+			if(unavailable != null)
+			{
+				DisplayStatus(StatusType.Warning, unavailable);
+				return;
+			}
+			using(BakeLightTexturesForm form = new BakeLightTexturesForm())
+				if(form.ShowDialog(this) == DialogResult.OK) DisplayStatus(StatusType.Info, form.Result);
+		}
+
+		[BeginAction("restorebakedtextures")]
+		internal void RestoreBakedTextures()
+		{
+			if(General.Map == null) return;
+			if(!General.Map.Config.LightTextureBaking)
+			{
+				DisplayStatus(StatusType.Warning, General.Map.LightmapBakeUnavailable(LightmapBakePurpose.Textures));
+				return;
+			}
+			GeneratedPack pack;
+			try { pack = AlignedFlatBaker.OpenMapPack(); }
+			catch(Exception e) when(e is IOException || e is UnauthorizedAccessException) { pack = null; }
+			if(pack == null || !pack.Manifest.Entries.Any(e => e.Light != null))
+			{
+				DisplayStatus(StatusType.Warning, "The map's generated pack has no light-baked textures.");
+				return;
+			}
+
+			HashSet<int> sectors, lines;
+			LightTextureBakeSession.Selection(General.Map.Map, out sectors, out lines);
+			LightBakeScope scope = LightTextureBakeSession.Scope(new LightTextureBakeOptions { SelectionOnly = sectors.Count + lines.Count > 0 }, sectors, lines);
+			General.Map.UndoRedo.CreateUndo("Restore baked textures");
+			LightBakeRestoreResult result = LightBakeRestore.Restore(General.Map.Map, pack.Manifest, AlignedFlatBaker.OpenMapUser, General.Map.Config.SkyFlatName, scope);
+			if(result.Planes + result.Sidedefs == 0) General.Map.UndoRedo.WithdrawUndo();
+			else
+			{
+				General.Map.Data.UpdateUsedTextures();
+				General.Map.Map.Update();
+				General.Map.IsChanged = true;
+				RedrawDisplay();
+				RefreshInfo();
+			}
+
+			string message = "Restored " + result.Planes + " plane(s) and " + result.Sidedefs + " sidedef(s)";
+			if(result.Unmatched.Count == 0)
+			{
+				DisplayStatus(StatusType.Info, message + ".");
+				return;
+			}
+			foreach(string surface in result.Unmatched) General.WriteLogLine("Restore Baked Textures: no record for " + surface);
+			DisplayStatus(StatusType.Warning, message + "; " + result.Unmatched.Count + " surface(s) have no record for this map and were left as they are.");
+			MessageBox.Show(this, message + ". These surfaces show a light-baked texture this map has no record of, so their base is unknown:" + Environment.NewLine
+				+ string.Join(Environment.NewLine, result.Unmatched.Take(20)) + (result.Unmatched.Count > 20 ? Environment.NewLine + "... and " + (result.Unmatched.Count - 20) + " more" : ""),
+				"Restore Baked Textures", MessageBoxButtons.OK, MessageBoxIcon.Warning);
 		}
 
 		[BeginAction("newcompositetexture")]

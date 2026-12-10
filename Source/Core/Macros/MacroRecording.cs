@@ -55,7 +55,7 @@ namespace CodeImp.DoomBuilder.Macros
 			// App configuration and UI shells
 			"builder_preferences", "builder_configuration", "builder_exportsettings",
 			"builder_importsettings", "builder_opencommandpalette", "builder_openscripteditor",
-			"builder_bakelightmaps", "builder_interactionlogmark", "builder_savescreenshot",
+			"builder_bakelightmaps", "builder_bakelighttextures", "builder_interactionlogmark", "builder_savescreenshot",
 			"builder_saveeditareascreenshot", "builder_viewusedtags", "builder_viewthingtypes",
 			"builder_viewmapstatistics", "builder_showerrors", "builder_thingsfilterssetup",
 			"builder_linedefcolorssetup", "builder_gridsetup", "builder_toggleinfopanel",

@@ -60,10 +60,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			renderer.RenderThing(thing, General.Colors.Selection, General.Settings.ActiveThingsAlpha);
 		}
 
-		// Clears the skill flags only; game mode and other flags stay
 		public static void ClearSkillFlags(Thing t)
 		{
-			foreach(string f in LightBakeSources.SkillFlagsSet(t.GetFlags(), LightBakeSources.SkillFlags(General.Map.Config))) t.SetFlag(f, false);
+			LightBakeSources.ClearSkillFlags(t, General.Map.Config);
 		}
 
 		public override bool Button1Click(bool batchMode)

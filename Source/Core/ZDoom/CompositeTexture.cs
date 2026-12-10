@@ -245,7 +245,8 @@ namespace CodeImp.DoomBuilder.ZDoom
 		}
 
 		// Validate the proposed definition, not the previously loaded image that preview can still resolve.
-		internal static string DependencyRefusal(GeneratedManifest manifest, string name, string packPath)
+		// packPatches: patch lumps the same pack write adds, resolved by the pack itself
+		internal static string DependencyRefusal(GeneratedManifest manifest, string name, string packPath, ICollection<string> packPatches = null)
 		{
 			var data = General.Map.Data;
 			var config = General.Map.Config;
@@ -268,6 +269,7 @@ namespace CodeImp.DoomBuilder.ZDoom
 				if(depth > 128) return "Cannot verify the layer chain through " + layer + ": it is too deeply nested.";
 				string key = layer.Replace('/', Path.DirectorySeparatorChar).ToUpperInvariant();
 				if(!patchOnly && key == "TNT1A0") return null; // Empty patch in TEXTURESImage.
+				if(!crossedResource && packPatches != null && packPatches.Contains(key)) return null;
 				bool longName = !patchOnly && Path.GetFileNameWithoutExtension(key) != key;
 				var patches = longName ? longPatches : shortPatches;
 				if(!patches.TryGetValue(key, out var patchReader))

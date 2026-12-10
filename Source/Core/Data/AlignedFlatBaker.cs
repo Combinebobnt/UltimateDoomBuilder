@@ -339,6 +339,15 @@ namespace CodeImp.DoomBuilder.Data
 			return square;
 		}
 
+		// Writes a prepared light texture bake and loads the pack; the caller then edits the map under its undo step
+		internal static bool WriteLightBake(GeneratedPack pack, LightBakeWrite write, out string error)
+		{
+			if(!WritePack(pack, write.Manifest, write.Lumps, out error)) return false;
+			General.WriteLogLine("Wrote " + write.NewTextures.Count + " light-baked texture(s) to \"" + pack.Path + "\"");
+			LoadWrittenPack(pack);
+			return true;
+		}
+
 		// One pack write with its reader suspended; the caller reloads the changed resources after a true
 		private static bool WritePack(GeneratedPack pack, GeneratedManifest manifest, IEnumerable<GeneratedLump> lumps, out string error)
 		{

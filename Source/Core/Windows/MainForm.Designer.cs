@@ -158,6 +158,8 @@ namespace CodeImp.DoomBuilder.Windows
 			this.itembakelightmaps = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemgeneratedtextures = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemnewcompositetexture = new System.Windows.Forms.ToolStripMenuItem();
+			this.itembakelighttextures = new System.Windows.Forms.ToolStripMenuItem();
+			this.itemrestorebakedtextures = new System.Windows.Forms.ToolStripMenuItem();
 			this.menuhelp = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemhelprefmanual = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemShortcutReference = new System.Windows.Forms.ToolStripMenuItem();
@@ -1334,6 +1336,8 @@ namespace CodeImp.DoomBuilder.Windows
 			this.separatortoolsscreenshots,
 			this.itembakelightmaps,
 			this.itemgeneratedtextures,
+			this.itembakelighttextures,
+			this.itemrestorebakedtextures,
 			this.itemnewcompositetexture,
 			this.itemtestmap,
 			this.itemtestoptions});
@@ -1476,6 +1480,22 @@ namespace CodeImp.DoomBuilder.Windows
 			this.itemnewcompositetexture.Tag = "builder_newcompositetexture";
 			this.itemnewcompositetexture.Text = "New &Composite Texture...";
 			this.itemnewcompositetexture.Click += new System.EventHandler(this.InvokeTaggedAction);
+			//
+			// itembakelighttextures
+			//
+			this.itembakelighttextures.Name = "itembakelighttextures";
+			this.itembakelighttextures.Size = new System.Drawing.Size(246, 22);
+			this.itembakelighttextures.Tag = "builder_bakelighttextures";
+			this.itembakelighttextures.Text = "Bake Light into Te&xtures...";
+			this.itembakelighttextures.Click += new System.EventHandler(this.InvokeTaggedAction);
+			//
+			// itemrestorebakedtextures
+			//
+			this.itemrestorebakedtextures.Name = "itemrestorebakedtextures";
+			this.itemrestorebakedtextures.Size = new System.Drawing.Size(246, 22);
+			this.itemrestorebakedtextures.Tag = "builder_restorebakedtextures";
+			this.itemrestorebakedtextures.Text = "Restore Baked Textures";
+			this.itemrestorebakedtextures.Click += new System.EventHandler(this.InvokeTaggedAction);
 			//
 			// menuhelp
 			// 
@@ -3357,6 +3377,8 @@ namespace CodeImp.DoomBuilder.Windows
 		private System.Windows.Forms.ToolStripMenuItem itembakelightmaps;
 		private System.Windows.Forms.ToolStripMenuItem itemgeneratedtextures;
 		private System.Windows.Forms.ToolStripMenuItem itemnewcompositetexture;
+		private System.Windows.Forms.ToolStripMenuItem itembakelighttextures;
+		private System.Windows.Forms.ToolStripMenuItem itemrestorebakedtextures;
 		private System.Windows.Forms.ToolStripMenuItem menuprefabs;
 		private System.Windows.Forms.ToolStripMenuItem itemcreateprefab;
 		private System.Windows.Forms.ToolStripSeparator seperatorprefabsinsert;

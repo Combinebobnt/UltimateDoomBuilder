@@ -471,6 +471,47 @@ namespace Builder.Tests
 			Assert.False(r.A.Fields.ContainsKey("lightfloorabsolute"));
 		}
 
+		[Fact]
+		public void ASessionBakesItsScopeAndKeepsABakedNameWithNoRecord()
+		{
+			var info = (CodeImp.DoomBuilder.Config.ConfigurationInfo)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(CodeImp.DoomBuilder.Config.ConfigurationInfo));
+			GC.SuppressFinalize(info);
+			info.LinedefColorPresets = new CodeImp.DoomBuilder.GZBuilder.Data.LinedefColorPreset[0];
+			typeof(MapManager).GetField("configinfo", Instance)!.SetValue(General.Map, info);
+			var r = new Rooms();
+			foreach(Sector s in r.Map.Sectors) r.Source.Square(s, false, 0, 0, 128, 128);
+			r.Source.Light = (layer, uv) => new Vector3f(0.3f * (float)uv.x, 0.3f * (float)uv.x, 0.3f * (float)uv.x);
+			GeneratedPack pack = GeneratedPack.Open(Path.Combine(Path.GetTempPath(), "udb-bakescope-" + Guid.NewGuid().ToString("N") + ".wad"));
+			GeneratedManifest manifest = new GeneratedManifest();
+			var options = new LightTextureBakeOptions { SelectionOnly = true, Ceilings = false, Walls = false };
+			Func<GeneratedUser, HashSet<int>, LightBakeWrite> bake = (user, sectors) =>
+			{
+				LightBakeScope scope = LightTextureBakeSession.Scope(options, sectors, new HashSet<int>());
+				LightTextureBakePlan plan = LightTextureBakeSession.Plan(r.Map, r.Source, manifest, user, scope, r.Resolve, r.Rules);
+				LightTextureBakeSession.Bake(plan, Linear, System.Threading.CancellationToken.None, null);
+				LightBakeWrite w = LightBakeWriter.Prepare(pack, manifest, r.Map, plan.Planned, plan.Baked, user, "bake", "linear", r.Rules, n => false);
+				LightBakeWriter.Apply(w, r.Map, manifest, user, "F_SKY1", scope);
+				return w;
+			};
+
+			// Selected sector A, floors only
+			LightBakeWrite first = bake(new GeneratedUser("/maps/m.wad", "MAP01"), new HashSet<int> { r.A.Index });
+			string name = r.A.FloorTexture;
+			Assert.StartsWith("LB", name);
+			Assert.Equal("FLOOR", r.B.FloorTexture);
+			Assert.Equal("CEIL", r.A.CeilTexture);
+			Assert.Single(first.Edits);
+			var checks = new List<string>();
+			Assert.Null(LightTextureBakeSession.DependencyRefusal(first, (n, patches) => { checks.Add(n + ":" + string.Join(",", patches)); return null; }));
+			Assert.Equal(new[] { name + ":" + first.Lumps.Single().Name }, checks);
+
+			// Another map has no record of A's bake, so A keeps it and only B bakes
+			LightBakeWrite second = bake(new GeneratedUser("/maps/n.wad", "MAP01"), new HashSet<int> { r.A.Index, r.B.Index });
+			Assert.Equal(1, second.Refused[LightTexturePlanner.NoRecord]);
+			Assert.Equal(name, r.A.FloorTexture);
+			Assert.StartsWith("LB", r.B.FloorTexture);
+		}
+
 		private static void Transfer(Rooms r, int action)
 		{
 			r.A.Tags = new List<int> { 3 };

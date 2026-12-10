@@ -1,0 +1,430 @@
+#region ================== Namespaces
+
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using CodeImp.DoomBuilder.Compilers;
+using CodeImp.DoomBuilder.Config;
+using CodeImp.DoomBuilder.Data;
+using CodeImp.DoomBuilder.Map;
+using CodeImp.DoomBuilder.Rendering;
+
+#endregion
+
+namespace CodeImp.DoomBuilder.Windows
+{
+	// Tools > Bake Light into Textures: runs a ZDRay bake, turns it into light-baked composites in the generated
+	// pack, shows a summary, and on Apply writes the pack and retextures the map in one undo step.
+	internal sealed class BakeLightTexturesForm : Form
+	{
+		#region ================== Variables
+
+		private readonly RadioButton wholemap, selection;
+		private readonly CheckBox floors, ceilings, walls, lightspecials, glowingplanes;
+		private readonly ComboBox curve, qualitybox;
+		private readonly Label packlabel, status;
+		private readonly Button packbutton, bake, apply, close;
+		private readonly ProgressBar progress;
+		private readonly TextBox output;
+		private readonly LightmapBakeRunner runner = new LightmapBakeRunner();
+		private readonly HashSet<int> selectedsectors, selectedlines;
+
+		private string packpath;
+		private bool packchosen, busy, closerequested;
+		private CancellationTokenSource cancel;
+		private LightTextureBakeOptions options;
+		private LightTextureBakePlan plan;
+		private LightBakeWrite write;
+		private GeneratedPack pack;
+		private string bakeid;
+		internal string Result { get; private set; }
+
+		#endregion
+
+		#region ================== Constructor
+
+		internal BakeLightTexturesForm()
+		{
+			Text = "Bake Light into Textures";
+			ShowInTaskbar = false;
+			MinimizeBox = false;
+			MaximizeBox = false;
+			StartPosition = FormStartPosition.CenterParent;
+			ClientSize = new Size(640, 600);
+			MinimumSize = new Size(560, 520);
+			AnchorStyles across = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+
+			LightTextureBakeSession.Selection(General.Map.Map, out selectedsectors, out selectedlines);
+			bool hasselection = selectedsectors.Count + selectedlines.Count > 0;
+			GroupBox scope = new GroupBox { Text = "Surfaces", Location = new Point(12, 8), Size = new Size(616, 74), Anchor = across };
+			wholemap = new RadioButton { Text = "Whole map", Location = new Point(12, 20), AutoSize = true, Checked = !hasselection };
+			selection = new RadioButton { Text = "Selection (" + selectedsectors.Count + " sector(s), " + selectedlines.Count + " line(s))",
+				Location = new Point(130, 20), AutoSize = true, Enabled = hasselection, Checked = hasselection };
+			floors = new CheckBox { Text = "Floors", Location = new Point(12, 46), AutoSize = true, Checked = true };
+			ceilings = new CheckBox { Text = "Ceilings", Location = new Point(130, 46), AutoSize = true, Checked = true };
+			walls = new CheckBox { Text = "Walls", Location = new Point(248, 46), AutoSize = true, Checked = true };
+			scope.Controls.AddRange(new Control[] { wholemap, selection, floors, ceilings, walls });
+
+			Label curvelabel = new Label { Text = "Light curve:", Location = new Point(12, 94), AutoSize = true };
+			curve = new ComboBox { Location = new Point(130, 90), Width = 220, DropDownStyle = ComboBoxStyle.DropDownList };
+			curve.Items.AddRange(new object[] { "Zandronum OpenGL", "Zandronum software" });
+			curve.SelectedIndex = 0;
+			Label qualitylabel = new Label { Text = "Bake quality:", Location = new Point(12, 124), AutoSize = true };
+			qualitybox = new ComboBox { Location = new Point(130, 120), Width = 220, DropDownStyle = ComboBoxStyle.DropDownList };
+			qualitybox.Items.AddRange(new object[] { "As in Bake Lightmaps", "Quick" });
+			qualitybox.SelectedIndex = 0;
+			lightspecials = new CheckBox { Text = "Bake sectors with light specials (their light stops changing)", Location = new Point(12, 150), AutoSize = true };
+			glowingplanes = new CheckBox { Text = "Bake glowing planes (the glow stays on top)", Location = new Point(12, 174), AutoSize = true };
+
+			Label packcaption = new Label { Text = "Pack:", Location = new Point(12, 206), AutoSize = true };
+			packlabel = new Label { Location = new Point(130, 206), Size = new Size(400, 18), AutoEllipsis = true, Anchor = across };
+			packbutton = new Button { Text = "Change...", Location = new Point(538, 201), Width = 90, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+
+			Label note = new Label
+			{
+				Location = new Point(12, 232), Size = new Size(616, 62), Anchor = across,
+				Text = "Light comes from the Light Bake Sources things. Baked surfaces get absolute light, so Light_* specials and scripts "
+					+ "no longer change them. Movement, light changes and scrolling done by ACS can't be detected: leave such surfaces out "
+					+ "of the selection. Restore Baked Textures puts the original textures and light back.",
+			};
+
+			status = new Label { Location = new Point(12, 300), Size = new Size(616, 18), AutoEllipsis = true, Anchor = across };
+			progress = new ProgressBar { Location = new Point(12, 322), Size = new Size(616, 16), Anchor = across };
+			output = new TextBox
+			{
+				Location = new Point(12, 346), Size = new Size(616, 206), Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
+				WordWrap = false, Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+			};
+
+			bake = new Button { Text = "Bake", Location = new Point(12, 562), Width = 90, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+			apply = new Button { Text = "Apply", Location = new Point(108, 562), Width = 90, Enabled = false, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+			close = new Button { Text = "Close", Location = new Point(538, 562), Width = 90, Anchor = AnchorStyles.Bottom | AnchorStyles.Right };
+			CancelButton = close;
+
+			Controls.AddRange(new Control[] { scope, curvelabel, curve, qualitylabel, qualitybox, lightspecials, glowingplanes, packcaption, packlabel,
+				packbutton, note, status, progress, output, bake, apply, close });
+
+			packpath = AlignedFlatBaker.PackPath;
+			packchosen = AlignedFlatBaker.HasPack;
+			packbutton.Enabled = !packchosen;
+			ShowPack();
+
+			foreach(Control c in new Control[] { wholemap, selection, floors, ceilings, walls, lightspecials, glowingplanes })
+			{
+				if(c is RadioButton) ((RadioButton)c).CheckedChanged += (s, e) => OptionsChanged();
+				else ((CheckBox)c).CheckedChanged += (s, e) => OptionsChanged();
+			}
+			curve.SelectedIndexChanged += (s, e) => OptionsChanged();
+			qualitybox.SelectedIndexChanged += (s, e) => OptionsChanged();
+			packbutton.Click += (s, e) => ChoosePack();
+			bake.Click += (s, e) => StartBake();
+			apply.Click += (s, e) => Apply();
+			close.Click += (s, e) => Close();
+
+			runner.Progress += (text, fraction) =>
+			{
+				status.Text = text;
+				SetProgress(fraction);
+			};
+			runner.LogChanged += (lines, replace) =>
+			{
+				if(replace) output.Text = string.Join(Environment.NewLine, lines);
+				else foreach(string line in lines) output.AppendText((output.TextLength > 0 ? Environment.NewLine : "") + line);
+			};
+			runner.Finished += BakerFinished;
+
+			string unavailable = General.Map.LightmapBakeUnavailable(LightmapBakePurpose.Textures) ?? General.Settings.LightmapBake.BakerProblem();
+			status.Text = unavailable ?? "Choose the surfaces and press Bake. Nothing changes until Apply.";
+			bake.Enabled = unavailable == null;
+		}
+
+		#endregion
+
+		#region ================== Methods
+
+		private void ShowPack()
+		{
+			packlabel.Text = string.IsNullOrEmpty(packpath) ? "(asked on Bake)" : packpath;
+		}
+
+		private void ChoosePack()
+		{
+			string path = AlignedFlatBaker.ChoosePack(this, packpath);
+			if(path == null) return;
+			string refusal = AlignedFlatBaker.PackRefusal(path);
+			if(refusal != null) { status.Text = refusal; return; }
+			packpath = path;
+			packchosen = true;
+			ShowPack();
+			OptionsChanged();
+		}
+
+		// A finished summary no longer matches the options
+		private void OptionsChanged()
+		{
+			if(busy || write == null) return;
+			write = null;
+			apply.Enabled = false;
+			status.Text = "The options changed: bake again.";
+		}
+
+		private void SetProgress(double fraction)
+		{
+			if(fraction < 0) progress.Style = ProgressBarStyle.Marquee;
+			else
+			{
+				progress.Style = ProgressBarStyle.Continuous;
+				progress.Value = Math.Max(0, Math.Min(progress.Maximum, (int)Math.Round(fraction * progress.Maximum)));
+			}
+		}
+
+		private void SetBusy(bool value)
+		{
+			busy = value;
+			bake.Enabled = !value;
+			packbutton.Enabled = !value && !AlignedFlatBaker.HasPack;
+			close.Text = value ? "Cancel" : "Close";
+			foreach(Control c in new Control[] { wholemap, floors, ceilings, walls, curve, qualitybox, lightspecials, glowingplanes })
+				c.Enabled = !value;
+			selection.Enabled = !value && selectedsectors.Count + selectedlines.Count > 0;
+		}
+
+		private LightTextureBakeOptions ReadOptions()
+		{
+			return new LightTextureBakeOptions
+			{
+				SelectionOnly = selection.Checked,
+				Floors = floors.Checked,
+				Ceilings = ceilings.Checked,
+				Walls = walls.Checked,
+				Renderer = curve.SelectedIndex == 1 ? LightBakeRenderer.ZandronumSoftware : LightBakeRenderer.ZandronumGl,
+				BakeLightSpecials = lightspecials.Checked,
+				BakeGlowingPlanes = glowingplanes.Checked,
+			};
+		}
+
+		private async void StartBake()
+		{
+			if(busy || runner.Running) return;
+			options = ReadOptions();
+			if(!options.Floors && !options.Ceilings && !options.Walls) { status.Text = "Choose floors, ceilings or walls."; return; }
+			if(!packchosen)
+			{
+				string path = AlignedFlatBaker.ChoosePack(this, packpath);
+				if(path == null) return;
+				packpath = path;
+				packchosen = true;
+				ShowPack();
+			}
+			string refusal = AlignedFlatBaker.PackRefusal(packpath);
+			if(refusal != null) { status.Text = refusal; return; }
+
+			write = null;
+			plan = null;
+			if(cancel != null) { cancel.Dispose(); cancel = null; }
+			apply.Enabled = false;
+			output.Text = string.Empty;
+			SetBusy(true);
+			status.Text = "Checking the baker...";
+			SetProgress(-1);
+
+			LightmapBakeSettings global = General.Settings.LightmapBake;
+			LightmapBakeQuality quality = (General.Map.Options.LightmapBake.Quality ?? global.Quality).Clone();
+			LightmapBakeSettings settings = global.With(qualitybox.SelectedIndex == 1 ? LightmapBakeQuality.Quick(quality.TextureSize) : quality);
+			string bakerpath = settings.BakerPath;
+			settings.Features = await Task.Run(() => LightmapBakerFeatures.Probe(bakerpath));
+			if(IsDisposed) return;
+			if(closerequested)
+			{
+				closerequested = false;
+				Fail("Cancelled.");
+				return;
+			}
+
+			string error;
+			LightmapBakeJob job = General.Map.StartLightmapBake(settings, LightmapBakePurpose.Textures, out error);
+			if(job == null)
+			{
+				Fail("Bake failed: " + error);
+				return;
+			}
+			status.Text = "Starting the baker...";
+			runner.Start(job);
+		}
+
+		private void Fail(string message)
+		{
+			SetBusy(false);
+			SetProgress(0);
+			status.Text = message;
+		}
+
+		private async void BakerFinished(LightmapBakeJob job, int exitcode)
+		{
+			LightmapPreview preview;
+			string message;
+			if(!General.Map.FinishLightTextureBake(job, exitcode, out preview, out bakeid, out message))
+			{
+				Fail(message);
+				return;
+			}
+			if(IsDisposed || Disposing) return;
+			output.AppendText(Environment.NewLine + message);
+
+			status.Text = "Planning the surfaces...";
+			Cursor.Current = Cursors.WaitCursor;
+			GeneratedPack mappack = AlignedFlatBaker.OpenMapPack();
+			GeneratedManifest manifest = GeneratedManifest.Parse((mappack != null ? mappack.Manifest : new GeneratedManifest()).ToText());
+			LightBakeMapRules rules = LightBakeMapRules.FromMap(General.Map);
+			rules.BakeLightSpecials = options.BakeLightSpecials;
+			rules.BakeGlowingPlanes = options.BakeGlowingPlanes;
+			LightBakeScope scope = LightTextureBakeSession.Scope(options, selectedsectors, selectedlines);
+			try
+			{
+				plan = LightTextureBakeSession.Plan(General.Map.Map, new LightmapPreviewBakeSource(preview), manifest, AlignedFlatBaker.OpenMapUser,
+					scope, LightBakeBases.FromData(General.Map.Data, General.Map.Config.MixTexturesFlats), rules);
+			}
+			catch(ArgumentException e)
+			{
+				Fail("The map's copy didn't match it: " + e.Message);
+				return;
+			}
+
+			int total = plan.Groups.Count;
+			int done = 0;
+			cancel = new CancellationTokenSource();
+			CancellationToken token = cancel.Token;
+			LightCurve target = options.Curve;
+			LightTextureBakePlan running = plan;
+			System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 200 };
+			timer.Tick += (s, e) =>
+			{
+				status.Text = "Baking light into textures... (" + Volatile.Read(ref done) + " of " + total + ")";
+				SetProgress(total > 0 ? Volatile.Read(ref done) / (double)total : 1);
+			};
+			timer.Start();
+			try
+			{
+				await Task.Run(() => LightTextureBakeSession.Bake(running, target, token, n => Volatile.Write(ref done, n)));
+			}
+			catch(OperationCanceledException)
+			{
+				if(!IsDisposed) Fail("Cancelled.");
+				return;
+			}
+			finally
+			{
+				timer.Dispose();
+			}
+			if(IsDisposed) return;
+
+			Prepare(manifest, rules);
+		}
+
+		private void Prepare(GeneratedManifest manifest, LightBakeMapRules rules)
+		{
+			status.Text = "Writing the light patches...";
+			Cursor.Current = Cursors.WaitCursor;
+			pack = GeneratedPack.Open(packpath);
+			if(!pack.IsWritable) { Fail(pack.ReadOnlyReason); return; }
+			// A pack other than the map's own brings its own entries; the restore used the map's pack
+			if(!AlignedFlatBaker.HasPack) manifest = GeneratedManifest.Parse(pack.Manifest.ToText());
+			DataManager data = General.Map.Data;
+			HashSet<string> taken = data.LoadedLumpNames(pack.Path);
+			try
+			{
+				write = LightBakeWriter.Prepare(pack, manifest, General.Map.Map, plan.Planned, plan.Baked, AlignedFlatBaker.OpenMapUser, bakeid,
+					options.CurveName, rules, n => taken.Contains(n) || data.GetTextureExists(n) || data.GetFlatExists(n));
+			}
+			catch(InvalidOperationException e)
+			{
+				write = null;
+				Fail(e.Message);
+				return;
+			}
+
+			string refusal = LightTextureBakeSession.DependencyRefusal(write,
+				(name, patches) => ZDoom.CompositeTexture.DependencyRefusal(write.Manifest, name, pack.Path, patches));
+			List<Thing> sources = LightTextureBakeSession.SpawningSources(General.Map.Map, General.Map.Config);
+			string summary = LightTextureBakeSession.Summary(write, sources.Count);
+			output.AppendText(Environment.NewLine + Environment.NewLine + summary);
+			SetBusy(false);
+			SetProgress(1);
+			if(refusal != null)
+			{
+				write = null;
+				status.Text = refusal;
+			}
+			else if(write.Edits.Count == 0)
+			{
+				write = null;
+				status.Text = "Nothing to bake: no surface in scope got baked light.";
+			}
+			else
+			{
+				apply.Enabled = true;
+				status.Text = "Press Apply to write the pack and retexture the map (one undo step).";
+			}
+		}
+
+		private void Apply()
+		{
+			if(write == null || busy) return;
+			string error = AlignedFlatBaker.PackRefusal(pack.Path);
+			if(error != null || !AlignedFlatBaker.WriteLightBake(pack, write, out error))
+			{
+				status.Text = error;
+				return;
+			}
+
+			MapManager map = General.Map;
+			map.UndoRedo.CreateUndo("Bake light into textures");
+			LightBakeWriter.Apply(write, map.Map, write.Manifest, AlignedFlatBaker.OpenMapUser, map.Config.SkyFlatName, plan.Scope);
+			List<Thing> sources = LightTextureBakeSession.SpawningSources(map.Map, map.Config);
+			foreach(Thing t in sources) LightBakeSources.ClearSkillFlags(t, map.Config);
+			map.Data.UpdateUsedTextures();
+			map.Map.Update();
+			map.ThingsFilter.Update();
+			map.IsChanged = true;
+			General.Interface.RedrawDisplay();
+			General.Interface.RefreshInfo();
+
+			Result = "Baked light into " + write.Edits.Count + " plane(s) and sidedef(s), " + write.NewTextures.Count + " new texture(s)"
+				+ (sources.Count > 0 ? ", cleared the skill flags of " + sources.Count + " light bake source(s)" : "") + ".";
+			General.WriteLogLine(Result);
+			DialogResult = DialogResult.OK;
+			Close();
+		}
+
+		protected override void OnFormClosing(FormClosingEventArgs e)
+		{
+			if(busy)
+			{
+				// Close cancels first; the dialog stays until the bake has stopped
+				if(runner.Running) runner.Cancel();
+				else if(cancel != null) cancel.Cancel();
+				else closerequested = true;
+				e.Cancel = true;
+				return;
+			}
+			base.OnFormClosing(e);
+		}
+
+		protected override void Dispose(bool disposing)
+		{
+			if(disposing)
+			{
+				if(runner.Running) runner.CancelAndWait();
+				runner.Dispose();
+				if(cancel != null) { cancel.Cancel(); cancel.Dispose(); }
+			}
+			base.Dispose(disposing);
+		}
+
+		#endregion
+	}
+}

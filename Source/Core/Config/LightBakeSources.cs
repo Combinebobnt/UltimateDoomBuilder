@@ -35,5 +35,11 @@ namespace CodeImp.DoomBuilder.Config
 				if(flags.TryGetValue(f, out value) && value) set.Add(f);
 			return set;
 		}
+
+		// Clears the skill flags only; game mode and other flags stay. The caller has made the undo step.
+		public static void ClearSkillFlags(Map.Thing t, GameConfiguration config)
+		{
+			foreach(string f in SkillFlagsSet(t.GetFlags(), SkillFlags(config))) t.SetFlag(f, false);
+		}
 	}
 }
