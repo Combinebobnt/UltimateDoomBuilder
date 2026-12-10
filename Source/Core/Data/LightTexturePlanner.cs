@@ -119,7 +119,9 @@ namespace CodeImp.DoomBuilder.Data
 			Glow = "glowing plane", SurfaceColour = "surface colour", Slope = "sloped", ThreeDFloor = "3D floor",
 			HeightTransfer = "height transfer", Moved = "changed by a special", MaskedMiddle = "masked middle",
 			ScaledPart = "scaled wall part", WallLightTransfer = "wall light transfer target", NoSize = "no destination size",
-			TooLarge = "over 4096 texels", OverBudget = "over the memory budget", Scrolled = "scrolled", Polyobject = "polyobject";
+			TooLarge = "over 4096 texels", OverBudget = "over the memory budget", Scrolled = "scrolled", Polyobject = "polyobject",
+			TooManyTiles = "over 4096 base tiles", NoRecord = "baked before, record missing";
+		internal const int MaxTiles = 4096;
 
 		private static readonly HashSet<int> lightspecials = new HashSet<int> { 1, 2, 3, 4, 65, 66, 67, 68, 72, 76, 77, 81, 197, 198, 199 };
 		// Sector-tag specials that change neither geometry, light nor mapping: teleports, reflection, damage, gravity, wind, friction, current, pusher.
@@ -464,6 +466,8 @@ namespace CodeImp.DoomBuilder.Data
 				group.Refusal = shapefits || (!flat && extent > LightTextureBaker.MaxSize) ? TooLarge : NoSize;
 				return false;
 			}
+			// Each tile is one Patch line in TEXTURES: an 8x8 base over 4096 squared would write 262,144
+			if((long)(width / basetex.Width) * (height / basetex.Height) > MaxTiles) { group.Refusal = TooManyTiles; return false; }
 			LightBakePart part = new LightBakePart(surface, basetex, width, height, level, rules.Source.At(level), triangles);
 			if(group.RasterBytes + part.RasterBytes > GroupBudget) { group.Refusal = OverBudget; return false; }
 			group.Parts.Add(part);

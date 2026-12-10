@@ -178,6 +178,15 @@ namespace CodeImp.DoomBuilder.Data
 		internal readonly SortedDictionary<string, object> Fields = new SortedDictionary<string, object>(StringComparer.Ordinal);
 		internal readonly SortedSet<string> Absent = new SortedSet<string>(StringComparer.Ordinal);
 		internal readonly SortedDictionary<string, bool> Flags = new SortedDictionary<string, bool>(StringComparer.Ordinal);
+
+		internal LightBakeRecord CopyFor(GeneratedUser user)
+		{
+			LightBakeRecord copy = new LightBakeRecord { User = user, Surface = Surface, Geometry = Geometry, Mapping = Mapping };
+			foreach(var f in Fields) copy.Fields.Add(f.Key, f.Value);
+			foreach(string a in Absent) copy.Absent.Add(a);
+			foreach(var f in Flags) copy.Flags.Add(f.Key, f.Value);
+			return copy;
+		}
 	}
 
 	// What a light-baked composite was made from. The dedup key is base, base kind and patch hash.

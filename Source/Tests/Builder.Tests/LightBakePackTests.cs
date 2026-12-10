@@ -77,7 +77,7 @@ namespace Builder.Tests
 		}
 
 		// Two rooms side by side; created in either order, so indexes differ but positions don't
-		private static (MapSet map, Sector west, Sector east, Linedef shared) Rooms(bool eastfirst, int eastfloor = 16)
+		internal static (MapSet map, Sector west, Sector east, Linedef shared) Rooms(bool eastfirst, int eastfloor = 16)
 		{
 			MapSet map = new MapSet();
 			Sector west = null!, east = null!;
@@ -339,24 +339,62 @@ namespace Builder.Tests
 			}));
 			manifest.Entries.Add(Lit("LB000002", "LP000002", patchhash: HashC, records: new[] { Record(Map01, LightBakeSurface.Upper, LightBakeGeometry.Wall(upper, LightBakeSurface.Upper, "F_SKY1")) }));
 			string[] lit = { "LB000001", "LB000002" };
+			Func<GeneratedUser, string[], bool> save = (user, history) => GeneratedTexturesBookkeeping.UpdateAfterSave(manifest, user,
+				GeneratedTexturesBookkeeping.UsedNames(map), LightBakeGeometry.Shown(map, lit, "F_SKY1"), history);
 
 			// Unchanged: nothing to write
-			Assert.False(GeneratedTexturesBookkeeping.UpdateLightRecords(manifest, Map01, LightBakeGeometry.Shown(map, lit, "F_SKY1")));
+			Assert.False(save(Map01, null!));
 			Assert.Equal(3, manifest.Find("LB000001").Light.Records.Count);
 
 			// Retexturing the east floor drops its record only; another map's records stay
 			Set(east, "floortexname", "FLOOR0_1");
-			Assert.True(GeneratedTexturesBookkeeping.UpdateLightRecords(manifest, Map01, LightBakeGeometry.Shown(map, lit, "F_SKY1")));
+			Assert.True(save(Map01, null!));
 			Assert.Equal(new[] { LightBakeGeometry.Plane(west, false), "elsewhere" }, manifest.Find("LB000001").Light.Records.Select(r => r.Geometry));
 			Assert.Single(manifest.Find("LB000002").Light.Records);
 
-			// A surface still on its name but edited keeps its record (stale, not lost); retexturing it then drops it
+			// A surface still on its name but edited keeps its record (stale, not lost)
 			Set(east, "floorheight", 40);
-			Assert.False(GeneratedTexturesBookkeeping.UpdateLightRecords(manifest, Map01, LightBakeGeometry.Shown(map, lit, "F_SKY1")));
+			Assert.False(save(Map01, null!));
 			Assert.Single(manifest.Find("LB000002").Light.Records);
+
+			// Retexturing it drops the user, but the record stays while undo can bring the name back
 			Set(upper, "texnamehigh", "STARTAN3");
-			Assert.True(GeneratedTexturesBookkeeping.UpdateLightRecords(manifest, Map01, LightBakeGeometry.Shown(map, lit, "F_SKY1")));
+			Assert.True(save(Map01, new[] { "LB000002" }));
+			Assert.DoesNotContain(Map01, manifest.Find("LB000002").Users);
+			Assert.Single(manifest.Find("LB000002").Light.Records);
+			Assert.True(save(Map01, new string[0]));
 			Assert.Empty(manifest.Find("LB000002").Light.Records);
+		}
+
+		[Fact]
+		public void SaveAsAdoptsTheRecordsOfTheSurfacesItShows()
+		{
+			var (map, west, east, shared) = Rooms(false);
+			Set(west, "floortexname", "LB000001");
+			Set(east, "floortexname", "LB000001");
+			LightBakeRecord westrecord = Record(Map01, LightBakeSurface.Floor, LightBakeGeometry.Plane(west, false));
+			westrecord.Fields.Add("lightfloor", 12);
+			westrecord.Absent.Add("lightfloorabsolute");
+			GeneratedManifest manifest = new GeneratedManifest();
+			manifest.Entries.Add(Patch("LP000001"));
+			// The east floor's only record is another map lump's, from an identical room
+			GeneratedUser other = new GeneratedUser("/maps/a.wad", "MAP05");
+			manifest.Entries.Add(Lit("LB000001", "LP000001", records: new[] { westrecord, Record(other, LightBakeSurface.Floor, LightBakeGeometry.Plane(east, false)) }));
+
+			GeneratedUser saved = new GeneratedUser("/maps/b.wad", "MAP01");
+			Assert.True(GeneratedTexturesBookkeeping.UpdateAfterSave(manifest, saved, GeneratedTexturesBookkeeping.UsedNames(map),
+				LightBakeGeometry.Shown(map, new[] { "LB000001" }, "F_SKY1"), null!));
+			GeneratedEntry entry = manifest.Find("LB000001");
+			Assert.Contains(saved, entry.Users);
+			List<LightBakeRecord> mine = entry.Light.Records.Where(r => r.User.Equals(saved)).OrderBy(r => r.Geometry == westrecord.Geometry ? 0 : 1).ToList();
+			Assert.Equal(2, mine.Count);
+			Assert.Equal(12, mine[0].Fields["lightfloor"]);
+			Assert.Contains("lightfloorabsolute", mine[0].Absent);
+			Assert.NotSame(westrecord.Fields, mine[0].Fields);
+			// The originals stay with their files; a second save changes nothing
+			Assert.Equal(4, entry.Light.Records.Count);
+			Assert.False(GeneratedTexturesBookkeeping.UpdateAfterSave(manifest, saved, GeneratedTexturesBookkeeping.UsedNames(map),
+				LightBakeGeometry.Shown(map, new[] { "LB000001" }, "F_SKY1"), null!));
 		}
 
 		[Fact]

@@ -30,6 +30,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		#region ================== Methods
 
+		// The flag groups a thing is missing to show up in game, or null when it shows up (or is a light bake source,
+		// meant to have no skill flags: Check light bake sources covers those)
+		public static string MissingFlags(Thing t)
+		{
+			if(LightBakeSources.IsSource(General.Map.Config, t.Type)) return null;
+			HashSet<string> activeflags = new HashSet<string>();
+			foreach(KeyValuePair<string, bool> group in t.GetFlags())
+				if(group.Value) activeflags.Add(group.Key);
+			List<string> warnings = ThingFlagsCompare.CheckFlags(activeflags);
+			return warnings.Count > 0 ? string.Join(" ", warnings.ToArray()) : null;
+		}
+
 		// This runs the check
 		public override void Run() 
 		{
@@ -37,25 +49,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			int stepprogress = 0;
 
 			// Go for all things
-			foreach(Thing t in General.Map.Map.Things) 
+			foreach(Thing t in General.Map.Map.Things)
 			{
-				// A light bake source is meant to have no skill flags: Check light bake sources covers it
-				if(LightBakeSources.IsSource(General.Map.Config, t.Type)) continue;
-
-				// Gather enabled flags
-				HashSet<string> activeflags = new HashSet<string>();
-				foreach(KeyValuePair<string, bool> group in t.GetFlags())
-				{
-					if(group.Value) activeflags.Add(group.Key);
-				}
-
-				// Check em
-				List<string> warnings = ThingFlagsCompare.CheckFlags(activeflags);
-				if(warnings.Count > 0)
-				{
-					// Got missing flags
-					SubmitResult(new ResultUnusedThing(t, string.Join(" ", warnings.ToArray())));
-				}
+				string missing = MissingFlags(t);
+				if(missing != null) SubmitResult(new ResultUnusedThing(t, missing));
 
 				// Handle thread interruption
 				try { Thread.Sleep(0); } catch(ThreadInterruptedException) { return; }

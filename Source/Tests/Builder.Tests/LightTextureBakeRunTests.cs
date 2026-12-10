@@ -2,7 +2,9 @@ using CodeImp.DoomBuilder;
 using CodeImp.DoomBuilder.Compilers;
 using CodeImp.DoomBuilder.Config;
 using CodeImp.DoomBuilder.IO;
+using CodeImp.DoomBuilder.Map;
 using System.Reflection;
+using System.Text;
 
 namespace Builder.Tests
 {
@@ -119,6 +121,102 @@ namespace Builder.Tests
 					General.Map.FinishLightTextureBake(job, 0, out preview, out bakeid, out message);
 				});
 			}
+		}
+
+		private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.NonPublic;
+
+		private static void SetMap(string field, object? value) { typeof(MapManager).GetField(field, Instance)!.SetValue(General.Map, value); }
+
+		// MapSet's create methods read the format's limits, as in MapReferenceIndexTests.FakeMap
+		private static void UdmfMap()
+		{
+			SetMap("io", System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(UniversalMapSetIO)));
+			SetMap("maploading", true);
+		}
+
+		[Fact]
+		public void ChecksExemptAndListSourcesOnlyInLightTextureConfigs()
+		{
+			UdmfMap();
+			MapSet set = new MapSet();
+			Func<int, string[], Thing> add = (type, flags) =>
+			{
+				Thing t = set.CreateThing();
+				typeof(Thing).GetField("type", Instance)!.SetValue(t, type);
+				foreach(string f in flags) t.SetFlag(f, true);
+				return t;
+			};
+			Thing bare = add(9876, new string[0]), spawning = add(9890, new[] { "skill2", "single" }), plain = add(3004, new string[0]);
+			foreach(var (name, textures) in new[] { ("Zandronum_DoomUDMF.cfg", true), ("UZDoom_DoomUDMF.cfg", false) })
+			{
+				SetMap("config", Load(name));
+				ICollection<string> skills = LightBakeSources.SkillFlags(General.Map.Config);
+				Assert.True(textures == (CodeImp.DoomBuilder.BuilderModes.CheckUnusedThings.MissingFlags(bare) == null), name);
+				Assert.NotNull(CodeImp.DoomBuilder.BuilderModes.CheckUnusedThings.MissingFlags(plain));
+				Assert.Null(CodeImp.DoomBuilder.BuilderModes.CheckLightBakeSources.SpawningFlags(bare, skills));
+				Assert.Null(CodeImp.DoomBuilder.BuilderModes.CheckLightBakeSources.SpawningFlags(plain, skills));
+				Assert.Equal(textures ? new[] { "skill2" } : null, CodeImp.DoomBuilder.BuilderModes.CheckLightBakeSources.SpawningFlags(spawning, skills)?.ToArray());
+			}
+
+			// The fix clears skill flags and keeps the rest
+			SetMap("config", Load("Zandronum_DoomUDMF.cfg"));
+			CodeImp.DoomBuilder.BuilderModes.ResultLightBakeSourceSpawns.ClearSkillFlags(spawning);
+			Assert.False(spawning.IsFlagSet("skill2"));
+			Assert.True(spawning.IsFlagSet("single"));
+			Assert.Null(CodeImp.DoomBuilder.BuilderModes.CheckLightBakeSources.SpawningFlags(spawning, LightBakeSources.SkillFlags(General.Map.Config)));
+		}
+
+		[Fact]
+		public void ATexturesBakeInputIsTheOutputTextmapWithBaseNames()
+		{
+			UdmfMap();
+			var (set, west, east, shared) = LightBakePackTests.Rooms(false);
+			west.SetFloorTexture("LB000001");
+			east.SetFloorTexture("FLOOR4_8");
+			shared.Front.SetTextureHigh("LB000002");
+			SetMap("config", Load("Zandronum_DoomUDMF.cfg"));
+			var info = (ConfigurationInfo)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(ConfigurationInfo));
+			GC.SuppressFinalize(info);
+			info.LinedefColorPresets = new CodeImp.DoomBuilder.GZBuilder.Data.LinedefColorPreset[0];
+			SetMap("configinfo", info);
+			Func<IDictionary<string, string>?, string> textmap = names =>
+			{
+				MapSet copy = set.Clone();
+				string text = Encoding.ASCII.GetString(MapManager.BakeInputTextmap(copy, names!, General.Map.Config.EngineName));
+				Assert.Equal(names == null ? "LB000001" : "FLOOR0_1", copy.Sectors.First(s => s.Index == west.Index).FloorTexture);
+				return text;
+			};
+
+			string baked = textmap(new Dictionary<string, string> { { "LB000001", "FLOOR0_1" }, { "LB000002", "STARTAN2" } });
+			Assert.Contains("namespace = \"zdoom\"", baked);
+			Assert.Contains("texturefloor = \"FLOOR0_1\"", baked);
+			Assert.Contains("texturetop = \"STARTAN2\"", baked);
+			Assert.Contains("texturefloor = \"FLOOR4_8\"", baked);
+			Assert.DoesNotContain("LB00000", baked);
+			// Only the copy changed; without names the input is the map as it is
+			Assert.Equal("LB000001", west.FloorTexture);
+			Assert.Contains("texturefloor = \"LB000001\"", textmap(null));
+		}
+
+		[Fact]
+		public void AFailedTexturesBakeLeavesTheMapAlone()
+		{
+			SetMap("lightmapsourceversion", 7L);
+			SetMap("changed", false);
+			string input = Path.Combine(directory, "in.wad"), output = Path.Combine(directory, "out.wad");
+			File.WriteAllBytes(input, new byte[] { 1 });
+			using(var job = new LightmapBakeJob(LightmapBakePurpose.Textures, input, output, "fp"))
+			{
+				CodeImp.DoomBuilder.Map.LightmapPreview preview;
+				string bakeid, message;
+				Assert.False(General.Map.FinishLightTextureBake(job, 3, out preview, out bakeid, out message));
+				Assert.StartsWith("Bake failed: the baker exited with code 3", message);
+				Assert.Null(preview);
+				Assert.Null(bakeid);
+			}
+			Assert.Null(typeof(MapManager).GetField("lightmapbake", Instance)!.GetValue(General.Map));
+			Assert.Equal(7L, General.Map.LightmapSourceVersion);
+			Assert.False(General.Map.IsChanged);
 		}
 
 		[Fact]

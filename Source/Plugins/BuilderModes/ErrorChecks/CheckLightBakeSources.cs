@@ -36,6 +36,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		#region ================== Methods
 
+		// The skill flags that make a light bake source spawn in game; null for other things or none set
+		public static List<string> SpawningFlags(Thing t, ICollection<string> skillflags)
+		{
+			if(!LightBakeSources.IsSource(General.Map.Config, t.Type)) return null;
+			List<string> set = LightBakeSources.SkillFlagsSet(t.GetFlags(), skillflags);
+			return set.Count > 0 ? set : null;
+		}
+
 		public override void Run()
 		{
 			int progress = 0;
@@ -44,11 +52,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			foreach(Thing t in General.Map.Map.Things)
 			{
-				if(LightBakeSources.IsSource(General.Map.Config, t.Type))
-				{
-					List<string> set = LightBakeSources.SkillFlagsSet(t.GetFlags(), skillflags);
-					if(set.Count > 0) SubmitResult(new ResultLightBakeSourceSpawns(t, set));
-				}
+				List<string> set = SpawningFlags(t, skillflags);
+				if(set != null) SubmitResult(new ResultLightBakeSourceSpawns(t, set));
 
 				// Handle thread interruption
 				try { Thread.Sleep(0); } catch(ThreadInterruptedException) { return; }

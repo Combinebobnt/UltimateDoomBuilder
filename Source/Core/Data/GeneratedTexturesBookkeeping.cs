@@ -62,24 +62,45 @@ namespace CodeImp.DoomBuilder.Data
 			return changed;
 		}
 
-		// Drops user's light records whose surface no longer shows the entry. A record whose geometry matches no shown
-		// surface stays while an unmatched surface of its kind does: it may be that surface, edited. Returns true on a change.
-		internal static bool UpdateLightRecords(GeneratedManifest manifest, GeneratedUser user, IDictionary<string, List<LightBakeShown>> shown)
+		// After a save into a file: user uses exactly the entries it shows, and its light records follow its surfaces.
+		// history holds the entry names the undo history mentions. Returns true when anything changed.
+		internal static bool UpdateAfterSave(GeneratedManifest manifest, GeneratedUser user, ICollection<string> used,
+			IDictionary<string, List<LightBakeShown>> shown, ICollection<string> history)
+		{
+			bool changed = SetUsers(manifest, user, used);
+			return UpdateLightRecords(manifest, user, shown, history) || changed;
+		}
+
+		// A shown surface with no record of user adopts a copy of another user's record of the same kind and geometry
+		// (a Save As or a renamed file; the same map lump first). Then user's records whose surface no longer shows the
+		// entry are dropped, unless undo can bring the name back. A record whose geometry matches no shown surface stays
+		// while an unmatched surface of its kind does: it may be that surface, edited. Returns true on a change.
+		internal static bool UpdateLightRecords(GeneratedManifest manifest, GeneratedUser user, IDictionary<string, List<LightBakeShown>> shown,
+			ICollection<string> history)
 		{
 			bool changed = false;
 			foreach(GeneratedEntry entry in manifest.Entries.Where(e => e.Light != null))
 			{
-				List<LightBakeRecord> mine = entry.Light.Records.Where(r => r.User.Equals(user)).ToList();
-				if(mine.Count == 0) continue;
 				List<LightBakeShown> surfaces;
 				List<LightBakeShown> unmatched = shown.TryGetValue(entry.Name, out surfaces) ? new List<LightBakeShown>(surfaces) : new List<LightBakeShown>();
 				List<LightBakeRecord> orphans = new List<LightBakeRecord>();
-				foreach(LightBakeRecord record in mine)
+				foreach(LightBakeRecord record in entry.Light.Records.Where(r => r.User.Equals(user)))
 				{
 					int i = unmatched.FindIndex(s => s.Surface == record.Surface && s.Geometry == record.Geometry);
 					if(i >= 0) unmatched.RemoveAt(i);
 					else orphans.Add(record);
 				}
+				for(int i = unmatched.Count - 1; i >= 0; i--)
+				{
+					LightBakeShown s = unmatched[i];
+					LightBakeRecord other = entry.Light.Records.Where(r => !r.User.Equals(user) && r.Surface == s.Surface && r.Geometry == s.Geometry)
+						.OrderBy(r => r.User.Map == user.Map ? 0 : 1).FirstOrDefault();
+					if(other == null) continue;
+					entry.Light.Records.Add(other.CopyFor(user));
+					unmatched.RemoveAt(i);
+					changed = true;
+				}
+				if(history != null && history.Contains(entry.Name)) continue;
 				foreach(LightBakeRecord record in orphans)
 					if(!unmatched.Any(s => s.Surface == record.Surface)) changed |= entry.Light.Records.Remove(record);
 			}

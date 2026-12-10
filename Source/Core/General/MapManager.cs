@@ -2621,8 +2621,7 @@ namespace CodeImp.DoomBuilder
 			try
 			{
 				outputset = CloneForOutput();
-				LightBakeBases.SubstituteBaseNames(outputset, basenames);
-				data = WriteTextmap(new UniversalStreamWriter(), outputset, config.EngineName);
+				data = BakeInputTextmap(outputset, basenames, config.EngineName);
 			}
 			finally
 			{
@@ -2651,6 +2650,13 @@ namespace CodeImp.DoomBuilder
 				yield return new KeyValuePair<string, ZDoom.EmissiveSurface>(LightBakeBases.BaseName(basenames, s.FloorTexture), ZDoom.EmissiveSurface.Flats);
 				yield return new KeyValuePair<string, ZDoom.EmissiveSurface>(LightBakeBases.BaseName(basenames, s.CeilTexture), ZDoom.EmissiveSurface.Flats);
 			}
+		}
+
+		// The TEXTMAP of an output copy with each light-baked surface's base put back (basenames may be null)
+		internal static byte[] BakeInputTextmap(MapSet outputset, IDictionary<string, string> basenames, string engine)
+		{
+			LightBakeBases.SubstituteBaseNames(outputset, basenames);
+			return WriteTextmap(new UniversalStreamWriter(), outputset, engine);
 		}
 
 		// The output TEXTMAP of a copy made by CloneForOutput; touches nothing but the copy and the writer

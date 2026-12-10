@@ -109,7 +109,7 @@ namespace Builder.Tests
 			public LightBakeBase Resolve(string name, bool flat, out string refusal)
 			{
 				refusal = name == "ODD" ? "not opaque" : null!;
-				return name == "ODD" ? null! : new LightBakeBase(name, 64, name == "TALL" ? 72 : 64);
+				return name == "ODD" ? null! : name == "TINY" ? new LightBakeBase(name, 8, 8) : new LightBakeBase(name, 64, name == "TALL" ? 72 : 64);
 			}
 
 			public List<LightBakeGroup> Plan()
@@ -389,6 +389,8 @@ namespace Builder.Tests
 				("scaled part", r => Field(r.Shared.Front.Fields, "scalex_top", 2.0), r => r.Group(r.Shared.Front), LightTexturePlanner.ScaledPart),
 				("wall light transfer", r => { Set(r.South, "action", 16); r.South.Args[0] = 7; r.West.Tags = new List<int> { 7 }; }, r => r.Group(r.West.Front), LightTexturePlanner.WallLightTransfer),
 				("72-high base on a wall that fits", r => Rooms.Texture(r.West.Front, "TALL", "-", "-"), r => r.Group(r.West.Front), null),
+				("8x8 base tiled past the cap", r => { Set(r.A, "floortexname", "TINY"); r.Source.Square(r.A, false, 0, 0, 1024, 1024); }, r => r.Group(r.A, false), LightTexturePlanner.TooManyTiles),
+				("8x8 base under the cap", r => { Set(r.A, "floortexname", "TINY"); r.Source.Square(r.A, false, 0, 0, 512, 512); }, r => r.Group(r.A, false), null),
 				("72-high base on a wrapping wall", r => { Rooms.Texture(r.West.Front, "TALL", "-", "-"); Set(r.West.Front, "offsety", 20); }, r => r.Group(r.West.Front), LightTexturePlanner.NoSize),
 			};
 			var failures = new List<string>();
