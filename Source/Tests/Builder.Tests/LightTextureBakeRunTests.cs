@@ -1,8 +1,11 @@
 using CodeImp.DoomBuilder;
 using CodeImp.DoomBuilder.Compilers;
 using CodeImp.DoomBuilder.Config;
+using CodeImp.DoomBuilder.Data;
+using CodeImp.DoomBuilder.Geometry;
 using CodeImp.DoomBuilder.IO;
 using CodeImp.DoomBuilder.Map;
+using CodeImp.DoomBuilder.Types;
 using System.Reflection;
 using System.Text;
 
@@ -164,6 +167,121 @@ namespace Builder.Tests
 			Assert.False(spawning.IsFlagSet("skill2"));
 			Assert.True(spawning.IsFlagSet("single"));
 			Assert.Null(CodeImp.DoomBuilder.BuilderModes.CheckLightBakeSources.SpawningFlags(spawning, LightBakeSources.SkillFlags(General.Map.Config)));
+		}
+
+		private static void SetField(object o, string field, object value) { MapReferenceIndexTests.SetField(o, field, value); }
+
+		private static void Field(MapElement e, string key, UniversalType type, object value) { e.Fields[key] = new UniValue(type, value); }
+
+		// Two rooms, a point light, a spotlight, a ZDRayInfo and a plain thing; reversed builds everything in the other order
+		private static (MapSet set, Sector west, Thing point, Thing spot, Thing info, Thing plain) LitRooms(bool reversed)
+		{
+			var (set, west, east, shared) = LightBakePackTests.Rooms(reversed);
+			foreach(Sector s in set.Sectors) s.UpdateBBox();
+			Func<int, Vector3D, Thing> add = (type, pos) =>
+			{
+				Thing t = set.CreateThing();
+				SetField(t, "type", type);
+				t.Move(pos);
+				t.SetFlag("skill1", true);
+				return t;
+			};
+			var made = new Dictionary<int, Thing>();
+			var specs = new List<(int type, Vector3D pos)> { (9876, new Vector3D(64.5, 64, 8)), (9881, new Vector3D(200, 64, 0)), (9890, new Vector3D(10, 10, 0)), (3004, new Vector3D(30, 30, 0)) };
+			if(reversed) specs.Reverse();
+			foreach(var (type, pos) in specs) made[type] = add(type, pos);
+			made[9876].Args[0] = 128;
+			Field(made[9876], "lm_falloff", UniversalType.Float, 1.5);
+			return (set, west, made[9876], made[9881], made[9890], made[3004]);
+		}
+
+		[Fact]
+		public void TheLightSourceHashFollowsWhatTheBakerReads()
+		{
+			UdmfMap();
+			var (set, west, point, spot, info, plain) = LitRooms(false);
+			Sidedef wall = west.Sidedefs.First();
+			string emissive = null!;
+			Func<string> hash = () => LightBakeSourceHash.Compute(set, emissive);
+			string baseline = hash();
+			Assert.True(baseline.Length == 16 && baseline.All(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')), baseline);
+			Assert.Equal(baseline, LightBakeSourceHash.Compute(LitRooms(true).set, null!));
+
+			// Each change the baker sees changes the hash, and undoing it brings the hash back
+			var changes = new (string what, Action change, Action undo)[]
+			{
+				("point moved a unit", () => point.Move(new Vector3D(65.5, 64, 8)), () => point.Move(new Vector3D(64.5, 64, 8))),
+				("point raised", () => point.Move(new Vector3D(64.5, 64, 9)), () => point.Move(new Vector3D(64.5, 64, 8))),
+				("arg0", () => point.Args[0] = 255, () => point.Args[0] = 128),
+				("alpha", () => Field(point, "alpha", UniversalType.Float, 0.5), () => point.Fields.Remove("alpha")),
+				("lm_falloff", () => Field(point, "lm_falloff", UniversalType.Float, 2.5), () => Field(point, "lm_falloff", UniversalType.Float, 1.5)),
+				("floor under the light", () => SetField(west, "floorheight", 8), () => SetField(west, "floorheight", 0)),
+				("spot turned", () => SetField(spot, "angledoom", 90), () => SetField(spot, "angledoom", 0)),
+				("spot pitched", () => SetField(spot, "pitch", 20), () => SetField(spot, "pitch", 0)),
+				("info pitched", () => SetField(info, "pitch", 30), () => SetField(info, "pitch", 0)),
+				("info lm key", () => Field(info, "lm_sampledistance", UniversalType.Integer, 8), () => info.Fields.Remove("lm_sampledistance")),
+				("surface light", () => Field(wall, "lm_lightintensity", UniversalType.Float, 2.0), () => wall.Fields.Remove("lm_lightintensity")),
+				("emissive table", () => emissive = "digest", () => emissive = null!),
+			};
+			foreach(var (what, change, undo) in changes)
+			{
+				change();
+				Assert.True(hash() != baseline, what + " didn't change the hash");
+				undo();
+				Assert.True(hash() == baseline, what + " undone didn't restore the hash");
+			}
+
+			// What the baker ignores leaves it alone
+			var ignored = new (string what, Action change)[]
+			{
+				("skill flag cleared", () => point.SetFlag("skill1", false)),
+				("plain thing moved", () => plain.Move(new Vector3D(90, 90, 0))),
+				("plain thing added", () => { Thing t = set.CreateThing(); SetField(t, "type", 2001); t.Move(new Vector3D(20, 20, 0)); }),
+				("info moved", () => info.Move(new Vector3D(100, 100, 0))),
+				("point turned", () => SetField(point, "angledoom", 45)),
+				("point pitched", () => SetField(point, "pitch", 10)),
+				("fraction under a unit", () => point.Move(new Vector3D(64.9, 64.2, 8.4))),
+				("comment", () => Field(point, "comment", UniversalType.String, "lamp")),
+				("user field", () => Field(spot, "user_note", UniversalType.Integer, 3)),
+				("falloff 2 as int", () => Field(point, "lm_falloff", UniversalType.Integer, 2)),
+				("sector found", () => { point.DetermineSector(); spot.DetermineSector(); }),
+			};
+			Field(point, "lm_falloff", UniversalType.Float, 2.0);
+			baseline = hash();
+			foreach(var (what, change) in ignored)
+			{
+				change();
+				Assert.True(hash() == baseline, what + " changed the hash");
+			}
+		}
+
+		[Fact]
+		public void TheLightSourceHashSurvivesASaveAndReload()
+		{
+			UdmfMap();
+			SetMap("config", Load("Zandronum_DoomUDMF.cfg"));
+			var info = (ConfigurationInfo)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(ConfigurationInfo));
+			GC.SuppressFinalize(info);
+			info.LinedefColorPresets = new CodeImp.DoomBuilder.GZBuilder.Data.LinedefColorPreset[0];
+			SetMap("configinfo", info);
+			var (set, west, point, spot, zdray, plain) = LitRooms(false);
+			SetField(west, "floorslope", new Vector3D(0.1, 0.05, 1).GetNormal());
+			SetField(west, "flooroffset", -3.3);
+			point.Move(new Vector3D(40.6, 50.3, 16.5));
+			Field(point, "alpha", UniversalType.Float, 1.0 / 3);
+			Field(spot, "arg0str", UniversalType.String, "ff8000");
+			Field(west.Sidedefs.First(), "lm_lightintensity", UniversalType.Float, 0.7);
+			Field(west, "lm_lightcolorfloor", UniversalType.Integer, 0xff8000);
+			string before = LightBakeSourceHash.Compute(set, null!);
+
+			byte[] textmap = MapManager.BakeInputTextmap(set.Clone(), null!, General.Map.Config.EngineName);
+			MapSet loaded = new MapSet();
+			loaded.BeginAddRemove();
+			new UniversalStreamReader(new Dictionary<MapElementType, Dictionary<string, UniversalType>>()).Read(loaded, new MemoryStream(textmap));
+			loaded.EndAddRemove();
+			foreach(Sector s in loaded.Sectors) s.UpdateBBox();
+			Assert.Equal(set.Things.Count, loaded.Things.Count);
+			Assert.Equal(before, LightBakeSourceHash.Compute(loaded, null!));
 		}
 
 		[Fact]

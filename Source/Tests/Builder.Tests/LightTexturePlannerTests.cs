@@ -431,6 +431,7 @@ namespace Builder.Tests
 			GeneratedManifest manifest = new GeneratedManifest();
 			GeneratedUser user = new GeneratedUser("/maps/m.wad", "MAP01");
 			LightBakeScope all = new LightBakeScope();
+			string sources = "1111111111111111";
 			Func<LightBakeWrite> bake = () =>
 			{
 				MapSet copy = r.Map.Clone();
@@ -440,7 +441,7 @@ namespace Builder.Tests
 				Assert.Equal(16, a.Fields.GetValue("lightfloor", 0));
 				Assert.False(a.Fields.GetValue("lightfloorabsolute", false));
 				var groups = LightTexturePlanner.Plan(copy, new[] { a }, new Sector[0], new Sidedef[0], new ClonedMapBakeSource(r.Source, copy, r.Map), r.Resolve, r.Rules);
-				LightBakeWrite w = LightBakeWriter.Prepare(pack, manifest, r.Map, copy, BakeAll(groups, r.Source), user, "bake", "linear", r.Rules, n => false);
+				LightBakeWrite w = LightBakeWriter.Prepare(pack, manifest, r.Map, copy, BakeAll(groups, r.Source), user, "bake", "linear", r.Rules, n => false, sources);
 				LightBakeWriter.Apply(w, r.Map, manifest, user, "F_SKY1", all);
 				return w;
 			};
@@ -454,13 +455,15 @@ namespace Builder.Tests
 			LightBakeRecord record = manifest.Find(name).Light.Records.Single();
 			Assert.Equal(16, record.Fields["lightfloor"]);
 			Assert.Contains("lightfloorabsolute", record.Absent);
+			Assert.Equal("1111111111111111", record.Sources);
 
-			// The same bake again reads the base and old fields, so it reuses the entry and its one record
+			// The same bake again reads the base and old fields, so it reuses the entry and its one record, now with the new sources
+			sources = "2222222222222222";
 			LightBakeWrite second = bake();
 			Assert.Equal(name, r.A.FloorTexture);
 			Assert.Equal(level, r.A.Fields.GetValue("lightfloor", 0));
 			Assert.Empty(second.Lumps);
-			Assert.Single(manifest.Find(name).Light.Records);
+			Assert.Equal("2222222222222222", manifest.Find(name).Light.Records.Single().Sources);
 			Assert.Equal(2, manifest.Entries.Count);
 
 			// Restore puts the base and the old fields back
@@ -484,12 +487,13 @@ namespace Builder.Tests
 			GeneratedPack pack = GeneratedPack.Open(Path.Combine(Path.GetTempPath(), "udb-bakescope-" + Guid.NewGuid().ToString("N") + ".wad"));
 			GeneratedManifest manifest = new GeneratedManifest();
 			var options = new LightTextureBakeOptions { SelectionOnly = true, Ceilings = false, Walls = false };
+			string sources = "1111111111111111";
 			Func<GeneratedUser, HashSet<int>, LightBakeWrite> bake = (user, sectors) =>
 			{
 				LightBakeScope scope = LightTextureBakeSession.Scope(options, sectors, new HashSet<int>());
 				LightTextureBakePlan plan = LightTextureBakeSession.Plan(r.Map, r.Source, manifest, user, scope, r.Resolve, r.Rules);
 				LightTextureBakeSession.Bake(plan, Linear, System.Threading.CancellationToken.None, null);
-				LightBakeWrite w = LightBakeWriter.Prepare(pack, manifest, r.Map, plan.Planned, plan.Baked, user, "bake", "linear", r.Rules, n => false);
+				LightBakeWrite w = LightBakeWriter.Prepare(pack, manifest, r.Map, plan.Planned, plan.Baked, user, "bake", "linear", r.Rules, n => false, sources);
 				LightBakeWriter.Apply(w, r.Map, manifest, user, "F_SKY1", scope);
 				return w;
 			};
@@ -505,11 +509,14 @@ namespace Builder.Tests
 			Assert.Null(LightTextureBakeSession.DependencyRefusal(first, (n, patches) => { checks.Add(n + ":" + string.Join(",", patches)); return null; }));
 			Assert.Equal(new[] { name + ":" + first.Lumps.Single().Name }, checks);
 
-			// Another map has no record of A's bake, so A keeps it and only B bakes
+			// Another map has no record of A's bake, so A keeps it, and its older sources, and only B bakes
+			sources = "2222222222222222";
 			LightBakeWrite second = bake(new GeneratedUser("/maps/n.wad", "MAP01"), new HashSet<int> { r.A.Index, r.B.Index });
 			Assert.Equal(1, second.Refused[LightTexturePlanner.NoRecord]);
 			Assert.Equal(name, r.A.FloorTexture);
 			Assert.StartsWith("LB", r.B.FloorTexture);
+			Assert.Equal("1111111111111111", manifest.Find(name).Light.Records.Single(x => x.User.File == "/maps/m.wad").Sources);
+			Assert.All(manifest.Find(r.B.FloorTexture).Light.Records.Where(x => x.User.File == "/maps/n.wad"), x => Assert.Equal("2222222222222222", x.Sources));
 		}
 
 		[Fact]
@@ -542,7 +549,7 @@ namespace Builder.Tests
 			// Records written from the copy match the real walls, so the manager sees them current until one is rescaled
 			LightTextureBakeSession.Bake(plan, Linear, System.Threading.CancellationToken.None, null);
 			GeneratedPack pack = GeneratedPack.Open(Path.Combine(Path.GetTempPath(), "udb-wallstale-" + Guid.NewGuid().ToString("N") + ".wad"));
-			LightBakeWrite w = LightBakeWriter.Prepare(pack, manifest, r.Map, plan.Planned, plan.Baked, user, "bake", "linear", r.Rules, n => false);
+			LightBakeWrite w = LightBakeWriter.Prepare(pack, manifest, r.Map, plan.Planned, plan.Baked, user, "bake", "linear", r.Rules, n => false, "");
 			LightBakeWriter.Apply(w, r.Map, manifest, user, r.Rules.SkyFlat, scope);
 			List<string> lit = manifest.Entries.Where(e => e.Light != null).Select(e => e.Name).ToList();
 			Assert.NotEmpty(lit);
@@ -552,7 +559,7 @@ namespace Builder.Tests
 				Dictionary<string, List<LightBakeShown>> shown = LightBakeGeometry.Shown(r.Map, lit, r.Rules.SkyFlat, r.Rules);
 				Assert.True(shown.ContainsKey(name));
 				string why;
-				return GeneratedTexturesBookkeeping.LightStaleness(e, e.Light.BaseHash, null!, shown[name], user, out why) + ":" + why;
+				return GeneratedTexturesBookkeeping.LightStaleness(e, e.Light.BaseHash, null!, shown[name], user, null!, out why) + ":" + why;
 			};
 			Assert.All(lit, name => Assert.Equal("Current:", state(name)));
 			var baked = r.Map.Sidedefs.SelectMany(sd => new[] { (sd, tier: "top", name: sd.HighTexture), (sd, tier: "mid", name: sd.MiddleTexture), (sd, tier: "bottom", name: sd.LowTexture) })

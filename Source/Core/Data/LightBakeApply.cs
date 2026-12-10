@@ -234,7 +234,7 @@ namespace CodeImp.DoomBuilder.Data
 		// when the light names run out.
 		internal static LightBakeWrite Prepare(GeneratedPack pack, GeneratedManifest manifest, MapSet map, MapSet planned,
 			IList<KeyValuePair<LightBakeGroup, LightBakeOutcome>> baked, GeneratedUser user, string bakeid, string curve,
-			LightBakeMapRules rules, Func<string, bool> takenelsewhere)
+			LightBakeMapRules rules, Func<string, bool> takenelsewhere, string sources)
 		{
 			LightBakeWrite write = new LightBakeWrite { Manifest = manifest };
 			int[] sides = ClonedMapBakeSource.SidedefMap(planned, map);
@@ -288,7 +288,7 @@ namespace CodeImp.DoomBuilder.Data
 					entry.Light.Curve = curve ?? string.Empty;
 					entry.AddUser(user);
 
-					LightBakeRecord record = new LightBakeRecord { User = user, Surface = part.Surface };
+					LightBakeRecord record = new LightBakeRecord { User = user, Surface = part.Surface, Sources = sources ?? string.Empty };
 					if(flat)
 					{
 						record.Geometry = LightBakeGeometry.Plane(realsector, group.Ceiling);

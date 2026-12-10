@@ -464,7 +464,7 @@ namespace Builder.Tests
 			{
 				Dictionary<string, List<LightBakeShown>> shown = LightBakeGeometry.Shown(map, new[] { "LB000001", "LB000002" }, rules.SkyFlat, rules);
 				shown.TryGetValue(entry.Name, out List<LightBakeShown>? surfaces);
-				return GeneratedTexturesBookkeeping.LightStaleness(entry, hash!, refusal!, surfaces!, Map01, out reason);
+				return GeneratedTexturesBookkeeping.LightStaleness(entry, hash!, refusal!, surfaces!, Map01, null!, out reason);
 			};
 
 			// Another map's record isn't checked; the hash compares without case
@@ -493,6 +493,74 @@ namespace Builder.Tests
 			Set(east, "floortexname", "LB000001");
 			Assert.Equal(GeneratedEntryState.Stale, state(flat, HashA, null));
 			Assert.Equal("2 surface(s) moved or reshaped", reason);
+		}
+
+		[Fact]
+		public void RecordsKeepTheirLightSourcesThroughTheManifest()
+		{
+			GeneratedManifest manifest = LitManifest();
+			string plain = manifest.ToText();
+			Assert.DoesNotContain("sources", plain);
+			Assert.Equal("", GeneratedManifest.Parse(plain).Find("LB000001").Light.Records.Single().Sources);
+
+			manifest.Find("LB000001").Light.Records.Single().Sources = "fedcba9876543210";
+			string text = manifest.ToText();
+			GeneratedManifest parsed = GeneratedManifest.Parse(text);
+			Assert.Equal(GeneratedManifest.LIGHT_VERSION, parsed.Version);
+			LightBakeRecord record = parsed.Find("LB000001").Light.Records.Single();
+			Assert.Equal("fedcba9876543210", record.Sources);
+			Assert.Equal("fedcba9876543210", record.CopyFor(Map02).Sources);
+			Assert.Throws<FormatException>(() => GeneratedManifest.Parse(text.Replace("fedcba9876543210", "fedcba987654321")));
+			Assert.Throws<FormatException>(() => GeneratedManifest.Parse(text.Replace("fedcba9876543210", "FEDCBA9876543210")));
+		}
+
+		[Fact]
+		public void SurfacesBakedFromOtherLightSourcesAreStaleAndCounted()
+		{
+			const string Old = "1111111111111111", New = "2222222222222222";
+			var (map, west, east, shared) = Rooms(false);
+			Set(west, "floortexname", "LB000001");
+			Set(east, "floortexname", "LB000001");
+			LightBakeRecord tracked = Record(Map01, LightBakeSurface.Floor, LightBakeGeometry.Plane(west, false));
+			tracked.Sources = Old;
+			LightBakeRecord untracked = Record(Map01, LightBakeSurface.Floor, LightBakeGeometry.Plane(east, false));
+			LightBakeRecord other = Record(Map02, LightBakeSurface.Floor, tracked.Geometry);
+			other.Sources = Old;
+			GeneratedManifest manifest = new GeneratedManifest();
+			manifest.Entries.Add(Patch("LP000001"));
+			manifest.Entries.Add(Lit("LB000001", "LP000001", records: new[] { tracked, untracked, other }));
+			GeneratedEntry first = manifest.Find("LB000001");
+			Func<Dictionary<string, List<LightBakeShown>>> shown = () => LightBakeGeometry.Shown(map, new[] { "LB000001", "LB000002" }, "F_SKY1");
+			Func<GeneratedEntry, string, string> state = (entry, current) =>
+			{
+				shown().TryGetValue(entry.Name, out List<LightBakeShown>? surfaces);
+				string why;
+				return GeneratedTexturesBookkeeping.LightStaleness(entry, HashA, null!, surfaces!, Map01, current, out why) + ":" + why;
+			};
+
+			// Only a tracked record of the open map that differs counts; untracked and another map's records never do
+			Assert.Equal("Current:", state(first, Old));
+			Assert.Equal("Current:", state(first, null!));
+			Assert.Equal("Stale:1 surface(s) lit by changed light sources", state(first, New));
+			Assert.Equal(0, LightBakeSourceHash.StaleCount(manifest, shown(), Map01, Old));
+			Assert.Equal(1, LightBakeSourceHash.StaleCount(manifest, shown(), Map01, New));
+			Assert.Equal(0, LightBakeSourceHash.StaleCount(manifest, shown(), new GeneratedUser("/maps/b.wad", "MAP01"), New));
+
+			// A re-bake gives west a new entry; the old one keeps its old record but no longer shows there
+			LightBakeRecord rebaked = Record(Map01, LightBakeSurface.Floor, tracked.Geometry);
+			rebaked.Sources = New;
+			manifest.Entries.Add(Patch("LP000002"));
+			manifest.Entries.Add(Lit("LB000002", "LP000002", patchhash: HashC, records: new[] { rebaked }));
+			Set(west, "floortexname", "LB000002");
+			Assert.Equal(0, LightBakeSourceHash.StaleCount(manifest, shown(), Map01, New));
+			Assert.Equal("Current:", state(first, New));
+			Assert.Equal("Current:", state(manifest.Find("LB000002"), New));
+
+			// Restored to its base, nothing is left to flag
+			Set(west, "floortexname", "LB000001");
+			Assert.Equal(1, LightBakeSourceHash.StaleCount(manifest, shown(), Map01, New));
+			Set(west, "floortexname", "FLOOR0_1");
+			Assert.Equal(0, LightBakeSourceHash.StaleCount(manifest, shown(), Map01, New));
 		}
 
 		[Fact]

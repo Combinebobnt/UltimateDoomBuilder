@@ -174,6 +174,8 @@ namespace CodeImp.DoomBuilder.Data
 		internal LightBakeSurface Surface;
 		internal string Geometry = string.Empty;
 		internal string Mapping = string.Empty;
+		// The map's light source hash at the bake; empty means untracked (older build)
+		internal string Sources = string.Empty;
 		// The bake's UDMF fields and flags as they were; a field in Absent wasn't set
 		internal readonly SortedDictionary<string, object> Fields = new SortedDictionary<string, object>(StringComparer.Ordinal);
 		internal readonly SortedSet<string> Absent = new SortedSet<string>(StringComparer.Ordinal);
@@ -181,7 +183,7 @@ namespace CodeImp.DoomBuilder.Data
 
 		internal LightBakeRecord CopyFor(GeneratedUser user)
 		{
-			LightBakeRecord copy = new LightBakeRecord { User = user, Surface = Surface, Geometry = Geometry, Mapping = Mapping };
+			LightBakeRecord copy = new LightBakeRecord { User = user, Surface = Surface, Geometry = Geometry, Mapping = Mapping, Sources = Sources };
 			foreach(var f in Fields) copy.Fields.Add(f.Key, f.Value);
 			foreach(string a in Absent) copy.Absent.Add(a);
 			foreach(var f in Flags) copy.Flags.Add(f.Key, f.Value);
@@ -499,12 +501,13 @@ namespace CodeImp.DoomBuilder.Data
 			{
 				IDictionary r = item.Value as IDictionary;
 				LightBakeSurface surface;
-				if(r == null || !GeneratedFormats.TryParseSurface(Text(r, "surface"), out surface) || Text(r, "file").Length == 0 || !IsGeometryHash(Text(r, "geometry")))
+				if(r == null || !GeneratedFormats.TryParseSurface(Text(r, "surface"), out surface) || Text(r, "file").Length == 0 || !IsGeometryHash(Text(r, "geometry"))
+					|| (Text(r, "sources").Length > 0 && !IsGeometryHash(Text(r, "sources"))))
 					throw new FormatException("Light-baked texture " + name + " has an invalid surface record.");
 				LightBakeRecord record = new LightBakeRecord
 				{
 					User = new GeneratedUser(Text(r, "file"), Text(r, "map")), Surface = surface,
-					Geometry = Text(r, "geometry"), Mapping = Text(r, "mapping"),
+					Geometry = Text(r, "geometry"), Mapping = Text(r, "mapping"), Sources = Text(r, "sources"),
 				};
 				if(r["fields"] is IDictionary)
 					foreach(DictionaryEntry field in (IDictionary)r["fields"]) record.Fields.Add(field.Key.ToString(), DecodeValue(name, field.Value as string));
@@ -564,6 +567,7 @@ namespace CodeImp.DoomBuilder.Data
 					{ "file", record.User.File }, { "map", record.User.Map }, { "surface", GeneratedFormats.Name(record.Surface) },
 					{ "geometry", record.Geometry ?? string.Empty }, { "mapping", record.Mapping ?? string.Empty },
 				};
+				if(!string.IsNullOrEmpty(record.Sources)) r.Add("sources", record.Sources);
 				if(record.Fields.Count > 0)
 				{
 					ListDictionary values = new ListDictionary();

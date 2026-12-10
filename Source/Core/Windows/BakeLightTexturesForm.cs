@@ -42,6 +42,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private LightBakeWrite write;
 		private GeneratedPack pack;
 		private string bakeid;
+		private string sourcehash;
 		internal string Result { get; private set; }
 
 		#endregion
@@ -175,6 +176,24 @@ namespace CodeImp.DoomBuilder.Windows
 			string unavailable = General.Map.LightmapBakeUnavailable(LightmapBakePurpose.Textures) ?? General.Settings.LightmapBake.BakerProblem();
 			status.Text = unavailable ?? "Choose the surfaces and press Bake. Nothing changes until Apply.";
 			bake.Enabled = unavailable == null;
+			if(unavailable != null) return;
+			int predate = PredatingSurfaces();
+			if(predate == 0) return;
+			status.Text = predate + " baked surface(s) predate a light change: bake again.";
+			if(output.TextLength == 0) output.Text = "Light sources changed since " + predate + " baked surface(s) here were baked. Bake them again; "
+				+ "Restore Baked Textures any the bake now refuses.";
+		}
+
+		// The open map's shown light-baked surfaces baked from other light sources than the map has now
+		private static int PredatingSurfaces()
+		{
+			GeneratedPack mappack = AlignedFlatBaker.OpenMapPack();
+			if(mappack == null) return 0;
+			List<string> lit = mappack.Manifest.Entries.Where(e => e.Light != null).Select(e => e.Name).ToList();
+			if(lit.Count == 0) return 0;
+			Dictionary<string, List<LightBakeShown>> shown = LightBakeGeometry.Shown(General.Map.Map, lit, General.Map.Config.SkyFlatName);
+			return LightBakeSourceHash.StaleCount(mappack.Manifest, shown, AlignedFlatBaker.OpenMapUser,
+				LightBakeSourceHash.Compute(General.Map.Map, General.Map.EmissiveDigest));
 		}
 
 		// The same ZDRay setting Bake Lightmaps uses, which Zandronum configurations don't show
@@ -291,6 +310,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 			write = null;
 			plan = null;
+			sourcehash = LightBakeSourceHash.Compute(General.Map.Map, General.Map.EmissiveDigest);
 			closerequested = false;
 			if(cancel != null) { cancel.Dispose(); cancel = null; }
 			apply.Enabled = false;
@@ -410,7 +430,7 @@ namespace CodeImp.DoomBuilder.Windows
 			try
 			{
 				write = LightBakeWriter.Prepare(pack, manifest, General.Map.Map, plan.Planned, plan.Baked, AlignedFlatBaker.OpenMapUser, bakeid,
-					options.CurveName, rules, n => taken.Contains(n) || data.GetTextureExists(n) || data.GetFlatExists(n));
+					options.CurveName, rules, n => taken.Contains(n) || data.GetTextureExists(n) || data.GetFlatExists(n), sourcehash);
 			}
 			catch(InvalidOperationException e)
 			{

@@ -19,6 +19,9 @@ namespace CodeImp.DoomBuilder.Config
 			return config != null && config.LightTextureBaking && TYPES.Contains(type);
 		}
 
+		// A bake source type, whatever the configuration
+		public static bool IsSourceType(int type) { return TYPES.Contains(type); }
+
 		// The configuration's skill flags, the "skills" group of its thingflagscompare
 		public static ICollection<string> SkillFlags(GameConfiguration config)
 		{

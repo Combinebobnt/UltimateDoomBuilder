@@ -2634,7 +2634,7 @@ namespace CodeImp.DoomBuilder
 		}
 
 		// The loaded emissive table's digest, part of every bake fingerprint; null without a table
-		private string EmissiveDigest { get { return data != null ? data.EmissiveTable.Digest : null; } }
+		internal string EmissiveDigest { get { return data != null ? data.EmissiveTable.Digest : null; } }
 
 		// Every wall and flat texture string the map uses, for the baker's emissive file; basenames as in OutputTextmap
 		private IEnumerable<KeyValuePair<string, ZDoom.EmissiveSurface>> EmissiveMapNames(IDictionary<string, string> basenames)

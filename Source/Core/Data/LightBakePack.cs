@@ -149,7 +149,7 @@ namespace CodeImp.DoomBuilder.Data
 
 		private static string Number(double value) { return value.ToString("R", CultureInfo.InvariantCulture); }
 
-		private static string Hash(string text) { return GeneratedManifest.Sha256(Encoding.UTF8.GetBytes(text)).Substring(0, 16); }
+		internal static string Hash(string text) { return GeneratedManifest.Sha256(Encoding.UTF8.GetBytes(text)).Substring(0, 16); }
 	}
 
 	// What the base resolver learns about one texture or flat

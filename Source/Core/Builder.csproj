@@ -774,6 +774,7 @@
     <Compile Include="Data\LightTexturePlanner.cs" />
     <Compile Include="Data\LightBakePack.cs" />
     <Compile Include="Data\LightBakeApply.cs" />
+    <Compile Include="Data\LightBakeSourceHash.cs" />
     <Compile Include="Data\LightTextureBakeSession.cs" />
     <Compile Include="Windows\BakeLightTexturesForm.cs">
       <SubType>Form</SubType>
