@@ -252,13 +252,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				ActionItem("Increase Brightness by 8", "raisebrightness8"),
 				ActionItem("Decrease Brightness by 8", "lowerbrightness8") });
 			ToolStripItem[] sectoritems = { heights, ActionItem("Rotate Flats Clockwise", "rotateclockwise"),
-				ActionItem("Rotate Flats Counterclockwise", "rotatecounterclockwise") };
+				ActionItem("Rotate Flats Counterclockwise", "rotatecounterclockwise"),
+				ActionItem("Texture Palette...", "texturepalette") };
 			sectorsmenu.DropDownItems.Add(new ToolStripSeparator());
 			sectorsmenu.DropDownItems.AddRange(sectoritems);
 			EnableInMode(sectorsmenu, typeof(SectorsMode), sectoritems);
 
 			linedefsmenu.DropDownItems.Insert(linedefsmenu.DropDownItems.IndexOf(splitlinedefsitem) + 1,
 				ActionItem("Split Linedefs in &Middle", "splitlinedefsmiddle"));
+			ToolStripItem[] linedefitems = { ActionItem("Texture Palette...", "texturepalette") };
+			linedefsmenu.DropDownItems.Add(new ToolStripSeparator());
+			linedefsmenu.DropDownItems.AddRange(linedefitems);
+			EnableInMode(linedefsmenu, typeof(LinedefsMode), linedefitems);
 
 			int index = thingsmenu.DropDownItems.IndexOf(pointAtCursorItem) + 1;
 			ToolStripItem[] thingitems = { ActionItem("Rotate Clockwise", "rotateclockwise"),

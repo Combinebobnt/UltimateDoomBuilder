@@ -22,7 +22,7 @@
 
 	<div id="contents">
 	<p>
-		<b>Menu path:</b> Visual -&gt; Textures -&gt; Texture Palette..., Select Texture... and Pin Quick Menu (the Visual menu is shown in Visual mode only)<br>
+		<b>Menu path:</b> Visual -&gt; Textures -&gt; Texture Palette..., Select Texture... and Pin Quick Menu (the Visual menu is shown in Visual mode only); Linedefs -&gt; Texture Palette... and Sectors -&gt; Texture Palette... in those modes<br>
 		<b>Side panel:</b> Textures (View -&gt; Side Panels -&gt; Textures)<br>
 		<b>Actions:</b> "Texture palette", "Select Texture" and "Pin Quick Menu" (Visual Modes category). "Select Texture" defaults to Ctrl + right mouse button; the other two have no default key. You can bind them in Preferences -&gt; Controls.<br>
 		<br>
@@ -51,12 +51,12 @@
 
 	<h2>Using the texture palette</h2>
 	<p>
-		The palette works in Visual mode, Linedefs mode and Sectors mode. In Visual mode use the "Texture palette" key or <b>Visual -&gt; Textures -&gt; Texture Palette...</b>; in Linedefs and Sectors modes it has no menu entry, so bind a key to it. In other modes the key does nothing.
+		The palette works in Visual mode, Linedefs mode and Sectors mode. In Visual mode use the "Texture palette" key or <b>Visual -&gt; Textures -&gt; Texture Palette...</b>; in Linedefs and Sectors modes use the key or <b>Linedefs -&gt; Texture Palette...</b> or <b>Sectors -&gt; Texture Palette...</b>. Moving the mouse onto the menu clears the highlight, so the menu entry works on a selection only; the key also works on the highlighted linedef or sector. In other modes the key does nothing and the menu entries are disabled.
 	</p>
 	<ol>
 		<li>Select the surfaces to change, or just point at one. In Visual mode that is the selected walls, floors and ceilings, or the highlighted one when nothing is selected; things and vertex or slope handles don't count. In Linedefs mode it is the selected linedefs, or the highlighted linedef; in Sectors mode the selected sectors, or the highlighted sector.</li>
-		<li>Press the key. In Visual mode the palette opens just below the crosshair (above it, or centered on it, when there is no room) and the mouse pointer jumps onto its first entry. In Linedefs and Sectors modes it opens at the mouse pointer, with the first entry under it.</li>
-		<li>Click an entry. You can also press <b>1</b> to <b>9</b> to pick one of the first nine entries, but only when the palette shows a single group (for example recent textures with nothing pinned).</li>
+		<li>Press the key (or use the menu entry). In Visual mode the palette opens just below the crosshair (above it, or centered on it, when there is no room) and the mouse pointer jumps onto its first entry. In Linedefs and Sectors modes it opens at the mouse pointer, with the first entry under it.</li>
+		<li>Click an entry. You can also press <b>1</b> to <b>9</b> to pick one of the first nine entries, counted in reading order across the groups: pinned entries first, then recent ones, left to right and top to bottom.</li>
 	</ol>
 	<p>
 		The palette shows up to six entries per row, in the groups <i>Pinned textures</i>, <i>Pinned flats</i>, <i>Recent textures</i> and <i>Recent flats</i> (<i>Recent</i> when textures and flats are mixed). Empty groups are left out. It only shows what fits the targets: in Linedefs mode textures, in Sectors mode flats, and in Visual mode textures when walls are among the targets and flats when floors or ceilings are. In a configuration that mixes textures and flats every group is shown.
@@ -65,7 +65,7 @@
 		Press <b>Escape</b>, click outside the palette or switch to another window to close it without a change. A click outside only closes the palette; it does not reach the map. Clicking an empty spot inside the palette closes it too.
 	</p>
 	<p>
-		With an empty list the palette shows <i>No recent textures. Choose or copy a texture first.</i>, or <i>Disabled (texturehistorysize = 0)</i> when <b>Recent textures kept</b> is 0 and nothing is pinned.
+		With an empty list the palette shows <i>No recent textures. Choose or copy a texture first.</i>, or <i>Recent textures are off (Preferences &gt; Advanced, Recent textures kept is 0)</i> when <b>Recent textures kept</b> is 0 and nothing is pinned.
 	</p>
 
 	<h2>What a pick changes</h2>
@@ -83,7 +83,7 @@
 
 	<h2>The Textures side panel</h2>
 	<p>
-		Open it with <b>View -&gt; Side Panels -&gt; Textures</b>. It lists the same groups as the palette, both textures and flats, and updates as the list changes. The header line reads <i>Pinned and recent textures</i>. When <b>Recent textures kept</b> is 0 it reads <i>Pinned textures (recent disabled)</i>, or <i>Disabled (texturehistorysize = 0)</i> if nothing is pinned either. Without a map it reads <i>No map open</i>. The <b>Clear</b> button empties the recent textures and flats of this map (pins are kept); it is disabled while there are no recent entries.
+		Open it with <b>View -&gt; Side Panels -&gt; Textures</b>. It lists the same groups as the palette, both textures and flats, and updates as the list changes. The header line reads <i>Pinned and recent textures</i>. When <b>Recent textures kept</b> is 0 it reads <i>Pinned textures (recent disabled)</i>, or <i>Recent textures are off (Preferences &gt; Advanced, Recent textures kept is 0)</i> if nothing is pinned either. Without a map it reads <i>No map open</i>. The <b>Clear</b> button empties the recent textures and flats of this map (pins are kept); it is disabled while there are no recent entries.
 	</p>
 	<p>
 		What a click on an entry does depends on the mode:
@@ -115,7 +115,7 @@
 		<b>Pin Quick Menu</b> (the Visual -&gt; Textures menu, its action, or <b>Pin quick menu in Visual mode</b> in Preferences -&gt; Appearance) keeps a strip under the 3D view while you are in Visual mode. The status bar says <i>Quick menu pinned in Visual mode.</i> or <i>Quick menu unpinned.</i> The setting is remembered between sessions; the strip is never shown in other modes.
 	</p>
 	<p>
-		The strip shows compact rows of pinned and then recent entries, as many as fit the width: one row of textures and one of flats, or a single row when textures and flats are mixed. A name that is both pinned and recent is shown once. It takes at most about a third of the 3D view's height. With nothing to show it reads <i>No recent textures. Choose or copy a texture first.</i> or <i>Disabled (texturehistorysize = 0)</i>.
+		The strip shows compact rows of pinned and then recent entries, as many as fit the width: one row of textures and one of flats, or a single row when textures and flats are mixed. A name that is both pinned and recent is shown once. It takes at most about a third of the 3D view's height. With nothing to show it reads <i>No recent textures. Choose or copy a texture first.</i> or <i>Recent textures are off (Preferences &gt; Advanced, Recent textures kept is 0)</i>.
 	</p>
 	<p>
 		While the strip is shown, the "Texture palette" key and <b>Visual -&gt; Textures -&gt; Texture Palette...</b> no longer open the popup palette. Instead they free the mouse and move the pointer onto the first entry of the strip, and the status bar says <i>Cursor on the quick menu. Click an entry, or press Escape or the palette key to take the mouse back.</i> Click an entry to apply it to the selection, or to the surface under the crosshair when nothing is selected, exactly like a side panel click in Visual mode; the mouse then goes back into mouse look. If the mouse is already free (for example after Unlock Cursor), the palette key takes it back instead of moving it onto the strip.
@@ -133,7 +133,7 @@
 	<ul>
 		<li><i>Highlight or select a surface first.</i> The palette key, or a side panel or quick menu click in Visual mode, found nothing to change. Select or point at a wall, floor or ceiling (Visual mode), a linedef (Linedefs mode) or a sector (Sectors mode).</li>
 		<li><i>No recent textures. Choose or copy a texture first.</i> The list is empty: use one of the actions listed under "What the list contains", or pin a texture.</li>
-		<li><i>Disabled (texturehistorysize = 0)</i> Recording is off because <b>Recent textures kept</b> is 0 in Preferences -&gt; Advanced.</li>
+		<li><i>Recent textures are off (Preferences &gt; Advanced, Recent textures kept is 0)</i> Recording is off because <b>Recent textures kept</b> is 0 in Preferences -&gt; Advanced.</li>
 		<li><i>Brush set to "NAME".</i> with no change on the map: the targets already had that texture, nothing was selected (side panel in Linedefs or Sectors mode), or the pick was a texture for floors and ceilings or a flat for walls.</li>
 	</ul>
 	</div>

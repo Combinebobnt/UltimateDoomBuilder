@@ -8,6 +8,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 {
 	internal static class TexturePalette
 	{
+		internal const string RECENT_DISABLED_TEXT = "Recent textures are off (Preferences > Advanced, Recent textures kept is 0)";
+
 		internal static bool Mixed { get { return General.Map.TextureHistory.Mixed; } }
 
 		internal static bool Accepts(IVisualEventReceiver target, TextureHistoryKind kind, bool mixed)

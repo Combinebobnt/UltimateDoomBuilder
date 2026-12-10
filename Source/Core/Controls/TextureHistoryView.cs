@@ -292,11 +292,24 @@ namespace CodeImp.DoomBuilder.Controls
 			return height;
 		}
 
+		// Digit keys count entries in reading order across every group, pinned groups first
 		public bool PickEntry(int index, MouseButtons button)
 		{
-			if(GroupCount != 1 || index < 0 || index >= EntryCount) return false;
-			ClickEntry((Entry)list.Items[index], button);
+			EntryInfo info = EntryCount == 0 ? null : EntryAt(entrygroups, index);
+			if(info == null) return false;
+			ActivateEntry(info, button, ModifierKeys);
 			return true;
+		}
+
+		internal static EntryInfo EntryAt(IEnumerable<EntryGroup> groups, int index)
+		{
+			if(index < 0) return null;
+			foreach(EntryGroup group in groups)
+			{
+				if(index < group.Entries.Count) return group.Entries[index];
+				index -= group.Entries.Count;
+			}
+			return null;
 		}
 
 		private void ClickEntry(Entry entry, MouseButtons button)

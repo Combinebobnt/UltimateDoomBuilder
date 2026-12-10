@@ -79,12 +79,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private void UpdateHeader()
 		{
 			state.Text = history == null ? "No map open" : history.Capacity == 0
-				? (view.PinnedCount > 0 ? "Pinned textures (recent disabled)" : "Disabled (texturehistorysize = 0)") : "Pinned and recent textures";
+				? (view.PinnedCount > 0 ? "Pinned textures (recent disabled)" : TexturePalette.RECENT_DISABLED_TEXT) : "Pinned and recent textures";
 			clear.Enabled = history != null && (history.Get(TextureHistoryKind.Texture).Count > 0 || history.Get(TextureHistoryKind.Flat).Count > 0);
 			if(emptytext != null)
 			{
 				emptytext.Visible = history != null && view.EntryCount == 0;
-				emptytext.Text = history != null && history.Capacity == 0 ? "Disabled (texturehistorysize = 0)" : "No recent textures. Choose or copy a texture first.";
+				emptytext.Text = history != null && history.Capacity == 0 ? TexturePalette.RECENT_DISABLED_TEXT : "No recent textures. Choose or copy a texture first.";
 			}
 		}
 

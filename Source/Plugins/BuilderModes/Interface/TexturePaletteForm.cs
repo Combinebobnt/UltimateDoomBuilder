@@ -30,7 +30,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(view.EntryCount == 0)
 			{
 				var empty = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
-					Text = General.Map.TextureHistory.Capacity == 0 ? "Disabled (texturehistorysize = 0)" : "No recent textures.\nChoose or copy a texture first." };
+					Text = General.Map.TextureHistory.Capacity == 0 ? TexturePalette.RECENT_DISABLED_TEXT : "No recent textures.\nChoose or copy a texture first." };
 				empty.MouseUp += (sender, e) => Cancel();
 				view.Visible = false;
 				Controls.Add(empty);

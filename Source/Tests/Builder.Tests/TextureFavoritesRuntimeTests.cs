@@ -364,7 +364,7 @@ namespace Builder.Tests
 		}
 
 		[Fact]
-		public void SameKindPinnedAndRecentAreTwoVisualGroupsForNumericShortcuts()
+		public void NumericShortcutsCountEntriesAcrossPinnedAndRecentGroups()
 		{
 			var history = new TextureHistory(4, true);
 			history.Record("RECENT", TextureHistoryKind.Texture);
@@ -372,9 +372,10 @@ namespace Builder.Tests
 			favorites.Add(TextureHistoryKind.Texture, "PINNED");
 			var groups = TextureHistoryView.BuildEntryGroups(history, favorites, true, false);
 			Assert.Equal(2, groups.Count);
-			var view = Empty<TextureHistoryView>();
-			Set(view, "groups", groups.Count);
-			Assert.False(view.PickEntry(0, MouseButtons.Left));
+			Assert.Equal("PINNED", TextureHistoryView.EntryAt(groups, 0).Name);
+			Assert.Equal("RECENT", TextureHistoryView.EntryAt(groups, 1).Name);
+			Assert.Null(TextureHistoryView.EntryAt(groups, 2));
+			Assert.Null(TextureHistoryView.EntryAt(groups, -1));
 		}
 
 		[Fact]
