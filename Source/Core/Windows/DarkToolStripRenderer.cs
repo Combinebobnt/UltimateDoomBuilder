@@ -7,10 +7,10 @@ using System.Windows.Forms;
 
 namespace CodeImp.DoomBuilder.Windows
 {
-	// Mono's professional renderer hardcodes white and black in places a color table can't reach
+	// Mono's professional renderer hardcodes white and black in places a color table can't reach. Renders any palette.
 	internal sealed class DarkToolStripRenderer : ToolStripProfessionalRenderer
 	{
-		public DarkToolStripRenderer() : base(new DarkColorTable())
+		public DarkToolStripRenderer(UIPalette palette) : base(new DarkColorTable(palette))
 		{
 			RoundedEdges = false;
 		}

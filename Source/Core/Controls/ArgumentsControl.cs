@@ -65,10 +65,10 @@ namespace CodeImp.DoomBuilder.Controls
 		public ArgumentsControl()
 		{
 			InitializeComponent();
-			if(Windows.UITheme.IsDark)
+			if(Windows.UITheme.IsThemed)
 			{
-				arg0named.BackColor = Color.FromArgb(0x1E, 0x3A, 0x24);
-				arg0int.BackColor = Color.FromArgb(0x3D, 0x35, 0x19);
+				arg0named.BackColor = Windows.UITheme.Palette.NamedArgBack;
+				arg0int.BackColor = Windows.UITheme.Palette.IntArgBack;
 			}
 
             Reset();

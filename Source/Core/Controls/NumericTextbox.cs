@@ -203,7 +203,7 @@ namespace CodeImp.DoomBuilder.Controls
 				if(IsValidResult(StripPrefixes(this.Text)) || this.Text == "++" || this.Text == "--")
 					this.ForeColor = (allowrelative ? SystemColors.HotTrack : SystemColors.WindowText);
 				else
-					this.ForeColor = Windows.UITheme.Pick(Color.DarkRed, Windows.UITheme.DarkWarningText);
+					this.ForeColor = Windows.UITheme.Warning(Color.DarkRed);
 			}
 			
 			base.OnTextChanged(e);

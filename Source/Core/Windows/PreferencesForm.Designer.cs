@@ -366,10 +366,6 @@ namespace CodeImp.DoomBuilder.Windows
 			// 
 			this.uitheme.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
 			this.uitheme.FormattingEnabled = true;
-			this.uitheme.Items.AddRange(new object[] {
-            "System",
-            "Light",
-            "Dark"});
 			this.uitheme.Location = new System.Drawing.Point(135, 414);
 			this.uitheme.Name = "uitheme";
 			this.uitheme.Size = new System.Drawing.Size(80, 21);

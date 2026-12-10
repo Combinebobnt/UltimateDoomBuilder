@@ -204,8 +204,8 @@ namespace CodeImp.DoomBuilder.Controls
                 if (isacsscript)
                 {
                     arglbl1.Text = "Unknown script " + (isarg0str ? "name" : "number") + ":";
-                    arg1.ForeColor = Windows.UITheme.Pick(Color.DarkRed, Windows.UITheme.DarkWarningText);
-                    arglbl1.ForeColor = Windows.UITheme.Pick(Color.DarkRed, Windows.UITheme.DarkWarningText);
+                    arg1.ForeColor = Windows.UITheme.Warning(Color.DarkRed);
+                    arglbl1.ForeColor = Windows.UITheme.Warning(Color.DarkRed);
                 }
             }
 

@@ -123,7 +123,7 @@ namespace CodeImp.DoomBuilder.Windows
 			overview = MapOverviewStats.Overview(textures);
 
 			overviewgrid.Rows.Clear();
-			Color warning = UITheme.Pick(Color.Red, UITheme.DarkWarningText);
+			Color warning = UITheme.Warning(Color.Red);
 			foreach(OverviewRow r in overview)
 			{
 				int i = overviewgrid.Rows.Add(r.Label, r.Value);
@@ -136,7 +136,7 @@ namespace CodeImp.DoomBuilder.Windows
 			if(textures == null) textures = MapOverviewStats.Textures();
 
 			texturesgrid.Rows.Clear();
-			Color warning = UITheme.Pick(Color.Red, UITheme.DarkWarningText);
+			Color warning = UITheme.Warning(Color.Red);
 			foreach(TextureUse u in textures)
 			{
 				int i = texturesgrid.Rows.Add(u.Name, u.IsFlat ? "Flat" : "Texture", u.Uses, u.Missing ? "Missing" : string.Empty);

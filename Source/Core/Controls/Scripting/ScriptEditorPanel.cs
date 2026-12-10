@@ -86,9 +86,9 @@ namespace CodeImp.DoomBuilder.Controls
 		{
 			InitializeComponent();
 			// StatusStrip defaults to the system renderer, which draws a white top edge
-			if(Windows.UITheme.IsDark) statusbar.RenderMode = ToolStripRenderMode.ManagerRenderMode;
-			// The designer's HotTrack tab fill is too light under white text in the dark palette
-			if(Windows.UITheme.IsDark) tabs.ActiveColor = Windows.UITheme.DarkAccent;
+			if(Windows.UITheme.IsThemed) statusbar.RenderMode = ToolStripRenderMode.ManagerRenderMode;
+			// The designer's HotTrack tab fill is too light under white text in the themed palettes
+			if(Windows.UITheme.IsThemed) tabs.ActiveColor = Windows.UITheme.Palette.Accent;
 			iconsmgr = new ScriptIconsManager(scripticons); //mxd
 			tabs.ImageList = scripticons; //mxd
 			// A designer regeneration dropped these, leaving every tab's close button and error row jump dead

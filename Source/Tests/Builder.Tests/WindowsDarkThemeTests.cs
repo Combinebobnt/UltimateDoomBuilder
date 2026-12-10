@@ -20,24 +20,24 @@ namespace Builder.Tests
 		[Fact]
 		public void ConvertReplacesOnlyPalettedSystemColors()
 		{
-			Assert.Equal(Dark(KnownColor.Window).ToArgb(), DarkControlRules.Convert(SystemColors.Window)!.Value.ToArgb());
-			Assert.False(DarkControlRules.Convert(SystemColors.Window)!.Value.IsSystemColor);
-			Assert.Null(DarkControlRules.Convert(Color.Red));
-			Assert.Null(DarkControlRules.Convert(Color.Transparent));
-			Assert.Null(DarkControlRules.Convert(Color.FromArgb(1, 2, 3)));
+			Assert.Equal(Dark(KnownColor.Window).ToArgb(), DarkControlRules.Convert(SystemColors.Window, UIPalette.Dark)!.Value.ToArgb());
+			Assert.False(DarkControlRules.Convert(SystemColors.Window, UIPalette.Dark)!.Value.IsSystemColor);
+			Assert.Null(DarkControlRules.Convert(Color.Red, UIPalette.Dark));
+			Assert.Null(DarkControlRules.Convert(Color.Transparent, UIPalette.Dark));
+			Assert.Null(DarkControlRules.Convert(Color.FromArgb(1, 2, 3), UIPalette.Dark));
 			// A system color the palette leaves alone
-			Assert.Null(DarkControlRules.Convert(SystemColors.Desktop));
+			Assert.Null(DarkControlRules.Convert(SystemColors.Desktop, UIPalette.Dark));
 			// Already converted: no second round
-			Assert.Null(DarkControlRules.Convert(Dark(KnownColor.Control)));
+			Assert.Null(DarkControlRules.Convert(Dark(KnownColor.Control), UIPalette.Dark));
 		}
 
 		[Fact]
 		public void GridBackgroundDefaultIsDarkOnBothRuntimes()
 		{
-			Assert.Equal(Dark(KnownColor.AppWorkspace).ToArgb(), DarkControlRules.ConvertGridBackground(SystemColors.AppWorkspace)!.Value.ToArgb());
-			Assert.Equal(Dark(KnownColor.AppWorkspace).ToArgb(), DarkControlRules.ConvertGridBackground(SystemColors.ControlDark)!.Value.ToArgb());
-			Assert.Equal(Dark(KnownColor.Window).ToArgb(), DarkControlRules.ConvertGridBackground(SystemColors.Window)!.Value.ToArgb());
-			Assert.Null(DarkControlRules.ConvertGridBackground(Color.FromArgb(0x82, 0x82, 0x82)));
+			Assert.Equal(Dark(KnownColor.AppWorkspace).ToArgb(), DarkControlRules.ConvertGridBackground(SystemColors.AppWorkspace, UIPalette.Dark)!.Value.ToArgb());
+			Assert.Equal(Dark(KnownColor.AppWorkspace).ToArgb(), DarkControlRules.ConvertGridBackground(SystemColors.ControlDark, UIPalette.Dark)!.Value.ToArgb());
+			Assert.Equal(Dark(KnownColor.Window).ToArgb(), DarkControlRules.ConvertGridBackground(SystemColors.Window, UIPalette.Dark)!.Value.ToArgb());
+			Assert.Null(DarkControlRules.ConvertGridBackground(Color.FromArgb(0x82, 0x82, 0x82), UIPalette.Dark));
 		}
 
 		[Fact]
@@ -45,7 +45,7 @@ namespace Builder.Tests
 		{
 			foreach(DarkControlKind kind in Enum.GetValues(typeof(DarkControlKind)))
 			{
-				DarkControlChanges ch = DarkControlRules.Decide(Info(kind, FlatStyle.System), false);
+				DarkControlChanges ch = DarkControlRules.Decide(Info(kind, FlatStyle.System), null);
 				Assert.True(ch.BackColor == null && ch.ForeColor == null && ch.FlatStyle == null && ch.WindowTheme == null
 					&& !ch.Titlebar && !ch.OwnerDrawTabs && !ch.DarkGrid && !ch.NoVisualStyleBackColor && !ch.Subclass && !ch.PinForeColor, kind.ToString());
 			}
@@ -94,7 +94,7 @@ namespace Builder.Tests
 
 			var failures = new List<string>();
 			foreach(var (name, info, expected) in cases)
-				if(!expected(DarkControlRules.Decide(info, true))) failures.Add(name);
+				if(!expected(DarkControlRules.Decide(info, UIPalette.Dark))) failures.Add(name);
 			Assert.True(failures.Count == 0, string.Join(", ", failures));
 		}
 
@@ -150,7 +150,7 @@ namespace Builder.Tests
 			RunUI(() =>
 			{
 				var native = new RecordingNative();
-				var walker = new DarkControlWalker(native, 20);
+				var walker = new DarkControlWalker(native, 20, UIPalette.Dark);
 				using(var form = new Form())
 				{
 					var button = new Button { Text = "b" };
@@ -237,7 +237,7 @@ namespace Builder.Tests
 		private static void HookThemesForm(bool tabsfirst)
 		{
 			var native = new RecordingNative();
-			var backend = new WindowsThemeBackend(22000, native);
+			var backend = new WindowsThemeBackend(22000, native, UIPalette.Dark);
 			backend.InstallFormTheming();
 			try
 			{
@@ -423,7 +423,7 @@ namespace Builder.Tests
 						int b = data[i], g = data[i + 1], red = data[i + 2];
 						if(red == SENTINEL.R && g == SENTINEL.G && b == SENTINEL.B) sentinel++;
 						if(red == exactcolor.R && g == exactcolor.G && b == exactcolor.B) exact++;
-						double lum = 0.299 * red + 0.587 * g + 0.114 * b;
+						double lum = Lum(red, g, b);
 						if(lum > 200) light++;
 						if(lum > threshold) above++;
 					}
@@ -465,11 +465,12 @@ namespace Builder.Tests
 			return bmp;
 		}
 
-		// Renders the census form, themed or not, and adds each failing rectangle to failures
-		private static void Census(bool themed, string dir, List<string> failures, List<string> report)
+		// Renders the census form in a palette, or unthemed when null, and adds each failing rectangle to failures
+		private static void Census(UIPalette? palette, string dir, List<string> failures, List<string> report)
 		{
+			bool themed = palette != null;
 			int build = WindowsDarkSupport.CurrentBuild();
-			WindowsThemeBackend? backend = themed ? new WindowsThemeBackend(build, new Win32ThemeNative()) : null;
+			WindowsThemeBackend? backend = themed ? new WindowsThemeBackend(build, new Win32ThemeNative(palette!), palette!) : null;
 			backend?.InstallFormTheming();
 			try
 			{
@@ -480,8 +481,8 @@ namespace Builder.Tests
 					Pump();
 					form.Refresh();
 					Pump();
-					string mode = themed ? "dark" : "light";
-					if(themed && !backend!.Walker.IsWalked(form)) failures.Add("dark: the hook never themed the form");
+					string mode = themed ? palette!.Id : "light";
+					if(themed && !backend!.Walker.IsWalked(form)) failures.Add(mode + ": the hook never themed the form");
 
 					using(Bitmap bmp = CaptureClient(form))
 					{
@@ -510,8 +511,8 @@ namespace Builder.Tests
 							double black = pixels.Measure(inside, 255, Color.Black).exact;
 							report.Add(string.Format("{0} {1} {5}: light {2:P0}, sentinel {3:P0}, black {4:P0}", mode, name, light, sentinel, black, r));
 							if(sentinel > MAX_SENTINEL_SHARE) failures.Add(string.Format("{0} {1}: {2:P0} never painted", mode, name, sentinel));
-							else if(themed && black > MAX_SENTINEL_SHARE) failures.Add(string.Format("dark {0}: {1:P0} black", name, black));
-							else if(themed && light >= MAX_LIGHT_SHARE) failures.Add(string.Format("dark {0}: {1:P0} light", name, light));
+							else if(themed && black > MAX_SENTINEL_SHARE) failures.Add(string.Format("{0} {1}: {2:P0} black", mode, name, black));
+							else if(themed && light >= MAX_LIGHT_SHARE) failures.Add(string.Format("{0} {1}: {2:P0} light", mode, name, light));
 							// The negative control: a census that can't see light controls proves nothing
 							else if(!themed && light < MAX_LIGHT_SHARE) failures.Add(string.Format("light {0}: only {1:P0} light, the census is blind", name, light));
 						}
@@ -521,7 +522,7 @@ namespace Builder.Tests
 						{
 							double ring = pixels.RingLight(r);
 							report.Add(string.Format("{0} {1} border: light {2:P0}", mode, name, ring));
-							if(themed && ring >= MAX_LIGHT_SHARE) failures.Add(string.Format("dark {0} border: {1:P0} light", name, ring));
+							if(themed && ring >= MAX_LIGHT_SHARE) failures.Add(string.Format("{0} {1} border: {2:P0} light", mode, name, ring));
 						}
 
 						if(themed)
@@ -536,14 +537,37 @@ namespace Builder.Tests
 							foreach(var (name, r) in new[] { ("list header text", header), ("tab text", tab), ("group caption", caption) })
 							{
 								int above = pixels.Measure(r, 128, Color.Black).above;
-								report.Add(string.Format("dark {0}: {1} pixels above 128", name, above));
-								if(above < 3) failures.Add("dark " + name + " is unreadable");
+								report.Add(string.Format("{0} {1}: {2} pixels above 128", mode, name, above));
+								if(above < 3) failures.Add(mode + " " + name + " is unreadable");
 							}
 						}
 					}
 				}
 			}
 			finally { backend?.UninstallFormTheming(); }
+		}
+
+		private static double Lum(int red, int g, int b) { return 0.299 * red + 0.587 * g + 0.114 * b; }
+
+		// The light share only means "left light" while every surface the palette paints sits below its threshold
+		[Fact]
+		public void PaletteSurfacesSitBelowTheCensusLightThreshold()
+		{
+			var surfaces = new[] { KnownColor.Control, KnownColor.ButtonFace, KnownColor.Menu, KnownColor.MenuBar, KnownColor.Window,
+				KnownColor.AppWorkspace, KnownColor.ScrollBar, KnownColor.Info, KnownColor.Highlight, KnownColor.ControlLight,
+				KnownColor.ControlLightLight, KnownColor.ControlDark, KnownColor.ControlDarkDark, KnownColor.ButtonShadow, KnownColor.GrayText };
+			var failures = new List<string>();
+			foreach(UIPalette p in UIPalette.All)
+			{
+				foreach(KnownColor kc in surfaces)
+				{
+					Color c = p.Colors[kc];
+					if(Lum(c.R, c.G, c.B) > 200) failures.Add(p.Id + " " + kc);
+				}
+				foreach(var (name, c) in new[] { ("DropDown", p.DropDown), ("Border", p.Border), ("Selected", p.Selected), ("Checked", p.Checked), ("CheckedBorder", p.CheckedBorder) })
+					if(Lum(c.R, c.G, c.B) > 200) failures.Add(p.Id + " " + name);
+			}
+			Assert.Empty(failures);
 		}
 
 		[Fact]
@@ -558,9 +582,9 @@ namespace Builder.Tests
 			{
 				RunUI(() =>
 				{
-					// Unthemed first, before anything dark is installed in the process
-					Census(false, dir, failures, report);
-					Census(true, dir, failures, report);
+					// Unthemed first, before anything is installed in the process
+					Census(null, dir, failures, report);
+					foreach(UIPalette palette in UIPalette.All) Census(palette, dir, failures, report);
 				});
 			}
 			finally { File.WriteAllLines(Path.Combine(dir, "census.txt"), report); }

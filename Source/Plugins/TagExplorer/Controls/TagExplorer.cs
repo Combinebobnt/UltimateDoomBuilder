@@ -60,7 +60,7 @@ namespace CodeImp.DoomBuilder.TagExplorer
 		private const string CAT_SECTORS = "Sectors:";
 		private const string CAT_LINEDEFS = "Linedefs:";
 
-		private readonly Color commentColor = UITheme.Pick(Color.DarkMagenta, Color.FromArgb(0xD6, 0x9A, 0xD6));
+		private readonly Color commentColor = UITheme.Semantic(Color.DarkMagenta, p => p.SpecialText);
 		private SelectedNode selection;
 		private readonly string nodetooltip;
 

@@ -7,18 +7,28 @@ using System.Windows.Forms;
 
 namespace CodeImp.DoomBuilder.Windows
 {
-	// Flat colors for menus, toolbars and status bars in the dark interface theme
+	// Flat colors for menus, toolbars and status bars under any applied palette (named for the first, Dark)
 	internal sealed class DarkColorTable : ProfessionalColorTable
 	{
-		internal static readonly Color Bar = UITheme.DarkPalette[KnownColor.Control];
-		internal static readonly Color DropDown = Color.FromArgb(0x1B, 0x1B, 0x1C);
-		internal static readonly Color Border = Color.FromArgb(0x3F, 0x3F, 0x46);
-		internal static readonly Color Selected = Color.FromArgb(0x3E, 0x3E, 0x40);
-		internal static readonly Color Pressed = UITheme.DarkPalette[KnownColor.Highlight];
-		internal static readonly Color Checked = Color.FromArgb(0x1F, 0x3D, 0x5C);
-		internal static readonly Color CheckedBorder = Color.FromArgb(0x3F, 0x6E, 0x9A);
+		internal readonly Color Bar;
+		internal readonly Color DropDown;
+		internal readonly Color Border;
+		internal readonly Color Selected;
+		internal readonly Color Pressed;
+		internal readonly Color Checked;
+		internal readonly Color CheckedBorder;
 
-		public DarkColorTable() { UseSystemColors = false; }
+		public DarkColorTable(UIPalette palette)
+		{
+			UseSystemColors = false;
+			Bar = palette.Colors[KnownColor.Control];
+			DropDown = palette.DropDown;
+			Border = palette.Border;
+			Selected = palette.Selected;
+			Pressed = palette.Colors[KnownColor.Highlight];
+			Checked = palette.Checked;
+			CheckedBorder = palette.CheckedBorder;
+		}
 
 		public override Color ButtonCheckedGradientBegin { get { return Checked; } }
 		public override Color ButtonCheckedGradientMiddle { get { return Checked; } }

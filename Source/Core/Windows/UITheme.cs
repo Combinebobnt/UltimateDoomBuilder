@@ -20,18 +20,20 @@ namespace CodeImp.DoomBuilder.Windows
 		Dark,
 		// A setting value only: Apply resolves it to Light or Dark from the desktop's preference
 		System,
+		Graphite,
+		Slate,
 	}
 
 	// What UITheme needs from the toolkit, so tests can apply a theme without touching process-global state
 	internal interface IThemeBackend
 	{
-		// Remaps every given system color. All-or-nothing: throws, with the table unchanged, when it can't apply them all.
-		// Returns the previous values of the remapped colors.
-		IDictionary<KnownColor, Color> ApplyPalette(IReadOnlyDictionary<KnownColor, Color> palette);
+		// Remaps every system color in palette.Colors. All-or-nothing: throws, with the table unchanged, when it can't
+		// apply them all. Returns the previous values of the remapped colors.
+		IDictionary<KnownColor, Color> ApplyPalette(UIPalette palette);
 		// Puts back the values ApplyPalette returned, when a later step fails
 		void RestorePalette(IDictionary<KnownColor, Color> previous);
 		// Built before the palette is written, so a failure there leaves nothing to undo
-		ToolStripRenderer CreateToolStripRenderer();
+		ToolStripRenderer CreateToolStripRenderer(UIPalette palette);
 		// Themes forms as they are created. All-or-nothing: undoes its own partial work before throwing.
 		void InstallFormTheming();
 		void UninstallFormTheming();
@@ -43,25 +45,28 @@ namespace CodeImp.DoomBuilder.Windows
 		#region ================== Variables
 
 		private static UIThemeKind current = UIThemeKind.Light;
+		// Null under Light
+		private static UIPalette palette;
 		private static IDictionary<KnownColor, Color> lightcolors;
 #if !MONO_WINFORMS
 		private static bool? supportedbuild;
 #endif
 
-		private static readonly IReadOnlyDictionary<KnownColor, Color> darkpalette = CreateDarkPalette();
-
-		// Warning and error text (DarkRed, Red in the light theme) on dark controls and windows
-		public static readonly Color DarkWarningText = Color.FromArgb(0xF4, 0x87, 0x71);
-
-		// Accent fill under HighlightText (HotTrack is too light for that in the dark palette)
-		public static readonly Color DarkAccent = Color.FromArgb(0x00, 0x7A, 0xCC);
+		// The Dark palette's warning text and accent, kept for plugins; app code uses Warning() and Palette
+		public static readonly Color DarkWarningText = UIPalette.Dark.WarningText;
+		public static readonly Color DarkAccent = UIPalette.Dark.Accent;
 
 		#endregion
 
 		#region ================== Properties
 
 		public static UIThemeKind Current { get { return current; } }
-		public static bool IsDark { get { return current == UIThemeKind.Dark; } }
+		// Light text on dark surfaces: any applied palette with a dark base
+		public static bool IsDark { get { return palette != null && palette.DarkBase; } }
+		// Any palette applied, so menus, accents and tints come from Palette
+		public static bool IsThemed { get { return palette != null; } }
+		// The applied palette, null under Light
+		public static UIPalette Palette { get { return palette; } }
 
 		// Windows needs build 17763 (10 version 1809) for its dark theme classes
 		public static bool IsSupported
@@ -77,55 +82,11 @@ namespace CodeImp.DoomBuilder.Windows
 			}
 		}
 
-		public static IReadOnlyDictionary<KnownColor, Color> DarkPalette { get { return darkpalette; } }
+		public static IReadOnlyDictionary<KnownColor, Color> DarkPalette { get { return UIPalette.Dark.Colors; } }
 
 		#endregion
 
 		#region ================== Methods
-
-		private static IReadOnlyDictionary<KnownColor, Color> CreateDarkPalette()
-		{
-			Dictionary<KnownColor, Color> p = new Dictionary<KnownColor, Color>();
-			Color control = Color.FromArgb(0x2D, 0x2D, 0x30);
-			Color controltext = Color.FromArgb(0xF1, 0xF1, 0xF1);
-			Color border = Color.FromArgb(0x3F, 0x3F, 0x46);
-
-			p[KnownColor.Control] = control;
-			p[KnownColor.ButtonFace] = control;
-			p[KnownColor.Menu] = control;
-			p[KnownColor.MenuBar] = control;
-			p[KnownColor.ControlText] = controltext;
-			p[KnownColor.MenuText] = controltext;
-			p[KnownColor.Window] = Color.FromArgb(0x1E, 0x1E, 0x1E);
-			p[KnownColor.WindowText] = Color.FromArgb(0xDC, 0xDC, 0xDC);
-			p[KnownColor.AppWorkspace] = Color.FromArgb(0x25, 0x25, 0x26);
-			p[KnownColor.GrayText] = Color.FromArgb(0x8C, 0x8C, 0x8C);
-			p[KnownColor.ControlLight] = border;
-			p[KnownColor.ControlLightLight] = Color.FromArgb(0x50, 0x50, 0x58);
-			p[KnownColor.ButtonHighlight] = Color.FromArgb(0x50, 0x50, 0x58);
-			// Lighter than Control: Mono draws disabled text in the midpoint of these two
-			p[KnownColor.ControlDark] = Color.FromArgb(0x82, 0x82, 0x82);
-			p[KnownColor.ButtonShadow] = Color.FromArgb(0x82, 0x82, 0x82);
-			p[KnownColor.ControlDarkDark] = Color.FromArgb(0x6E, 0x6E, 0x6E);
-			p[KnownColor.Highlight] = Color.FromArgb(0x26, 0x4F, 0x78);
-			p[KnownColor.MenuHighlight] = Color.FromArgb(0x26, 0x4F, 0x78);
-			p[KnownColor.HighlightText] = Color.FromArgb(0xFF, 0xFF, 0xFF);
-			p[KnownColor.HotTrack] = Color.FromArgb(0x4E, 0xA6, 0xEA);
-			p[KnownColor.Info] = Color.FromArgb(0x3C, 0x3C, 0x3C);
-			p[KnownColor.InfoText] = controltext;
-			p[KnownColor.ScrollBar] = Color.FromArgb(0x25, 0x25, 0x26);
-			p[KnownColor.ActiveBorder] = border;
-			p[KnownColor.InactiveBorder] = border;
-			p[KnownColor.WindowFrame] = border;
-
-			// Only Mono's own MDI and tool-window captions use these
-			p[KnownColor.ActiveCaption] = control;
-			p[KnownColor.InactiveCaption] = control;
-			p[KnownColor.ActiveCaptionText] = controltext;
-			p[KnownColor.InactiveCaptionText] = controltext;
-
-			return p;
-		}
 
 		// Called once at startup, before the main window exists. Never throws.
 		public static void Apply(UIThemeKind kind)
@@ -139,23 +100,23 @@ namespace CodeImp.DoomBuilder.Windows
 				General.WriteLogLine("Interface theme: light (environment unreadable: " + e.GetType().Name + ": " + e.Message + ")");
 				return;
 			}
-			Apply(kind, () => CreateBackend(env), env);
+			Apply(kind, p => CreateBackend(env, p), env);
 		}
 
-		private static IThemeBackend CreateBackend(UIThemeEnvironment env)
+		private static IThemeBackend CreateBackend(UIThemeEnvironment env, UIPalette palette)
 		{
-			if(env.IsWindows) return new WindowsThemeBackend(env.Build, new Win32ThemeNative());
+			if(env.IsWindows) return new WindowsThemeBackend(env.Build, new Win32ThemeNative(palette), palette);
 			return new MonoThemeBackend();
 		}
 
 		// Tests pass their own environment: platform, Windows build, High Contrast and the desktop preference sources
 		internal static void Apply(UIThemeKind kind, IThemeBackend backend, UIThemeEnvironment env)
 		{
-			Apply(kind, () => backend, env);
+			Apply(kind, p => backend, env);
 		}
 
-		// The backend is built only once dark is decided
-		private static void Apply(UIThemeKind kind, Func<IThemeBackend> backend, UIThemeEnvironment env)
+		// Tests: the backend factory sees the resolved palette
+		internal static void Apply(UIThemeKind kind, Func<UIPalette, IThemeBackend> backend, UIThemeEnvironment env)
 		{
 			if(kind == UIThemeKind.Light) return;
 			if(env.IsWindows && !WindowsDarkSupport.For(env.Build).Supported)
@@ -179,25 +140,27 @@ namespace CodeImp.DoomBuilder.Windows
 
 		internal static void Apply(UIThemeKind kind, IThemeBackend backend)
 		{
-			Apply(kind, () => backend);
+			Apply(kind, p => backend);
 		}
 
-		private static void Apply(UIThemeKind kind, Func<IThemeBackend> createbackend)
+		private static void Apply(UIThemeKind kind, Func<UIPalette, IThemeBackend> createbackend)
 		{
-			if(kind != UIThemeKind.Dark) return;
+			UIPalette p = UIPalette.For(kind);
+			if(p == null) return;
 
 			IThemeBackend backend = null;
 			IDictionary<KnownColor, Color> previous = null;
 			bool formtheming = false;
 			try
 			{
-				backend = createbackend();
-				ToolStripRenderer renderer = backend.CreateToolStripRenderer();
-				previous = backend.ApplyPalette(darkpalette);
+				backend = createbackend(p);
+				ToolStripRenderer renderer = backend.CreateToolStripRenderer(p);
+				previous = backend.ApplyPalette(p);
 				backend.InstallFormTheming();
 				formtheming = true;
 				backend.InstallToolStripRenderer(renderer);
 				lightcolors = previous;
+				palette = p;
 				current = kind;
 			}
 			catch(Exception e)
@@ -213,7 +176,7 @@ namespace CodeImp.DoomBuilder.Windows
 					catch(Exception) { }
 				}
 				Exception cause = ((e is TargetInvocationException || e is TypeInitializationException) && e.InnerException != null) ? e.InnerException : e;
-				string message = "Unable to apply the dark interface theme: " + cause.GetType().Name + ": " + cause.Message;
+				string message = "Unable to apply the " + p.Id + " interface theme: " + cause.GetType().Name + ": " + cause.Message;
 				if(General.ErrorLogger != null) General.ErrorLogger.Add(ErrorType.Warning, message);
 				else General.WriteLogLine(message);
 			}
@@ -222,14 +185,15 @@ namespace CodeImp.DoomBuilder.Windows
 		// Windows refills the color table from the OS when a system color changes; its backend calls this right after
 		internal static void ReapplyPalette(IThemeBackend backend)
 		{
-			if(!IsDark) return;
-			lightcolors = backend.ApplyPalette(darkpalette);
+			if(palette == null) return;
+			lightcolors = backend.ApplyPalette(palette);
 		}
 
 		// Test hook: back to the startup state
 		internal static void Reset()
 		{
 			current = UIThemeKind.Light;
+			palette = null;
 			lightcolors = null;
 		}
 
@@ -239,13 +203,25 @@ namespace CodeImp.DoomBuilder.Windows
 			return IsDark ? dark : light;
 		}
 
-		// For comparing a control's color with a system color: on Windows the dark theme replaces system colors
-		// on controls with their concrete palette values
+		// Warning and error text: the light theme's color, or the palette's
+		public static Color Warning(Color light)
+		{
+			return palette == null ? light : palette.WarningText;
+		}
+
+		// Other colored text: the light theme's color, or the one pick takes from the palette
+		public static Color Semantic(Color light, Func<UIPalette, Color> pick)
+		{
+			return palette == null ? light : pick(palette);
+		}
+
+		// For comparing a control's color with a system color: on Windows a palette replaces system colors
+		// on controls with their concrete values
 		public static bool IsSystemColor(Color c, KnownColor kc)
 		{
 			if(c == Color.FromKnownColor(kc)) return true;
-			Color dark;
-			return IsDark && !c.IsSystemColor && darkpalette.TryGetValue(kc, out dark) && c.ToArgb() == dark.ToArgb();
+			Color themed;
+			return palette != null && !c.IsSystemColor && palette.Colors.TryGetValue(kc, out themed) && c.ToArgb() == themed.ToArgb();
 		}
 
 		// A system color's light-theme value, even after the dark palette has replaced it
@@ -262,7 +238,7 @@ namespace CodeImp.DoomBuilder.Windows
 	// Mono WinForms: SystemColors and SystemBrushes resolve through System.Drawing.KnownColorTable.s_colorTable
 	internal sealed class MonoThemeBackend : IThemeBackend
 	{
-		public IDictionary<KnownColor, Color> ApplyPalette(IReadOnlyDictionary<KnownColor, Color> palette)
+		public IDictionary<KnownColor, Color> ApplyPalette(UIPalette palette)
 		{
 			// Mono's X11 driver copies the desktop's GTK colors into the table when it starts, so it must start first
 			Assembly winforms = typeof(Form).Assembly;
@@ -274,9 +250,9 @@ namespace CodeImp.DoomBuilder.Windows
 			object theme = currenttheme != null ? currenttheme.GetValue(null, null) : null;
 
 			string field;
-			IDictionary<KnownColor, Color> previous = KnownColorTableWriter.Write(palette, out field);
+			IDictionary<KnownColor, Color> previous = KnownColorTableWriter.Write(palette.Colors, out field);
 
-			General.WriteLogLine("Interface theme: dark (" + (theme != null ? theme.GetType().Name : "no theme engine") + ")");
+			General.WriteLogLine("Interface theme: " + palette.Id + " (" +(theme != null ? theme.GetType().Name : "no theme engine") + ")");
 
 			try { SolidScrollBarTrack(theme); }
 			catch(Exception e) { General.WriteLogLine("Interface theme: scrollbar track left dithered (" + e.GetType().Name + ": " + e.Message + ")"); }
@@ -308,9 +284,9 @@ namespace CodeImp.DoomBuilder.Windows
 			lock(cache) cache[key] = new HatchBrush(HatchStyle.Percent50, SystemColors.ScrollBar, SystemColors.ScrollBar);
 		}
 
-		public ToolStripRenderer CreateToolStripRenderer()
+		public ToolStripRenderer CreateToolStripRenderer(UIPalette palette)
 		{
-			return new DarkToolStripRenderer();
+			return new DarkToolStripRenderer(palette);
 		}
 
 		public void InstallToolStripRenderer(ToolStripRenderer renderer)

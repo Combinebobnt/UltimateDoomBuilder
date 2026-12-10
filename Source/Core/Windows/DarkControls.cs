@@ -80,28 +80,29 @@ namespace CodeImp.DoomBuilder.Windows
 		public const string COMBOBOX_THEME = "DarkMode_CFD";
 		public const string HEADER_THEME = "DarkMode_ItemsView";
 
-		// A system color's dark palette value; null for named, transparent, ARGB and unpaletted system colors
-		public static Color? Convert(Color c)
+		// A system color's palette value; null for named, transparent, ARGB and unpaletted system colors
+		public static Color? Convert(Color c, UIPalette palette)
 		{
 			if(!c.IsSystemColor) return null;
-			Color dark;
-			return UITheme.DarkPalette.TryGetValue(c.ToKnownColor(), out dark) ? dark : (Color?)null;
+			Color themed;
+			return palette.Colors.TryGetValue(c.ToKnownColor(), out themed) ? themed : (Color?)null;
 		}
 
 		// The empty grid area defaults to AppWorkspace on .NET Framework and ControlDark on .NET 8, a light grey in the palette
-		public static Color? ConvertGridBackground(Color c)
+		public static Color? ConvertGridBackground(Color c, UIPalette palette)
 		{
-			if(c.IsSystemColor && c.ToKnownColor() == KnownColor.ControlDark) return UITheme.DarkPalette[KnownColor.AppWorkspace];
-			return Convert(c);
+			if(c.IsSystemColor && c.ToKnownColor() == KnownColor.ControlDark) return palette.Colors[KnownColor.AppWorkspace];
+			return Convert(c, palette);
 		}
 
-		public static DarkControlChanges Decide(DarkControlInfo info, bool dark)
+		// palette: null leaves the control alone
+		public static DarkControlChanges Decide(DarkControlInfo info, UIPalette palette)
 		{
 			DarkControlChanges ch = new DarkControlChanges();
-			if(!dark || info.Kind == DarkControlKind.Skipped) return ch;
+			if(palette == null || info.Kind == DarkControlKind.Skipped) return ch;
 
-			ch.BackColor = Convert(info.BackColor);
-			ch.ForeColor = Convert(info.ForeColor);
+			ch.BackColor = Convert(info.BackColor, palette);
+			ch.ForeColor = Convert(info.ForeColor, palette);
 			// Their sunken border is drawn by Windows in light system colors, owner drawn or not
 			switch(info.Kind)
 			{
@@ -121,12 +122,12 @@ namespace CodeImp.DoomBuilder.Windows
 					break;
 
 				case DarkControlKind.Button:
-					FlatButton(info, ch);
+					FlatButton(info, ch, palette);
 					break;
 
 				case DarkControlKind.CheckBox:
 				case DarkControlKind.RadioButton:
-					if(info.Appearance == Appearance.Button) FlatButton(info, ch);
+					if(info.Appearance == Appearance.Button) FlatButton(info, ch, palette);
 					else LeaveSystemStyle(info, ch);
 					break;
 
@@ -187,12 +188,12 @@ namespace CodeImp.DoomBuilder.Windows
 			return ch;
 		}
 
-		private static void FlatButton(DarkControlInfo info, DarkControlChanges ch)
+		private static void FlatButton(DarkControlInfo info, DarkControlChanges ch, UIPalette palette)
 		{
 			if(info.FlatStyle != FlatStyle.Standard && info.FlatStyle != FlatStyle.System) return;
 			ch.FlatStyle = FlatStyle.Flat;
 			ch.NoVisualStyleBackColor = true;
-			ch.FlatBorder = UITheme.DarkPalette[KnownColor.ControlLight];
+			ch.FlatBorder = palette.Colors[KnownColor.ControlLight];
 			ch.NeedsNewHandle = info.FlatStyle == FlatStyle.System;
 		}
 
@@ -204,7 +205,7 @@ namespace CodeImp.DoomBuilder.Windows
 		}
 	}
 
-	// Gives a form's native controls concrete dark colors and themes, and keeps them dark as code changes them
+	// Gives a form's native controls concrete palette colors and dark themes, and keeps them so as code changes them
 	internal sealed class DarkControlWalker
 	{
 		private sealed class Walked { }
@@ -215,12 +216,16 @@ namespace CodeImp.DoomBuilder.Windows
 
 		private readonly INativeTheming native;
 		private readonly int titlebarattribute;
+		private readonly UIPalette palette;
+		private readonly DarkTabs tabs;
 		private readonly ConditionalWeakTable<Control, Walked> walked = new ConditionalWeakTable<Control, Walked>();
 
-		public DarkControlWalker(INativeTheming native, int titlebarattribute)
+		public DarkControlWalker(INativeTheming native, int titlebarattribute, UIPalette palette)
 		{
 			this.native = native;
 			this.titlebarattribute = titlebarattribute;
+			this.palette = palette;
+			tabs = new DarkTabs(palette);
 		}
 
 		public bool IsWalked(Control c)
@@ -236,7 +241,7 @@ namespace CodeImp.DoomBuilder.Windows
 			walked.Add(c, new Walked());
 
 			DarkControlInfo info = Describe(c);
-			DarkControlChanges ch = DarkControlRules.Decide(info, true);
+			DarkControlChanges ch = DarkControlRules.Decide(info, palette);
 			if(info.Kind == DarkControlKind.Skipped) return;
 
 			if(ch.BackColor.HasValue) c.BackColor = ch.BackColor.Value;
@@ -364,47 +369,47 @@ namespace CodeImp.DoomBuilder.Windows
 			else if(c is ComboBox) ((ComboBox)c).FlatStyle = style;
 		}
 
-		private static void DarkenGrid(DataGridView grid)
+		private void DarkenGrid(DataGridView grid)
 		{
-			Color? c = DarkControlRules.ConvertGridBackground(grid.BackgroundColor);
+			Color? c = DarkControlRules.ConvertGridBackground(grid.BackgroundColor, palette);
 			if(c.HasValue) grid.BackgroundColor = c.Value;
-			c = DarkControlRules.Convert(grid.GridColor);
+			c = DarkControlRules.Convert(grid.GridColor, palette);
 			if(c.HasValue) grid.GridColor = c.Value;
 			grid.EnableHeadersVisualStyles = false;
 			foreach(DataGridViewCellStyle style in new[] { grid.DefaultCellStyle, grid.ColumnHeadersDefaultCellStyle, grid.RowHeadersDefaultCellStyle })
 			{
-				c = DarkControlRules.Convert(style.BackColor);
+				c = DarkControlRules.Convert(style.BackColor, palette);
 				if(c.HasValue) style.BackColor = c.Value;
-				c = DarkControlRules.Convert(style.ForeColor);
+				c = DarkControlRules.Convert(style.ForeColor, palette);
 				if(c.HasValue) style.ForeColor = c.Value;
-				c = DarkControlRules.Convert(style.SelectionBackColor);
+				c = DarkControlRules.Convert(style.SelectionBackColor, palette);
 				if(c.HasValue) style.SelectionBackColor = c.Value;
-				c = DarkControlRules.Convert(style.SelectionForeColor);
+				c = DarkControlRules.Convert(style.SelectionForeColor, palette);
 				if(c.HasValue) style.SelectionForeColor = c.Value;
 			}
 		}
 
 		// The converted value is no system color, so setting it doesn't come back here
-		private static void OnBackColorChanged(object sender, EventArgs e)
+		private void OnBackColorChanged(object sender, EventArgs e)
 		{
 			Control c = (Control)sender;
-			Color? dark = DarkControlRules.Convert(c.BackColor);
-			if(dark.HasValue) c.BackColor = dark.Value;
+			Color? themed = DarkControlRules.Convert(c.BackColor, palette);
+			if(themed.HasValue) c.BackColor = themed.Value;
 		}
 
-		private static void OnForeColorChanged(object sender, EventArgs e)
+		private void OnForeColorChanged(object sender, EventArgs e)
 		{
 			Control c = (Control)sender;
-			Color? dark = DarkControlRules.Convert(c.ForeColor);
-			if(dark.HasValue) c.ForeColor = dark.Value;
+			Color? themed = DarkControlRules.Convert(c.ForeColor, palette);
+			if(themed.HasValue) c.ForeColor = themed.Value;
 		}
 
 		// A text box's default background follows ReadOnly (Control or Window), so the converted one must follow too
-		private static void OnReadOnlyChanged(object sender, EventArgs e)
+		private void OnReadOnlyChanged(object sender, EventArgs e)
 		{
 			TextBoxBase box = (TextBoxBase)sender;
 			int back = box.BackColor.ToArgb();
-			if(back == UITheme.DarkPalette[KnownColor.Control].ToArgb() || back == UITheme.DarkPalette[KnownColor.Window].ToArgb())
+			if(back == palette.Colors[KnownColor.Control].ToArgb() || back == palette.Colors[KnownColor.Window].ToArgb())
 				box.ResetBackColor();
 		}
 
@@ -425,23 +430,32 @@ namespace CodeImp.DoomBuilder.Windows
 		}
 
 		// Only reached when the strip isn't subclassed (DarkTabStrip paints the whole control)
-		private static void OnDrawTab(object sender, DrawItemEventArgs e)
+		private void OnDrawTab(object sender, DrawItemEventArgs e)
 		{
-			TabControl tabs = (TabControl)sender;
-			if(e.Index < 0 || e.Index >= tabs.TabPages.Count) return;
-			DarkTabs.DrawTab(e.Graphics, tabs, e.Index, e.Bounds, e.Index == tabs.SelectedIndex, e.Font);
+			TabControl control = (TabControl)sender;
+			if(e.Index < 0 || e.Index >= control.TabPages.Count) return;
+			tabs.DrawTab(e.Graphics, control, e.Index, e.Bounds, e.Index == control.SelectedIndex, e.Font);
 		}
 	}
 
-	// Dark tab painting, shared by the owner-draw handler and the subclassed strip
-	internal static class DarkTabs
+	// Tab painting in a palette's colors, shared by the owner-draw handler and the subclassed strip.
+	// One per palette for the process's life, as subclassed strips keep using it.
+	internal sealed class DarkTabs
 	{
-		private static readonly SolidBrush back = new SolidBrush(UITheme.DarkPalette[KnownColor.Control]);
-		private static readonly SolidBrush selectedback = new SolidBrush(UITheme.DarkPalette[KnownColor.ControlLight]);
-		private static readonly Pen frame = new Pen(UITheme.DarkPalette[KnownColor.ControlLight]);
-		private static readonly Color text = UITheme.DarkPalette[KnownColor.ControlText];
+		private readonly SolidBrush back;
+		private readonly SolidBrush selectedback;
+		private readonly Pen frame;
+		private readonly Color text;
 
-		public static void DrawTab(Graphics g, TabControl tabs, int index, Rectangle bounds, bool selected, Font font)
+		public DarkTabs(UIPalette palette)
+		{
+			back = new SolidBrush(palette.Colors[KnownColor.Control]);
+			selectedback = new SolidBrush(palette.Colors[KnownColor.ControlLight]);
+			frame = new Pen(palette.Colors[KnownColor.ControlLight]);
+			text = palette.Colors[KnownColor.ControlText];
+		}
+
+		public void DrawTab(Graphics g, TabControl tabs, int index, Rectangle bounds, bool selected, Font font)
 		{
 			g.FillRectangle(selected ? selectedback : back, bounds);
 			TabPage page = tabs.TabPages[index];
@@ -461,7 +475,7 @@ namespace CodeImp.DoomBuilder.Windows
 		}
 
 		// The whole control: strip background, page frame and every tab
-		public static void DrawControl(Graphics g, TabControl tabs, bool focuscue)
+		public void DrawControl(Graphics g, TabControl tabs, bool focuscue)
 		{
 			g.FillRectangle(back, tabs.ClientRectangle);
 			Rectangle page = tabs.DisplayRectangle;

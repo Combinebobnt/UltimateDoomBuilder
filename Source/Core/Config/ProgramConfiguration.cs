@@ -579,20 +579,15 @@ namespace CodeImp.DoomBuilder.Config
 		internal static UIThemeKind ReadUITheme(Configuration config)
 		{
 			string value = config.ReadSetting("uitheme", "system");
-			if(string.Equals(value, "dark", StringComparison.OrdinalIgnoreCase)) return UIThemeKind.Dark;
 			if(string.Equals(value, "light", StringComparison.OrdinalIgnoreCase)) return UIThemeKind.Light;
-			return UIThemeKind.System;
+			UIPalette palette = UIPalette.ForId(value);
+			return palette != null ? palette.Kind : UIThemeKind.System;
 		}
 
 		internal static void WriteUITheme(Configuration config, UIThemeKind kind)
 		{
-			string value;
-			switch(kind)
-			{
-				case UIThemeKind.Dark: value = "dark"; break;
-				case UIThemeKind.Light: value = "light"; break;
-				default: value = "system"; break;
-			}
+			UIPalette palette = UIPalette.For(kind);
+			string value = palette != null ? palette.Id : kind == UIThemeKind.Light ? "light" : "system";
 			config.WriteSetting("uitheme", value);
 		}
 

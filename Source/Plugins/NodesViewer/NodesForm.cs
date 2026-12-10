@@ -43,10 +43,10 @@ namespace CodeImp.DoomBuilder.Plugins.NodesViewer
 		{
 			InitializeComponent();
 			this.mode = mode;
-			if(UITheme.IsDark)
+			if(UITheme.IsThemed)
 			{
-				rightbutton.BackColor = Color.FromArgb(0x2E, 0x5A, 0x2E);
-				leftbutton.BackColor = Color.FromArgb(0x22, 0x44, 0x6A);
+				rightbutton.BackColor = UITheme.Palette.PositiveButton;
+				leftbutton.BackColor = UITheme.Palette.NegativeButton;
 			}
 
 			// Counts

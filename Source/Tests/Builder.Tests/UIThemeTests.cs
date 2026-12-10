@@ -16,7 +16,7 @@ namespace Builder.Tests
 		{
 			public int PaletteCalls;
 			public int RendererCalls;
-			public IReadOnlyDictionary<KnownColor, Color> Palette;
+			public UIPalette Palette;
 			public IDictionary<KnownColor, Color> Previous;
 			public IDictionary<KnownColor, Color> Restored;
 			public bool Throw;
@@ -27,7 +27,7 @@ namespace Builder.Tests
 			public Color PreviousControlDark = Color.FromArgb(1, 2, 3);
 			public readonly List<string> Calls = new List<string>();
 
-			public IDictionary<KnownColor, Color> ApplyPalette(IReadOnlyDictionary<KnownColor, Color> palette)
+			public IDictionary<KnownColor, Color> ApplyPalette(UIPalette palette)
 			{
 				PaletteCalls++;
 				Calls.Add("palette");
@@ -43,7 +43,7 @@ namespace Builder.Tests
 				Restored = previous;
 			}
 
-			public ToolStripRenderer CreateToolStripRenderer()
+			public ToolStripRenderer CreateToolStripRenderer(UIPalette palette)
 			{
 				Calls.Add("create");
 				if(ThrowOnCreate) throw new InvalidOperationException("no renderer");
@@ -72,7 +72,7 @@ namespace Builder.Tests
 		}
 
 		// Runs a failing Apply with a fresh error logger and returns what it logged
-		private static List<ErrorItem> ApplyLoggingFailure(FakeBackend backend)
+		private static List<ErrorItem> ApplyLoggingFailure(FakeBackend backend, UIThemeKind kind = UIThemeKind.Dark)
 		{
 			FieldInfo field = typeof(General).GetField("errorlogger", BindingFlags.NonPublic | BindingFlags.Static)!;
 			object previous = field.GetValue(null);
@@ -80,7 +80,7 @@ namespace Builder.Tests
 			field.SetValue(null, logger);
 			try
 			{
-				UITheme.Apply(UIThemeKind.Dark, backend);
+				UITheme.Apply(kind, backend);
 				return new List<ErrorItem>(logger.GetErrors(0));
 			}
 			finally { field.SetValue(null, previous); }
@@ -103,40 +103,116 @@ namespace Builder.Tests
 		}
 
 		[Fact]
-		public void DarkPaletteKeepsTextReadable()
+		public void EveryPaletteKeepsTextReadable()
 		{
-			var p = UITheme.DarkPalette;
-			var pairs = new[]
-			{
-				(KnownColor.WindowText, KnownColor.Window, 4.5),
-				(KnownColor.ControlText, KnownColor.Control, 4.5),
-				(KnownColor.MenuText, KnownColor.Menu, 4.5),
-				(KnownColor.InfoText, KnownColor.Info, 4.5),
-				(KnownColor.HighlightText, KnownColor.Highlight, 4.5),
-				(KnownColor.GrayText, KnownColor.Control, 3.0),
-				(KnownColor.HotTrack, KnownColor.Control, 3.0),
-			};
-
 			var failures = new List<string>();
-			foreach(var (fore, back, minimum) in pairs)
+			foreach(UIPalette palette in UIPalette.All)
 			{
-				double ratio = Contrast(p[fore], p[back]);
-				if(ratio < minimum) failures.Add(fore + " on " + back + ": " + ratio.ToString("0.00") + " < " + minimum);
+				var p = palette.Colors;
+				Color window = p[KnownColor.Window], control = p[KnownColor.Control], controltext = p[KnownColor.ControlText];
+				var pairs = new (string fore, Color forecolor, string back, Color backcolor, double minimum)[]
+				{
+					("WindowText", p[KnownColor.WindowText], "Window", window, 4.5),
+					("ControlText", controltext, "Control", control, 4.5),
+					("MenuText", p[KnownColor.MenuText], "Menu", p[KnownColor.Menu], 4.5),
+					("InfoText", p[KnownColor.InfoText], "Info", p[KnownColor.Info], 4.5),
+					("HighlightText", p[KnownColor.HighlightText], "Highlight", p[KnownColor.Highlight], 4.5),
+					("GrayText", p[KnownColor.GrayText], "Control", control, 3.0),
+					("HotTrack", p[KnownColor.HotTrack], "Control", control, 3.0),
+					("WarningText", palette.WarningText, "Control", control, 4.5),
+					("WarningText", palette.WarningText, "Window", window, 4.5),
+					("HighlightText", p[KnownColor.HighlightText], "Accent", palette.Accent, 4.5),
+					("SuccessText", palette.SuccessText, "Window", window, 4.5),
+					("CautionText", palette.CautionText, "Window", window, 4.5),
+					("SpecialText", palette.SpecialText, "Window", window, 4.5),
+					("ControlText", controltext, "NamedArgBack", palette.NamedArgBack, 4.5),
+					("ControlText", controltext, "IntArgBack", palette.IntArgBack, 4.5),
+					("ControlText", controltext, "PositiveButton", palette.PositiveButton, 4.5),
+					("ControlText", controltext, "NegativeButton", palette.NegativeButton, 4.5),
+				};
+				foreach(var (fore, forecolor, back, backcolor, minimum) in pairs)
+				{
+					double ratio = Contrast(forecolor, backcolor);
+					if(ratio < minimum) failures.Add(palette.Id + " " + fore + " on " + back + ": " + ratio.ToString("0.00") + " < " + minimum);
+				}
+				// Mono draws disabled text in the midpoint of ControlDark and ControlDarkDark
+				Color dark = p[KnownColor.ControlDark], darkdark = p[KnownColor.ControlDarkDark];
+				Color disabled = Color.FromArgb((dark.R + darkdark.R) / 2, (dark.G + darkdark.G) / 2, (dark.B + darkdark.B) / 2);
+				double disabledratio = Contrast(disabled, control);
+				if(disabledratio < 3.0) failures.Add(palette.Id + " disabled text on Control: " + disabledratio.ToString("0.00") + " < 3");
 			}
-			// Mono draws disabled text in the midpoint of ControlDark and ControlDarkDark
-			Color dark = p[KnownColor.ControlDark], darkdark = p[KnownColor.ControlDarkDark];
-			Color disabled = Color.FromArgb((dark.R + darkdark.R) / 2, (dark.G + darkdark.G) / 2, (dark.B + darkdark.B) / 2);
-			double disabledratio = Contrast(disabled, p[KnownColor.Control]);
-			if(disabledratio < 3.0) failures.Add("disabled text on Control: " + disabledratio.ToString("0.00") + " < 3");
-
-			foreach(KnownColor back in new[] { KnownColor.Control, KnownColor.Window })
-			{
-				double ratio = Contrast(UITheme.DarkWarningText, p[back]);
-				if(ratio < 4.5) failures.Add("DarkWarningText on " + back + ": " + ratio.ToString("0.00") + " < 4.5");
-			}
-			double accentratio = Contrast(p[KnownColor.HighlightText], UITheme.DarkAccent);
-			if(accentratio < 4.5) failures.Add("HighlightText on DarkAccent: " + accentratio.ToString("0.00") + " < 4.5");
 			Assert.Empty(failures);
+		}
+
+		[Fact]
+		public void EveryPaletteIsCompleteAndDistinct()
+		{
+			var failures = new List<string>();
+			var ids = new HashSet<string>();
+			var kinds = new HashSet<UIThemeKind>();
+			foreach(UIPalette p in UIPalette.All)
+			{
+				if(!ids.Add(p.Id) || p.Id != p.Id.ToLowerInvariant()) failures.Add(p.Id + ": id repeated or not lowercase");
+				if(!kinds.Add(p.Kind) || p.Kind == UIThemeKind.Light || p.Kind == UIThemeKind.System) failures.Add(p.Id + ": kind " + p.Kind);
+				if(UIPalette.For(p.Kind) != p || UIPalette.ForId(p.Id.ToUpperInvariant()) != p) failures.Add(p.Id + ": lookup");
+				foreach(KnownColor kc in UIPalette.Dark.Colors.Keys)
+					if(!p.Colors.ContainsKey(kc)) failures.Add(p.Id + ": no " + kc);
+				foreach(PropertyInfo prop in typeof(UIPalette).GetProperties())
+					if(prop.PropertyType == typeof(Color) && ((Color)prop.GetValue(p)!).IsEmpty) failures.Add(p.Id + ": no " + prop.Name);
+			}
+			Assert.Empty(failures);
+			Assert.Null(UIPalette.For(UIThemeKind.Light));
+			Assert.Null(UIPalette.For(UIThemeKind.System));
+			// Kept for plugins
+			Assert.Equal(UIPalette.Dark.WarningText, UITheme.DarkWarningText);
+			Assert.Equal(UIPalette.Dark.Accent, UITheme.DarkAccent);
+		}
+
+		[Fact]
+		public void EveryPaletteAppliesItselfAndSetsItsColors()
+		{
+			var failures = new List<string>();
+			foreach(UIPalette p in UIPalette.All)
+			{
+				var backend = new FakeBackend();
+				UIPalette? built = null;
+				try
+				{
+					UITheme.Apply(p.Kind, palette => { built = palette; return backend; }, new UIThemeEnvironment());
+					if(built != p || backend.Palette != p) failures.Add(p.Id + ": backend got another palette");
+					if(UITheme.Current != p.Kind || UITheme.Palette != p || !UITheme.IsThemed || UITheme.IsDark != p.DarkBase) failures.Add(p.Id + ": state");
+					if(UITheme.Warning(Color.DarkRed) != p.WarningText) failures.Add(p.Id + ": Warning");
+					if(UITheme.Semantic(Color.DarkGreen, x => x.SuccessText) != p.SuccessText) failures.Add(p.Id + ": Semantic");
+					backend.Palette = null;
+					UITheme.ReapplyPalette(backend);
+					if(backend.Palette != p) failures.Add(p.Id + ": reapply");
+				}
+				finally { UITheme.Reset(); }
+
+				try
+				{
+					Assert.Single(ApplyLoggingFailure(new FakeBackend { ThrowOnInstall = true }, p.Kind));
+					if(UITheme.Current != UIThemeKind.Light || UITheme.IsThemed) failures.Add(p.Id + ": failure left a theme");
+				}
+				finally { UITheme.Reset(); }
+			}
+			Assert.Empty(failures);
+			Assert.Equal(Color.DarkRed, UITheme.Warning(Color.DarkRed));
+			Assert.Equal(Color.DarkGreen, UITheme.Semantic(Color.DarkGreen, x => x.SuccessText));
+		}
+
+		[Fact]
+		public void WindowsSystemBuildsTheBackendWithTheDarkPalette()
+		{
+			try
+			{
+				UIPalette? built = null;
+				var backend = new FakeBackend();
+				UITheme.Apply(UIThemeKind.System, palette => { built = palette; return backend; }, Windows(22000, appsuselighttheme: 0));
+				Assert.Same(UIPalette.Dark, built);
+				Assert.Equal(UIThemeKind.Dark, UITheme.Current);
+			}
+			finally { UITheme.Reset(); }
 		}
 
 		[Fact]
@@ -161,7 +237,7 @@ namespace Builder.Tests
 			{
 				UITheme.Apply(UIThemeKind.Dark, backend);
 				Assert.Equal("create palette forms renderer", string.Join(" ", backend.Calls));
-				Assert.Same(UITheme.DarkPalette, backend.Palette);
+				Assert.Same(UIPalette.Dark, backend.Palette);
 				Assert.True(UITheme.IsDark);
 				Assert.Equal(Color.Red, UITheme.Pick(Color.Black, Color.Red));
 
@@ -187,7 +263,7 @@ namespace Builder.Tests
 				backend.PreviousControlDark = Color.FromArgb(4, 5, 6);
 				UITheme.ReapplyPalette(backend);
 				Assert.Equal("palette", string.Join(" ", backend.Calls));
-				Assert.Same(UITheme.DarkPalette, backend.Palette);
+				Assert.Same(UIPalette.Dark, backend.Palette);
 				Assert.Equal(Color.FromArgb(4, 5, 6).ToArgb(), UITheme.LightSystemColor(KnownColor.ControlDark).ToArgb());
 			}
 			finally { UITheme.Reset(); }
@@ -370,6 +446,8 @@ namespace Builder.Tests
 				("system", UIThemeKind.System),
 				(null, UIThemeKind.System),
 				("bogus", UIThemeKind.System),
+				("Graphite", UIThemeKind.Graphite),
+				("slate", UIThemeKind.Slate),
 			};
 			foreach(var (value, expected) in cases)
 			{
@@ -385,6 +463,12 @@ namespace Builder.Tests
 			Assert.Equal("light", written.ReadSetting("uitheme", ""));
 			ProgramConfiguration.WriteUITheme(written, UIThemeKind.System);
 			Assert.Equal("system", written.ReadSetting("uitheme", ""));
+			foreach(UIPalette p in UIPalette.All)
+			{
+				ProgramConfiguration.WriteUITheme(written, p.Kind);
+				Assert.Equal(p.Id, written.ReadSetting("uitheme", ""));
+				Assert.Equal(p.Kind, ProgramConfiguration.ReadUITheme(written));
+			}
 		}
 
 		// Answers any command line containing a reply's key; every other command fails

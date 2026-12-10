@@ -37,8 +37,8 @@ namespace CodeImp.DoomBuilder.Windows
 
 		private const float VIEW_DISTANCE_STEP_SIZE = 500.0f;
 
-		// The interface theme combo's items, in order
-		private static readonly UIThemeKind[] UITHEME_KINDS = { UIThemeKind.System, UIThemeKind.Light, UIThemeKind.Dark };
+		// The interface theme combo's items, in order: System, Light, then every palette
+		private static readonly UIThemeKind[] UITHEME_KINDS = new[] { UIThemeKind.System, UIThemeKind.Light }.Concat(UIPalette.All.Select(p => p.Kind)).ToArray();
 
 		#endregion
 
@@ -296,11 +296,16 @@ namespace CodeImp.DoomBuilder.Windows
 			scriptcolorpresets.SelectedIndex = 0;
 
 			blackbrowsers.Checked = General.Settings.BlackBrowsers;
+			foreach(UIThemeKind kind in UITHEME_KINDS)
+			{
+				UIPalette palette = UIPalette.For(kind);
+				uitheme.Items.Add(palette != null ? palette.DisplayName : kind.ToString());
+			}
 			uitheme.SelectedIndex = Math.Max(0, Array.IndexOf(UITHEME_KINDS, General.Settings.UITheme));
 			if(!UITheme.IsSupported)
 			{
 				uitheme.Enabled = false;
-				toolTip1.SetToolTip(uithemelabel, "Dark theme needs Windows 10 version 1809 or later.");
+				toolTip1.SetToolTip(uithemelabel, "Interface themes need Windows 10 version 1809 or later.");
 			}
 			classicbilinear.Checked = General.Settings.ClassicBilinear;
 			visualbilinear.Checked = General.Settings.VisualBilinear;

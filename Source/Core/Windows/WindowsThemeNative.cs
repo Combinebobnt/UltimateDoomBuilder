@@ -52,8 +52,16 @@ namespace CodeImp.DoomBuilder.Windows
 		// Static: a subclass must outlive this object while its window lives
 		private static readonly ConditionalWeakTable<Control, NativeWindow> subclasses = new ConditionalWeakTable<Control, NativeWindow>();
 
-		public Win32ThemeNative()
+		// The helpers below paint in these for the process's life, as their subclasses do
+		private readonly UIPalette palette;
+		private readonly DarkTabs tabs;
+		private readonly Pen border;
+
+		public Win32ThemeNative(UIPalette palette)
 		{
+			this.palette = palette;
+			tabs = new DarkTabs(palette);
+			border = new Pen(palette.Colors[KnownColor.ControlLight]);
 			IntPtr proc = UxthemeOrdinal(ALLOW_DARK_MODE_FOR_WINDOW);
 			if(proc != IntPtr.Zero) allowdarkforwindow = (AllowDarkModeForWindowProc)Marshal.GetDelegateForFunctionPointer(proc, typeof(AllowDarkModeForWindowProc));
 		}
@@ -63,19 +71,19 @@ namespace CodeImp.DoomBuilder.Windows
 			NativeWindow window;
 			if(c is TabControl)
 			{
-				window = new DarkTabStrip((TabControl)c, this);
+				window = new DarkTabStrip((TabControl)c, this, tabs);
 				window.AssignHandle(c.Handle);
 			}
 			else if(c is ListView)
 			{
-				DarkListHeader header = new DarkListHeader(this);
+				DarkListHeader header = new DarkListHeader(this, palette);
 				header.AssignHandle(c.Handle);
 				header.ThemeHeader();
 				window = header;
 			}
 			else if(c is TextBoxBase || c is ListBox || c is UpDownBase)
 			{
-				window = new DarkBorder(c, c is UpDownBase);
+				window = new DarkBorder(c, c is UpDownBase, border);
 				window.AssignHandle(c.Handle);
 			}
 			else return;
@@ -153,13 +161,15 @@ namespace CodeImp.DoomBuilder.Windows
 
 		private readonly TabControl tabs;
 		private readonly INativeTheming native;
+		private readonly DarkTabs painter;
 		private IntPtr updown;
 		private bool failed;
 
-		public DarkTabStrip(TabControl tabs, INativeTheming native)
+		public DarkTabStrip(TabControl tabs, INativeTheming native, DarkTabs painter)
 		{
 			this.tabs = tabs;
 			this.native = native;
+			this.painter = painter;
 		}
 
 		protected override void WndProc(ref Message m)
@@ -211,7 +221,7 @@ namespace CodeImp.DoomBuilder.Windows
 				bool focuscue = tabs.Focused && ((int)SendMessage(tabs.Handle, WM_QUERYUISTATE, IntPtr.Zero, IntPtr.Zero) & UISF_HIDEFOCUS) == 0;
 				using(BufferedGraphics buffer = BufferedGraphicsManager.Current.Allocate(hdc, client))
 				{
-					DarkTabs.DrawControl(buffer.Graphics, tabs, focuscue);
+					painter.DrawControl(buffer.Graphics, tabs, focuscue);
 					buffer.Render(hdc);
 				}
 				return true;
@@ -264,17 +274,18 @@ namespace CodeImp.DoomBuilder.Windows
 		private const int GWL_EXSTYLE = -20;
 		private const int WS_EX_CLIENTEDGE = 0x200;
 
-		private static readonly Pen outer = new Pen(UITheme.DarkPalette[KnownColor.ControlLight]);
 		private static bool loggedfailure;
 
 		private readonly Control control;
 		private readonly bool clientframe;
+		private readonly Pen outer;
 		private bool failed;
 
-		public DarkBorder(Control control, bool clientframe)
+		public DarkBorder(Control control, bool clientframe, Pen outer)
 		{
 			this.control = control;
 			this.clientframe = clientframe;
+			this.outer = outer;
 		}
 
 		protected override void WndProc(ref Message m)
@@ -362,13 +373,14 @@ namespace CodeImp.DoomBuilder.Windows
 		private static bool loggedfailure;
 
 		private readonly INativeTheming native;
-		private readonly int textcolor = ColorTranslator.ToWin32(UITheme.DarkPalette[KnownColor.ControlText]);
+		private readonly int textcolor;
 		private IntPtr header;
 		private bool failed;
 
-		public DarkListHeader(INativeTheming native)
+		public DarkListHeader(INativeTheming native, UIPalette palette)
 		{
 			this.native = native;
+			textcolor = ColorTranslator.ToWin32(palette.Colors[KnownColor.ControlText]);
 		}
 
 		// The header a list view in another view creates later is caught at its first custom draw
@@ -466,23 +478,25 @@ namespace CodeImp.DoomBuilder.Windows
 		private readonly INativeTheming native;
 		private readonly DarkAppModeCall appmode;
 		private readonly DarkControlWalker walker;
+		private readonly UIPalette palette;
 		private string tablefield = "not written";
 		private bool loggedfailure;
 
-		public WindowsThemeBackend(int build, INativeTheming native)
+		public WindowsThemeBackend(int build, INativeTheming native, UIPalette palette)
 		{
 			this.build = build;
 			this.native = native;
+			this.palette = palette;
 			WindowsDarkFeatures features = WindowsDarkSupport.For(build);
 			appmode = features.AppModeCall;
-			walker = new DarkControlWalker(native, features.TitlebarAttribute);
+			walker = new DarkControlWalker(native, features.TitlebarAttribute, palette);
 		}
 
 		internal DarkControlWalker Walker { get { return walker; } }
 
-		public IDictionary<KnownColor, Color> ApplyPalette(IReadOnlyDictionary<KnownColor, Color> palette)
+		public IDictionary<KnownColor, Color> ApplyPalette(UIPalette palette)
 		{
-			return KnownColorTableWriter.Write(palette, out tablefield);
+			return KnownColorTableWriter.Write(palette.Colors, out tablefield);
 		}
 
 		public void RestorePalette(IDictionary<KnownColor, Color> previous)
@@ -490,9 +504,9 @@ namespace CodeImp.DoomBuilder.Windows
 			KnownColorTableWriter.Restore(previous);
 		}
 
-		public ToolStripRenderer CreateToolStripRenderer()
+		public ToolStripRenderer CreateToolStripRenderer(UIPalette palette)
 		{
-			return new DarkToolStripRenderer();
+			return new DarkToolStripRenderer(palette);
 		}
 
 		public void InstallToolStripRenderer(ToolStripRenderer renderer)
@@ -516,7 +530,7 @@ namespace CodeImp.DoomBuilder.Windows
 			}
 			// Dark context menus and scrollbars; nothing depends on it
 			string appmodestate = SetAppMode(true) ? appmode.ToString() : "unavailable";
-			General.WriteLogLine("Interface theme: dark (Windows build " + build + ", color table " + tablefield + ", app mode " + appmodestate + ")");
+			General.WriteLogLine("Interface theme: " + palette.Id + " (Windows build " + build + ", color table " + tablefield + ", app mode " + appmodestate + ")");
 		}
 
 		public void UninstallFormTheming()
@@ -536,7 +550,7 @@ namespace CodeImp.DoomBuilder.Windows
 			try { UITheme.ReapplyPalette(this); }
 			catch(Exception ex)
 			{
-				General.WriteLogLine("Interface theme: dark palette not reapplied after a color change (" + ex.GetType().Name + ": " + ex.Message + ")");
+				General.WriteLogLine("Interface theme: palette not reapplied after a color change (" + ex.GetType().Name + ": " + ex.Message + ")");
 			}
 		}
 

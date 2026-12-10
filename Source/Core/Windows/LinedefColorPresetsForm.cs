@@ -62,7 +62,7 @@ namespace CodeImp.DoomBuilder.Windows
 			preventchanges = true;
 			
 			InitializeComponent();
-			errordescription.ForeColor = UITheme.Pick(Color.DarkRed, UITheme.DarkWarningText);
+			errordescription.ForeColor = UITheme.Warning(Color.DarkRed);
 
 			// Fill filters list
 			foreach(LinedefColorPreset preset in General.Map.ConfigSettings.LinedefColorPresets)

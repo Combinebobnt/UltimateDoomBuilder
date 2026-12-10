@@ -143,7 +143,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			errorlabel.Location = new Point(162, 224);
 			errorlabel.Size = new Size(194, 32);
 			errorlabel.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-			errorlabel.ForeColor = UITheme.Pick(Color.Red, UITheme.DarkWarningText);
+			errorlabel.ForeColor = UITheme.Warning(Color.Red);
 			Controls.Add(errorlabel);
 			ResumeLayout(false);
 		}
@@ -401,7 +401,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				}
 				else if(error != null)
 				{
-					color = UITheme.Pick(Color.Red, UITheme.DarkWarningText);
+					color = UITheme.Warning(Color.Red);
 					tip = error;
 				}
 				row.DefaultCellStyle.ForeColor = color;
