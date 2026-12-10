@@ -728,17 +728,40 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private void buttonTextureOffsetLock_Click(object sender, EventArgs e) 
 		{
 			FlipFromMenu(sender, buttonTextureOffsetLock);
-			BuilderPlug.Me.LockSectorTextureOffsetsWhileDragging = buttonTextureOffsetLock.Checked;
-			General.Interface.DisplayStatus(StatusType.Info, (buttonTextureOffsetLock.Checked ? 
-				"Lock texture offsets when dragging sectors" : 
-				"Don't lock texture offsets when dragging sectors"));
+			SetTextureOffsetLock(buttonTextureOffsetLock.Checked);
 		}
 
 		private void buttonTextureOffset3DFloorLock_Click(object sender, EventArgs e)
 		{
 			FlipFromMenu(sender, buttonTextureOffset3DFloorLock);
-			BuilderPlug.Me.Lock3DFloorSectorTextureOffsetsWhileDragging = buttonTextureOffset3DFloorLock.Checked;
-			General.Interface.DisplayStatus(StatusType.Info, (buttonTextureOffset3DFloorLock.Checked ?
+			SetTextureOffset3DFloorLock(buttonTextureOffset3DFloorLock.Checked);
+		}
+
+		// Action route: the button hasn't flipped itself, so flip from the setting
+		internal void ToggleTextureOffsetLock()
+		{
+			SetTextureOffsetLock(!BuilderPlug.Me.LockSectorTextureOffsetsWhileDragging);
+		}
+
+		internal void ToggleTextureOffset3DFloorLock()
+		{
+			SetTextureOffset3DFloorLock(!BuilderPlug.Me.Lock3DFloorSectorTextureOffsetsWhileDragging);
+		}
+
+		private void SetTextureOffsetLock(bool locked)
+		{
+			BuilderPlug.Me.LockSectorTextureOffsetsWhileDragging = locked;
+			buttonTextureOffsetLock.Checked = locked;
+			General.Interface.DisplayStatus(StatusType.Info, (locked ?
+				"Lock texture offsets when dragging sectors" :
+				"Don't lock texture offsets when dragging sectors"));
+		}
+
+		private void SetTextureOffset3DFloorLock(bool locked)
+		{
+			BuilderPlug.Me.Lock3DFloorSectorTextureOffsetsWhileDragging = locked;
+			buttonTextureOffset3DFloorLock.Checked = locked;
+			General.Interface.DisplayStatus(StatusType.Info, (locked ?
 				"Lock texture offsets of 3D floors when dragging tagged sectors" :
 				"Don't lock texture offsets of 3D floors when dragging tagged sectors"));
 		}

@@ -751,6 +751,31 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		[BeginAction("placethingstool_shape")]
 		private void PlaceThingsToolShape() { PlaceThingsMode.StartTool(PlaceThingsTool.Shape); }
 
+		// Same contexts as the pin buttons: UDMF maps in Vertices, Linedefs and Sectors modes
+		public static bool PinOffsetsAvailable(bool udmf, Type mode)
+		{
+			return udmf && mode != null && (typeof(VerticesMode).IsAssignableFrom(mode)
+				|| typeof(LinedefsMode).IsAssignableFrom(mode) || typeof(SectorsMode).IsAssignableFrom(mode));
+		}
+
+		private static bool PinOffsetsAvailableNow()
+		{
+			return General.Map != null && General.Editing.Mode != null
+				&& PinOffsetsAvailable(General.Map.UDMF, General.Editing.Mode.GetType());
+		}
+
+		[BeginAction("toggletextureoffsetlock")]
+		private void ToggleTextureOffsetLock()
+		{
+			if(PinOffsetsAvailableNow()) menusform.ToggleTextureOffsetLock();
+		}
+
+		[BeginAction("toggletextureoffset3dfloorlock")]
+		private void ToggleTextureOffset3DFloorLock()
+		{
+			if(PinOffsetsAvailableNow()) menusform.ToggleTextureOffset3DFloorLock();
+		}
+
 		// The portal of the selected linedef or thing, else the Portals docker's selected row
 		[BeginAction("alignportal")]
 		private void AlignPortalAction()
