@@ -1854,6 +1854,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 				if(General.Settings.UseHighlight)
 					renderer.SetHighlightedObject(target.picked);
+				renderer.SetGridTarget(target.picked);
 				
 				// Begin with geometry
 				renderer.StartGeometry();

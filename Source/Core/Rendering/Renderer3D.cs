@@ -110,6 +110,10 @@ namespace CodeImp.DoomBuilder.Rendering
 		//mxd. Geometry to be rendered as skybox.
 		private List<VisualGeometry> skygeo;
 
+		// Floors and ceilings that get the Visual mode grid drawn over them, and the surface under the crosshair
+		private List<VisualGeometry> gridgeo;
+		private IVisualPickable gridtarget;
+
 		//mxd. Solid things to be rendered (currently(?) there won't be any). Must be sorted by sector.
 		private Dictionary<ImageData, List<VisualThing>> solidthings;
 
@@ -527,6 +531,7 @@ namespace CodeImp.DoomBuilder.Rendering
 			maskedgeo = new Dictionary<ImageData, List<VisualGeometry>>(); //mxd
 			translucentgeo = new List<VisualGeometry>(); //mxd
 			skygeo = new List<VisualGeometry>(); //mxd
+			gridgeo = new List<VisualGeometry>();
 
 			solidthings = new Dictionary<ImageData, List<VisualThing>>(); //mxd
 			maskedthings = new Dictionary<ImageData, List<VisualThing>>(); //mxd
@@ -590,6 +595,9 @@ namespace CodeImp.DoomBuilder.Rendering
 				RenderSinglePass(maskedgeo, maskedthings, lightthings);
 			}
 
+			// Visual mode grid, over the solid and masked surfaces and under the translucent ones
+			if(gridgeo.Count > 0) RenderGrid();
+
 			// ALPHA AND ADDITIVE PASS
 			if(translucentgeo.Count > 0 || translucentthings.Count > 0)
 			{
@@ -646,6 +654,7 @@ namespace CodeImp.DoomBuilder.Rendering
 			maskedgeo = null;
 			translucentgeo = null;
 			skygeo = null;
+			gridgeo = null;
 
 			solidthings = null;
 			maskedthings = null;
@@ -2050,6 +2059,7 @@ namespace CodeImp.DoomBuilder.Rendering
 			graphics.FinishRendering();
 			graphics.Present();
 			highlighted = null;
+			gridtarget = null;
 		}
 		
 		#endregion
@@ -2061,6 +2071,58 @@ namespace CodeImp.DoomBuilder.Rendering
 		{
 			highlighted = obj;
 		}
+
+		// The surface under the crosshair for the Aimed grid mode, set every frame whatever the highlight setting
+		public void SetGridTarget(IVisualPickable obj)
+		{
+			gridtarget = obj;
+		}
+
+		// Draws the grid over the floors and ceilings in gridgeo, depth tested against what is already drawn
+		private void RenderGrid()
+		{
+			world = Matrix.Identity;
+			graphics.SetUniform(UniformName.world, ref world);
+			graphics.SetShader(ShaderName.world3d_grid);
+
+			Vector4f transform, gridparams;
+			Editing.GridSetup grid = General.Map.Grid;
+			VisualGrid.Uniforms(grid.GridSizeF, grid.GridRotate, grid.GridOriginX, grid.GridOriginY, out transform, out gridparams);
+			graphics.SetUniform(UniformName.gridtransform, transform);
+			graphics.SetUniform(UniformName.gridparams, gridparams);
+			PixelColor major = General.Colors.Grid64;
+			graphics.SetUniform(UniformName.gridmajorcolor, new Vector4f((major.r + 255) / 510f, (major.g + 255) / 510f, (major.b + 255) / 510f, 1f));
+
+			graphics.SetAlphaTestEnable(false);
+			graphics.SetAlphaBlendEnable(true);
+			graphics.SetSourceBlend(Blend.SourceAlpha);
+			graphics.SetDestinationBlend(Blend.InverseSourceAlpha);
+			graphics.SetZWriteEnable(false);
+
+			gridgeo.Sort((g1, g2) => g1.Sector.Sector.FixedIndex - g2.Sector.Sector.FixedIndex);
+			VisualSector sector = null;
+			foreach(VisualGeometry g in gridgeo)
+			{
+				if(!object.ReferenceEquals(g.Sector, sector))
+				{
+					if(g.Sector.NeedsUpdateGeo) g.Sector.Update(graphics);
+					if(g.Sector.GeometryBuffer != null && g.Sector.Sector.Map != null)
+					{
+						sector = g.Sector;
+						graphics.SetVertexBuffer(sector.GeometryBuffer);
+					}
+					else
+					{
+						sector = null;
+					}
+				}
+				if(sector != null) graphics.Draw(PrimitiveType.TriangleList, g.VertexOffset, g.Triangles);
+			}
+
+			graphics.SetAlphaBlendEnable(false);
+			graphics.SetZWriteEnable(true);
+			FrameTiming.Lap(FrameBucket.Grid);
+		}
 		
 		// This collects a visual sector's geometry for rendering
 		public void AddSectorGeometry(VisualGeometry g)
@@ -2068,6 +2130,9 @@ namespace CodeImp.DoomBuilder.Rendering
 			// Must have a texture and vertices
 			if(g.Texture != null && g.Triangles > 0)
 			{
+				if(VisualGrid.Shows(General.Settings.VisualGridMode, g.GeometryType, g == gridtarget, g.Selected))
+					gridgeo.Add(g);
+
 				if(g.RenderAsSky && General.Settings.GZDrawSky)
 				{
 					skygeo.Add(g);

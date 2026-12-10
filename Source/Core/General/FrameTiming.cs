@@ -23,6 +23,7 @@ namespace CodeImp.DoomBuilder
 		Things,
 		Models,
 		Translucent,
+		Grid,
 		Draw,
 		Present,
 		Ui,

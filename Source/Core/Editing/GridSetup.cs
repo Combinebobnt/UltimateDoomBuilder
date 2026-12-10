@@ -258,6 +258,20 @@ namespace CodeImp.DoomBuilder.Editing
 		// This snaps to the nearest grid coordinate
 		public static Vector2D SnappedToGrid(Vector2D v, double gridsize, double gridsizeinv, double gridrotate = 0.0f, double gridoriginx = 0, double gridoriginy = 0)
 		{
+			Vector2D sv = SnappedToGridUnbounded(v, gridsize, gridsizeinv, gridrotate, gridoriginx, gridoriginy);
+
+			if(sv.x < General.Map.Config.LeftBoundary) sv.x = General.Map.Config.LeftBoundary;
+			else if(sv.x > General.Map.Config.RightBoundary) sv.x = General.Map.Config.RightBoundary;
+
+			if(sv.y > General.Map.Config.TopBoundary) sv.y = General.Map.Config.TopBoundary;
+			else if(sv.y < General.Map.Config.BottomBoundary) sv.y = General.Map.Config.BottomBoundary;
+
+			return sv;
+		}
+
+		// This snaps to the nearest grid coordinate without clamping to the map boundaries
+		public static Vector2D SnappedToGridUnbounded(Vector2D v, double gridsize, double gridsizeinv, double gridrotate = 0.0f, double gridoriginx = 0, double gridoriginy = 0)
+		{
 			Vector2D origin = new Vector2D(gridoriginx, gridoriginy);
 			bool transformed = Math.Abs(gridrotate) > 1e-4 || gridoriginx != 0 || gridoriginy != 0;
 			if (transformed)
@@ -274,12 +288,6 @@ namespace CodeImp.DoomBuilder.Editing
 				// Put back into original frame
 				sv = sv.GetRotated(gridrotate) + origin;
 			}
-
-			if(sv.x < General.Map.Config.LeftBoundary) sv.x = General.Map.Config.LeftBoundary;
-			else if(sv.x > General.Map.Config.RightBoundary) sv.x = General.Map.Config.RightBoundary;
-
-			if(sv.y > General.Map.Config.TopBoundary) sv.y = General.Map.Config.TopBoundary;
-			else if(sv.y < General.Map.Config.BottomBoundary) sv.y = General.Map.Config.BottomBoundary;
 
 			return sv;
 		}

@@ -30,4 +30,11 @@
 		HIGHLIGHT = 1,
 		SELECTION = 2,
 	}
+
+	public enum VisualGridMode
+	{
+		NONE = 0,
+		AIMED = 1,
+		ALL = 2,
+	}
 }

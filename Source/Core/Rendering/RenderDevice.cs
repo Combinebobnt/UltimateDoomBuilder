@@ -97,6 +97,9 @@ namespace CodeImp.DoomBuilder.Rendering
 			DeclareUniform(UniformName.specularMaterial, "specularMaterial", UniformType.Vec2f);
 			DeclareUniform(UniformName.lightmapinfo, "lightmapinfo", UniformType.Vec4f);
 			DeclareUniform(UniformName.thingprobe, "thingprobe", UniformType.Vec4f);
+			DeclareUniform(UniformName.gridtransform, "gridtransform", UniformType.Vec4f);
+			DeclareUniform(UniformName.gridparams, "gridparams", UniformType.Vec4f);
+			DeclareUniform(UniformName.gridmajorcolor, "gridmajorcolor", UniformType.Vec4f);
 
             // 2d fsaa
             CompileShader(ShaderName.display2d_fsaa, "display2d.shader", "display2d_fsaa");
@@ -136,6 +139,9 @@ namespace CodeImp.DoomBuilder.Rendering
 
 			// Slope handle
 			CompileShader(ShaderName.world3d_slope_handle, "world3d.shader", "world3d_slope_handle");
+
+			// Visual mode grid
+			CompileShader(ShaderName.world3d_grid, "world3d.shader", "world3d_grid");
 
             SetupSettings();
         }
@@ -861,7 +867,8 @@ namespace CodeImp.DoomBuilder.Rendering
         world3d_p19,
         world3d_classic_highlight,
         // Renderer3D steps between the entries above by fixed offsets: add new programs below
-        world3d_fogboundary
+        world3d_fogboundary,
+        world3d_grid
     }
 
     public enum UniformType : int
@@ -927,7 +934,10 @@ namespace CodeImp.DoomBuilder.Rendering
 		specularMaterial,
 		lightmapinfo,
 		thingprobe,
-		classicLightOverride
+		classicLightOverride,
+		gridtransform,
+		gridparams,
+		gridmajorcolor
     }
 
     public enum VertexFormat : int { Flat, World }

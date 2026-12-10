@@ -149,6 +149,7 @@ namespace CodeImp.DoomBuilder.Config
 		private bool gzDrawMaterials = true;
 		private bool gzDrawSky;
 		private bool visualOcclusionCulling = true;
+		private VisualGridMode visualGridMode = VisualGridMode.NONE;
 		private bool gzToolbarGZDoom;
 		private bool gzSynchCameras;
 		private EventLinesRenderMode gzShowEventLines; //Remove old Bool variable and replaced with a three-way int to track the three render lines states
@@ -321,6 +322,7 @@ namespace CodeImp.DoomBuilder.Config
 		public bool GZDrawMaterials { get { return gzDrawMaterials; } internal set { gzDrawMaterials = value; } }
 		public bool GZDrawSky { get { return gzDrawSky; } internal set { gzDrawSky = value; } }
 		public bool VisualOcclusionCulling { get { return visualOcclusionCulling; } internal set { visualOcclusionCulling = value; } }
+		public VisualGridMode VisualGridMode { get { return visualGridMode; } internal set { visualGridMode = value; } }
 		public bool GZToolbarGZDoom { get { return gzToolbarGZDoom; } internal set { gzToolbarGZDoom = value; } }
 		public bool GZSynchCameras { get { return gzSynchCameras; } internal set { gzSynchCameras = value; } }
 		public EventLinesRenderMode GZShowEventLines { get { return gzShowEventLines; } internal set { gzShowEventLines = value; } } //Changing the property from Bool to capture the three-states of the new event lines render
@@ -491,6 +493,7 @@ namespace CodeImp.DoomBuilder.Config
 				gzDrawMaterials = cfg.ReadSetting("gzdrawmaterials", true);
 				gzDrawSky = cfg.ReadSetting("gzdrawsky", true);
 				visualOcclusionCulling = cfg.ReadSetting("visualocclusionculling", true);
+				visualGridMode = (VisualGridMode)General.Clamp(cfg.ReadSetting("visualgridmode", (int)VisualGridMode.NONE), (int)VisualGridMode.NONE, (int)VisualGridMode.ALL);
 				gzToolbarGZDoom = cfg.ReadSetting("gztoolbargzdoom", true);
 				gzSynchCameras = cfg.ReadSetting("gzsynchcameras", true);
 				gzShowEventLines = (EventLinesRenderMode)cfg.ReadSetting("gzshoweventlines", (int)EventLinesRenderMode.HIGHLIGHT); //Default to original Highlight render lines behaviour for fresh install, and also provide backwards compatibility for previous configs
@@ -728,6 +731,7 @@ namespace CodeImp.DoomBuilder.Config
 			cfg.WriteSetting("gzdrawmaterials", gzDrawMaterials);
 			cfg.WriteSetting("gzdrawsky", gzDrawSky);
 			cfg.WriteSetting("visualocclusionculling", visualOcclusionCulling);
+			cfg.WriteSetting("visualgridmode", (int)visualGridMode);
 			cfg.WriteSetting("gzsynchcameras", gzSynchCameras);
 			cfg.WriteSetting("gzshoweventlines", (int)gzShowEventLines); //Updated for new Event Lines config variable
 			cfg.WriteSetting("gzoldhighlightmode", gzOldHighlightMode);

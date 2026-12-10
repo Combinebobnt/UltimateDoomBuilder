@@ -214,6 +214,10 @@ namespace CodeImp.DoomBuilder.Windows
 			this.itemtogglelightmappreview = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemtogglesky = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemtoggleocclusionculling = new System.Windows.Forms.ToolStripMenuItem();
+			this.itemtogglevisualgrid = new System.Windows.Forms.ToolStripMenuItem();
+			this.itemvisualgridnone = new System.Windows.Forms.ToolStripMenuItem();
+			this.itemvisualgridaimed = new System.Windows.Forms.ToolStripMenuItem();
+			this.itemvisualgridall = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemtoggleclassicrendering = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemtoggleeventlines = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemtogglevisualverts = new System.Windows.Forms.ToolStripMenuItem();
@@ -902,6 +906,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.itemtogglelightmappreview,
 			this.itemtogglesky,
 			this.itemtoggleocclusionculling,
+			this.itemtogglevisualgrid,
 			this.itemtoggleclassicrendering,
 			this.itemtoggleeventlines,
 			this.itemtogglevisualverts,
@@ -2064,6 +2069,40 @@ namespace CodeImp.DoomBuilder.Windows
 			this.itemtoggleocclusionculling.Tag = "builder_toggleocclusionculling";
 			this.itemtoggleocclusionculling.Text = "Occlusion culling (Visual mode)";
 			this.itemtoggleocclusionculling.Click += new System.EventHandler(this.InvokeTaggedAction);
+			//
+			// itemtogglevisualgrid
+			//
+			this.itemtogglevisualgrid.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] {
+			this.itemvisualgridnone,
+			this.itemvisualgridaimed,
+			this.itemvisualgridall});
+			this.itemtogglevisualgrid.Name = "itemtogglevisualgrid";
+			this.itemtogglevisualgrid.Size = new System.Drawing.Size(273, 22);
+			this.itemtogglevisualgrid.Text = "Visual grid (Visual mode)";
+			//
+			// itemvisualgridnone
+			//
+			this.itemvisualgridnone.Name = "itemvisualgridnone";
+			this.itemvisualgridnone.Size = new System.Drawing.Size(220, 22);
+			this.itemvisualgridnone.Tag = 0;
+			this.itemvisualgridnone.Text = "Off";
+			this.itemvisualgridnone.Click += new System.EventHandler(this.ChangeVisualGridMode);
+			//
+			// itemvisualgridaimed
+			//
+			this.itemvisualgridaimed.Name = "itemvisualgridaimed";
+			this.itemvisualgridaimed.Size = new System.Drawing.Size(220, 22);
+			this.itemvisualgridaimed.Tag = 1;
+			this.itemvisualgridaimed.Text = "Aimed surface";
+			this.itemvisualgridaimed.Click += new System.EventHandler(this.ChangeVisualGridMode);
+			//
+			// itemvisualgridall
+			//
+			this.itemvisualgridall.Name = "itemvisualgridall";
+			this.itemvisualgridall.Size = new System.Drawing.Size(220, 22);
+			this.itemvisualgridall.Tag = 2;
+			this.itemvisualgridall.Text = "All floors and ceilings";
+			this.itemvisualgridall.Click += new System.EventHandler(this.ChangeVisualGridMode);
 			// 
 			// itemclassicrendering
 			// 
@@ -3490,6 +3529,10 @@ namespace CodeImp.DoomBuilder.Windows
 		private System.Windows.Forms.ToolStripMenuItem itemtogglelightmappreview;
 		private System.Windows.Forms.ToolStripMenuItem itemtogglesky;
 		private System.Windows.Forms.ToolStripMenuItem itemtoggleocclusionculling;
+		private System.Windows.Forms.ToolStripMenuItem itemtogglevisualgrid;
+		private System.Windows.Forms.ToolStripMenuItem itemvisualgridnone;
+		private System.Windows.Forms.ToolStripMenuItem itemvisualgridaimed;
+		private System.Windows.Forms.ToolStripMenuItem itemvisualgridall;
 		private System.Windows.Forms.ToolStripMenuItem itemtoggleclassicrendering;
 		private System.Windows.Forms.ToolStripMenuItem itemtoggleeventlines;
 		private System.Windows.Forms.ToolStripMenuItem itemtogglevisualverts;

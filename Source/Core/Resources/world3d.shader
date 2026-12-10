@@ -65,6 +65,11 @@ uniforms
 	// Skewing
 	vec2 skew; // the x component is used to negate the texture offset for the skew computation. There must be a better way
 
+	// Visual mode grid: transform (origin x, y, cos, sin of the un-rotation), params (1 / size, fine cells per major, unused)
+	vec4 gridtransform;
+	vec4 gridparams;
+	vec4 gridmajorcolor;
+
 }
 
 functions
@@ -415,6 +420,32 @@ functions
 			baselight.rgb = min(baselight.rgb + desaturate(texture(texture3, uv + vec2(0.0, (uv.x - skew.x) * skew.y))).rgb, vec3(1.0));
 		return baselight;
 	}
+
+	// Grid cell coordinates of a world point; mirrored in C# by VisualGrid.GridCoord
+	vec2 gridCoord(vec2 p)
+	{
+		vec2 d = p - gridtransform.xy;
+		return vec2(gridtransform.z * d.x - gridtransform.w * d.y, gridtransform.w * d.x + gridtransform.z * d.y) * gridparams.x;
+	}
+
+	// One set of grid lines at cell coordinate g: a light core over a dark halo, faded where cells get small on screen
+	vec4 gridLines(vec2 g, vec3 corecolor, float corealpha)
+	{
+		vec2 w = max(fwidth(g), vec2(1e-6));
+		vec2 d = abs(fract(g - 0.5) - 0.5) / w;
+		float dm = min(d.x, d.y);
+		float fade = smoothstep(4.0, 8.0, 1.0 / max(w.x, w.y));
+		float ca = clamp(1.0 - dm, 0.0, 1.0) * corealpha * fade;
+		float ha = clamp(2.0 - dm, 0.0, 1.0) * 0.3 * fade;
+		float a = ca + ha * (1.0 - ca);
+		return vec4(a > 0.0 ? corecolor * ca / a : vec3(0.0), a);
+	}
+
+	vec4 gridOver(vec4 top, vec4 bottom)
+	{
+		float a = top.a + bottom.a * (1.0 - top.a);
+		return vec4(a > 0.0 ? (top.rgb * top.a + bottom.rgb * bottom.a * (1.0 - top.a)) / a : vec3(0.0), a);
+	}
 }
 
 shader world3d_main
@@ -473,6 +504,19 @@ shader world3d_main
 		#endif
 
 		if (fogsettings.x >= 0.0) out.FragColor = mix(out.FragColor, fogcolor, clamp((-v2f.viewpos.z - fogsettings.x) / (fogsettings.y - fogsettings.x), 0.0, 1.0));
+	}
+}
+
+// Visual mode floor and ceiling grid, drawn over already drawn flats with the same vertex program
+shader world3d_grid extends world3d_main
+{
+	fragment
+	{
+		vec2 g = gridCoord(v2f.PosW.xy);
+		vec4 grid = gridLines(g, vec3(1.0), 0.45);
+		if (gridparams.y > 0.0) grid = gridOver(gridLines(g / gridparams.y, gridmajorcolor.rgb, 0.7), grid);
+		if (grid.a <= 0.0) discard;
+		out.FragColor = grid;
 	}
 }
 

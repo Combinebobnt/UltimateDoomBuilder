@@ -55,6 +55,7 @@ namespace CodeImp.DoomBuilder.Rendering
 		
 		void SetClassicLightingColorMap(ColorMap colormap);
 		void SetHighlightedObject(IVisualPickable obj);
+		void SetGridTarget(IVisualPickable obj);
 		void AddSectorGeometry(VisualGeometry g);
 		void AddThingGeometry(VisualThing t);
 		void SetVisualVertices(List<VisualVertex> verts);

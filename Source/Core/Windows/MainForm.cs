@@ -3607,6 +3607,8 @@ namespace CodeImp.DoomBuilder.Windows
 			itemtogglelightmappreview.Checked = General.Settings.LightmapPreview;
 			itemtogglesky.Checked = General.Settings.GZDrawSky;
 			itemtoggleocclusionculling.Checked = General.Settings.VisualOcclusionCulling;
+			foreach(ToolStripMenuItem item in itemtogglevisualgrid.DropDownItems)
+				item.Checked = ((VisualGridMode)Convert.ToInt32(item.Tag) == General.Settings.VisualGridMode);
 			itemtoggleclassicrendering.Checked = General.Settings.ClassicRendering;
 			foreach (ToolStripMenuItem item in itemtoggleeventlines.DropDownItems) //Check mark to show which Event Lines mode is currently active
 				{
@@ -3736,6 +3738,27 @@ namespace CodeImp.DoomBuilder.Windows
 
 			General.MainWindow.DisplayStatus(StatusType.Action, "Occlusion culling is " + (General.Settings.VisualOcclusionCulling ? "ENABLED" : "DISABLED"));
 			General.MainWindow.RedrawDisplay();
+		}
+
+		[BeginAction("togglevisualgrid")]
+		internal void ToggleVisualGrid()
+		{
+			General.Settings.VisualGridMode = VisualGrid.Next(General.Settings.VisualGridMode);
+			string shorttext;
+			switch(General.Settings.VisualGridMode)
+			{
+				case VisualGridMode.AIMED: shorttext = "Visual grid on the AIMED surface"; break;
+				case VisualGridMode.ALL: shorttext = "Visual grid on ALL floors and ceilings"; break;
+				default: shorttext = "Visual grid DISABLED"; break;
+			}
+
+			string text = shorttext;
+			string key = Actions.Action.GetShortcutKeyDesc(General.Actions.Current.ShortcutKey);
+			if(!string.IsNullOrEmpty(key)) text += $" Press '{key}' to cycle mode";
+			General.ToastManager.ShowToast("togglevisualgrid", ToastType.INFO, "Changed Visual mode grid", text, shorttext);
+
+			UpdateViewMenu();
+			RedrawDisplay();
 		}
 		
 		//mxd
@@ -4562,6 +4585,13 @@ namespace CodeImp.DoomBuilder.Windows
 
 			UpdateViewMenu();
 			UpdateGZDoomPanel();
+			RedrawDisplay();
+		}
+
+		private void ChangeVisualGridMode(object sender, EventArgs e)
+		{
+			General.Settings.VisualGridMode = (VisualGridMode)Convert.ToInt32(((ToolStripMenuItem)sender).Tag);
+			UpdateViewMenu();
 			RedrawDisplay();
 		}
 
