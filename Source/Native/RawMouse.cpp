@@ -179,6 +179,34 @@ float RawMouse::GetY()
 
 /////////////////////////////////////////////////////////////////////////////
 
+#ifdef UDB_LINUX
+#include <chrono>
+#include <mutex>
+#include <X11/extensions/Xfixes.h>
+
+// The cursor is hidden over a private X connection, so another thread can show it while the first is stuck
+static Display *display = NULL;
+static std::timed_mutex cursorMutex;
+static bool hideRequested = false; // the capture wants the cursor hidden
+static bool released = false;      // a stall release shows it meanwhile
+static bool serverHidden = false;  // what the X server holds for this connection
+
+// Sends transitions only: X counts hides, and answers a show with no hide pending with BadMatch
+static void ApplyCursor()
+{
+	bool hide = hideRequested && !released;
+	if (hide == serverHidden)
+		return;
+
+	if (hide)
+		XFixesHideCursor(display, DefaultRootWindow(display));
+	else
+		XFixesShowCursor(display, DefaultRootWindow(display));
+	serverHidden = hide;
+	XFlush(display);
+}
+#endif
+
 extern "C"
 {
 
@@ -206,27 +234,40 @@ float RawMouse_GetY(RawMouse* mouse)
 	return mouse->GetY();
 }
 
-#ifdef UDB_LINUX
-#include <X11/extensions/Xfixes.h>
-
-static Display *display = NULL;
-#endif
-
 void MouseInput_ShowCursor(bool show)
 {
 #ifdef UDB_LINUX
+	std::lock_guard<std::timed_mutex> lock(cursorMutex);
 	if (display == NULL)
 	{
 		display = XOpenDisplay(NULL);
 		if (display == NULL)
 			return;
-    }
+	}
 
-	if (show)
-		XFixesShowCursor(display, DefaultRootWindow(display));
-	else
-		XFixesHideCursor(display, DefaultRootWindow(display));
+	hideRequested = !show;
+	released = false;
+	ApplyCursor();
 	XSync(display, True);
+#endif
+}
+
+// Shows the cursor while the thread that hid it is stalled (release), or hides it again.
+// Returns 0 shown, 1 hidden, 2 nothing to do, -1 that thread is inside a cursor call.
+int MouseInput_StallRelease(bool release)
+{
+#ifdef UDB_LINUX
+	std::unique_lock<std::timed_mutex> lock(cursorMutex, std::chrono::milliseconds(200));
+	if (!lock.owns_lock())
+		return -1;
+	if (display == NULL || (release && !hideRequested))
+		return 2;
+
+	released = release;
+	ApplyCursor();
+	return serverHidden ? 1 : 0;
+#else
+	return 2;
 #endif
 }
 

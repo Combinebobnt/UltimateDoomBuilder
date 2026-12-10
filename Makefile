@@ -34,7 +34,7 @@ native: $(NATIVE_LIB)
 
 $(NATIVE_LIB): $(NATIVE_SRC) $(NATIVE_HDR)
 	mkdir -p $(@D)
-	g++ -std=c++14 -O2 --shared -g3 -o $@ -fPIC -I Source/Native $(NATIVE_SRC) -DUDB_LINUX=1 -lX11 -lXfixes -ldl
+	g++ -std=c++14 -O2 --shared -g3 -o $@ -fPIC -I Source/Native $(NATIVE_SRC) -DUDB_LINUX=1 -pthread -lX11 -lXfixes -ldl
 
 native-test: $(NATIVE_TEST)
 	./$(NATIVE_TEST)

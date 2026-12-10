@@ -165,6 +165,10 @@ namespace CodeImp.DoomBuilder.Windows
 		private Timer modifierhintstimer;
 		private Timer modifierhintspoll;
 
+		// Shows the cursor again when the UI thread stalls in exclusive mouse mode (Mono only)
+		private Timer pointerstalltimer;
+		private bool suppressstopwarp;
+
 		//mxd
 		private System.Timers.Timer blinkTimer; 
 		private bool editformopen;
@@ -319,6 +323,12 @@ namespace CodeImp.DoomBuilder.Windows
 			modifierhintstimer.Tick += (s, e) => modifierhints.TimerFired();
 			modifierhintspoll = new GuardedTimer { Interval = 250 };
 			modifierhintspoll.Tick += (s, e) => { modifierhints.Poll(ModifierKeys); UpdateModifierHintsPoll(); };
+			if(MonoHelpKey.Enabled)
+			{
+				// Ticks keep pinging where a modal loop stops the processor
+				pointerstalltimer = new GuardedTimer { Interval = 250 };
+				pointerstalltimer.Tick += (s, e) => { PointerStallPing(); DebugStall.Poll(); };
+			}
 			modifierhints = new ModifierHintTracker(
 				() => { modifierhintstimer.Stop(); modifierhintstimer.Start(); },
 				() => modifierhintstimer.Stop(),
@@ -1446,6 +1456,11 @@ namespace CodeImp.DoomBuilder.Windows
 			{
 				// Start special input device
 				mouseinput = new MouseInput(this);
+				if(pointerstalltimer != null)
+				{
+					PointerStallWatchdog.Arm();
+					pointerstalltimer.Start();
+				}
 
 				// Lock and hide the mouse in window
 				Cursor.Position = display.PointToScreen(new Point(display.ClientSize.Width / 2, display.ClientSize.Height / 2)); //mxd
@@ -1460,17 +1475,65 @@ namespace CodeImp.DoomBuilder.Windows
 			// Locked?
 			if(mouseinput != null)
 			{
+				// After a stall released the pointer, it stays where the user moved it
+				bool keeppointer = suppressstopwarp;
+				if(pointerstalltimer != null)
+				{
+					pointerstalltimer.Stop();
+					PointerStallResume resume = PointerStallWatchdog.Disarm();
+					if(resume != null)
+					{
+						keeppointer = true;
+						LogPointerStallResume(resume, false);
+					}
+				}
+
 				// Stop special input device
 				mouseinput.Dispose();
 				mouseinput = null;
 
 				// Release and show the mouse
 				Cursor.Clip = Rectangle.Empty;
-				Cursor.Position = display.PointToScreen(new Point(display.ClientSize.Width / 2, display.ClientSize.Height / 2));
+				if(!keeppointer) Cursor.Position = display.PointToScreen(new Point(display.ClientSize.Width / 2, display.ClientSize.Height / 2));
 				Cursor.Show();
 			}
 		}
 		
+		private void PointerStallPing()
+		{
+			PointerStallResume resume = PointerStallWatchdog.Ping();
+			if(resume != null) OnPointerStallResume(resume);
+		}
+
+		// The first ping after a stall that showed the cursor
+		private void OnPointerStallResume(PointerStallResume resume)
+		{
+			bool unlocked = false;
+			Rectangle view = display.RectangleToScreen(display.ClientRectangle);
+			if(!view.Contains(Cursor.Position) && (General.Editing.Mode is VisualMode) && !VisualCursorFree)
+			{
+				// The pointer left the view during the stall: unlock the cursor instead of pulling it back
+				suppressstopwarp = true;
+				try { General.Actions.InvokeAction("builder_unlockcursor"); }
+				finally { suppressstopwarp = false; }
+				unlocked = VisualCursorFree;
+			}
+
+			if(!unlocked)
+			{
+				// Still captured: hide the cursor again, and don't count the stall's motion as mouse look
+				PointerStallWatchdog.Rehide();
+				if(mouseinput != null) mouseinput.Rebaseline();
+			}
+			LogPointerStallResume(resume, unlocked);
+		}
+
+		private static void LogPointerStallResume(PointerStallResume resume, bool unlocked)
+		{
+			General.WriteLogLine(resume.Describe(unlocked));
+			InteractionLog.PointerRelease(resume, unlocked);
+		}
+
 		// This requests exclusive mouse input
 		public void StartExclusiveMouseInput()
 		{
@@ -5518,6 +5581,7 @@ namespace CodeImp.DoomBuilder.Windows
 			
 			if((General.Map != null) && (General.Editing.Mode != null))
 			{
+				PointerStallPing();
 				FrameTiming.TickBegin(General.Editing.Mode.GetType().Name);
 				if(chained) FrameTiming.NoteChained();
 				try

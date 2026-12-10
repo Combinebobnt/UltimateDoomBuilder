@@ -266,6 +266,7 @@
     <Compile Include="General\AutoSaver.cs" />
     <Compile Include="General\CrashHandler.cs" />
     <Compile Include="General\GuardedTimer.cs" />
+    <Compile Include="General\PointerStallWatchdog.cs" />
     <Compile Include="General\Hasher.cs" />
     <Compile Include="General\MultiDictionary.cs" />
     <Compile Include="General\SortedMerge.cs" />

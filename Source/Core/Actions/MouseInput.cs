@@ -81,6 +81,12 @@ namespace CodeImp.DoomBuilder.Actions
 
 		#region ================== Methods
 
+		// The next Process() sets a new baseline, so pointer motion before it is not mouse look
+		public void Rebaseline()
+		{
+			firstProcess = true;
+		}
+
 		#endregion
 
 		#region ================== Processing
