@@ -428,13 +428,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			VisualPickResult target = mode.PickResult;
 			object picked = target.picked;
 			if(picked == null) return false;
+			Vector3D hit = mode.PickHit;
 
 			VisualFloor floor = picked as VisualFloor;
 			if(floor != null)
 			{
 				if(floor.ExtraFloor != null) return false;
-				centre = target.hitpos;
-				z = target.hitpos.z;
+				centre = hit;
+				z = hit.z;
 				return centre.IsFinite();
 			}
 
@@ -442,9 +443,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(ceilgeo != null)
 			{
 				if(ceilgeo.ExtraFloor != null) return false;
-				centre = target.hitpos;
+				centre = hit;
 				ceil = true;
-				z = target.hitpos.z;
+				z = hit.z;
 				return centre.IsFinite();
 			}
 

@@ -69,6 +69,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		// Object picking
 		private VisualPickResult target;
+		private Vector3D targethit;
 		private long lastpicktime;
 		private bool locktarget;
 		private bool useSelectionFromClassicMode;//mxd
@@ -181,6 +182,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public Type PaintSelectType { get { return paintselecttype; } set { paintselecttype = value; } } // biwa
 		public IVisualPickable Highlighted { get { return highlighted; } } // biwa
 		internal VisualPickResult PickResult { get { return target; } }
+		internal Vector3D PickHit { get { return targethit; } } // where the pick ray meets the target
 		internal bool SculptToolActive { get { return activetool is VisualSculptSession; } }
 		internal IVisualToolSession ActiveTool { get { return activetool; } }
 		public Group3D SelectedGroup3D { get; internal set; }
@@ -575,8 +577,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				}
 			}
 
-			// Apply new target
+			// Apply new target. The pick's own hitpos scales the ray end, not the ray, so the hit is recomputed here
 			target = newtarget;
+			targethit = start + delta * newtarget.u_ray;
 
 			// Get the smart pivot handle for the targeted slope handle, so that it can be drawn. We have to do it after the current
 			// target is set because otherwise it might get wrong results if the old target was a floor/ceiling

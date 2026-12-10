@@ -193,5 +193,23 @@
 	<p>
 		View &gt; Visual grid (Visual mode) draws the map grid on floors and ceilings: <b>Off</b>, <b>Aimed surface</b> (the floor or ceiling under the crosshair plus the selected ones) or <b>All floors and ceilings</b>. It is the grid that snapping uses, with its size, rotation and origin from Grid Setup, projected straight down onto each surface, so it follows slopes and 3D floors. Lines every 64 units are drawn brighter when the grid is finer than 64, and lines fade out where the cells get too small on screen. The Cycle Visual mode grid action steps through the three modes and has no default key.
 	</p>
+	<h2>Sculpting terrain</h2>
+	<p>
+		Visual &gt; Sculpt Terrain &gt; Sculpt Terrain turns on a brush that shapes terrain made of triangular (3-sided) sectors by moving their corner heights. Only triangular sectors are shaped: the game ignores vertex heights on other sectors. A ring drawn on the floor or ceiling under the crosshair shows the brush; with the cursor unlocked (<b>Z</b>) the brush follows the mouse pointer instead.
+	</p>
+	<p>
+		Hold <b>LMB</b> to apply the current mode for as long as the button is held; the longer you hold, the further the terrain moves. <b>RMB</b> applies the opposite mode (Raise and Lower swap; Smooth and Flatten have no opposite). A stroke shapes the floor or the ceiling, whichever it starts on. While the brush is on, LMB does not select and RMB does not open the edit dialog. Holding Shift ends a right-button stroke, so stroke with the right button without Shift. Escape, Sculpt Terrain again or leaving Visual mode turns the brush off.
+	</p>
+	<ul>
+		<li><b>Raise</b> and <b>Lower</b> move the corners up or down.</li>
+		<li><b>Smooth</b> moves each corner toward the average height of the corners it is joined to.</li>
+		<li><b>Flatten</b> moves the corners toward the height where the stroke started.</li>
+	</ul>
+	<p>
+		Picking a mode in the submenu also turns the brush on. Larger Brush and Smaller Brush multiply or divide the radius by 1.25. Brush Settings... sets the mode, the radius (8 to 4096 map units), the speed (1 to 1024 units per second at the brush centre), the falloff (Smooth, Linear or Constant: how the effect fades toward the ring) and <i>Keep edges fixed</i>, on by default, which leaves the corners on the terrain's outer edge where they are so no step opens against the room next to it. These settings are remembered.
+	</p>
+	<p>
+		Heights are whole map units. In UDMF maps the brush writes the vertex floor and ceiling heights (a vertex height thing standing on the same vertex is moved to match). In Hexen-format maps it moves the vertex height things (Vertex slope floor and Vertex slope ceiling) on each corner, adding one where a corner has none. Doom-format maps have neither, so the brush stays off there. A floor corner never rises above its ceiling corner, and a ceiling corner never drops below its floor corner. Each stroke is one undo step, and undo leaves the brush on.
+	</p>
 	</div>
 </body>
