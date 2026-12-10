@@ -106,7 +106,15 @@ namespace CodeImp.DoomBuilder.Data
 	// open map's record of the same kind and geometry. Records stay: undo can bring the names back.
 	internal static class LightBakeRestore
 	{
+		// Bake swaps are not texture edits, so the interaction log skips them
 		internal static LightBakeRestoreResult Restore(MapSet map, GeneratedManifest manifest, GeneratedUser user, string skyflat, LightBakeScope scope)
+		{
+			InteractionLog.BeginSuppressTex();
+			try { return RestoreCore(map, manifest, user, skyflat, scope); }
+			finally { InteractionLog.EndSuppressTex(); }
+		}
+
+		private static LightBakeRestoreResult RestoreCore(MapSet map, GeneratedManifest manifest, GeneratedUser user, string skyflat, LightBakeScope scope)
 		{
 			LightBakeRestoreResult result = new LightBakeRestoreResult();
 			foreach(Sector s in map.Sectors)
@@ -351,6 +359,14 @@ namespace CodeImp.DoomBuilder.Data
 		// Applies a prepared write to map inside the caller's undo step: in-scope light-baked surfaces go back to
 		// their base first (those whose group was refused keep their old bake), then the edits take effect.
 		internal static LightBakeRestoreResult Apply(LightBakeWrite write, MapSet map, GeneratedManifest manifest, GeneratedUser user,
+			string skyflat, LightBakeScope scope)
+		{
+			InteractionLog.BeginSuppressTex();
+			try { return ApplyCore(write, map, manifest, user, skyflat, scope); }
+			finally { InteractionLog.EndSuppressTex(); }
+		}
+
+		private static LightBakeRestoreResult ApplyCore(LightBakeWrite write, MapSet map, GeneratedManifest manifest, GeneratedUser user,
 			string skyflat, LightBakeScope scope)
 		{
 			LightBakeScope restore = new LightBakeScope

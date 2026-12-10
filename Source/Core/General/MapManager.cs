@@ -4381,16 +4381,21 @@ namespace CodeImp.DoomBuilder
 			// Let the plugins know
 			General.Plugins.MapReconfigure();
 
-			if(conversion != null)
+			InteractionLog.BeginSuppressTex();
+			try
 			{
-				General.WriteLogLine("Converting map from " + conversion.Source.Format + " to " + conversion.Target.Format + ": " + conversion.Report.Summary());
-				conversion.Apply(map, config);
-				conversion.LogReport(map);
+				if(conversion != null)
+				{
+					General.WriteLogLine("Converting map from " + conversion.Source.Format + " to " + conversion.Target.Format + ": " + conversion.Report.Summary());
+					conversion.Apply(map, config);
+					conversion.LogReport(map);
+				}
+				else
+				{
+					LegacyTranslateAfterSwitch(oldiotype);
+				}
 			}
-			else
-			{
-				LegacyTranslateAfterSwitch(oldiotype);
-			}
+			finally { InteractionLog.EndSuppressTex(); }
 
 			map.UpdateCustomLinedefColors();
 

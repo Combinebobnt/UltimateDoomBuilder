@@ -40,12 +40,16 @@ namespace CodeImp.DoomBuilder.Controls
 		private ImageData image; //mxd
 		private string previousimagename; //mxd
 		protected bool multipletextures; //mxd
-		
+		private string changeroute;
+
 		#endregion
 
 		#region ================== Properties
-		
+
 		public string TextureName { get { return name.Text; } set { name.Text = value; } }
+
+		// How the user last changed the name (typed, browsed or other), for the interaction log
+		internal string ChangeRoute { get { return changeroute; } }
 
 		[Browsable(false)]
 		public bool MultipleTextures { get { return multipletextures; } set { multipletextures = value; } }
@@ -59,7 +63,10 @@ namespace CodeImp.DoomBuilder.Controls
 		{
 			// Initialize
 			InitializeComponent();
+			name.KeyPress += delegate { changeroute = "typed"; };
 		}
+
+		internal void ResetChangeRoute() { changeroute = null; }
 		
 		// Setup
 		public virtual void Initialize()
@@ -99,10 +106,11 @@ namespace CodeImp.DoomBuilder.Controls
 			imagebox.BackColor = SystemColors.Highlight;
 			switch(button)
 			{
-				case MouseButtons.Right: name.Text = "-"; break;
+				case MouseButtons.Right: changeroute = "other"; name.Text = "-"; break;
 				case MouseButtons.Left:
 					// We need to change CharacterCasing before applying the text, so let's hack around a bit...
 					string newname = BrowseImage(name.Text);
+					if(newname != name.Text) changeroute = "browsed";
 					name.CharacterCasing = (IsLongTextureName(newname) ? CharacterCasing.Normal : CharacterCasing.Upper);
 					name.Text = newname;
 					break;
@@ -159,6 +167,7 @@ namespace CodeImp.DoomBuilder.Controls
 		private void togglefullname_Click(object sender, EventArgs e)
 		{
 			// Toggle between short and full name
+			changeroute = "other";
 			if(string.Compare(name.Text, image.ShortName, StringComparison.OrdinalIgnoreCase) == 0)
 			{
 				name.CharacterCasing = CharacterCasing.Normal;

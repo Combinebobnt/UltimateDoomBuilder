@@ -2399,9 +2399,14 @@ namespace CodeImp.DoomBuilder.Map
 				// Linedefs cache needs to be up to date...
 				Update(true, false);
 				
-				// Fix stuff...
-				CorrectSectorReferences(changedlines, true);
-				CorrectOuterSides(new HashSet<Linedef>(changedlines));
+				// Fix stuff... (the default textures this gives are not texture edits)
+				InteractionLog.BeginSuppressTex();
+				try
+				{
+					CorrectSectorReferences(changedlines, true);
+					CorrectOuterSides(new HashSet<Linedef>(changedlines));
+				}
+				finally { InteractionLog.EndSuppressTex(); }
 
 				// Mark only fully selected sectors
 				ClearMarkedSectors(false);

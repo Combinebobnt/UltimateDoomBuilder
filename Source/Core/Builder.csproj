@@ -1252,6 +1252,9 @@
     <Compile Include="General\FrameTiming.cs" />
     <Compile Include="General\InteractionLog.cs" />
     <Compile Include="General\InteractionActionTracker.cs" />
+    <Compile Include="General\InteractionTexBatch.cs" />
+    <Compile Include="General\InteractionTrace.cs" />
+    <Compile Include="General\DialogSnapshot.cs" />
     <Compile Include="General\StageTimer.cs" />
     <Compile Include="Data\SpriteNameIndex.cs" />
     <Compile Include="General\MD5Hash.cs" />

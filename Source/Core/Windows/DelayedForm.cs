@@ -361,7 +361,7 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			if(UITiming.Enabled) UITiming.Mark(this, "shown");
 			base.OnShown(e);
-			if(ilogstate != null) InteractionLog.DialogShown(ilogstate, this, false);
+			if(InteractionLog.Enabled) ilogstate = InteractionLog.DialogShown(ilogstate, this, false);
 			if(UITiming.Enabled && UITimingState != null && !UITimingState.Complete)
 			{
 				try
@@ -411,12 +411,9 @@ namespace CodeImp.DoomBuilder.Windows
 				StopUITimingIdle();
 				if(UITimingState != null) UITiming.Mark(this, "closed-before-usable");
 			}
-			if(ilogstate != null)
-			{
-				// Forms that hide instead of closing log each hide and re-show
-				if(Visible) InteractionLog.DialogShown(ilogstate, this, true);
-				else InteractionLog.DialogHidden(ilogstate, this);
-			}
+			// Forms that hide instead of closing log each hide and re-show
+			if(Visible) { if(InteractionLog.Enabled) ilogstate = InteractionLog.DialogShown(ilogstate, this, true); }
+			else if(ilogstate != null) InteractionLog.DialogHidden(ilogstate, this);
 			base.OnVisibleChanged(e);
 		}
 

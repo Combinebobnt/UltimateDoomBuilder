@@ -887,6 +887,7 @@ namespace CodeImp.DoomBuilder.Map
 		// This sets texture
 		public void SetFloorTexture(string name)
 		{
+			if(InteractionLog.Enabled) InteractionLog.TextureChanged(this, map, InteractionTexBatch.FLOOR, floortexname, name);
 			BeforePropsChange();
 			
 			if(string.IsNullOrEmpty(name)) name = "-"; //mxd
@@ -899,6 +900,7 @@ namespace CodeImp.DoomBuilder.Map
 		// This sets texture
 		public void SetCeilTexture(string name)
 		{
+			if(InteractionLog.Enabled) InteractionLog.TextureChanged(this, map, InteractionTexBatch.CEIL, ceiltexname, name);
 			BeforePropsChange();
 			
 			if(string.IsNullOrEmpty(name)) name = "-"; //mxd

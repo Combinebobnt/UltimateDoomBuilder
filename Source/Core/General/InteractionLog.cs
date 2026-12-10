@@ -9,15 +9,17 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
+using CodeImp.DoomBuilder.Editing;
+using CodeImp.DoomBuilder.Map;
 using CodeImp.DoomBuilder.Windows;
 
 #endregion
 
 namespace CodeImp.DoomBuilder
 {
-	// Opt-in log of user interactions with their timings (UDB_INTERACTION_LOG=1 or the
-	// "interactionlog" setting), one tab-separated line per event. It never records map
-	// content beyond counts, and a logging failure only disables the log.
+	// Opt-in log of user interactions with their timings (UDB_INTERACTION_LOG=1, the
+	// "interactionlog" setting or Tools > Perf Trace), one tab-separated line per event. It never
+	// records map content beyond counts and classes, and a logging failure only disables the log.
 	internal static class InteractionLog
 	{
 		#region ================== Constants
@@ -57,6 +59,14 @@ namespace CodeImp.DoomBuilder
 		private static int dialogcounter;
 		private static int markcounter;
 		private static bool withdrawing;
+		private static int generation;
+		private static int visibledialogs;
+		private static string glinfo;
+		private static readonly InteractionTexBatch texbatch = new InteractionTexBatch();
+		private static int suppresstex;
+
+		// The map whose texture changes count; tests point it at their own MapSet
+		internal static Func<MapSet> LiveMap = () => General.Map != null ? General.Map.Map : null;
 
 		#endregion
 
@@ -85,20 +95,64 @@ namespace CodeImp.DoomBuilder
 		internal static void Start(bool setting)
 		{
 			if(!IsRequested(setting)) return;
+			StartAt(Path.Combine(General.SettingsPath, FILE_NAME), false);
+		}
+
+		// Separate from Start so tests can point the log at a scratch file; late is a start after startup
+		internal static bool StartAt(string path, bool late)
+		{
 			try
 			{
-				if(!Open(Path.Combine(General.SettingsPath, FILE_NAME))) return;
+				if(!Open(path)) return false;
 				Rectangle screen = Screen.PrimaryScreen != null ? Screen.PrimaryScreen.Bounds : Rectangle.Empty;
-				Write("session", "fmt", FORMAT.ToString(CultureInfo.InvariantCulture),
+				List<string> f = new List<string> { "fmt", FORMAT.ToString(CultureInfo.InvariantCulture),
 					"wall", DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss.fffzzz", CultureInfo.InvariantCulture),
 					"udb", General.VersionLabel + " " + General.CommitHash,
 					"mono", MonoVersion(), "screen", screen.Width + "x" + screen.Height,
-					"pid", Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture));
+					"pid", Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture) };
+				if(late) { f.Add("late"); f.Add("1"); }
+				Write("session", f.ToArray());
+				return enabled;
 			}
-			catch(Exception) { Disable(); }
+			catch(Exception)
+			{
+				Disable();
+				return false;
+			}
 		}
 
-		// Separate from Start so tests can point the log at a scratch file
+		// The Perf Trace menu toggle; persist keeps the choice for the next launch
+		internal static void SetEnabled(bool on, bool persist)
+		{
+			if(on && !enabled)
+			{
+				if(StartAt(Path.Combine(General.SettingsPath, FILE_NAME), true))
+				{
+					StartHeartbeat();
+					if(glinfo != null) Write("gl", GLFields(glinfo));
+				}
+			}
+			else if(!on)
+			{
+				Stop();
+			}
+			if(!persist) return;
+			try
+			{
+				General.Settings.WriteSetting(SETTING, enabled);
+				General.FlushSettings();
+			}
+			catch(Exception) { }
+		}
+
+		// The render device's info, kept so a late start can still write its gl line
+		internal static void NoteGLInfo(string info)
+		{
+			glinfo = info;
+			if(enabled) Write("gl", GLFields(info));
+		}
+
+		// Also the test entry point: everything a stop leaves behind is reset here
 		internal static bool Open(string path)
 		{
 			lock(writelock)
@@ -112,6 +166,11 @@ namespace CodeImp.DoomBuilder
 					if(writer.BaseStream.Length >= MaxBytes) RotateLocked();
 					linessincecheck = 0;
 					tracker = new InteractionActionTracker(() => Now, Write);
+					resourcesstart = -1;
+					withdrawing = false;
+					visibledialogs = 0;
+					texbatch.Reset();
+					generation++;
 					enabled = true;
 					return true;
 				}
@@ -202,14 +261,43 @@ namespace CodeImp.DoomBuilder
 				if(writer == null) return;
 				try
 				{
-					writer.WriteLine(FormatLine(t, ev, fields));
-					if(++linessincecheck >= ROTATE_CHECK_LINES)
+					if(!texbatch.IsEmpty && FlushesTex(ev))
 					{
-						linessincecheck = 0;
-						if(writer.BaseStream.Length >= MaxBytes) RotateLocked();
+						double at = texbatch.FirstAt;
+						string[] tex = texbatch.Take(ev == "withdraw");
+						if(tex != null) WriteLineLocked(FormatLine(at, "tex", tex));
 					}
+					if(ev == "mapnew" || ev == "mapload" || ev == "mapswitch") texbatch.DropHeld();
+					WriteLineLocked(FormatLine(t, ev, fields));
 				}
 				catch(Exception) { DisableLocked(); }
+			}
+		}
+
+		private static void WriteLineLocked(string line)
+		{
+			writer.WriteLine(line);
+			if(++linessincecheck >= ROTATE_CHECK_LINES)
+			{
+				linessincecheck = 0;
+				if(writer.BaseStream.Length >= MaxBytes) RotateLocked();
+			}
+		}
+
+		// The edit boundaries a pending tex batch is written before; nested dialogs and actions keep it open
+		private static bool FlushesTex(string ev)
+		{
+			switch(ev)
+			{
+				case "undo-create": case "undo": case "redo": case "withdraw": case "mode":
+				case "mapnew": case "mapload": case "mapswitch": case "mapsave": case "end":
+					return true;
+				case "dialog-close":
+					return visibledialogs == 0;
+				case "action-end":
+					return visibledialogs == 0 && (tracker == null || tracker.Depth == 0);
+				default:
+					return false;
 			}
 		}
 
@@ -355,8 +443,29 @@ namespace CodeImp.DoomBuilder
 		{
 			if(!enabled) return;
 			Actions.Action current = General.Actions != null ? General.Actions.Current : null;
-			Write("undo-create", "desc", ReduceDescription(description), "action", current != null ? current.Name : "-",
-				"group", grouped ? "1" : "0");
+			List<string> f = new List<string> { "desc", ReduceDescription(description), "action", current != null ? current.Name : "-",
+				"group", grouped ? "1" : "0" };
+			string sel = ClassicSelection();
+			if(sel != null) { f.Add("sel"); f.Add(sel); }
+			Write("undo-create", f.ToArray());
+		}
+
+		// Visual mode keeps the stale classic selection in these counts, so only classic modes report it
+		private static string ClassicSelection()
+		{
+			try
+			{
+				if(General.Editing == null || !(General.Editing.Mode is ClassicMode) || General.Map == null || General.Map.Map == null) return null;
+				MapSet m = General.Map.Map;
+				return SelectionField(m.SelectedVerticessCount, m.SelectedLinedefsCount, m.SelectedSectorsCount, m.SelectedThingsCount);
+			}
+			catch(Exception) { return null; }
+		}
+
+		internal static string SelectionField(int v, int l, int s, int t)
+		{
+			if(v == 0 && l == 0 && s == 0 && t == 0) return null;
+			return "v" + Num(v) + ",l" + Num(l) + ",s" + Num(s) + ",t" + Num(t);
 		}
 
 		internal static void BeginWithdraw() { withdrawing = true; }
@@ -414,6 +523,55 @@ namespace CodeImp.DoomBuilder
 				MapEvent(ev, manager, start, ok, purpose);
 			}
 			return ok;
+		}
+
+		#endregion
+
+		#region ================== Textures
+
+		// Called by the map's texture setters before the change; only accumulates (any thread)
+		internal static void TextureChanged(MapElement owner, MapSet map, int part, string oldname, string newname)
+		{
+			if(!enabled) return;
+			try
+			{
+				if(map == null || map != LiveMap()) return;
+				string action = CurrentActionName();
+				lock(writelock)
+				{
+					if(!enabled || suppresstex > 0) return;
+					texbatch.Add(owner, part, oldname, newname, Now, action);
+				}
+			}
+			catch(Exception) { }
+		}
+
+		// Texture changes the editor makes on its own (conversion, bake, drawing defaults) are not edits
+		internal static void BeginSuppressTex()
+		{
+			lock(writelock) suppresstex++;
+		}
+
+		internal static void EndSuppressTex()
+		{
+			lock(writelock) if(suppresstex > 0) suppresstex--;
+		}
+
+		internal static void TextureCopied(MapElement owner, int part)
+		{
+			if(!enabled || owner == null) return;
+			lock(writelock) texbatch.NoteCopy(owner, part);
+			Write("texcopy", "kind", owner is Sector ? "flat" : "wall", "part", InteractionTexBatch.PartNames[part]);
+		}
+
+		private static string CurrentActionName()
+		{
+			try
+			{
+				Actions.Action current = General.Actions != null ? General.Actions.Current : null;
+				return current != null ? current.Name : "-";
+			}
+			catch(Exception) { return "-"; }
 		}
 
 		#endregion
@@ -494,38 +652,74 @@ namespace CodeImp.DoomBuilder
 			internal double ShownAt = -1;
 			internal bool Visible;
 			internal bool EverShown;
+			internal int Generation;
+			internal bool Late; // made after its form was built, so no open_ms
+			internal DialogSnapshot Snapshot;
+			internal double SnapMs;
 		}
 
 		internal static DialogState DialogCreated(Form form)
 		{
 			if(!enabled) return null;
-			return new DialogState { Id = ++dialogcounter, Form = form.GetType().Name, Created = Now };
+			return NewDialogState(form, false);
 		}
 
-		internal static void DialogShown(DialogState s, Form form, bool reshow)
+		private static DialogState NewDialogState(Form form, bool late)
 		{
-			if(!enabled || s == null || s.Visible) return;
-			if(reshow && !s.EverShown) return;
+			return new DialogState { Id = ++dialogcounter, Form = form.GetType().Name, Created = Now, Generation = generation, Late = late, EverShown = late };
+		}
+
+		// Returns the state the form keeps: a new one when it had none or one from an earlier log session
+		internal static DialogState DialogShown(DialogState s, Form form, bool reshow)
+		{
+			if(!enabled || form is MainForm) return s;
+			if(s == null || s.Generation != generation) s = NewDialogState(form, true);
+			if(s.Visible) return s;
+			if(reshow && !s.EverShown) return s;
 			double now = Now;
 			s.Visible = true;
 			s.ShownAt = now;
 			List<string> f = new List<string> { "form", s.Form, "id", Num(s.Id), "modal", form.Modal ? "1" : "0" };
-			if(reshow) { f.Add("reshow"); f.Add("1"); }
+			if(s.Late) { f.Add("late"); f.Add("1"); s.Late = false; }
+			else if(reshow) { f.Add("reshow"); f.Add("1"); }
 			else { f.Add("open_ms"); f.Add(Ms(now - s.Created)); }
 			s.EverShown = true;
+			s.Snapshot = null;
+			double snapstart = Now;
+			try { s.Snapshot = DialogSnapshot.Take(form); }
+			catch(Exception) { }
+			s.SnapMs = Now - snapstart;
+			lock(writelock) visibledialogs++;
 			Write("dialog-open", f.ToArray());
+			return s;
 		}
 
-		internal static void DialogHidden(DialogState s, DelayedForm form)
+		internal static void DialogHidden(DialogState s, Form form)
 		{
-			if(!enabled || s == null || !s.Visible) return;
+			if(!enabled || s == null || !s.Visible || s.Generation != generation) return;
 			s.Visible = false;
 			string extra = null;
-			try { extra = form.InteractionLogExtra; }
+			try { if(form is DelayedForm) extra = ((DelayedForm)form).InteractionLogExtra; }
 			catch(Exception) { }
 			List<string> f = new List<string> { "form", s.Form, "id", Num(s.Id), "dwell_ms", Ms(Now - s.ShownAt),
 				"result", form.DialogResult.ToString() };
 			if(!string.IsNullOrEmpty(extra)) { f.Add("extra"); f.Add(extra); }
+			if(s.Snapshot != null)
+			{
+				try
+				{
+					double start = Now;
+					List<string> changed = s.Snapshot.Changed();
+					f.Add("nchanged"); f.Add(Num(changed.Count));
+					if(changed.Count > 0) { f.Add("changed"); f.Add(DialogSnapshot.Join(changed)); }
+					if(s.Snapshot.Clicked.Count > 0) { f.Add("clicked"); f.Add(DialogSnapshot.Join(s.Snapshot.Clicked)); }
+					if(s.Snapshot.Truncated) { f.Add("snap_capped"); f.Add("1"); }
+					f.Add("snap_ms"); f.Add(Ms(s.SnapMs + Now - start));
+				}
+				catch(Exception) { }
+				s.Snapshot = null;
+			}
+			lock(writelock) if(visibledialogs > 0) visibledialogs--;
 			Write("dialog-close", f.ToArray());
 		}
 

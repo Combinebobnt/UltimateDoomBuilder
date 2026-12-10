@@ -1291,6 +1291,14 @@ namespace CodeImp.DoomBuilder
 		[BeginAction("interactionlogmark")]
 		internal static void InteractionLogMark() { InteractionLog.Mark(); }
 
+		[BeginAction("interactionlogtoggle")]
+		internal static void InteractionLogToggle()
+		{
+			InteractionLog.SetEnabled(!InteractionLog.Enabled, true);
+			if(InteractionLog.Enabled) Interface.DisplayStatus(StatusType.Info, "Perf trace on: " + Path.Combine(SettingsPath, InteractionLog.FILE_NAME));
+			else Interface.DisplayStatus(StatusType.Info, "Perf trace off");
+		}
+
 		// This creates a new map
 		[BeginAction("newmap")]
 		internal static void NewMap()

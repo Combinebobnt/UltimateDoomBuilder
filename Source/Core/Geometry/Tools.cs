@@ -499,6 +499,14 @@ namespace CodeImp.DoomBuilder.Geometry
 		// Return null when no new sector could be made.
 		public static Sector MakeSector(List<LinedefSide> alllines, List<Linedef> nearbylines, bool useOverrides)
 		{
+			// The textures a new sector and its sides get by default are not texture edits
+			InteractionLog.BeginSuppressTex();
+			try { return MakeSectorCore(alllines, nearbylines, useOverrides); }
+			finally { InteractionLog.EndSuppressTex(); }
+		}
+
+		private static Sector MakeSectorCore(List<LinedefSide> alllines, List<Linedef> nearbylines, bool useOverrides)
+		{
 			Sector sourcesector = null;
 			SidedefSettings sourceside = new SidedefSettings();
 			bool foundsidedefaults = false;
@@ -962,6 +970,13 @@ namespace CodeImp.DoomBuilder.Geometry
 		/// Returns false when the drawing failed.
 		/// </summary>
 		public static bool DrawLines(IList<DrawnVertex> points, bool useOverrides, bool autoAlignTextureOffsets)
+		{
+			InteractionLog.BeginSuppressTex();
+			try { return DrawLinesCore(points, useOverrides, autoAlignTextureOffsets); }
+			finally { InteractionLog.EndSuppressTex(); }
+		}
+
+		private static bool DrawLinesCore(IList<DrawnVertex> points, bool useOverrides, bool autoAlignTextureOffsets)
 		{
 			List<Vertex> newverts = new List<Vertex>();
 			List<Vertex> intersectverts = new List<Vertex>();

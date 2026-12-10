@@ -714,6 +714,7 @@ namespace CodeImp.DoomBuilder.Map
 		// This sets texture
 		public void SetTextureHigh(string name)
 		{
+			if(InteractionLog.Enabled) InteractionLog.TextureChanged(this, map, InteractionTexBatch.UPPER, texnamehigh, name);
 			BeforePropsChange();
 			
 			texnamehigh = string.IsNullOrEmpty(name) ? "-" : name; //mxd
@@ -724,6 +725,7 @@ namespace CodeImp.DoomBuilder.Map
 		// This sets texture
 		public void SetTextureMid(string name)
 		{
+			if(InteractionLog.Enabled) InteractionLog.TextureChanged(this, map, InteractionTexBatch.MID, texnamemid, name);
 			BeforePropsChange();
 			
 			texnamemid = string.IsNullOrEmpty(name) ? "-" : name; //mxd;
@@ -734,6 +736,7 @@ namespace CodeImp.DoomBuilder.Map
 		// This sets texture
 		public void SetTextureLow(string name)
 		{
+			if(InteractionLog.Enabled) InteractionLog.TextureChanged(this, map, InteractionTexBatch.LOWER, texnamelow, name);
 			BeforePropsChange();
 			
 			texnamelow = string.IsNullOrEmpty(name) ? "-" : name; //mxd;

@@ -979,6 +979,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			// When points have been drawn
 			if(points.Count > 0)
 			{
+				if(InteractionTrace.Enabled)
+					InteractionTrace.Write("draw", "mode", GetType().Name, "points", points.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+						"closed", points.Count > 2 && points[0].pos == points[points.Count - 1].pos ? "1" : "0");
+
 				// Make undo for the draw
 				General.Map.UndoRedo.CreateUndo("Line draw");
 				

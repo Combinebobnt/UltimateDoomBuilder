@@ -159,12 +159,10 @@ namespace CodeImp.DoomBuilder.Rendering
                 throw new RenderDeviceException(string.Format("Could not create render device: {0}", sb));
             }
 
-            if (InteractionLog.Enabled)
-            {
-                StringBuilder info = new StringBuilder(1024);
-                RenderDevice_GetInfo(Handle, info, info.Capacity);
-                InteractionLog.Write("gl", InteractionLog.GLFields(info.ToString()));
-            }
+            // Kept even with the log off, so turning it on later still records the device
+            StringBuilder info = new StringBuilder(1024);
+            RenderDevice_GetInfo(Handle, info, info.Capacity);
+            InteractionLog.NoteGLInfo(info.ToString());
         }
 
         public bool Disposed { get { return Handle == IntPtr.Zero; } }

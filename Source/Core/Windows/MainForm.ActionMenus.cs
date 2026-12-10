@@ -28,6 +28,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private ToolStripMenuItem itemenhancedrendering;
 		private ToolStripMenuItem itemcommandpalette;
 		private ToolStripMenuItem itemtestmapfromview;
+		private ToolStripMenuItem itemlogtoggle;
 		private ToolStripMenuItem itemlogmark;
 
 		// Enabled only while the current mode binds their action
@@ -71,12 +72,14 @@ namespace CodeImp.DoomBuilder.Windows
 
 			itemcommandpalette = ActionItem("Command &Palette...", "builder_opencommandpalette");
 			itemtestmapfromview = ActionItem("Test Map from Current &Position", "builder_testmapfromview");
+			itemlogtoggle = ActionItem("Perf Trace (Interaction Log)", "builder_interactionlogtoggle");
 			itemlogmark = ActionItem("Mark Interaction Log Moment", "builder_interactionlogmark");
 			ToolStripItemCollection tools = menutools.DropDownItems;
 			tools.Insert(0, itemcommandpalette);
 			tools.Insert(1, new ToolStripSeparator());
 			tools.Insert(tools.IndexOf(itemtestmap) + 1, itemtestmapfromview);
-			tools.Insert(tools.IndexOf(itemtestoptions) + 1, itemlogmark);
+			tools.Insert(tools.IndexOf(itemtestoptions) + 1, itemlogtoggle);
+			tools.Insert(tools.IndexOf(itemlogtoggle) + 1, itemlogmark);
 
 			modeboundactionitems = new[] { itemdeleteitem, itemdissolveitem, itemclearselection, itemsmartgridtransform,
 				itemzoomin, itemzoomout, itemtogglehighlight };
@@ -175,6 +178,7 @@ namespace CodeImp.DoomBuilder.Windows
 			itemcommandpalette.Enabled = maploaded;
 			itemtestmapfromview.Visible = maploaded;
 			itemtestmapfromview.Enabled = (mode is VisualMode);
+			itemlogtoggle.Checked = InteractionLog.Enabled;
 			itemlogmark.Visible = InteractionLog.Enabled;
 		}
 
