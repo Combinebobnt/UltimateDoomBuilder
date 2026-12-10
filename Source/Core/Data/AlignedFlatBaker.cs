@@ -295,10 +295,9 @@ namespace CodeImp.DoomBuilder.Data
 					if(source.MapRefusal != null) { error = source.MapRefusal; return false; }
 					var entry = manifest.Find(name);
 					lumps = entry.IsClassicWall ? source.BuildTables(manifest) : new List<GeneratedLump>();
-					using(var bitmap = model.CreatePreview(true)) lumps.Add(ClassicComposite.Bake(entry, model, bitmap, data.Palette));
+					lumps.Add(FlattenClassic(entry, model, false));
 				}
-				catch(Exception e) when(e is IOException || e is InvalidDataException || e is ArgumentException || e is InvalidOperationException
-					|| e is UnauthorizedAccessException || e is OverflowException)
+				catch(Exception e) when(IsFlattenError(e))
 				{
 					error = "Cannot flatten " + name + ": " + e.Message;
 				}
@@ -307,6 +306,34 @@ namespace CodeImp.DoomBuilder.Data
 			General.WriteLogLine("Wrote composite " + name + " to \"" + pack.Path + "\"");
 			LoadWrittenPack(pack);
 			return true;
+		}
+
+		// Save and Regenerate flatten through here; strict refuses a render that dropped any layer
+		private static GeneratedLump FlattenClassic(GeneratedEntry entry, ZDoom.CompositeTexture model, bool strict)
+		{
+			using(var bitmap = model.CreatePreview(true, strict)) return ClassicComposite.Bake(entry, model, bitmap, General.Map.Data.Palette);
+		}
+
+		private static bool IsFlattenError(Exception e)
+		{
+			return e is IOException || e is InvalidDataException || e is ArgumentException || e is InvalidOperationException
+				|| e is UnauthorizedAccessException || e is OverflowException;
+		}
+
+		// The stored definition's strict render hashed as Bake hashes it, or null with error
+		private static string ClassicRenderHash(GeneratedEntry entry, out string error)
+		{
+			error = null;
+			try
+			{
+				using(var bitmap = ZDoom.CompositeTexture.Parse(entry.Definition).CreatePreview(true, true))
+					return ClassicComposite.PixelHash(ToArgb(bitmap));
+			}
+			catch(Exception e) when(IsFlattenError(e))
+			{
+				error = e.Message;
+				return null;
+			}
 		}
 
 		// The Align Floor/Ceiling to Front/Back Side bake, requests[i] aligned to lines[i]. An entry is false when
@@ -417,56 +444,100 @@ namespace CodeImp.DoomBuilder.Data
 		}
 
 		// Each entry's state against the loaded sources, the open map and its undo history
+		// What every entry's own check shares, computed once per status pass; the light inputs only when asked for
+		private sealed class StatusContext
+		{
+			internal readonly GeneratedPack Pack;
+			internal readonly string PaletteHash;
+			internal readonly string TableStale;
+			private bool lightready;
+			private Dictionary<string, List<LightBakeShown>> shown;
+			private LightBakeBaseResolver resolve;
+			private string sources;
+			private Dictionary<string, string> patchowners;
+
+			internal StatusContext(GeneratedPack pack)
+			{
+				Pack = pack;
+				PaletteHash = GeneratedManifest.PaletteHash(General.Map.Data.Palette);
+				TableStale = ClassicStaleReason(pack, General.Map.Data.Containers);
+			}
+
+			private void PrepareLight()
+			{
+				if(lightready) return;
+				lightready = true;
+				List<string> lit = Pack.Manifest.Entries.Where(e => e.Light != null).Select(e => e.Name).ToList();
+				if(lit.Count == 0) return;
+				shown = LightBakeGeometry.Shown(General.Map.Map, lit, General.Map.Config.SkyFlatName, LightBakeMapRules.FromMap(General.Map));
+				resolve = LightBakeBases.FromData(General.Map.Data, General.Map.Config.MixTexturesFlats);
+				sources = LightBakeSourceHash.Compute(General.Map.Map, General.Map.EmissiveDigest);
+				patchowners = Pack.Manifest.Entries.Where(e => e.Light != null).ToDictionary(e => e.Light.Patch, e => e.Name, StringComparer.OrdinalIgnoreCase);
+			}
+
+			internal GeneratedEntryState LightStatus(GeneratedEntry entry, out string reason)
+			{
+				PrepareLight();
+				LightBakeBase found = resolve(entry.Light.Base, entry.Light.BaseKind == GeneratedEntryKind.Flat, out string refusal);
+				shown.TryGetValue(entry.Name, out List<LightBakeShown> surfaces);
+				return GeneratedTexturesBookkeeping.LightStaleness(entry, found, refusal, surfaces, OpenMapUser, sources, out reason);
+			}
+
+			internal string PatchOwner(string name)
+			{
+				PrepareLight();
+				return patchowners != null && patchowners.TryGetValue(name, out string owner) ? owner : null;
+			}
+		}
+
+		// One entry's own state, before MarkWaiting
+		private static GeneratedEntryState OwnStatus(GeneratedEntry entry, StatusContext context, out string reason)
+		{
+			if(entry.Light != null) return context.LightStatus(entry, out reason);
+			if(entry.Kind == GeneratedEntryKind.LightPatch)
+			{
+				string owner = context.PatchOwner(entry.Name);
+				reason = owner != null ? "light of " + owner : "not checked";
+				return GeneratedEntryState.NotChecked;
+			}
+			if(entry.IsClassicComposite)
+			{
+				if(GeneratedTexturesBookkeeping.LayersItself(entry)) { reason = "a layer is its own output"; return GeneratedEntryState.NotChecked; }
+				// Tables win; Regenerate rebuilds them and checks the image in the same pass
+				if(entry.IsClassicWall && context.TableStale != null) { reason = context.TableStale; return GeneratedEntryState.Stale; }
+				return ClassicImageStatus(entry, context, out reason);
+			}
+			if(entry.Kind != GeneratedEntryKind.Flat || entry.Recipe.SourceKind != GeneratedEntryKind.Flat)
+			{
+				reason = "not checked";
+				return GeneratedEntryState.NotChecked;
+			}
+			FlatSource source = LoadSource(entry.Recipe.SourceName, out string error);
+			GeneratedEntryState state = GeneratedTexturesBookkeeping.Staleness(entry, source == null ? null : source.Hash, source != null && source.Indices != null, context.PaletteHash, out reason);
+			if(source == null && error != null) reason = error;
+			return state;
+		}
+
+		private static GeneratedEntryState ClassicImageStatus(GeneratedEntry entry, StatusContext context, out string reason)
+		{
+			string hash = ClassicRenderHash(entry, out string error);
+			return GeneratedTexturesBookkeeping.CompositeStaleness(entry, hash, error, context.PaletteHash, out reason);
+		}
+
 		internal static List<GeneratedEntryStatus> Statuses(GeneratedPack pack)
 		{
 			List<GeneratedEntryStatus> result = new List<GeneratedEntryStatus>();
 			HashSet<string> used = GeneratedTexturesBookkeeping.UsedNames(General.Map.Map);
 			List<string> names = pack.Manifest.Entries.Select(e => e.Name).ToList();
 			HashSet<string> history = General.Map.UndoRedo.NamesInHistory(names);
-			string palettehash = GeneratedManifest.PaletteHash(General.Map.Data.Palette);
-			string tableStale = ClassicStaleReason(pack, General.Map.Data.Containers);
-			List<string> lit = pack.Manifest.Entries.Where(e => e.Light != null).Select(e => e.Name).ToList();
-			Dictionary<string, List<LightBakeShown>> shown = lit.Count > 0
-				? LightBakeGeometry.Shown(General.Map.Map, lit, General.Map.Config.SkyFlatName, LightBakeMapRules.FromMap(General.Map)) : null;
-			LightBakeBaseResolver resolve = lit.Count > 0 ? LightBakeBases.FromData(General.Map.Data, General.Map.Config.MixTexturesFlats) : null;
-			string sources = lit.Count > 0 ? LightBakeSourceHash.Compute(General.Map.Map, General.Map.EmissiveDigest) : null;
-			Dictionary<string, string> patchowners = pack.Manifest.Entries.Where(e => e.Light != null)
-				.ToDictionary(e => e.Light.Patch, e => e.Name, StringComparer.OrdinalIgnoreCase);
+			StatusContext context = new StatusContext(pack);
 			foreach(GeneratedEntry entry in pack.Manifest.Entries.OrderBy(e => e.Name, StringComparer.Ordinal))
 			{
 				GeneratedEntryStatus status = new GeneratedEntryStatus { Entry = entry, UsedByOpenMap = used.Contains(entry.Name), InHistory = history.Contains(entry.Name) };
-				if(entry.Light != null)
-				{
-					string refusal;
-					LightBakeBase found = resolve(entry.Light.Base, entry.Light.BaseKind == GeneratedEntryKind.Flat, out refusal);
-					List<LightBakeShown> surfaces;
-					shown.TryGetValue(entry.Name, out surfaces);
-					status.State = GeneratedTexturesBookkeeping.LightStaleness(entry, found, refusal, surfaces, OpenMapUser, sources, out status.Reason);
-				}
-				else if(entry.Kind == GeneratedEntryKind.LightPatch)
-				{
-					status.State = GeneratedEntryState.NotChecked;
-					status.Reason = patchowners.TryGetValue(entry.Name, out string owner) ? "light of " + owner : "not checked";
-				}
-				else if(entry.IsClassicWall && tableStale != null)
-				{
-					status.State = GeneratedEntryState.Stale;
-					status.Reason = tableStale;
-				}
-				else if(entry.Kind != GeneratedEntryKind.Flat || entry.Recipe.SourceKind != GeneratedEntryKind.Flat)
-				{
-					status.State = GeneratedEntryState.NotChecked;
-					status.Reason = entry.IsClassicWall ? "texture tables current" : "not checked";
-				}
-				else
-				{
-					string error;
-					FlatSource source = LoadSource(entry.Recipe.SourceName, out error);
-					status.State = GeneratedTexturesBookkeeping.Staleness(entry, source == null ? null : source.Hash, source != null && source.Indices != null, palettehash, out status.Reason);
-					if(source == null && error != null) status.Reason = error;
-				}
+				status.State = OwnStatus(entry, context, out status.Reason);
 				result.Add(status);
 			}
+			GeneratedTexturesBookkeeping.MarkWaiting(result, GeneratedTexturesBookkeeping.Dependents(pack.Manifest));
 			GeneratedTexturesBookkeeping.MarkDependencies(result);
 			return result;
 		}
@@ -486,36 +557,82 @@ namespace CodeImp.DoomBuilder.Data
 			return true;
 		}
 
-		// Rebakes named flats and rebuilds stale classic texture tables. A refusal fails the whole write.
+		// Rebakes the named entries and the in-pack entries built from them, in passes: each pass rebakes what is
+		// stale on its own against the reloaded pack, so a dependent follows its source. A pass writes all or nothing.
 		internal static bool Regenerate(GeneratedPack pack, ICollection<string> names, out string error)
 		{
 			if(!pack.IsWritable) { error = pack.ReadOnlyReason; return false; }
+			string path = pack.Path;
+			HashSet<string> scope = GeneratedTexturesBookkeeping.WithDependents(names, GeneratedTexturesBookkeeping.Dependents(pack.Manifest));
+			List<string> rebaked = new List<string>();
+			for(int pass = 1; ; pass++)
+			{
+				if(pass > 1)
+				{
+					pack = OpenForRead(path);
+					if(pack == null) { error = "The generated texture pack is gone."; break; }
+				}
+				// The last pass only checks, so a layer cycle that never settles ends here
+				List<string> stale;
+				if(!RegeneratePass(pack, scope, pass <= scope.Count + 1, rebaked, out stale, out error)) break;
+				if(stale.Count == 0) break;
+				if(pass > scope.Count + 1) { error = string.Join(", ", stale) + (stale.Count == 1 ? " is" : " are") + " still stale after " + (pass - 1) + " passes."; break; }
+			}
+			if(rebaked.Count > 0) General.WriteLogLine("Regenerated " + rebaked.Count + " generated texture(s) in \"" + path + "\"");
+			if(error != null && rebaked.Count > 0) error = "Regenerated " + string.Join(", ", rebaked) + ". " + error;
+			return error == null;
+		}
+
+		// stale: the scope's own-stale entries. When write, rebakes them, writes once and reloads.
+		private static bool RegeneratePass(GeneratedPack pack, ICollection<string> scope, bool write, List<string> rebaked, out List<string> stale, out string error)
+		{
+			error = null;
+			stale = new List<string>();
+			StatusContext context = new StatusContext(pack);
 			GeneratedManifest manifest = GeneratedManifest.Parse(pack.Manifest.ToText());
-			string palettehash = GeneratedManifest.PaletteHash(General.Map.Data.Palette);
+			foreach(GeneratedEntry entry in manifest.Entries.Where(e => scope.Contains(e.Name)).OrderBy(e => e.Name, StringComparer.Ordinal))
+				if(OwnStatus(entry, context, out _) == GeneratedEntryState.Stale) stale.Add(entry.Name);
+			if(stale.Count == 0 || !write) return true;
+
 			List<GeneratedLump> lumps = new List<GeneratedLump>();
-			if(names.Any(n => manifest.Find(n)?.IsClassicWall == true) && !RebuildClassicTables(pack, manifest, lumps, out error)) return false;
-			foreach(string name in names)
+			List<string> done = new List<string>();
+			if(context.TableStale != null && stale.Any(n => manifest.Find(n).IsClassicWall) && !RebuildClassicTables(pack, manifest, lumps, out error)) return false;
+			foreach(string name in stale)
 			{
 				GeneratedEntry entry = manifest.Find(name);
-				if(entry == null || entry.Kind != GeneratedEntryKind.Flat) continue;
-				FlatSource source = LoadSource(entry.Recipe.SourceName, out error);
-				if(source == null) { error = name + ": " + error; return false; }
-				BakedFlat baked = Bake(source, new FlatTransform(entry.Recipe.Orientation, entry.Recipe.OffsetX, entry.Recipe.OffsetY), entry.Recipe.Format, out error);
-				if(baked == null) { error = name + ": " + error; return false; }
-				if(!baked.Recipe.Equals(entry.Recipe))
+				if(entry.IsClassicComposite)
 				{
-					GeneratedEntry other = manifest.FindByRecipe(baked.Recipe);
-					if(other != null) { error = name + ": its source changed size, and the result would equal " + other.Name + "."; return false; }
-					entry.Recipe = baked.Recipe;
+					// A wall stale for its tables alone keeps its image; a missing layer shows up on the next check
+					if(entry.IsClassicWall && context.TableStale != null && ClassicImageStatus(entry, context, out _) != GeneratedEntryState.Stale)
+					{
+						done.Add(name);
+						continue;
+					}
+					try { lumps.Add(FlattenClassic(entry, ZDoom.CompositeTexture.Parse(entry.Definition), true)); }
+					catch(Exception e) when(IsFlattenError(e)) { error = name + ": " + e.Message; return false; }
 				}
-				entry.SourceHash = baked.SourceHash;
-				entry.PaletteHash = palettehash;
-				lumps.Add(new GeneratedLump(entry.Name, GeneratedNamespace.Flats, baked.Lump));
+				else if(entry.Kind == GeneratedEntryKind.Flat)
+				{
+					FlatSource source = LoadSource(entry.Recipe.SourceName, out error);
+					if(source == null) { error = name + ": " + error; return false; }
+					BakedFlat baked = Bake(source, new FlatTransform(entry.Recipe.Orientation, entry.Recipe.OffsetX, entry.Recipe.OffsetY), entry.Recipe.Format, out error);
+					if(baked == null) { error = name + ": " + error; return false; }
+					if(!baked.Recipe.Equals(entry.Recipe))
+					{
+						GeneratedEntry other = manifest.FindByRecipe(baked.Recipe);
+						if(other != null) { error = name + ": its source changed size, and the result would equal " + other.Name + "."; return false; }
+						entry.Recipe = baked.Recipe;
+					}
+					entry.SourceHash = baked.SourceHash;
+					entry.PaletteHash = context.PaletteHash;
+					lumps.Add(new GeneratedLump(entry.Name, GeneratedNamespace.Flats, baked.Lump));
+				}
+				else continue;
+				done.Add(name);
 			}
-			error = null;
-			if(lumps.Count == 0) return true;
+			if(done.Count == 0) { stale.Clear(); return true; }
 			if(!WritePack(pack, manifest, lumps, out error)) return false;
-			General.WriteLogLine("Regenerated " + lumps.Count + " generated flat(s) in \"" + pack.Path + "\"");
+			foreach(string name in done) if(!rebaked.Contains(name, StringComparer.OrdinalIgnoreCase)) rebaked.Add(name);
 			General.Map.ReloadChangedResources();
 			return true;
 		}

@@ -311,6 +311,22 @@ namespace CodeImp.DoomBuilder.Data
 			return result.bitmap;
 		}
 
+		// Uncorrected, and null with the first load message of any type, so a partial render is never kept
+		internal Bitmap LocalGetBitmapStrict(out string error)
+		{
+			LocalLoadResult result = LocalLoadImage();
+			LogMessage first = result.messages.FirstOrDefault();
+			if (first != null || result.bitmap == null)
+			{
+				result.bitmap?.Dispose();
+				error = first != null ? first.Text : "the image did not load";
+				return null;
+			}
+			error = null;
+			ConvertImageFormat(result, false);
+			return result.bitmap;
+		}
+
 		public void LoadImageNow()
         {
 			LoadImageNow(true);

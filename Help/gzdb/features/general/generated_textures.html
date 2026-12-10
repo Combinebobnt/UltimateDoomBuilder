@@ -139,19 +139,19 @@
 		<li><b>Kind</b>: flat, patch, texture, composite or lightpatch.</li>
 		<li><b>Source</b>: the flat an aligned flat was made from.</li>
 		<li><b>Recipe</b>: for an aligned flat, its turn, mirror and offset (for example <i>turned 90, mirrored, offset 13,0 (boom)</i>, or <i>copy</i>); for a composite, <i>Layered TEXTURES definition</i> or <i>Flattened wall</i> / <i>Flattened flat</i> with its format.</li>
-		<li><b>State</b>: <i>current</i>; <i>stale: &lt;reason&gt;</i> when its source flat, the palette or the source texture tables changed; <i>missing: &lt;reason&gt;</i> when its source isn't loaded; <i>texture tables current</i> for a flattened wall; or <i>not checked</i>. Stale and missing entries are shown in red.</li>
+		<li><b>State</b>: <i>current</i>; <i>stale: &lt;reason&gt;</i> when its source flat, a flattened composite's layer images, the palette or the source texture tables changed; <i>stale: waits on &lt;name&gt;</i> when it is built from another stale entry of the pack; <i>missing: &lt;reason&gt;</i> when its source isn't loaded, a flattened composite's layers don't render, or it is built from a missing entry (<i>missing: waits on &lt;name&gt;</i>); or <i>not checked</i> (layered TEXTURES definitions, and a flattened composite with a layer named like itself). Stale and missing entries are shown in red.</li>
 		<li><b>Users</b>: the maps that use the entry (file:map, <i>(this map)</i> for the open one), plus <i>open map (unsaved)</i>, <i>undo history</i> or <i>generated texture layer</i> when the open map, its undo history or another generated texture still needs it. Otherwise <i>unused</i>, shown in gray.</li>
 	</ul>
 	<p>The buttons are:</p>
 	<ul>
 		<li><b>Remove Unused...</b>: after a confirmation that lists them, removes every unused entry from the pack. Removed names are never given to another texture.</li>
-		<li><b>Regenerate Stale</b>: rebuilds stale aligned flats from their sources and rebuilds stale copies of the texture tables. It does not rebuild light-baked textures.</li>
+		<li><b>Regenerate Stale</b>: rebuilds stale aligned flats from their sources, flattens stale composites again from their layers, and rebuilds stale copies of the texture tables. An entry built from another stale entry of the pack follows in the same click. It does not rebuild light-baked textures.</li>
 		<li><b>Open Containing Folder</b>: shows the pack in the file manager.</li>
 		<li><b>Edit...</b>: opens the selected composite in the Composite Texture window. Only composites can be edited, and only while the pack can be written.</li>
 		<li><b>Close</b>.</li>
 	</ul>
 	<p>
-		Only sector and sidedef textures count as a use. A name used only in scripts or MAPINFO, or by a map that loads the pack as a plain resource, looks unused. A flattened composite is not checked against its layer images: if one of them changes, open the composite with Edit... and save it again.
+		Only sector and sidedef textures count as a use. A name used only in scripts or MAPINFO, or by a map that loads the pack as a plain resource, looks unused. A flattened composite is checked by rendering its layers again from the loaded resources, so after changing a layer image outside the editor, use Tools &gt; Reload Resources before opening this window.
 	</p>
 
 	<h2>Testing the map</h2>
@@ -225,7 +225,7 @@
 	</ul>
 	<p><b>Generated Textures window.</b></p>
 	<ul>
-		<li>Regenerate Stale: <i>&lt;name&gt;: its source changed size, and the result would equal &lt;other&gt;.</i>, <i>&lt;name&gt;: &lt;source&gt; isn't a loaded flat.</i> or <i>Cannot rebuild the generated texture tables: ...</i>. Nothing is written when one entry fails.</li>
+		<li>Regenerate Stale: <i>&lt;name&gt;: its source changed size, and the result would equal &lt;other&gt;.</i>, <i>&lt;name&gt;: &lt;source&gt; isn't a loaded flat.</i>, <i>&lt;name&gt;: &lt;why a layer didn't render&gt;</i>, <i>Cannot rebuild the generated texture tables: ...</i> or <i>&lt;names&gt; are still stale after &lt;n&gt; passes.</i> (composites that layer each other). Entries built from other stale entries are regenerated in further passes; a pass writes nothing when one of its entries fails, and the message starts with <i>Regenerated &lt;names&gt;.</i> when an earlier pass was already written.</li>
 		<li><i>The folder couldn't be opened: ...</i></li>
 	</ul>
 	<p>

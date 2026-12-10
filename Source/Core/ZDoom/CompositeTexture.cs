@@ -354,13 +354,20 @@ namespace CodeImp.DoomBuilder.ZDoom
 
 		internal Bitmap CreatePreview(bool flatten)
 		{
+			return CreatePreview(flatten, false);
+		}
+
+		// strict: any layer load message fails the render, even an Optional layer's warning
+		internal Bitmap CreatePreview(bool flatten, bool strict)
+		{
 			if((long)Width * Height > 16777216) throw new InvalidOperationException("Preview is limited to 16 megapixels.");
 			var definition = ReadDefinition(Write());
 			if(definition.Patches.Count == 0) return new Bitmap(Width, Height);
 			using(var image = definition.MakeImage())
 			{
 				if(flatten) image.FlatteningSources = Layers.Where(l => !l.Hidden).Select(l => l.Source).ToArray();
-				return image.LocalGetBitmapOrNull(false) ?? throw new InvalidOperationException("Unable to render the composite. Check that the layer images exist.");
+				if(!strict) return image.LocalGetBitmapOrNull(false) ?? throw new InvalidOperationException("Unable to render the composite. Check that the layer images exist.");
+				return image.LocalGetBitmapStrict(out string error) ?? throw new InvalidOperationException(error);
 			}
 		}
 	}

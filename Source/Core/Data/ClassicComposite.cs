@@ -229,12 +229,18 @@ namespace CodeImp.DoomBuilder.Data
 			return null;
 		}
 
+		// The rendered ARGB's hash, stored as a classic entry's SourceHash
+		internal static string PixelHash(int[] argb)
+		{
+			byte[] source = new byte[argb.Length * sizeof(int)];
+			Buffer.BlockCopy(argb, 0, source, 0, source.Length);
+			return GeneratedManifest.Sha256(source);
+		}
+
 		internal static GeneratedLump Bake(GeneratedEntry entry, CompositeTexture model, Bitmap pixels, Playpal palette)
 		{
 			int[] argb = AlignedFlatBaker.ToArgb(pixels);
-			byte[] source = new byte[argb.Length * sizeof(int)];
-			Buffer.BlockCopy(argb, 0, source, 0, source.Length);
-			entry.SourceHash = GeneratedManifest.Sha256(source);
+			entry.SourceHash = PixelHash(argb);
 			entry.PaletteHash = GeneratedManifest.PaletteHash(palette);
 			byte[] indices = FlatBaker.Quantize(argb, palette);
 			if(model.Namespace == TextureNamespace.FLAT)

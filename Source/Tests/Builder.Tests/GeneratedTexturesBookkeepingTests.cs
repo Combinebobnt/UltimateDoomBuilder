@@ -81,6 +81,106 @@ namespace Builder.Tests
 			Assert.Empty(manifest.Entries);
 		}
 
+		private static GeneratedEntry Classic(string name, params string[] layers)
+		{
+			var entry = Entry(name);
+			entry.Kind = GeneratedEntryKind.Composite;
+			entry.Definition = "Flat " + name + ", 64, 64 { " + string.Join(" ", layers.Select(l => "Patch " + l + ", 0, 0")) + " }";
+			return entry;
+		}
+
+		private static GeneratedEntry FlatFrom(string name, string source)
+		{
+			var entry = Entry(name);
+			entry.Recipe = GeneratedRecipe.ForFlat(source, GeneratedEntryKind.Flat, FlatOrientation.Identity, 0, 0, 64, 64, GeneratedOutputFormat.Boom);
+			return entry;
+		}
+
+		[Fact]
+		public void CompositeStalenessDecisionTable()
+		{
+			var entry = Classic("COMP", "LAYER");
+			entry.SourceHash = "img";
+			// (render hash, render error, palette hash, stored hash) -> state, reason
+			var cases = new (string hash, string error, string palette, string stored, GeneratedEntryState state, string reason)[]
+			{
+				("img", null, "pal", "img", GeneratedEntryState.Current, null),
+				("IMG", null, "PAL", "img", GeneratedEntryState.Current, null),
+				("new", null, "pal", "img", GeneratedEntryState.Stale, "a layer image changed"),
+				("img", null, "pal2", "img", GeneratedEntryState.Stale, "the palette changed"),
+				("new", null, "pal2", "img", GeneratedEntryState.Stale, "the palette changed"),
+				("img", null, "pal", "", GeneratedEntryState.Stale, "a layer image changed"),
+				(null, "Missing patch lump \"GONE\"", "pal", "img", GeneratedEntryState.SourceMissing, "layers don't render (Missing patch lump \"GONE\")"),
+			};
+			var failures = new List<string>();
+			foreach(var c in cases)
+			{
+				entry.SourceHash = c.stored;
+				var state = GeneratedTexturesBookkeeping.CompositeStaleness(entry, c.hash, c.error, c.palette, out string reason);
+				if(state != c.state || reason != c.reason) failures.Add(c + " -> " + state + ", " + reason);
+			}
+			Assert.Empty(failures);
+		}
+
+		[Fact]
+		public void DependentsFollowLayersAndFlatSourcesWithinThePackOnly()
+		{
+			var manifest = new GeneratedManifest();
+			manifest.Entries.AddRange(new[] { Classic("A", "STOCK"), Classic("B", "a", "STOCK"), Classic("C", "B"), FlatFrom("F", "c"), Classic("SELF", "SELF"), Entry("PLAIN") });
+			var dependents = GeneratedTexturesBookkeeping.Dependents(manifest);
+			Assert.Equal(new[] { "A", "B", "C" }, dependents.Keys.OrderBy(k => k));
+			Assert.Equal(new[] { "B" }, dependents["a"]);
+			Assert.Equal(new[] { "F" }, dependents["C"]);
+			Assert.True(GeneratedTexturesBookkeeping.LayersItself(manifest.Find("SELF")));
+			Assert.False(GeneratedTexturesBookkeeping.LayersItself(manifest.Find("B")));
+			Assert.Equal(new[] { "A", "B", "C", "F" }, GeneratedTexturesBookkeeping.WithDependents(new[] { "A" }, dependents).OrderBy(n => n));
+		}
+
+		private static List<GeneratedEntryStatus> Waiting(GeneratedManifest manifest, params (string name, GeneratedEntryState state)[] own)
+		{
+			var statuses = manifest.Entries.Select(e => new GeneratedEntryStatus { Entry = e, State = GeneratedEntryState.Current }).ToList();
+			foreach(var o in own) statuses.Single(s => s.Entry.Name == o.name).State = o.state;
+			GeneratedTexturesBookkeeping.MarkWaiting(statuses, GeneratedTexturesBookkeeping.Dependents(manifest));
+			return statuses;
+		}
+
+		[Fact]
+		public void MarkWaitingFlagsCurrentDependentsAndMissingWins()
+		{
+			var manifest = new GeneratedManifest();
+			manifest.Entries.AddRange(new[] { Classic("A", "STOCK"), Classic("M", "STOCK"), Classic("B", "A"), Classic("C", "B", "M"), FlatFrom("F", "C") });
+
+			var statuses = Waiting(manifest, ("A", GeneratedEntryState.Stale));
+			string Shown(string n) { var s = statuses.Single(x => x.Entry.Name == n); return s.State + "/" + s.OwnState + "/" + s.WaitsOn + "/" + s.Reason; }
+			Assert.Equal("Stale/Stale//", Shown("A"));
+			Assert.Equal("Stale/Current/A/waits on A", Shown("B"));
+			// Only an entry stale on its own is named: B and C merely wait
+			Assert.Equal("Stale/Current/A/waits on A", Shown("C"));
+			Assert.Equal("Stale/Current/A/waits on A", Shown("F"));
+			Assert.Equal(GeneratedEntryState.Current, statuses.Single(s => s.Entry.Name == "M").State);
+
+			// Downstream of a missing entry is missing even when a stale one is nearer, so the button never loops on it
+			statuses = Waiting(manifest, ("A", GeneratedEntryState.Stale), ("M", GeneratedEntryState.SourceMissing));
+			Assert.Equal("SourceMissing/Current/M/waits on M", Shown("C"));
+			Assert.Equal("SourceMissing/Current/M/waits on M", Shown("F"));
+			Assert.Equal("Stale/Current/A/waits on A", Shown("B"));
+
+			// An entry stale on its own keeps its own reason
+			statuses = Waiting(manifest, ("A", GeneratedEntryState.Stale), ("C", GeneratedEntryState.Stale));
+			Assert.Null(statuses.Single(s => s.Entry.Name == "C").WaitsOn);
+		}
+
+		[Fact]
+		public void MarkWaitingEndsOnALayerCycle()
+		{
+			var manifest = new GeneratedManifest();
+			manifest.Entries.AddRange(new[] { Classic("X", "Y"), Classic("Y", "X"), Classic("Z", "Y") });
+			var statuses = Waiting(manifest, ("X", GeneratedEntryState.Stale));
+			Assert.Equal(GeneratedEntryState.Stale, statuses.Single(s => s.Entry.Name == "Y").State);
+			Assert.Equal("X", statuses.Single(s => s.Entry.Name == "Z").WaitsOn);
+			Assert.Equal(new[] { "X", "Y", "Z" }, GeneratedTexturesBookkeeping.WithDependents(new[] { "Z", "X" }, GeneratedTexturesBookkeeping.Dependents(manifest)).OrderBy(n => n));
+		}
+
 		[Fact]
 		public void RemovedEntriesLoseTheirLumpAndRetireTheirName()
 		{

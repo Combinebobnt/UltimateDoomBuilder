@@ -18,6 +18,9 @@ namespace CodeImp.DoomBuilder.Data
 		internal GeneratedEntryState State;
 		// Why it's stale, missing or not checked
 		internal string Reason;
+		// The entry's own check before MarkWaiting; WaitsOn names the in-pack entry it waits on, else null
+		internal GeneratedEntryState OwnState;
+		internal string WaitsOn;
 		// The open map uses it, or its undo/redo history mentions it
 		internal bool UsedByOpenMap;
 		internal bool InHistory;
@@ -212,6 +215,104 @@ namespace CodeImp.DoomBuilder.Data
 				return GeneratedEntryState.Stale;
 			}
 			return GeneratedEntryState.Current;
+		}
+
+		// A flattened classic composite against its re-render: renderhash, or rendererror when it didn't render
+		internal static GeneratedEntryState CompositeStaleness(GeneratedEntry entry, string renderhash, string rendererror, string palettehash, out string reason)
+		{
+			reason = null;
+			if(rendererror != null)
+			{
+				reason = "layers don't render (" + rendererror + ")";
+				return GeneratedEntryState.SourceMissing;
+			}
+			if(!string.Equals(palettehash ?? string.Empty, entry.PaletteHash ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+			{
+				reason = "the palette changed";
+				return GeneratedEntryState.Stale;
+			}
+			if(string.IsNullOrEmpty(entry.SourceHash) || !string.Equals(renderhash, entry.SourceHash, StringComparison.OrdinalIgnoreCase))
+			{
+				reason = "a layer image changed";
+				return GeneratedEntryState.Stale;
+			}
+			return GeneratedEntryState.Current;
+		}
+
+		// A layer named like the composite resolves to its own previous lump
+		internal static bool LayersItself(GeneratedEntry entry)
+		{
+			return entry.IsClassicComposite && entry.LayerNames.Contains(entry.Name, StringComparer.OrdinalIgnoreCase);
+		}
+
+		// In-pack entry name -> the entries built from it: classic composite layers and flat recipe sources
+		internal static Dictionary<string, List<string>> Dependents(GeneratedManifest manifest)
+		{
+			var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+			foreach(GeneratedEntry entry in manifest.Entries) names[entry.Name] = entry.Name;
+			var result = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+			foreach(GeneratedEntry entry in manifest.Entries)
+			{
+				IEnumerable<string> uses = entry.IsClassicComposite ? entry.LayerNames
+					: entry.Kind == GeneratedEntryKind.Flat && entry.Light == null && entry.Definition == null ? new[] { entry.Recipe.SourceName } : new string[0];
+				foreach(string layer in uses)
+				{
+					if(!names.TryGetValue(layer, out string used) || string.Equals(used, entry.Name, StringComparison.OrdinalIgnoreCase)) continue;
+					if(!result.TryGetValue(used, out List<string> list)) result[used] = list = new List<string>();
+					if(!list.Contains(entry.Name, StringComparer.OrdinalIgnoreCase)) list.Add(entry.Name);
+				}
+			}
+			return result;
+		}
+
+		// names plus every entry built from them, transitively
+		internal static HashSet<string> WithDependents(IEnumerable<string> names, Dictionary<string, List<string>> dependents)
+		{
+			var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			var todo = new Queue<string>(names);
+			while(todo.Count > 0)
+			{
+				string name = todo.Dequeue();
+				if(!result.Add(name)) continue;
+				if(dependents.TryGetValue(name, out List<string> list)) foreach(string d in list) todo.Enqueue(d);
+			}
+			return result;
+		}
+
+		// A Current entry built (transitively) from a missing entry becomes SourceMissing, else from a stale one Stale,
+		// naming the nearest such entry. Sets OwnState from State first.
+		internal static void MarkWaiting(ICollection<GeneratedEntryStatus> statuses, Dictionary<string, List<string>> dependents)
+		{
+			var byname = statuses.ToDictionary(s => s.Entry.Name, StringComparer.OrdinalIgnoreCase);
+			var upstream = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+			foreach(var pair in dependents)
+				foreach(string d in pair.Value)
+				{
+					if(!upstream.TryGetValue(d, out List<string> list)) upstream[d] = list = new List<string>();
+					list.Add(pair.Key);
+				}
+			foreach(GeneratedEntryStatus status in statuses) { status.OwnState = status.State; status.WaitsOn = null; }
+			foreach(GeneratedEntryStatus status in statuses)
+			{
+				if(status.OwnState != GeneratedEntryState.Current) continue;
+				string missing = null, stale = null;
+				var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { status.Entry.Name };
+				var todo = new Queue<string>();
+				if(upstream.TryGetValue(status.Entry.Name, out List<string> first)) foreach(string u in first) todo.Enqueue(u);
+				while(todo.Count > 0 && missing == null)
+				{
+					string name = todo.Dequeue();
+					if(!seen.Add(name) || !byname.TryGetValue(name, out GeneratedEntryStatus up)) continue;
+					if(up.OwnState == GeneratedEntryState.SourceMissing) missing = name;
+					else if(up.OwnState == GeneratedEntryState.Stale && stale == null) stale = name;
+					if(upstream.TryGetValue(name, out List<string> next)) foreach(string u in next) todo.Enqueue(u);
+				}
+				string waits = missing ?? stale;
+				if(waits == null) continue;
+				status.State = missing != null ? GeneratedEntryState.SourceMissing : GeneratedEntryState.Stale;
+				status.WaitsOn = byname[waits].Entry.Name;
+				status.Reason = "waits on " + status.WaitsOn;
+			}
 		}
 
 		// found: the base as it resolves now, or null with baserefusal. Only the open map's shown surfaces are checked:

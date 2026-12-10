@@ -173,6 +173,30 @@ namespace Builder.Tests
 			Assert.Equal((byte)255, lump.Data.Last());
 		}
 
+		// The stale check re-renders the stored definition and compares against this hash
+		[Fact]
+		public void ClassicBakeRecordsTheRenderHashOfAStoredDefinitionThatRoundTrips()
+		{
+			var palette = new Playpal();
+			var pack = GeneratedPack.Open(Path.Combine(dir, "pack.wad"));
+			const string definition = "Flat HASHED, 64, 64 { Patch STOCK, 3, -2 { FlipX Rotate 90 } Patch \"other\", 0, 0 }";
+			Assert.Null(pack.PrepareComposite("HASHED", definition, null, null, out var manifest, GeneratedOutputFormat.Boom));
+			var entry = manifest.Find("HASHED");
+			using var bitmap = new Bitmap(64, 64);
+			bitmap.SetPixel(3, 5, Color.FromArgb(255, 10, 20, 30));
+			var lump = ClassicComposite.Bake(entry, CompositeTexture.Parse(entry.Definition), bitmap, palette);
+			string hash = entry.SourceHash;
+			Assert.Equal(ClassicComposite.PixelHash(AlignedFlatBaker.ToArgb(bitmap)), hash);
+			bitmap.SetPixel(3, 5, Color.FromArgb(255, 10, 20, 31));
+			Assert.NotEqual(hash, ClassicComposite.PixelHash(AlignedFlatBaker.ToArgb(bitmap)));
+
+			pack.Write(manifest, new[] { lump });
+			var stored = GeneratedPack.Open(pack.Path).Manifest.Find("HASHED");
+			Assert.Equal(entry.Definition, stored.Definition);
+			Assert.Equal(hash, stored.SourceHash);
+			Assert.Equal(CompositeTexture.Parse(entry.Definition).Write(true), CompositeTexture.Parse(stored.Definition).Write(true));
+		}
+
 		[Fact]
 		public void ClassicCompositeKeepsVanillaTestResourcesInOneOrderedMergeList()
 		{
