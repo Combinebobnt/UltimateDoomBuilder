@@ -135,15 +135,10 @@ namespace Builder.Tests
 		}
 
 		[Fact]
-		public void PinnedPaletteKeyTogglesTheCursorBeforeAnyActionSetup()
+		public void PaletteKeyOpensThePopupWhetherOrNotTheQuickMenuIsPinned()
 		{
-			MethodInfo decide = typeof(BaseVisualMode).GetMethod("PaletteKeyAction", Methods);
-			string[,] expected = { { "Popup", "Popup" }, { "Free", "Resume" } };
-			for(int pinned = 0; pinned < 2; pinned++)
-				for(int free = 0; free < 2; free++)
-					Assert.Equal(expected[pinned, free], decide.Invoke(null, new object[] { pinned == 1, free == 1 }).ToString());
 			var calls = Calls(typeof(BaseVisualMode).GetMethod("ShowTexturePalette", Methods));
-			Assert.True(Offset(calls, "PaletteKeyAction") < Offset(calls, "PreAction"));
+			Assert.False(calls.Any(call => call.Value.Name == "get_QuickMenuShown" || call.Value.Name == "InvokeAction"));
 		}
 
 		[Fact]

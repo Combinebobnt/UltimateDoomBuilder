@@ -351,9 +351,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				bakeflat);
 			align.DropDownOpening += delegate { EnableBakeAlignedFlat(bakeflat); };
 
-			// Not an ActionItem: with the quick menu pinned the key toggles the cursor, but the menu is only reachable with it freed
-			ToolStripMenuItem palette = new ToolStripMenuItem("Texture Palette...") { Tag = "texturepalette" };
-			palette.Click += TexturePaletteMenuClicked;
+			ToolStripMenuItem palette = ActionItem("Texture Palette...", "texturepalette");
 			ToolStripMenuItem pinquickmenu = ActionItem("Pin Quick Menu", "builder_togglevisualquickmenu");
 			ToolStripMenuItem textures = Submenu("&Textures",
 				ActionItem("Select Texture...", "textureselect"),
@@ -462,13 +460,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			ToolStripMenuItem menu = new ToolStripMenuItem(text);
 			menu.DropDownItems.AddRange(items);
 			return menu;
-		}
-
-		private static void TexturePaletteMenuClicked(object sender, EventArgs e)
-		{
-			BaseVisualMode mode = General.Editing.Mode as BaseVisualMode;
-			if(mode != null && General.Interface.QuickMenuShown) mode.FocusQuickMenu();
-			else General.Interface.InvokeTaggedAction(sender, e);
 		}
 
 		// Disabled on UDMF maps, which have flat offsets

@@ -53,15 +53,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(Section != null) Section.RequestLayout();
 		}
 
-		internal Point? FirstEntryScreenLocation
-		{
-			get
-			{
-				if(view.EntryCount == 0 || !view.Visible || !view.IsHandleCreated) return null;
-				return view.PointToScreen(view.FirstEntryLocation);
-			}
-		}
-
 		public override Size GetPreferredSize(Size proposedSize)
 		{
 			if(!compact) return base.GetPreferredSize(proposedSize);

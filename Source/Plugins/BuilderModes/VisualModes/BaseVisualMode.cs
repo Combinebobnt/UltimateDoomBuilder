@@ -3697,24 +3697,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			PostAction();
 		}
 
-		internal enum PaletteKey { Popup, Free, Resume }
-
-		// With the quick menu pinned the palette key frees the cursor onto it, or takes it back
-		internal static PaletteKey PaletteKeyAction(bool pinned, bool cursorfree)
-		{
-			if(!pinned) return PaletteKey.Popup;
-			return cursorfree ? PaletteKey.Resume : PaletteKey.Free;
-		}
-
 		[BeginAction("texturepalette")]
 		public void ShowTexturePalette()
 		{
-			// Before PreAction, which can clear the selection
-			switch(PaletteKeyAction(General.Interface.QuickMenuShown, General.Interface.VisualCursorFree))
-			{
-				case PaletteKey.Free: FocusQuickMenu(); return;
-				case PaletteKey.Resume: General.Actions.InvokeAction("builder_unlockcursor"); return;
-			}
 			PreAction(UndoGroup.None);
 			try
 			{
@@ -3729,16 +3714,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				ApplyPick(pick, targets);
 			}
 			finally { PostAction(); }
-		}
-
-		// Frees the cursor if needed and moves it onto the pinned quick menu
-		internal void FocusQuickMenu()
-		{
-			if(!General.Interface.QuickMenuShown) return;
-			if(!General.Interface.VisualCursorFree) General.Actions.InvokeAction("builder_unlockcursor");
-			if(!General.Interface.VisualCursorFree) return;
-			Cursor.Position = BuilderPlug.Me.TextureStripCursorTarget;
-			General.Interface.DisplayStatus(StatusType.Action, "Cursor on the quick menu. Click an entry, or press Escape or the palette key to take the mouse back.");
 		}
 
 		// A pick from the Textures docker or the quick menu strip, made with the cursor freed
