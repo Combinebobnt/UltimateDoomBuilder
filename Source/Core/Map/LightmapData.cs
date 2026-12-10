@@ -298,6 +298,13 @@ namespace CodeImp.DoomBuilder.Map
 			return result;
 		}
 
+		// Bilinear RGB at a normalized uv, read straight from the half floats; equals sampling GetLayerRgba.
+		internal Rendering.Vector3f SampleLayer(int layer, Vector2D uv)
+		{
+			long offset = (long)layer * TextureSize * TextureSize * 3;
+			return Data.LightTextureBaker.SampleAtlas(Texels, offset, HalfTable, TextureSize, uv);
+		}
+
 		private static float[] halftable;
 		private static float[] HalfTable
 		{

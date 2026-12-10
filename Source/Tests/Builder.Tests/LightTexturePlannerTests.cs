@@ -35,14 +35,14 @@ namespace Builder.Tests
 
 			public Vector3f Sample(int layer, Vector2D uv) { return Light(layer, uv); }
 
-			// A square from (x0, y0) to (x1, y1) as two triangles, atlas uv over the unit square
-			public void Square(Sector s, bool ceiling, double x0, double y0, double x1, double y1)
+			// A square from (x0, y0) to (x1, y1) as two triangles, atlas uv over the unit square; layers per triangle (-1 unlit)
+			public void Square(Sector s, bool ceiling, double x0, double y0, double x1, double y1, int layer0 = 0, int layer1 = 0)
 			{
 				var p = new[] { new Vector2D(x0, y0), new Vector2D(x0, y1), new Vector2D(x1, y1), new Vector2D(x0, y0), new Vector2D(x1, y1), new Vector2D(x1, y0) };
 				Flats[(s.Index, ceiling)] = new LightmapFlat
 				{
 					Positions = p,
-					Lightmap = p.SelectMany(v => new[] { (float)((v.x - x0) / (x1 - x0)), (float)((v.y - y0) / (y1 - y0)), 1f }).ToArray(),
+					Lightmap = p.SelectMany((v, i) => new[] { (float)((v.x - x0) / (x1 - x0)), (float)((v.y - y0) / (y1 - y0)), (i < 3 ? layer0 : layer1) + 1f }).ToArray(),
 				};
 			}
 
@@ -90,7 +90,7 @@ namespace Builder.Tests
 				return s;
 			}
 
-			private Linedef Line(Vertex a, Vertex b, Sector front, Sector? back)
+			public Linedef Line(Vertex a, Vertex b, Sector front, Sector? back)
 			{
 				Linedef l = Map.CreateLinedef(a, b);
 				Set(l, "length", Vector2D.Distance(a.Position, b.Position));
@@ -224,6 +224,27 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void FakeContrastIsAppliedAfterTheClampAsUZDoomGlDoes()
+		{
+			var r = new Rooms();
+			Sidedef eastwest = r.South.Front, northsouth = r.West.Front;
+			Func<Sidedef, int> level = sd => LightTexturePlanner.WallLevel(sd, LightBakeSurface.Middle, r.Rules);
+			var failures = new List<string>();
+			// sector light, east-west (-16), north-south (+16): 253 and up has no contrast; the darker side is capped at 256 + rel
+			foreach(var (light, ew, ns) in new[] { (255, 255, 255), (253, 253, 253), (245, 240, 255), (240, 224, 255), (8, 1, 24), (0, 0, 0) })
+			{
+				Set(r.A, "brightness", light);
+				if(level(eastwest) != ew || level(northsouth) != ns)
+					failures.Add(light + ": got " + level(eastwest) + "/" + level(northsouth) + ", expected " + ew + "/" + ns);
+			}
+			// A relative sidedef light above 255 clamps before the contrast
+			Set(r.A, "brightness", 200);
+			Field(eastwest.Fields, "light", 100);
+			if(level(eastwest) != 240) failures.Add("200+100 east-west: got " + level(eastwest));
+			Assert.True(failures.Count == 0, string.Join("\n", failures));
+		}
+
+		[Fact]
 		public void BottomPeggedMiddleAnchorsAtTheDestinationHeight()
 		{
 			var r = new Rooms();
@@ -238,6 +259,73 @@ namespace Builder.Tests
 			Assert.Equal(new Vector2D(0, 1), part.Triangles[0].A.Atlas);
 			LineFlag(r.South, "dontpegbottom", false);
 			Assert.Equal(new Vector2D(0, 96), Assert.Single(r.Group(side).Parts).Triangles[0].A.Material);
+		}
+
+		[Fact]
+		public void UnlitOrInvisibleSurfacesAreLeftOutBeforeTheirRefusal()
+		{
+			var r = new Rooms();
+			Field(r.A.Fields, "fadecolor", 0x202020);
+			Field(r.B.Fields, "fadecolor", 0x202020);
+			r.Source.Square(r.A, false, 0, 0, 128, 128, -1, -1);
+			r.Source.Square(r.A, true, 0, 0, 128, 128, -1, 0);
+			r.Source.Wall(r.West.Front, LightmapWallPart.Middle);
+			r.Source.Wall(r.Shared.Back, LightmapWallPart.Upper); // B is inside A's height range: nothing drawn
+			r.Source.Wall(r.Shared.Back, LightmapWallPart.Lower);
+			List<LightBakeGroup> groups = r.Plan();
+			Assert.DoesNotContain(groups, g => g.Sidedef == null && g.Sector == r.A && !g.Ceiling);
+			Assert.Equal(LightTexturePlanner.Fog, r.Group(r.A, true).Refusal);
+			Assert.Equal(LightTexturePlanner.Fog, r.Group(r.West.Front).Refusal);
+			Assert.DoesNotContain(groups, g => g.Sidedef == r.Shared.Back || g.Sidedef == r.South.Front);
+		}
+
+		[Fact]
+		public void EachTriangleSamplesItsOwnLayer()
+		{
+			var r = new Rooms();
+			r.Source.Square(r.A, false, 0, 0, 128, 128, 2, 1);
+			r.Source.Light = (layer, uv) => new Vector3f(layer == 1 ? 0.25f : layer == 2 ? 0.125f : 9f);
+			LightBakeOutcome outcome = LightTexturePlanner.Bake(r.Group(r.A, false), r.Source, Linear, CancellationToken.None);
+			int[] values = outcome.Patches[0].Distinct().ToArray();
+			Assert.Equal(2, values.Length);
+			Assert.Contains(unchecked((int)0xffffffff), values);
+		}
+
+		[Fact]
+		public void UpperAndLowerAnchorsFollowPeggingAndSky()
+		{
+			var r = new Rooms();
+			Sidedef side = r.Shared.Front;
+			r.Source.Wall(side, LightmapWallPart.Upper);
+			r.Source.Wall(side, LightmapWallPart.Lower);
+			Func<LightBakeSurface, LightBakePart> part = s => r.Group(side).Parts.Single(p => p.Surface == s);
+			// Pegged upper: the base's bottom row sits on the back ceiling (96), so z 96 maps to row H = 64
+			Assert.Equal(new Vector2D(0, 64), part(LightBakeSurface.Upper).Triangles[0].A.Material);
+			Assert.Equal(new Vector2D(0, 32), part(LightBakeSurface.Upper).Triangles[0].B.Material);
+			LineFlag(r.Shared, "dontpegtop", true);
+			Assert.Equal(new Vector2D(0, 32), part(LightBakeSurface.Upper).Triangles[0].A.Material);
+			// Unpegged lower hangs from the front ceiling (128), or the back ceiling (96) when both are sky
+			LineFlag(r.Shared, "dontpegbottom", true);
+			Assert.Equal(new Vector2D(0, 128), part(LightBakeSurface.Lower).Triangles[0].A.Material);
+			Set(r.A, "ceiltexname", "F_SKY1");
+			Set(r.B, "ceiltexname", "F_SKY1");
+			Assert.Equal(new Vector2D(0, 96), part(LightBakeSurface.Lower).Triangles[0].A.Material);
+		}
+
+		[Fact]
+		public void BackSideUsesItsOwnSectorAsFront()
+		{
+			var r = new Rooms(floorB: -32, ceilB: 160);
+			Sidedef back = r.Shared.Back;
+			r.Source.Wall(back, LightmapWallPart.Upper);
+			r.Source.Wall(back, LightmapWallPart.Lower);
+			LightBakeGroup group = r.Group(back);
+			Assert.Null(group.Refusal);
+			Assert.Equal(new[] { LightBakeSurface.Upper, LightBakeSurface.Lower }, group.Parts.Select(p => p.Surface));
+			// Lower from -32 to A's floor 0, pegged to that floor: z -32 is row 32
+			Assert.Equal(new Vector2D(0, 32), group.Parts[1].Triangles[0].A.Material);
+			// Fake contrast reads the line's direction, the same from either side
+			Assert.Equal(LightTexturePlanner.WallLevel(r.Shared.Front, LightBakeSurface.Upper, r.Rules), LightTexturePlanner.WallLevel(back, LightBakeSurface.Upper, r.Rules));
 		}
 
 		[Fact]
@@ -266,7 +354,28 @@ namespace Builder.Tests
 				("fog refuses its walls", r => Field(r.A.Fields, "fadecolor", 0x202020), r => r.Group(r.South.Front), LightTexturePlanner.Fog),
 				("fog behind a wall bakes", r => Field(r.B.Fields, "fadecolor", 0x202020), r => r.Group(r.Shared.Front), null),
 				("3D floor target", r => { r.A.Tags = new List<int> { 5 }; Set(r.South, "action", 160); r.South.Args[0] = 5; }, r => r.Group(r.A, false), LightTexturePlanner.ThreeDFloor),
-				("slope beside", r => { Set(r.Shared, "action", 181); }, r => r.Group(r.Shared.Front), LightTexturePlanner.Slope),
+				("slope on the shared line", r => { Set(r.Shared, "action", 181); }, r => r.Group(r.Shared.Front), LightTexturePlanner.Slope),
+				("slope in the neighbour", r => Set(EastOfB(r), "action", 181), r => r.Group(r.Shared.Front), LightTexturePlanner.Slope),
+				("map fog", r => r.Rules.MapFog = true, r => r.Group(r.A, false), LightTexturePlanner.Fog),
+				("outside fog under a sky ceiling", r => { r.Rules.OutsideFog = true; Set(r.A, "ceiltexname", "F_SKY1"); }, r => r.Group(r.A, false), LightTexturePlanner.Fog),
+				("outside fog spares an indoor sector", r => { r.Rules.OutsideFog = true; Set(r.A, "ceiltexname", "F_SKY1"); }, r => r.Group(r.B, false), null),
+				("outside fog sector type 87", r => { r.Rules.OutsideFog = true; Set(r.B, "effect", 87); }, r => r.Group(r.B, false), LightTexturePlanner.Fog),
+				("timed door sector", r => Set(r.B, "effect", 74), r => r.Group(r.Shared.Front), LightTexturePlanner.Moved),
+				("scrolling floor", r => Set(r.A, "effect", 205), r => r.Group(r.A, false), LightTexturePlanner.Scrolled),
+				("carry sector scrolls its floor", r => Set(r.A, "effect", 227), r => r.Group(r.A, false), LightTexturePlanner.Scrolled),
+				("ceiling over a scrolling floor bakes", r => Set(r.A, "effect", 205), r => r.Group(r.A, true), null),
+				("texture scroller", r => Set(r.South, "action", 100), r => r.Group(r.South.Front), LightTexturePlanner.Scrolled),
+				("model scroller by line ID", r => LineId(r, 222), r => r.Group(r.West.Front), LightTexturePlanner.Scrolled),
+				("model scroller's own line bakes", r => LineId(r, 222), r => r.Group(r.South.Front), null),
+				("Scroll_Wall by line ID", r => LineId(r, 52), r => r.Group(r.West.Front), LightTexturePlanner.Scrolled),
+				("offset setter by line ID", r => LineId(r, 53), r => r.Group(r.West.Front), LightTexturePlanner.Moved),
+				("explicit polyobject line", r => Set(r.South, "action", 5), r => r.Group(r.South.Front), LightTexturePlanner.Polyobject),
+				("polyobject loop", r => Polyobject(r), r => r.Group(r.Map.Linedefs.Last().Front), LightTexturePlanner.Polyobject),
+				("sector damage by tag bakes", r => Special(r, 214, 5), r => r.Group(r.B, false), null),
+				("Static_Init gravity bakes", r => { Special(r, 190, 5); r.Shared.Args[1] = 0; }, r => r.Group(r.B, false), null),
+				("Static_Init colour", r => { Special(r, 190, 5); r.Shared.Args[1] = 1; }, r => r.Group(r.B, false), LightTexturePlanner.Coloured),
+				("Static_Init sector link", r => { Special(r, 190, 5); r.Shared.Args[1] = 3; }, r => r.Group(r.B, false), LightTexturePlanner.Moved),
+				("72-high base over 4096 rows", r => { Rooms.Texture(r.West.Front, "TALL", "-", "-"); Set(r.A, "ceilheight", 5000); }, r => r.Group(r.West.Front), LightTexturePlanner.TooLarge),
 				("scaled part", r => Field(r.Shared.Front.Fields, "scalex_top", 2.0), r => r.Group(r.Shared.Front), LightTexturePlanner.ScaledPart),
 				("wall light transfer", r => { Set(r.South, "action", 16); r.South.Args[0] = 7; r.West.Tags = new List<int> { 7 }; }, r => r.Group(r.West.Front), LightTexturePlanner.WallLightTransfer),
 				("72-high base on a wall that fits", r => Rooms.Texture(r.West.Front, "TALL", "-", "-"), r => r.Group(r.West.Front), null),
@@ -276,7 +385,7 @@ namespace Builder.Tests
 			foreach(var c in cases)
 			{
 				var r = new Rooms();
-				r.Rules.SectorTagArgument = (action, arg) => action == 12 && arg == 0;
+				r.Rules.SectorTagArgument = (action, arg) => (action == 12 || action == 190 || action == 214) && arg == 0;
 				foreach(Sector s in r.Map.Sectors) { r.Source.Square(s, false, 0, 0, 128, 128); r.Source.Square(s, true, 0, 0, 128, 128); }
 				foreach(Sidedef sd in r.Map.Sidedefs) foreach(LightmapWallPart p in Enum.GetValues(typeof(LightmapWallPart))) r.Source.Wall(sd, p);
 				c.setup(r);
@@ -300,6 +409,28 @@ namespace Builder.Tests
 			r.B.Tags = new List<int> { 5 };
 			Set(r.Shared, "action", action);
 			r.Shared.Args[0] = tag;
+		}
+
+		private static Linedef EastOfB(Rooms r) { return r.Map.Linedefs.Single(l => l.Start.Position.x == 256 && l.End.Position.x == 256); }
+
+		// South carries the special, West has line ID 9
+		private static void LineId(Rooms r, int action)
+		{
+			Set(r.South, "action", action);
+			r.South.Args[0] = 9;
+			r.West.Tags = new List<int> { 9 };
+		}
+
+		// A lit 32x32 square loop inside room A whose first line is Polyobj_StartLine
+		private static void Polyobject(Rooms r)
+		{
+			Vertex[] p = new[] { new Vector2D(32, 32), new Vector2D(64, 32), new Vector2D(64, 64), new Vector2D(32, 64) }.Select(r.Map.CreateVertex).ToArray();
+			for(int i = 0; i < 4; i++)
+			{
+				Linedef l = r.Line(p[i], p[(i + 1) % 4], r.A, null);
+				r.Source.Wall(l.Front, LightmapWallPart.Middle);
+				if(i == 0) Set(l, "action", 1);
+			}
 		}
 	}
 }

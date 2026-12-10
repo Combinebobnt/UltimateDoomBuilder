@@ -107,6 +107,13 @@ namespace Builder.Tests
 			Assert.Equal(4 * 4 * 4, layer1.Length);
 			Assert.Equal(LightmapData.HalfToFloat((ushort)(0x3C00 + (48 % 7))), layer1[0]);
 			Assert.Equal(1f, layer1[3]);
+			// Sampling the half floats in place equals sampling the decoded layer, edges and clamps included
+			foreach(double u in new[] { -0.2, 0, 0.1, 0.37, 0.5, 0.88, 1, 1.3 })
+				foreach(double v in new[] { -0.1, 0, 0.26, 0.6, 1, 1.1 })
+				{
+					var uv = new CodeImp.DoomBuilder.Geometry.Vector2D(u, v);
+					Assert.Equal(CodeImp.DoomBuilder.Data.LightTextureBaker.SampleAtlas(layer1, 4, uv), data.SampleLayer(1, uv));
+				}
 			Assert.Equal(1f, LightmapData.HalfToFloat(0x3C00));
 			Assert.Equal(-2f, LightmapData.HalfToFloat(0xC000));
 			Assert.Equal(0.5f, LightmapData.HalfToFloat(0x3800));

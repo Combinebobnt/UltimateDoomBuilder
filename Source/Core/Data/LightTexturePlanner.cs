@@ -72,7 +72,7 @@ namespace CodeImp.DoomBuilder.Data
 	{
 		internal string SkyFlat = "F_SKY1";
 		internal string LowerUnpeggedFlag = "dontpegbottom", UpperUnpeggedFlag = "dontpegtop";
-		internal bool SmoothLighting;
+		internal bool SmoothLighting, MapFog, OutsideFog;
 		internal int HorizWallShade = -16, VertWallShade = 16;
 		internal LightCurve Source = LightCurves.UZDoomGl;
 		internal bool BakeLightSpecials, BakeGlowingPlanes;
@@ -87,6 +87,8 @@ namespace CodeImp.DoomBuilder.Data
 				LowerUnpeggedFlag = map.Config.LowerUnpeggedFlag,
 				UpperUnpeggedFlag = map.Config.UpperUnpeggedFlag,
 				SmoothLighting = info.SmoothLighting,
+				MapFog = info.HasFadeColor,
+				OutsideFog = info.HasOutsideFogColor,
 				HorizWallShade = info.EvenLighting ? 0 : info.HorizWallShade,
 				VertWallShade = info.EvenLighting ? 0 : info.VertWallShade,
 				SectorTagArgument = (action, arg) =>
@@ -108,9 +110,12 @@ namespace CodeImp.DoomBuilder.Data
 			Glow = "glowing plane", SurfaceColour = "surface colour", Slope = "sloped", ThreeDFloor = "3D floor",
 			HeightTransfer = "height transfer", Moved = "changed by a special", MaskedMiddle = "masked middle",
 			ScaledPart = "scaled wall part", WallLightTransfer = "wall light transfer target", NoSize = "no destination size",
-			TooLarge = "over 4096 texels", OverBudget = "over the memory budget";
+			TooLarge = "over 4096 texels", OverBudget = "over the memory budget", Scrolled = "scrolled", Polyobject = "polyobject";
 
 		private static readonly HashSet<int> lightspecials = new HashSet<int> { 1, 2, 3, 4, 65, 66, 67, 68, 72, 76, 77, 81, 197, 198, 199 };
+		// Sector-tag specials that change neither geometry, light nor mapping: teleport, reflection, damage, gravity, wind, friction, current, pusher.
+		private static readonly HashSet<int> harmlessspecials = new HashSet<int> { 154, 159, 214, 216, 218, 219, 220, 227 };
+		private static readonly HashSet<int> harmlessinits = new HashSet<int> { 0, 2, 255 }; // Static_Init gravity, damage, sky transfer
 		private static readonly HashSet<int> slopethings = new HashSet<int> { 1500, 1501, 1504, 1505, 9500, 9501, 9502, 9503, 9510, 9511, 9530, 9531 };
 		private static readonly string[] colourfields = { "color_floor", "color_ceiling", "color_walltop", "color_wallbottom", "color_sprites" };
 
@@ -149,7 +154,10 @@ namespace CodeImp.DoomBuilder.Data
 			{
 				int special = s.Effect & 0xff;
 				if(lightspecials.Contains(special) && !rules.BakeLightSpecials) get(s).Sector = get(s).Sector ?? LightSpecial;
-				if(Number(s.Fields, "fadecolor", 0) != 0) get(s).Sector = get(s).Sector ?? Fog;
+				if(special == 74 || special == 78) whole(s, Moved);
+				if(special == 84 || (special >= 201 && special <= 229)) get(s).Floor = get(s).Floor ?? Scrolled;
+				if(Number(s.Fields, "fadecolor", 0) != 0 || rules.MapFog || (rules.OutsideFog && (s.CeilTexture == rules.SkyFlat || s.Effect == 87)))
+					get(s).Sector = get(s).Sector ?? Fog;
 				if(Number(s.Fields, "lightcolor", 0xffffff) != 0xffffff) get(s).Sector = get(s).Sector ?? Coloured;
 				if(Number(s.Fields, "desaturation", 0) != 0) get(s).Sector = get(s).Sector ?? Desaturated;
 				if(colourfields.Any(f => Number(s.Fields, f, 0xffffff) != 0xffffff)) get(s).Sector = get(s).Sector ?? SurfaceColour;
@@ -205,12 +213,18 @@ namespace CodeImp.DoomBuilder.Data
 
 		private static void ApplySpecial(int action, int[] args, Sector back, LightBakeMapRules rules, Action<int, string> tagged, Action<Sector, string> whole)
 		{
-			if(action == 0) return;
+			if(action == 0 || harmlessspecials.Contains(action)) return;
+			string reason = Moved;
+			if(action == 190) // Static_Init: Init_Color sets the colour and fade; Init_SectorLink and others can move
+			{
+				if(harmlessinits.Contains(args[1])) return;
+				if(args[1] == 1) reason = Coloured;
+			}
 			for(int i = 0; i < args.Length; i++)
 			{
 				if(!rules.SectorTagArgument(action, i)) continue;
-				if(args[i] != 0) tagged(args[i], Moved);
-				else if(i == 0) whole(back, Moved); // tag 0: the line's back sector, as doors use it
+				if(args[i] != 0) tagged(args[i], reason);
+				else if(i == 0) whole(back, reason); // tag 0: the line's back sector, as doors use it
 			}
 		}
 
@@ -237,23 +251,27 @@ namespace CodeImp.DoomBuilder.Data
 			return Clamp(s.Fields.GetValue(field + "absolute", false) ? light : s.Brightness + light);
 		}
 
-		// UZDoom's side_t::GetLightLevel for an unfogged sector, with r_fakecontrast 1.
+		// UZDoom GL for an unfogged sector, r_fakecontrast 1, no extra light: side_t::GetLightLevel without the
+		// contrast, clamped, then CalcRelLight's contrast and CalcLightLevel's 1 to 255 clamp (hw_walls.cpp, hw_lighting.cpp).
 		internal static int WallLevel(Sidedef sd, LightBakeSurface part, LightBakeMapRules rules)
 		{
 			string tier = part == LightBakeSurface.Upper ? "top" : part == LightBakeSurface.Lower ? "bottom" : "mid";
 			int light = (int)Number(sd.Fields, "light", 0), tierlight = (int)Number(sd.Fields, "light_" + tier, 0);
 			bool absolute = sd.Fields.GetValue("lightabsolute", false), tierabsolute = sd.Fields.GetValue("lightabsolute_" + tier, false);
-			int level = tierabsolute ? tierlight : absolute ? light + tierlight : sd.Sector.Brightness;
+			int level = Clamp(tierabsolute ? tierlight : absolute ? light + tierlight : sd.Sector.Brightness + light + tierlight);
+			if(level == 0) return 0;
+			int rel = 0;
 			if(!sd.IsFlagSet("nofakecontrast"))
 			{
 				Vector2D delta = sd.Line.End.Position - sd.Line.Start.Position;
 				if((rules.SmoothLighting || sd.IsFlagSet("smoothlighting")) && delta.x != 0)
-					level += (int)Math.Floor(rules.HorizWallShade + Math.Abs(Math.Atan(delta.y / delta.x) / 1.57079) * (rules.VertWallShade - rules.HorizWallShade) + 0.5);
+					rel = (int)Math.Floor(rules.HorizWallShade + Math.Abs(Math.Atan(delta.y / delta.x) / 1.57079) * (rules.VertWallShade - rules.HorizWallShade) + 0.5);
 				else
-					level += delta.x == 0 ? rules.VertWallShade : delta.y == 0 ? rules.HorizWallShade : 0;
+					rel = delta.x == 0 ? rules.VertWallShade : delta.y == 0 ? rules.HorizWallShade : 0;
 			}
-			if(!absolute && !tierabsolute) level += light + tierlight;
-			return Clamp(level);
+			if(Clamp(sd.Sector.Brightness) >= 253) rel = 0;
+			else if(level - rel > 256) rel = 256 - level + rel;
+			return Math.Max(1, Math.Min(255, level + rel));
 		}
 
 		private static int Clamp(int level) { return Math.Max(0, Math.Min(255, level)); }
@@ -274,6 +292,9 @@ namespace CodeImp.DoomBuilder.Data
 		{
 			LightmapFlat flat = source.GetFlat(s.Index, ceiling);
 			if(flat == null) return null;
+			bool lit = false;
+			for(int i = 2; i < flat.Lightmap.Length && !lit; i += 9) lit = (int)flat.Lightmap[i] - 1 >= 0;
+			if(!lit) return null; // the bake lights the sector but not this plane
 			LightBakeGroup group = new LightBakeGroup(s, ceiling);
 			string texture = ceiling ? s.CeilTexture : s.FloorTexture;
 			SectorRefusal refusal;
@@ -310,24 +331,22 @@ namespace CodeImp.DoomBuilder.Data
 					miny = Math.Min(miny, v.Material.y); maxy = Math.Max(maxy, v.Material.y);
 				}
 			AddPart(group, ceiling ? LightBakeSurface.Ceiling : LightBakeSurface.Floor, basetex, PlaneLevel(s, ceiling), rules, triangles,
-				LightTextureBaker.Dimension(minx, maxx, basetex.Width, true), LightTextureBaker.Dimension(miny, maxy, basetex.Height, true));
+				LightTextureBaker.Dimension(minx, maxx, basetex.Width, true), LightTextureBaker.Dimension(miny, maxy, basetex.Height, true),
+				Extent(minx, maxx, miny, maxy));
 			return group;
 		}
 
+		private static double Extent(double minx, double maxx, double miny, double maxy)
+		{
+			return Math.Max(Math.Ceiling(maxx) - Math.Floor(minx), Math.Ceiling(maxy) - Math.Floor(miny));
+		}
+
 		internal static LightBakeGroup PlanSidedef(Sidedef sd, ILightBakeSource source, LightBakeBaseResolver resolve,
-			LightBakeMapRules rules, Dictionary<Sector, SectorRefusal> refusals, ICollection<Sidedef> walltransfers)
+			LightBakeMapRules rules, Dictionary<Sector, SectorRefusal> refusals, IDictionary<Sidedef, string> siderefusals)
 		{
 			LightBakeGroup group = new LightBakeGroup(sd);
 			Linedef line = sd.Line;
 			Sector front = sd.Sector, back = sd.Other != null ? sd.Other.Sector : null;
-			SectorRefusal fr, br = null;
-			refusals.TryGetValue(front, out fr);
-			if(back != null) refusals.TryGetValue(back, out br);
-			group.Refusal = (fr != null ? fr.Sector ?? fr.Neighbour : null) ?? (br != null ? br.Neighbour : null);
-			if(group.Refusal == null && walltransfers.Contains(sd)) group.Refusal = WallLightTransfer;
-			if(group.Refusal == null && back != null && sd.MiddleTexture != "-") group.Refusal = MaskedMiddle;
-			if(group.Refusal != null) return group;
-
 			double f = front.FloorHeight, c = front.CeilHeight;
 			bool lowerunpegged = line.IsFlagSet(rules.LowerUnpeggedFlag);
 			List<WallSpan> spans = new List<WallSpan>();
@@ -347,12 +366,38 @@ namespace CodeImp.DoomBuilder.Data
 						lowerunpegged ? (bothsky ? bc : c) : bf, false));
 			}
 
-			Vector2D vl = sd.IsFront ? line.Start.Position : line.End.Position;
-			Vector2D vr = sd.IsFront ? line.End.Position : line.Start.Position;
+			// Visible parts first: a sidedef with nothing drawn, or nothing the bake lit, is left out rather than refused.
+			spans.RemoveAll(s => s.Z1 <= s.Z0 || s.Texture == "-" || string.IsNullOrEmpty(s.Texture));
+			bool masked = back != null && sd.MiddleTexture != "-" && !string.IsNullOrEmpty(sd.MiddleTexture);
+			bool anylit = false;
+			foreach(WallSpan span in spans)
+			{
+				LightmapWallPart part = span.Surface == LightBakeSurface.Upper ? LightmapWallPart.Upper
+					: span.Surface == LightBakeSurface.Lower ? LightmapWallPart.Lower : LightmapWallPart.Middle;
+				Vector2D[] corners = source.GetWallCorners(sd.Index, part, out span.Layer);
+				span.Lit = corners != null && span.Layer >= 0
+					&& WallLightmap.Fit(corners, span.Nominal0, span.Nominal1, span.Nominal1, span.Nominal0, span.Layer, out span.Lightmap);
+				anylit |= span.Lit;
+			}
+			if(masked && !anylit)
+			{
+				int layer;
+				anylit = source.GetWallCorners(sd.Index, LightmapWallPart.Middle, out layer) != null && layer >= 0;
+			}
+			if(!anylit) return null;
+
+			SectorRefusal fr, br = null;
+			string siderefusal;
+			refusals.TryGetValue(front, out fr);
+			if(back != null) refusals.TryGetValue(back, out br);
+			group.Refusal = (fr != null ? fr.Sector ?? fr.Neighbour : null) ?? (br != null ? br.Neighbour : null);
+			if(group.Refusal == null && siderefusals.TryGetValue(sd, out siderefusal)) group.Refusal = siderefusal;
+			if(group.Refusal == null && masked) group.Refusal = MaskedMiddle;
+			if(group.Refusal != null) return group;
+
 			double length = Math.Round(line.Length);
 			foreach(WallSpan span in spans)
 			{
-				if(span.Z1 <= span.Z0 || span.Texture == "-" || string.IsNullOrEmpty(span.Texture)) continue;
 				if(Number(sd.Fields, "scalex_" + span.Tier, 1) != 1 || Number(sd.Fields, "scaley_" + span.Tier, 1) != 1)
 				{
 					group.Refusal = ScaledPart;
@@ -362,12 +407,9 @@ namespace CodeImp.DoomBuilder.Data
 				LightBakeBase basetex = resolve(span.Texture, false, out why);
 				if(basetex == null) { group.Refusal = why; break; }
 
-				LightmapWallPart part = span.Surface == LightBakeSurface.Upper ? LightmapWallPart.Upper
-					: span.Surface == LightBakeSurface.Lower ? LightmapWallPart.Lower : LightmapWallPart.Middle;
-				int layer;
-				Vector2D[] corners = source.GetWallCorners(sd.Index, part, out layer);
-				WallLightmap lightmap = new WallLightmap();
-				bool lit = corners != null && WallLightmap.Fit(corners, span.Nominal0, span.Nominal1, span.Nominal1, span.Nominal0, layer, out lightmap);
+				bool lit = span.Lit;
+				WallLightmap lightmap = span.Lightmap;
+				int layer = span.Layer;
 				Vector2D offset = new Vector2D(sd.OffsetX + Number(sd.Fields, "offsetx_" + span.Tier, 0), sd.OffsetY + Number(sd.Fields, "offsety_" + span.Tier, 0));
 
 				// Corners bottom left, top left, top right, bottom right; t runs from vl to vr.
@@ -390,20 +432,22 @@ namespace CodeImp.DoomBuilder.Data
 				}
 				int tri = lit ? layer : -1;
 				LightTextureTriangle[] triangles = { new LightTextureTriangle(v[0], v[1], v[2], tri), new LightTextureTriangle(v[0], v[2], v[3], tri) };
-				if(!AddPart(group, span.Surface, basetex, WallLevel(sd, span.Surface, rules), rules, triangles, width, height)) break;
+				if(!AddPart(group, span.Surface, basetex, WallLevel(sd, span.Surface, rules), rules, triangles, width, height,
+					Extent(minx, maxx, miny, maxy))) break;
 			}
 			if(group.Refusal != null) group.Parts.Clear();
 			return group;
 		}
 
+		// Extent is the larger axis span in texels; over 4096 is too large whatever the base.
 		private static bool AddPart(LightBakeGroup group, LightBakeSurface surface, LightBakeBase basetex, int level,
-			LightBakeMapRules rules, LightTextureTriangle[] triangles, int width, int height)
+			LightBakeMapRules rules, LightTextureTriangle[] triangles, int width, int height, double extent)
 		{
 			if(width == 0 || height == 0)
 			{
 				bool flat = surface == LightBakeSurface.Floor || surface == LightBakeSurface.Ceiling;
-				bool fits = flat ? PowerOfTwo(basetex.Width) && PowerOfTwo(basetex.Height) : height != 0 || PowerOfTwo(basetex.Height);
-				group.Refusal = fits ? TooLarge : NoSize;
+				bool shapefits = flat ? PowerOfTwo(basetex.Width) && PowerOfTwo(basetex.Height) : height != 0 || PowerOfTwo(basetex.Height);
+				group.Refusal = shapefits || (!flat && extent > LightTextureBaker.MaxSize) ? TooLarge : NoSize;
 				return false;
 			}
 			LightBakePart part = new LightBakePart(surface, basetex, width, height, level, rules.Source.At(level), triangles);
@@ -418,6 +462,9 @@ namespace CodeImp.DoomBuilder.Data
 			internal readonly string Texture, Tier;
 			internal readonly double Z0, Z1, Nominal0, Nominal1, Anchor;
 			internal readonly bool HeightPegged;
+			internal bool Lit;
+			internal int Layer;
+			internal WallLightmap Lightmap;
 
 			internal WallSpan(LightBakeSurface surface, string texture, string tier, double z0, double z1, double nominal0, double nominal1, double anchor, bool heightpegged)
 			{
@@ -426,17 +473,60 @@ namespace CodeImp.DoomBuilder.Data
 			}
 		}
 
-		// Sidedefs whose light Transfer_WallLight rewrites every tic.
-		internal static HashSet<Sidedef> WallLightTransfers(MapSet map)
+		// Sidedefs whose light, mapping or position a special changes: Transfer_WallLight, wall scrollers and
+		// offset or scale setters by line ID, and polyobject lines (UZDoom's maploader/specials.cpp, polyobj.cpp).
+		internal static Dictionary<Sidedef, string> SidedefRefusals(MapSet map)
 		{
-			HashSet<int> ids = new HashSet<int>(map.Linedefs.Where(l => l.Action == 16 && l.Args[0] != 0).Select(l => l.Args[0]));
-			HashSet<Sidedef> result = new HashSet<Sidedef>();
+			Dictionary<Sidedef, string> result = new Dictionary<Sidedef, string>();
+			Dictionary<int, List<Linedef>> byid = new Dictionary<int, List<Linedef>>();
+			foreach(Linedef l in map.Linedefs)
+				foreach(int tag in l.Tags)
+				{
+					if(tag == 0) continue;
+					List<Linedef> list;
+					if(!byid.TryGetValue(tag, out list)) byid.Add(tag, list = new List<Linedef>());
+					list.Add(l);
+				}
+			Action<Linedef, bool, string> sides = (l, both, reason) =>
+			{
+				if(l.Front != null && !result.ContainsKey(l.Front)) result.Add(l.Front, reason);
+				if(both && l.Back != null && !result.ContainsKey(l.Back)) result.Add(l.Back, reason);
+			};
+			Action<int, Linedef, bool, string> ids = (id, except, both, reason) =>
+			{
+				List<Linedef> list;
+				if(id != 0 && byid.TryGetValue(id, out list)) foreach(Linedef l in list) if(l != except) sides(l, both, reason);
+			};
+			Action<int, int[]> runtime = (action, args) =>
+			{
+				if(action == 16) ids(args[0], null, true, WallLightTransfer);
+				else if(action == 52) ids(args[0], null, true, Scrolled); // Scroll_Wall
+				else if(action == 53 || action == 56) ids(args[0], null, true, Moved); // Line_SetTextureOffset, Line_SetTextureScale
+			};
+
 			foreach(Linedef l in map.Linedefs)
 			{
-				if(!l.Tags.Any(ids.Contains)) continue;
-				if(l.Front != null) result.Add(l.Front);
-				if(l.Back != null) result.Add(l.Back);
+				int[] a = l.Args;
+				switch(l.Action)
+				{
+					case 100: case 101: case 102: case 103: sides(l, false, Scrolled); break; // Scroll_Texture_Left/Right/Up/Down
+					case 221: if(a[0] == 0) sides(l, false, Scrolled); break; // Scroll_Texture_Both
+					case 222: if(a[0] == 0) sides(l, false, Scrolled); else ids(a[0], l, false, Scrolled); break; // Scroll_Texture_Model
+					case 225: if(a[1] == 0) sides(l, false, Scrolled); else ids(a[1], null, false, Scrolled); break; // Scroll_Texture_Offsets
+					case 5: sides(l, true, Polyobject); break; // Polyobj_ExplicitLine
+					case 1: // Polyobj_StartLine: the loop from its end vertex back to its start
+						Linedef current = l;
+						for(int n = 0; current != null && n < map.Linedefs.Count; n++)
+						{
+							sides(current, true, Polyobject);
+							Vertex v = current.End;
+							current = v == l.Start ? null : v.Linedefs.FirstOrDefault(x => x != current && x.Start == v);
+						}
+						break;
+					default: runtime(l.Action, a); break;
+				}
 			}
+			foreach(Thing t in map.Things) runtime(t.Action, t.Args);
 			return result;
 		}
 
@@ -445,11 +535,11 @@ namespace CodeImp.DoomBuilder.Data
 			ILightBakeSource source, LightBakeBaseResolver resolve, LightBakeMapRules rules)
 		{
 			Dictionary<Sector, SectorRefusal> refusals = SectorRefusals(map, rules);
-			HashSet<Sidedef> transfers = WallLightTransfers(map);
+			Dictionary<Sidedef, string> siderefusals = SidedefRefusals(map);
 			List<LightBakeGroup> groups = new List<LightBakeGroup>();
 			foreach(Sector s in floors) Add(groups, PlanPlane(s, false, source, resolve, rules, refusals));
 			foreach(Sector s in ceilings) Add(groups, PlanPlane(s, true, source, resolve, rules, refusals));
-			foreach(Sidedef sd in walls) Add(groups, PlanSidedef(sd, source, resolve, rules, refusals, transfers));
+			foreach(Sidedef sd in walls) Add(groups, PlanSidedef(sd, source, resolve, rules, refusals, siderefusals));
 			return groups;
 		}
 
@@ -479,12 +569,10 @@ namespace CodeImp.DoomBuilder.Data
 		}
 	}
 
-	// A LightmapPreview as a planner source; keeps the last few atlas layers decoded.
+	// A LightmapPreview as a planner source; samples the resident half-float atlas, so nothing is decoded or cached.
 	internal sealed class LightmapPreviewBakeSource : ILightBakeSource
 	{
-		private const int CACHED_LAYERS = 4;
 		private readonly LightmapPreview preview;
-		private readonly List<KeyValuePair<int, float[]>> layers = new List<KeyValuePair<int, float[]>>();
 
 		internal LightmapPreviewBakeSource(LightmapPreview preview) { this.preview = preview; }
 
@@ -495,18 +583,6 @@ namespace CodeImp.DoomBuilder.Data
 			return preview.GetWallCorners(sidedef, part, -1, out layer);
 		}
 
-		public Vector3f Sample(int layer, Vector2D uv)
-		{
-			int index = layers.FindIndex(p => p.Key == layer);
-			KeyValuePair<int, float[]> entry;
-			if(index >= 0) { entry = layers[index]; layers.RemoveAt(index); }
-			else
-			{
-				entry = new KeyValuePair<int, float[]>(layer, preview.GetLayerRgba(layer));
-				if(layers.Count == CACHED_LAYERS) layers.RemoveAt(layers.Count - 1);
-			}
-			layers.Insert(0, entry);
-			return LightTextureBaker.SampleAtlas(entry.Value, preview.TextureSize, uv);
-		}
+		public Vector3f Sample(int layer, Vector2D uv) { return preview.SampleLayer(layer, uv); }
 	}
 }

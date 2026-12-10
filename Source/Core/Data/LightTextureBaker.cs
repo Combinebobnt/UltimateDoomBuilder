@@ -77,20 +77,45 @@ namespace CodeImp.DoomBuilder.Data
 
 		internal static Vector3f SampleAtlas(float[] rgba, int size, Vector2D uv)
 		{
+			int a, b, c, d;
+			float fx, fy;
+			Bilinear(size, uv, out a, out b, out c, out d, out fx, out fy);
+			a *= 4; b *= 4; c *= 4; d *= 4;
+			return new Vector3f(Interpolate(rgba[a], rgba[b], rgba[c], rgba[d], fx, fy),
+				Interpolate(rgba[a + 1], rgba[b + 1], rgba[c + 1], rgba[d + 1], fx, fy),
+				Interpolate(rgba[a + 2], rgba[b + 2], rgba[c + 2], rgba[d + 2], fx, fy));
+		}
+
+		// The same filter on packed RGB half floats starting at offset, decoded through table.
+		internal static Vector3f SampleAtlas(ushort[] rgb, long offset, float[] table, int size, Vector2D uv)
+		{
+			int a, b, c, d;
+			float fx, fy;
+			Bilinear(size, uv, out a, out b, out c, out d, out fx, out fy);
+			long pa = offset + a * 3L, pb = offset + b * 3L, pc = offset + c * 3L, pd = offset + d * 3L;
+			Vector3f result = new Vector3f();
+			for(int k = 0; k < 3; k++)
+			{
+				float v = Interpolate(table[rgb[pa + k]], table[rgb[pb + k]], table[rgb[pc + k]], table[rgb[pd + k]], fx, fy);
+				if(k == 0) result.X = v; else if(k == 1) result.Y = v; else result.Z = v;
+			}
+			return result;
+		}
+
+		private static void Bilinear(int size, Vector2D uv, out int a, out int b, out int c, out int d, out float fx, out float fy)
+		{
 			double x = Math.Max(0, Math.Min(uv.x * size - 0.5, size - 1));
 			double y = Math.Max(0, Math.Min(uv.y * size - 0.5, size - 1));
 			int left = (int)x, right = Math.Min(left + 1, size - 1);
 			int top = (int)y, bottom = Math.Min(top + 1, size - 1);
-			float fx = (float)(x - left), fy = (float)(y - top);
-			int a = (top * size + left) * 4, b = (top * size + right) * 4;
-			int c = (bottom * size + left) * 4, d = (bottom * size + right) * 4;
-			return new Vector3f(Interpolate(a, b, c, d, rgba, fx, fy),
-				Interpolate(a + 1, b + 1, c + 1, d + 1, rgba, fx, fy), Interpolate(a + 2, b + 2, c + 2, d + 2, rgba, fx, fy));
+			fx = (float)(x - left); fy = (float)(y - top);
+			a = top * size + left; b = top * size + right;
+			c = bottom * size + left; d = bottom * size + right;
 		}
 
-		private static float Interpolate(int a, int b, int c, int d, float[] rgba, float fx, float fy)
+		private static float Interpolate(float a, float b, float c, float d, float fx, float fy)
 		{
-			return (rgba[a] * (1 - fx) + rgba[b] * fx) * (1 - fy) + (rgba[c] * (1 - fx) + rgba[d] * fx) * fy;
+			return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
 		}
 
 		// A group contains one plane or every visible part of a sidedef. Caller refuses unsupported parts first.

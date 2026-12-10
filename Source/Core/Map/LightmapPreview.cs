@@ -274,6 +274,11 @@ namespace CodeImp.DoomBuilder.Map
 			return data.GetLayerRgba(layer);
 		}
 
+		internal Rendering.Vector3f SampleLayer(int layer, Vector2D uv)
+		{
+			return data.SampleLayer(layer, uv);
+		}
+
 		#endregion
 	}
 }
