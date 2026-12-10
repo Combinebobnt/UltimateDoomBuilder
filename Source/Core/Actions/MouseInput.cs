@@ -106,6 +106,8 @@ namespace CodeImp.DoomBuilder.Actions
 				{
 					lastPos = Cursor.Position;
 					firstProcess = false;
+					// The capture warp sets the baseline; it is not mouse look.
+					return new Vector2D();
 				}
 
 				msX = (float)(pos.X - lastPos.X);
