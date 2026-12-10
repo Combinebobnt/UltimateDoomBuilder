@@ -57,7 +57,7 @@ namespace CodeImp.DoomBuilder.Windows
 			layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 			layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 			layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-			layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+			layout.RowStyles.Add(new RowStyle(SizeType.Absolute, Math.Max(38, status.Font.Height * 3 + 8))); // status: three lines of notes
 			Controls.Add(layout);
 			layout.Controls.Add(canvas, 0, 0);
 			tips.SetToolTip(canvas, "Drag to move the selected layer. Edit its X and Y in the Layers tab for an exact position.");
