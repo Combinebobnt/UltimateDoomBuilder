@@ -175,7 +175,8 @@ namespace CodeImp.DoomBuilder.Windows
 
 		private void UpdateTarget(Point p)
 		{
-			target = dock.NormalizeTarget(pressedid, dock.Model.HitTest(pressedid, p, dock.GetGeometry(), grab));
+			target = dock.NormalizeTarget(pressedid, dock.Model.HitTest(pressedid, p, dock.GetGeometry(), grab,
+				(int)Math.Round(ToolbarLayoutModel.EDGE_SNAP * MainForm.DPIScaler.Width)));
 			if(!target.Valid)
 			{
 				indicator.Visible = false;

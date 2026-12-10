@@ -625,7 +625,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private void DockMenuStrip(int edge)
 		{
 			string id = (menustrip != null) ? IdOf(menustrip) : null;
-			if(id == null || !model.CanDock(id, edge)) return;
+			if(id == null || model.Locked || !model.CanDock(id, edge)) return;
 			List<LaidRow> rows = laidrows[edge];
 			ToolbarDropTarget t = new ToolbarDropTarget { Valid = true, Edge = edge, Row = rows.Count, NewRow = true };
 			if(rows.Count > 0)
@@ -683,7 +683,7 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			menustrip = menu.SourceControl as ToolStrip;
 			string id = (menustrip != null) ? IdOf(menustrip) : null;
-			menudockto.Enabled = (id != null);
+			menudockto.Enabled = (id != null) && !model.Locked;
 			for(int i = 0; i < 4; i++)
 			{
 				menudockedges[i].Enabled = (id != null) && model.CanDock(id, i);

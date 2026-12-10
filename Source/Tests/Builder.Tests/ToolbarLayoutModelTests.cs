@@ -358,6 +358,12 @@ namespace Builder.Tests
 			t = m.HitTest("undo", new Point(400, 49 + ToolbarLayoutModel.EDGE_SNAP), g, 0);
 			Assert.False(t.Valid);
 
+			// A DPI-scaled snap distance replaces the default one
+			t = m.HitTest("undo", new Point(400, 49 + 47), g, 0, 48);
+			Assert.True(t.Valid);
+			Assert.Equal(1, t.Row);
+			Assert.False(m.HitTest("undo", new Point(400, 49 + 48), g, 0, 48).Valid);
+
 			// An empty edge's band
 			t = m.HitTest("undo", new Point(5, 300), g, 0);
 			Assert.Equal(LEFT, t.Edge);

@@ -412,7 +412,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 		// Finds where a strip dragged to point p (window client coordinates) would land. grab is how far
 		// along the strip the pointer holds it, so the drop keeps the strip under the pointer.
-		public ToolbarDropTarget HitTest(string id, Point p, ToolbarEdgeGeometry[] edges, int grab)
+		public ToolbarDropTarget HitTest(string id, Point p, ToolbarEdgeGeometry[] edges, int grab, int snap = EDGE_SNAP)
 		{
 			ToolbarDropTarget best = new ToolbarDropTarget();
 			int bestdepth = int.MaxValue;
@@ -457,7 +457,7 @@ namespace CodeImp.DoomBuilder.Windows
 				if(!inrow)
 				{
 					// Past the last row, within snapping distance: a new innermost row
-					if(depth >= rowsend + EDGE_SNAP) continue;
+					if(depth >= rowsend + snap) continue;
 					t.Row = rows.Count;
 					t.NewRow = true;
 				}

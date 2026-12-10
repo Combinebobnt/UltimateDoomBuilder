@@ -47,7 +47,7 @@
 	<ul>
 		<li>The middle half of an existing row adds the strip to that row. Dropped on the first half of another strip, it takes that strip's place and pushes it along; elsewhere it goes where you dropped it, so a row can have gaps.</li>
 		<li>The outer or inner quarter of a row opens a new row on that side of it.</li>
-		<li>Just inside the last row of an edge (within about 24 pixels) opens a new row there. An edge with no strips yet takes a drop within about 24 pixels of where its rows would start: just below the menu bar for the top, just above the status bar for the bottom, and the window's left or right side (outside the side panel) for the sides.</li>
+		<li>Just inside the last row of an edge (within about 24 pixels) opens a new row there (the distance grows with the display scaling setting). An edge with no strips yet takes a drop within about 24 pixels of where its rows would start: just below the menu bar for the top, just above the status bar for the bottom, and the window's left or right side (outside the side panel) for the sides.</li>
 	</ul>
 	<p>
 		Rows are counted from the window border inwards, and each row is as thick as its thickest strip. When a row is longer than the window, its strips are pushed back and the last ones shortened; buttons that no longer fit move into the strip's overflow arrow. On the left and right sides, buttons that show text and have an icon show only the icon.
@@ -62,7 +62,7 @@
 	</p>
 	<ul>
 		<li><b>Dock to</b> -&gt; <b>Top</b>, <b>Bottom</b>, <b>Left</b> or <b>Right</b> moves the strip you right-clicked to that edge, at the end of its last row, or into a new row inside it when it doesn't fit there. The edge the strip is on now is checked.</li>
-		<li><b>Lock Toolbars</b> hides the grips so no strip can be dragged. <b>Dock to</b> still works while locked. Click again to unlock.</li>
+		<li><b>Lock Toolbars</b> hides the grips so no strip can be dragged, and disables <b>Dock to</b>. Click again to unlock.</li>
 		<li><b>Reset Toolbar Layout</b> puts every strip back in one row along the top, in the default order, and the Editing Modes strip back beside the map (below). It doesn't ask first, and it keeps the lock setting.</li>
 	</ul>
 	<p>
