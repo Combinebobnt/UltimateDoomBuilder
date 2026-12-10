@@ -85,6 +85,7 @@
 		<li><b>Bake quality:</b> <b>As in Bake Lightmaps</b> uses the lightmap quality last chosen in the Bake Lightmaps window (the map's own setting if it has one, else the program-wide one). <b>Quick</b> bakes at Draft quality with the lightmap texture size capped at 512, for a fast preview.</li>
 		<li><b>Bake sectors with light specials (their light stops changing):</b> off by default, which leaves sectors with a light effect sector type (flicker, strobe, glow and the like) as they are. When on, they are baked and their light no longer changes in the game.</li>
 		<li><b>Bake glowing planes (the glow stays on top):</b> off by default, which leaves sectors with a glowing floor or ceiling (a glow color field or a GLDEFS glow) as they are. When on, they are baked and the engine's glow is still drawn over the baked light.</li>
+		<li><b>Bake textures with texture-space shaders (their pattern stretches):</b> off by default. See <a href="#shaders">Textures with hardware shaders</a>: a texture-space shader keeps its look on a light texture only when the light texture is the base texture's size, so larger ones are refused. When on, they are baked anyway and their shader pattern is stretched by the size ratio.</li>
 		<li><b>Pack:</b> the generated texture pack the light textures go to, by default <i>&lt;map name&gt;_udbgen.wad</i> beside the map file. It reads <i>(asked on Bake)</i> for a map that was never saved. <b>Change...</b> picks another file; it is only available until the map has a pack, since a map keeps the pack it first wrote to.</li>
 	</ul>
 	<p>
@@ -113,6 +114,7 @@
 		<li><i>Light brighter than the engine can show, clipped: N.</i></li>
 		<li><i>Refused, left as they are:</i> followed by a count per reason (table below).</li>
 		<li><i>Light bake sources that spawn in game, skill flags cleared: N.</i> How many sources Apply will clear.</li>
+		<li><i>Kept the hardware shader on N texture(s) (M stretched).</i> and <i>Restored to keep their shader: N plane(s) and sidedef(s).</i> See <a href="#shaders">Textures with hardware shaders</a>.</li>
 	</ul>
 	<p>
 		A refused surface keeps its texture, and if it was baked before, it keeps that earlier bake. The reasons:
@@ -140,12 +142,32 @@
 		<tr><td>masked middle</td><td>A two-sided line has a middle texture.</td></tr>
 		<tr><td>scaled wall part</td><td>The wall part has its own scale fields.</td></tr>
 		<tr><td>missing texture, animated, scaled texture, glowing texture, brightmapped texture, unreadable texture, translucent texture</td><td>The surface's texture can't be the base of a light texture for that reason.</td></tr>
+		<tr><td>texture-space shader</td><td>The base texture has a GLDEFS hardware shader that draws its pattern in texture coordinates, the light texture would be larger than the base, and Bake textures with texture-space shaders is off. See <a href="#shaders">Textures with hardware shaders</a>.</td></tr>
+		<tr><td>shader not found</td><td>The base texture's GLDEFS hardware shader names a shader file the editor can't read.</td></tr>
 		<tr><td>patch name resolves to another image</td><td>A TEXTURES patch of that name would draw a different image than the texture, so the light texture would show the wrong picture.</td></tr>
 		<tr><td>over 4096 texels, over 4096 base tiles, over the memory budget, no destination size</td><td>The surface is too large to bake, or no texture size fits both the surface and the way its base texture repeats.</td></tr>
 		<tr><td>baked before, record missing</td><td>The surface shows a light texture the pack has no record of for this map, so its original texture is unknown. Give it its original texture by hand.</td></tr>
 	</table>
 	<p>
 		After the summary the status line says <i>Press Apply to write the pack and retexture the map (one undo step).</i>, or <i>Nothing to bake: no surface in scope got baked light.</i> when there is nothing to apply.
+	</p>
+
+	<h2 id="shaders">Textures with hardware shaders</h2>
+	<p>
+		When a base texture has a GLDEFS <b>HardwareShader</b> block, its light texture keeps the shader: the pack gets its own GLDEFS lump with one <b>HardwareShader</b> block per such light texture, naming the base's shader file and speed. The shader then runs on the baked texels, so animated water stays animated.
+	</p>
+	<p>
+		The editor reads each shader file and sorts it into one of two kinds:
+	</p>
+	<ul>
+		<li><b>Texel-only:</b> the shader reads the texture only at its own texture coordinate and builds its effect from world or screen position (marble, metal and other surface shaders usually do). It is always kept, and looks as on the base.</li>
+		<li><b>Texture-space:</b> anything else, such as a pattern computed from the texture coordinate (caustic water). Texture coordinates run from 0 to 1 across the whole texture, and a light texture is usually larger than its base (the base tiled over the surface), so the pattern would stretch by that ratio. Such a surface is baked only when its light texture is the base's size, else refused as <i>texture-space shader</i> unless <b>Bake textures with texture-space shaders</b> is on. When the editor can't tell, it treats the shader as texture-space.</li>
+	</ul>
+	<p>
+		Only shaders from HardwareShader blocks in saved files are kept, as Zandronum reads them; a shader from a <b>material</b> block or an unsaved edit is not, and a warped texture never keeps one. A surface refused for its shader that shows a light texture baked without the shader (by an older version of the editor) is put back to its base texture on Apply, so it gets its shader back.
+	</p>
+	<p>
+		The pack now depends on the mod's shader files: the summary says <i>The pack's GLDEFS names the mod's shader files: load the mod with the pack, or Zandronum stops at startup.</i> Zandronum's OpenGL renderer stops with <i>Unable to load '...'</i> when the pack is loaded without the mod, or after a shader file is renamed. The pack's GLDEFS lump is owned like its TEXTURES lump: it is rewritten on every write, a pack whose GLDEFS was changed outside the editor opens read-only, and a pack that already has a GLDEFS lump of its own can't take a bake (<i>The pack already contains a GLDEFS lump not owned by UDB.</i>). A light texture whose base's shader file, kind or speed changed is marked stale (<i>&lt;name&gt; shader changed</i>).
 	</p>
 
 	<h2>When the light changes</h2>
