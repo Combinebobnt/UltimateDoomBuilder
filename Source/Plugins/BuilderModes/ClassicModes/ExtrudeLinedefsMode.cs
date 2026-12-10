@@ -362,7 +362,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		public override void OnHelp()
 		{
-			General.ShowHelp("e_linedefs.html");
+			General.ShowHelp("gzdb/features/classic_modes/mode_extrudelinedefs.html");
 		}
 
 		public override void OnCancel()

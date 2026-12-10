@@ -1,0 +1,246 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en">
+<head>
+
+	<title>Generated textures</title>
+
+	<meta http-equiv="content-type" content="text/html; charset=iso-8859-1" />
+	<link rel="stylesheet" type="text/css" href="../../../default.css" media="screen" title="Default" />
+</head>
+<body>
+
+	<object type="application/x-oleobject" classid="clsid:1e2a7bd0-dab9-11d0-b93a-00c04fc99f9e">
+	<param name="keyword" value="Generated textures">
+	<param name="keyword" value="Generated texture pack">
+	<param name="keyword" value="New Composite Texture">
+	<param name="keyword" value="Composite Texture">
+	<param name="keyword" value="Bake Aligned Flat">
+	<param name="keyword" value="Aligned flats">
+	<param name="keyword" value="Edit Copy as Composite">
+	</object>
+
+	<div id="gz_title"><h1>Generated textures</h1></div>
+
+	<div id="contents">
+	<p>
+		<b>Menu path:</b> Tools -&gt; New Composite Texture..., Tools -&gt; Generated Textures..., Sectors -&gt; Bake Aligned Flat... (Sectors mode), Visual -&gt; Align -&gt; Bake Aligned Flat... (Visual mode)<br>
+		<b>Actions:</b> "New Composite Texture" and "Generated Textures" (Tools category), "Bake Aligned Flat" (Sectors category). None has a default key; you can bind them in Preferences -&gt; Controls. Bake Aligned Flat can also be bound to a mouse button.<br>
+		<br>
+		Generated textures are flats and textures that the editor makes for you and stores in a separate WAD beside the map, the map's <b>generated texture pack</b>. There are two kinds you make by hand: <b>aligned flats</b>, shifted, turned or mirrored copies of a flat for map formats that have no flat offsets, and <b>composite textures</b>, built from layers of other images. The pack is loaded with the map like any other resource, so the new names show up in the texture browser and in the map at once.
+	</p>
+
+	<h2>The generated texture pack</h2>
+	<p>
+		The pack is an ordinary WAD file. The first time something is written to it, the editor asks where to save it and offers <i>&lt;map file name&gt;_udbgen.wad</i> beside the map file. From then on every bake and save goes to the same file without asking. The pack is written at once, not when you save the map. The editor then adds it as the last of the map's resources (see <a href="../../../w_resourceoptions.html">Resources</a>), so its lumps win over earlier resources, and marks the map changed. When you save the map, the pack's path is stored in the map's settings file, and the pack loads again the next time you open the map.
+	</p>
+	<p>
+		The editor keeps a list of what it made in a lump named <b>UDBGEN</b> inside the pack. It only rewrites the lumps that list names; every other lump in the file is kept as it is. A pack holds:
+	</p>
+	<ul>
+		<li>aligned flats and flattened composite flats, between FF_START and FF_END;</li>
+		<li>flattened composite wall patches, between PP_START and PP_END, with copies of the loaded PNAMES, TEXTURE1 and (if there is one) TEXTURE2 that add the new wall textures;</li>
+		<li>layered composites for ZDoom-family engines, in a TEXTURES lump.</li>
+	</ul>
+	<p>
+		Light-baked textures also live in this pack; see <a href="light_baked_textures.html">Baking light into textures</a>.
+	</p>
+	<p>
+		<b>Undo:</b> Undo puts back the floors and ceilings a bake changed, but it does not take the new flat out of the pack. Use <b>Remove Unused</b> in the Generated Textures window (below) to clear out entries nothing uses any more.
+	</p>
+	<p>
+		<b>Users:</b> each entry remembers which maps use it. A bake records the open map, and saving a map updates the list to exactly the generated names that map shows on its floors, ceilings and walls.
+	</p>
+
+	<h2>Output formats</h2>
+	<p>
+		The game configuration decides what the pack contains (see <a href="#configurations">Which configurations have it</a>):
+	</p>
+	<ul>
+		<li><b>Vanilla:</b> Doom-format flats and patches in the game's palette. The pack is passed to the game with <b>-merge</b> when testing.</li>
+		<li><b>Boom:</b> the same Doom-format flats and patches, passed with <b>-file</b>.</li>
+		<li><b>ZDoom:</b> aligned copies of Doom flats keep their palette colors, other sources are written as PNG; composites are TEXTURES definitions.</li>
+	</ul>
+	<p>
+		For Vanilla and Boom, every image is matched to the nearest palette colors. An aligned flat made from a Doom-format flat copies its palette indices, so it stays exact.
+	</p>
+
+	<h2>Baking an aligned flat</h2>
+	<p>
+		Doom and Hexen format maps have no flat offsets, rotation or mirroring. Bake Aligned Flat writes a copy of a floor or ceiling flat with the shift, turn or mirror built into its pixels, gives it a new name and applies it to the surfaces.
+	</p>
+	<ol>
+		<li>In <b>Sectors mode</b>, select the sectors (or highlight one) and choose <b>Sectors -&gt; Bake Aligned Flat...</b>. In <b>Visual mode</b>, select floors and ceilings (or aim at one) and choose <b>Visual -&gt; Align -&gt; Bake Aligned Flat...</b>, or use the action's key. See <a href="../../../e_sectors.html">Sectors mode</a> and <a href="../../../e_visual.html">Visual mode</a>.</li>
+		<li>Set the offsets, rotation and mirroring. The preview on the right shows four tiles of the result.</li>
+		<li>Optionally type a name, then click <b>Bake</b>. The first bake asks where to save the pack.</li>
+	</ol>
+	<p>
+		The surfaces get the new flat in one undo step, and the status bar shows <i>Baked N aligned flat(s) for M surface(s).</i>
+	</p>
+	<p>The <b>Bake Aligned Flat</b> window has these controls:</p>
+	<ul>
+		<li><b>Floor</b> / <b>Ceiling</b>: in Sectors mode, which surface of the selected sectors to bake (Floor at first). In Visual mode the choice is fixed by what you selected, and the two buttons show how many floors and ceilings are included.</li>
+		<li><b>X offset</b> and <b>Y offset</b>: shift the flat, in pixels, the same way as the floor and ceiling offsets of a UDMF map.</li>
+		<li><b>Rotation</b>: 0, 90 clockwise, 180 or 270 clockwise.</li>
+		<li><b>Mirror X</b> and <b>Mirror Y</b>: mirror the flat horizontally or vertically.</li>
+		<li><b>Name</b>: up to 8 characters. Leave it blank to use the name shown under the box (<i>Blank: &lt;name&gt;</i>): the name of an identical earlier bake, else the first few letters of the flat's name followed by _01, _02 and so on (for example FLOOR_01 from FLOOR0_1). A typed name is only used for the surfaces showing the same flat as the preview.</li>
+		<li><b>Pack</b>: the pack file, or <i>(asked on Bake)</i>. <b>Browse...</b> chooses another file.</li>
+		<li>The message area below explains the output format and lists any problem that stops the bake.</li>
+	</ul>
+	<p>
+		When the selected surfaces show different flats, each flat gets its own copy with the same settings, and the window says which flat the preview shows. Surfaces that end up with an identical result share one flat. Baking a surface that already shows an aligned flat adds the new settings to the old ones, working from the original flat, so baking twice never blurs or crops the image.
+	</p>
+
+	<h2>Align Floor/Ceiling to Side in Doom and Hexen format</h2>
+	<p>
+		In Linedefs mode, <b>Linedefs -&gt; Align Textures</b> (<b>Floor to Front Side</b>, <b>Floor to Back Side</b>, <b>Ceiling to Front Side</b>, <b>Ceiling to Back Side</b>) sets flat offsets and rotation on UDMF maps. On Doom and Hexen format maps the same actions bake an aligned flat instead, without opening a window: each sector on the chosen side of the selected (or highlighted) lines gets a copy of its flat lined up with the line, written to the generated texture pack. The actions are "Align Floor Texture to Front Side", "Align Floor Texture to Back Side", "Align Ceiling Texture to Front Side" and "Align Ceiling Texture to Back Side" (Lines category, no default key). See <a href="../../../e_linedefs.html">Linedefs mode</a>.
+	</p>
+	<ul>
+		<li>The flat is turned only when the line runs at a multiple of 90 degrees. For other lines only the offset is baked, and the status bar says so.</li>
+		<li>Each alignment starts from the original flat and replaces an earlier one. A sector aligned to several lines takes the last of them.</li>
+		<li>Sky and animated flats are skipped; the other sectors are still baked and the status bar names the reason.</li>
+		<li>The change is one undo step, named after the action (for example <i>Align Floors to Front Side</i>).</li>
+	</ul>
+
+	<h2>Making a composite texture</h2>
+	<p>
+		<b>Tools -&gt; New Composite Texture...</b> opens the <b>Composite Texture</b> window with an empty 64x64 texture. You can also start from an existing texture or flat: right-click it in the <a href="../../../w_imagesbrowser.html">texture browser</a> and choose <b>Edit Copy as Composite...</b>. The browser closes without changing anything and the window opens with a copy of that image's layers under a new name. If you opened the browser from a properties dialog, the window opens when that dialog closes.
+	</p>
+	<p>
+		The window stays open while you work in the map. The large area on the left previews the texture. Select a layer and drag on the preview to move it.
+	</p>
+	<p><b>Layers</b> tab:</p>
+	<ul>
+		<li>The list shows the layers in drawing order; the last visible layer is on top. Hidden layers show <i>(hidden)</i>.</li>
+		<li><b>Add...</b> opens the texture browser and adds the chosen image as a new top layer, with Source set to Wall. To use a flat or a patch, change the layer's Name and Source.</li>
+		<li><b>Remove</b>, <b>Up</b> and <b>Down</b> remove the selected layer or move it in the list.</li>
+		<li><b>Hide</b> / <b>Show</b> hides the selected layer from the preview. Hidden layers are not saved.</li>
+		<li>Below the buttons, the selected layer's properties: <b>Name</b> (the image), <b>X</b> and <b>Y</b> (its position), <b>FlipX</b>, <b>FlipY</b>, <b>Rotation</b> (0, 90, 180 or 270 clockwise), <b>Alpha</b> (0 to 1), <b>RenderStyle</b>, <b>BlendStyle</b>, <b>BlendColor</b>, <b>TintAmount</b> (1 to 254, for the tint blend), <b>Hidden</b>, and <b>Source</b>. Source picks the patch, wall texture or flat when several share the name, and only matters for Vanilla and Boom output.</li>
+	</ul>
+	<p><b>Texture</b> tab: <b>Name</b>, <b>Width</b>, <b>Height</b>, <b>Namespace</b> (TEXTURE, WALLTEXTURE or FLAT), <b>XScale</b> and <b>YScale</b> (0 uses the game default), <b>XOffset</b>, <b>YOffset</b>, <b>WorldPanning</b>, <b>Optional</b> and <b>NullTexture</b>, as in a TEXTURES definition.</p>
+	<p>
+		Along the bottom, <b>Pack:</b> shows the file the texture will be saved in, or <i>(choose on Save)</i>. <b>Choose Pack...</b> picks it, and is only available while the map has no pack yet and you are not editing a saved composite. <b>Save</b> writes the texture to the pack; a hidden layer asks first, since only visible layers are saved. The status line shows why Save is unavailable, or what was saved. Closing the window with unsaved changes asks <i>Discard unsaved composite changes?</i>.
+	</p>
+	<p>What Save makes depends on the output format:</p>
+	<ul>
+		<li><b>ZDoom:</b> a TEXTURES definition with all its layers and settings. The editor checks that every layer can be found when the game loads the pack.</li>
+		<li><b>Vanilla and Boom:</b> the layers are flattened into one image in the game's palette. A TEXTURE or WALLTEXTURE becomes a wall patch plus a new entry in the copied TEXTURE1; pixels that are less than half opaque become transparent. A FLAT becomes a 64x64 flat. Texture scale, offsets and WorldPanning are not exported. The layers stay stored in the pack so you can edit the texture later.</li>
+	</ul>
+	<p>
+		To change a saved composite, select it in the Generated Textures window and click <b>Edit...</b>. Saving again replaces it under the same name.
+	</p>
+
+	<h2>The Generated Textures window</h2>
+	<p>
+		<b>Tools -&gt; Generated Textures...</b> lists every entry in the map's pack. The top line shows the pack's path, and why the editor won't write to it if that is the case. With no pack yet it says <i>No generated pack yet. Use Bake Aligned Flat or New Composite Texture to create one.</i>
+	</p>
+	<p>The columns are:</p>
+	<ul>
+		<li><b>Name</b>: the generated texture or flat.</li>
+		<li><b>Kind</b>: flat, patch, texture, composite or lightpatch.</li>
+		<li><b>Source</b>: the flat an aligned flat was made from.</li>
+		<li><b>Recipe</b>: for an aligned flat, its turn, mirror and offset (for example <i>turned 90, mirrored, offset 13,0 (boom)</i>, or <i>copy</i>); for a composite, <i>Layered TEXTURES definition</i> or <i>Flattened wall</i> / <i>Flattened flat</i> with its format.</li>
+		<li><b>State</b>: <i>current</i>; <i>stale: &lt;reason&gt;</i> when its source flat, the palette or the source texture tables changed; <i>missing: &lt;reason&gt;</i> when its source isn't loaded; <i>texture tables current</i> for a flattened wall; or <i>not checked</i>. Stale and missing entries are shown in red.</li>
+		<li><b>Users</b>: the maps that use the entry (file:map, <i>(this map)</i> for the open one), plus <i>open map (unsaved)</i>, <i>undo history</i> or <i>generated texture layer</i> when the open map, its undo history or another generated texture still needs it. Otherwise <i>unused</i>, shown in gray.</li>
+	</ul>
+	<p>The buttons are:</p>
+	<ul>
+		<li><b>Remove Unused...</b>: after a confirmation that lists them, removes every unused entry from the pack. Removed names are never given to another texture.</li>
+		<li><b>Regenerate Stale</b>: rebuilds stale aligned flats from their sources and rebuilds stale copies of the texture tables. It does not rebuild light-baked textures.</li>
+		<li><b>Open Containing Folder</b>: shows the pack in the file manager.</li>
+		<li><b>Edit...</b>: opens the selected composite in the Composite Texture window. Only composites can be edited, and only while the pack can be written.</li>
+		<li><b>Close</b>.</li>
+	</ul>
+	<p>
+		Only sector and sidedef textures count as a use. A name used only in scripts or MAPINFO, or by a map that loads the pack as a plain resource, looks unused. A flattened composite is not checked against its layer images: if one of them changes, open the composite with Edit... and save it again.
+	</p>
+
+	<h2>Testing the map</h2>
+	<p>
+		Test Map passes the pack with the other resources. With Vanilla output it is passed with <b>-merge</b> instead, which doom.exe does not understand without a merge utility, and engines with no -merge option don't load it. When the pack holds flattened wall textures, the test parameters must pass all resources in one ordered list, so the editor rewrites the stock <i>-file "%AP" "%F"</i> into <i>-merge</i> with the pack after the other resources. If the test parameters can't be rewritten that way, Test Map stops with <i>Classic composites need one ordered test resource list. Use -merge "%AP" "%F" in the test parameters, without resource overrides in Additional Parameters.</i>
+	</p>
+
+	<h2>Limits and messages</h2>
+	<p><b>Choosing the pack.</b> The editor only writes to a .wad file that it made itself or that doesn't exist yet. It refuses:</p>
+	<ul>
+		<li><i>The generated texture pack must be a .wad file.</i></li>
+		<li><i>"&lt;file&gt;" is the map's own file. Choose a separate file for generated textures.</i></li>
+		<li><i>"&lt;file&gt;" is a loaded resource. UDB only writes generated textures to a file it owns.</i></li>
+		<li><i>"&lt;file&gt;" is inside the loaded directory resource "&lt;folder&gt;", which would load it a second time. Choose a file outside it.</i></li>
+		<li><i>"&lt;file&gt;" has no UDBGEN lump, so UDB didn't make it. Choose another file.</i></li>
+		<li>On Linux, a path through a symbolic link, or a file with several hard links, is refused with a message naming the path to use.</li>
+	</ul>
+	<p><b>A pack that was changed outside the editor</b> is opened read-only, and every write is refused with the reason:</p>
+	<ul>
+		<li><i>"&lt;file&gt;" can't be read as a WAD (...)</i>, <i>has a damaged UDBGEN lump</i> or <i>has an unsupported UDBGEN version</i>;</li>
+		<li><i>&lt;name&gt; was removed outside UDB.</i> or <i>&lt;name&gt; appears more than once; ownership is ambiguous.</i>;</li>
+		<li><i>The owned TEXTURES lump was changed outside UDB.</i> (or the owned PNAMES, TEXTURE1 or TEXTURE2 lump);</li>
+		<li><i>"&lt;file&gt;" changed on disk since it was opened. Try again.</i> when another program wrote it during the save.</li>
+	</ul>
+	<p>
+		When the copied texture tables no longer match the loaded ones, opening the map adds a warning to <a href="../../../w_errorsandwarnings.html">Errors and Warnings</a>: <i>Generated texture tables are stale: &lt;reason&gt;. Use Tools &gt; Generated Textures &gt; Regenerate Stale.</i> If saving the map can't update the pack's list of users, the map is still saved and the warning <i>Generated texture users weren't updated. ...</i> is added there.
+	</p>
+	<p><b>Aligned flats.</b></p>
+	<ul>
+		<li>On UDMF maps the menu items are disabled and the action shows <i>UDMF maps have flat offsets, rotation and scale: set them in the sector's properties instead.</i></li>
+		<li><i>This action requires a selection!</i> In Visual mode, 3D floor surfaces are left out, since they show the control sector's flats.</li>
+		<li><i>&lt;flat&gt; is the sky flat, which engines draw as the sky, not as a texture.</i></li>
+		<li><i>&lt;flat&gt; is part of a flat animation, and a bake would keep only one still frame.</i></li>
+		<li><i>&lt;flat&gt; isn't a loaded flat.</i>, <i>&lt;flat&gt; doesn't load, so it can't be baked.</i> or <i>The surface has no flat.</i></li>
+		<li><i>&lt;flat&gt; is &lt;w&gt;x&lt;h&gt;, and boom output only holds 64x64 flats.</i> (or vanilla): Vanilla and Boom flats must be 64x64.</li>
+		<li><i>This bake already exists as &lt;name&gt;. Leave the name blank to reuse it.</i></li>
+		<li><i>A lump name is 1 to 8 letters, digits or _ - [ ].</i>, <i>&lt;name&gt; is already used by a loaded resource or the pack.</i>, <i>&lt;name&gt; is already a different generated texture.</i> or <i>&lt;name&gt; belonged to a removed generated texture and isn't reused.</i></li>
+		<li><i>&lt;name&gt; is already used by another flat in this bake.</i></li>
+		<li><i>Every &lt;prefix&gt;_NN name is taken. Type a name instead.</i></li>
+		<li>Align to Side: <i>None of the selected lines has a sector on that side.</i>; <i>... aligned to a line not at a multiple of 90 degrees: offset only, not rotated</i>; <i>Skipped N sector(s): &lt;reason&gt;</i>.</li>
+	</ul>
+	<p><b>Composite textures.</b> The status line shows the reason Save is unavailable:</p>
+	<ul>
+		<li><i>Add a visible layer before saving.</i> (not needed with NullTexture).</li>
+		<li><i>Classic flat composites must be 64x64.</i>, <i>Classic composite dimensions must be positive and fit in 16 bits.</i>, <i>Vanilla composite patches cannot be taller than 254 pixels.</i></li>
+		<li><i>Classic composite output is not supported for Strife's texture format.</i></li>
+		<li><i>A saved composite cannot be renamed. Restore its name: &lt;name&gt;</i></li>
+		<li><i>The original map is no longer open here. Reopen the editor for the current map.</i> or <i>This map's generated pack changed. Reopen the editor before saving.</i></li>
+		<li><i>Preview: &lt;reason&gt;</i>, for example a missing layer image, a rotation other than 0, 90, 180 or 270, an alpha outside 0 to 1, a scale that doesn't fit the engine's fixed-point format, or a texture over 16 megapixels.</li>
+	</ul>
+	<p>Notes that don't block saving:</p>
+	<ul>
+		<li><i>Vanilla walls over 128 pixels can render incorrectly.</i></li>
+		<li><i>Classic solid walls can clip non-power-of-two widths.</i></li>
+		<li><i>Texture scale, offsets and WorldPanning are not exported.</i></li>
+		<li><i>Overlay and copy-alpha styles are approximated in UDB's preview.</i></li>
+		<li><i>Dropped from the source definition: ...</i> when a copied TEXTURES definition uses keywords the editor doesn't keep.</li>
+	</ul>
+	<p>Refusals when saving:</p>
+	<ul>
+		<li><i>Choose a valid, non-reserved texture name (1 to 8 characters).</i>, or one of the name messages listed for aligned flats.</li>
+		<li><i>&lt;name&gt; was removed or changed since it was opened. Reopen the composite before editing it.</i></li>
+		<li><i>Open the composite in its original output format before editing it.</i> and <i>A saved classic composite cannot switch between wall and flat. Save a new composite instead.</i></li>
+		<li><i>Choose a pack without a TEXTURES lump for classic composites.</i>, <i>Choose a separate pack for ZDoom composites; this pack contains classic composites.</i>, <i>The pack already contains a TEXTURES lump not owned by the composite editor.</i>, <i>The pack already contains &lt;lump&gt; and UDB does not own it. Choose a different pack.</i></li>
+		<li>ZDoom output: <i>Saving &lt;name&gt; would create a circular layer reference ...</i>, <i>Layer &lt;layer&gt; is both a generated definition and a texture in a separate resource. Choose an unambiguous layer.</i>, <i>Cannot verify the resource supplying layer &lt;layer&gt;. Use a separate resource loaded before the generated pack.</i> With Zandronum, a layer may not come from the map WAD, which Zandronum loads after the pack.</li>
+		<li>Vanilla and Boom wall textures need the texture tables: <i>Classic wall composites need a loaded WAD with TEXTURE1 and a loaded WAD with PNAMES (usually the IWAD).</i>, <i>Load the IWAD before WADs containing texture tables, ...</i>, <i>The map WAD contains &lt;lump&gt; and loads after the generated pack. ...</i>, <i>&lt;lump&gt; comes from &lt;file&gt;, which is excluded from testing. ...</i>, <i>Move the classic texture or animation tables from &lt;file&gt; to a separate WAD ...</i> (tables inside a PK3), <i>Animation &lt;first&gt; to &lt;last&gt; spans TEXTURE1 and TEXTURE2. ...</i>, and <i>Cannot flatten &lt;name&gt;: &lt;name&gt; is already named in the source texture tables.</i></li>
+		<li><i>The map WAD already contains &lt;name&gt; and would override the generated lump.</i> and the other map WAD messages apply to flattened flats as well as walls.</li>
+		<li><i>The patch is too large for Vanilla's 16-bit column offsets. Reduce its size or use Boom output.</i></li>
+		<li><i>Save failed: ...</i> for any other error while saving.</li>
+		<li>If a saved composite or a copied texture can't be read, <b>Edit...</b> shows an <i>Edit Composite</i> warning and the texture browser an <i>Edit Copy as Composite</i> warning, with the reason, and the window doesn't open.</li>
+	</ul>
+	<p><b>Generated Textures window.</b></p>
+	<ul>
+		<li>Regenerate Stale: <i>&lt;name&gt;: its source changed size, and the result would equal &lt;other&gt;.</i>, <i>&lt;name&gt;: &lt;source&gt; isn't a loaded flat.</i> or <i>Cannot rebuild the generated texture tables: ...</i>. Nothing is written when one entry fails.</li>
+		<li><i>The folder couldn't be opened: ...</i></li>
+	</ul>
+	<p>
+		If a pack write fails for another reason, the message starts with <i>The generated texture pack wasn't written:</i> and nothing changes in the map.
+	</p>
+
+	<h2><a name="configurations"></a>Which configurations have it</h2>
+	<p>
+		New Composite Texture and Generated Textures are available for every map. Bake Aligned Flat and the baked Align to Side work in Doom and Hexen format maps only; UDMF maps set flat offsets, rotation and mirroring directly. The output format comes from the game configuration:
+	</p>
+	<ul>
+		<li><b>ZDoom:</b> ZDoom, GZDoom, UZDoom and Zandronum configurations.</li>
+		<li><b>Boom:</b> Boom, MBF21, EDGE-Classic and ZDaemon configurations, and Eternity in Doom format.</li>
+		<li><b>Vanilla:</b> Doom, Heretic, Hexen and Strife configurations, and any configuration that doesn't name a format. Strife can't use flattened composites.</li>
+	</ul>
+	</div>
+</body>
+</html>

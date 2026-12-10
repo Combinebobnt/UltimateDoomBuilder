@@ -52,7 +52,7 @@ namespace CodeImp.DoomBuilder.Windows
 		internal BakeLightTexturesForm()
 		{
 			Text = "Bake Light into Textures";
-			HelpRequested += (s, e) => { General.ShowHelp("gzdb/features/general/lightmap_baking.html"); e.Handled = true; };
+			HelpRequested += (s, e) => { General.ShowHelp("gzdb/features/general/light_baked_textures.html"); e.Handled = true; };
 			ShowInTaskbar = false;
 			MinimizeBox = false;
 			MaximizeBox = false;

@@ -1,0 +1,142 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en">
+<head>
+
+	<title>Extrude Linedefs mode</title>
+
+	<meta http-equiv="content-type" content="text/html; charset=iso-8859-1" />
+	<link rel="stylesheet" type="text/css" href="../../../default.css" media="screen" title="Default" />
+</head>
+<body>
+
+	<object type="application/x-oleobject" classid="clsid:1e2a7bd0-dab9-11d0-b93a-00c04fc99f9e">
+	<param name="keyword" value="Extrude Linedefs mode">
+	<param name="keyword" value="Extrude Linedefs">
+	<param name="keyword" value="Extrude">
+	<param name="keyword" value="Extrusion">
+	</object>
+
+	<div id="gz_title"><h1>Extrude Linedefs mode</h1></div>
+
+	<div id="contents">
+	<p>
+		<b>Menu path:</b> Linedefs -&gt; Extrude Linedefs... (in <a href="../../../e_linedefs.html">Linedefs mode</a>)<br>
+		<b>Toolbar and menu:</b> while the mode is on, its options sit on the <a href="../general/toolbars_and_panels.html">toolbar</a> and an <b>Extrude</b> menu appears on the menu bar<br>
+		<b>Actions:</b> "Extrude Linedefs" (Lines category) starts the mode and has no default key; you can bind it in Preferences -&gt; Controls. Inside the mode, "Increase Corners Bevel" and "Decrease Corners Bevel" (Drawing category, default Ctrl+ScrollUp and Ctrl+ScrollDown) change the distance, and "Accept Action" (Enter) and "Cancel Action" (Escape), both in the Classic Modes category, finish or abandon it.<br>
+		<br>
+		Extrude Linedefs pulls the selected linedefs out into new sectors, with side walls, in one step. Connected linedefs become one strip, so a run of wall lines turns into one corridor, ledge or alcove sector rather than one box per line. You see a live preview, and the whole extrusion is a single undo step.
+	</p>
+
+	<h2>Extruding lines</h2>
+	<ol>
+		<li>In Linedefs mode, select the linedefs to extrude. With nothing selected, the highlighted linedef is selected and used.</li>
+		<li>Choose <b>Linedefs -&gt; Extrude Linedefs...</b>, or press the key you bound to "Extrude Linedefs".</li>
+		<li>Move the mouse to set how far the strip goes out, or type a value in the <b>Distance</b> field on the toolbar.</li>
+		<li>Left-click in the map, press Enter, or click <b>Apply</b> to extrude. Press Escape or click <b>Cancel</b> to leave without changing the map.</li>
+	</ol>
+	<p>
+		Keys reach the mode only while the map view has the keyboard focus. After typing in a toolbar field, Enter and Escape act on that field, so click <b>Apply</b>, <b>Cancel</b> or in the map instead.
+	</p>
+	<p>
+		After extruding you are back in Linedefs mode, and the new outer edge of each strip is selected, so starting Extrude Linedefs again continues the strip outwards. The undo step is named <i>Extrude a linedef</i> or <i>Extrude N linedefs</i>.
+	</p>
+
+	<h2>The preview</h2>
+	<p>
+		The selected lines stay in the selection colour, and the lines and vertices that will be drawn are shown in the highlight colour. A strip that can't be extruded at the current distance is drawn in magenta. A label beside the preview shows <i>Distance: N</i>, or <i>Offset: X, Y</i> when the strip follows the mouse freely (below), followed by the reason in parentheses when something can't be extruded.
+	</p>
+	<p>
+		Small squares mark where the new lines will cross existing lines, or another strip's new lines. Crossings are allowed: the crossed lines are split there, as when drawing lines across them.
+	</p>
+
+	<h2>Using the mouse</h2>
+	<p>
+		The extrusion follows the mouse as soon as you move it, without holding a button. The movement is measured from where the mouse was when the mode started (when you start from the menu, from where the mouse first moves over the map). Until the mouse moves, the preview uses the distance remembered from the last time.
+	</p>
+	<ul>
+		<li><b>Open strips move freely.</b> When every selected strip is an open chain (not a closed loop), the strips move with the mouse in any direction, keeping their shape. The new outer edge stays parallel to the original lines, and the side walls join the two ends.</li>
+		<li><b>Hold Ctrl</b> to lock open strips to their line normals instead: they then move straight out by a distance, like loops do.</li>
+		<li><b>Loops</b> (a selection that closes on itself, such as a whole room outline) always move along their normals. If any selected strip is a loop, every strip moves along its normals. The distance is how far the mouse has moved across the selected line nearest to where the movement started.</li>
+		<li><b>Grid snapping</b> follows the grid snap setting: the free offset moves in whole grid steps, and the distance changes in steps of the grid size. Hold <b>Shift</b> to invert snapping. Without snapping, values are whole map units.</li>
+	</ul>
+	<p>
+		Changing the Distance value ends mouse tracking for the rest of this extrusion: typing in the Distance field, its arrows, Flip Direction, Reset, or the "Increase Corners Bevel" and "Decrease Corners Bevel" keys (which add or subtract the grid size). From then on every strip moves along its normals by the Distance value, and moving the mouse no longer changes it, but a left click still accepts. Changing the Floor or Ceiling value does not stop tracking.
+	</p>
+	<p>
+		While open strips move freely, the Distance field is not updated and keeps its previous value. Changing the distance then moves the strips along their normals by that value, starting from the field's value rather than from the free offset.
+	</p>
+
+	<h2>Which way the lines go</h2>
+	<p>
+		Each strip has its own positive side, so one value does the expected thing for strips that face different ways:
+	</p>
+	<ul>
+		<li>When a strip has one-sided linedefs, a positive distance extrudes into their void side, away from the sector. A negative distance extrudes into the sector and splits it.</li>
+		<li>When every linedef in a strip is two-sided (or has no sides), a positive distance goes to the back side of the strip's linedef that was selected first.</li>
+	</ul>
+	<p>
+		A loop around a void area, such as the outline of a pillar or a hole, has its void side inside, so a positive distance points into the loop and is refused. Extrude such a loop with a negative distance. Use <b>Flip Direction</b>, or type a negative value, to extrude the other way. When the strip follows the mouse freely, the side it goes to is simply the side you move it to.
+	</p>
+
+	<h2>How strips are built</h2>
+	<p>
+		The selected linedefs are grouped into strips by the vertices they share; unselected linedefs meeting those vertices don't matter. A strip is either an open chain with two ends or a closed loop. Several separate strips can be extruded at once: each is extruded on its own, by the same distance or offset, in the same undo step.
+	</p>
+	<ul>
+		<li><b>Corners</b> of the new outer edge are mitred, so the new edge keeps the same distance from every line. A sharp outside corner, where the mitred point would lie more than four times the distance from the original corner, is cut off with two points instead. Inside corners are mitred.</li>
+		<li><b>Open ends</b> get side walls at right angles to the end lines. When a strip moves freely, its side walls follow the offset instead.</li>
+		<li><b>Loops</b> get a new loop beside the old one, with no side walls. A loop extruded outwards adds a band around it. A loop extruded inwards splits the inner part off as a new sector, and the original sector becomes the band between the old and the new outline.</li>
+	</ul>
+	<p>
+		A vertex where three or more selected linedefs meet (a branch or a T) can't be part of a strip, and the mode doesn't start.
+	</p>
+
+	<h2>Options</h2>
+	<p>
+		While the mode is on, the toolbar shows these controls, and the <b>Extrude</b> menu on the menu bar has the same buttons (Flip Direction, Reset, Apply and Cancel). The Edit menu's <b>Accept</b> and <b>Cancel</b> items work too.
+	</p>
+	<ul>
+		<li><b>Distance:</b> how far the new sectors reach out from the lines, in map units, from -10000 to 10000. A negative value extrudes the other way. The arrows step by 8.</li>
+		<li><b>Flip Direction</b> (button): changes the sign of the distance.</li>
+		<li><b>Floor:</b> added to the new sectors' floor height (default 0).</li>
+		<li><b>Ceiling:</b> added to the new sectors' ceiling height (default 0). The ceiling is never put below the new floor.</li>
+		<li><b>Reset</b> (button): sets the distance back to 64 and the floor and ceiling changes to 0.</li>
+		<li><b>Apply</b> and <b>Cancel</b> (buttons): extrude, or leave the mode without changing the map.</li>
+	</ul>
+	<p>
+		The Distance, Floor and Ceiling values are remembered when the mode ends, whether you applied or cancelled, and are used the next time, also after a restart.
+	</p>
+	<p>
+		The Floor and Ceiling changes go to the new sector beside each original line, on the side it was extruded to. For a loop extruded inwards they go to the band, the original sector. The new lines and sectors are otherwise made the same way as in Draw Lines mode: new vertices join existing vertices and lines they touch, <b>Auto-align textures of newly created linedefs</b> (Preferences, Editing tab) applies, and so does <b>Edit -&gt; Split Joined Sectors when Drawing Lines</b>.
+	</p>
+
+	<h2>Messages</h2>
+	<p>
+		Starting the mode can show these warnings in the status bar, and the mode doesn't start:
+	</p>
+	<ul>
+		<li><i>This action requires a selection!</i> Nothing is selected and no linedef is highlighted.</li>
+		<li><i>Can't extrude: vertex N joins more than two selected linedefs.</i> The selection branches at vertex N. Select fewer lines, or extrude the branches one at a time.</li>
+	</ul>
+	<p>
+		While the mode is on, a problem is shown in the preview label and the strip turns magenta. Accepting then shows <i>Can't extrude: &lt;reason&gt;.</i> in the status bar and keeps the mode on, so you can change the distance and try again. The reasons are:
+	</p>
+	<ul>
+		<li><i>the offset is 0</i>: the distance or offset is zero.</li>
+		<li><i>the distance collapses a segment</i>: a new edge would be shorter than 1 map unit or turn backwards, usually when extruding too far into an inside corner or past a short line.</li>
+		<li><i>the extrusion crosses itself</i>: the new outline would cross or touch itself.</li>
+		<li><i>the extrusion crosses the selected lines</i>: the new outline would cross the original lines.</li>
+		<li><i>a loop can't be extruded into its empty inside</i>: the inside of the loop has no sector (for example the outline of a pillar or a hole), so it can only be extruded outwards, with a negative distance or Flip Direction.</li>
+		<li><i>the offset runs along or across a selected line</i>: when a strip moves freely, every line in it must move at least 1 map unit to the same side. Moving parallel to one of its lines, or so that some lines go one way and some the other, is refused. Move further out, or hold Ctrl to move along the normals.</li>
+	</ul>
+	<p>
+		<i>Extrusion failed.</i> means the new lines could not be drawn. Everything the extrusion had changed is undone and you are back in Linedefs mode.
+	</p>
+
+	<h2>Map formats</h2>
+	<p>
+		Extrude Linedefs works in every game configuration and map format: Doom, Hexen and UDMF. New vertices are rounded to the precision the format stores, so in Doom and Hexen format maps they land on whole map units, and the preview already shows the rounded positions. UDMF maps keep up to three decimals.
+	</p>
+	</div>
+</body>
+</html>

@@ -1,0 +1,146 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en">
+<head>
+
+	<title>Toolbars and side panels</title>
+
+	<meta http-equiv="content-type" content="text/html; charset=iso-8859-1" />
+	<link rel="stylesheet" type="text/css" href="../../../default.css" media="screen" title="Default" />
+</head>
+<body>
+
+	<object type="application/x-oleobject" classid="clsid:1e2a7bd0-dab9-11d0-b93a-00c04fc99f9e">
+	<param name="keyword" value="Toolbars and side panels">
+	<param name="keyword" value="Toolbars">
+	<param name="keyword" value="Dock to">
+	<param name="keyword" value="Lock Toolbars">
+	<param name="keyword" value="Reset Toolbar Layout">
+	<param name="keyword" value="Side panels">
+	<param name="keyword" value="Side Panels menu">
+	<param name="keyword" value="Clipboard history">
+	<param name="keyword" value="Clipboard panel">
+	</object>
+
+	<div id="gz_title"><h1>Toolbars and side panels</h1></div>
+
+	<div id="contents">
+	<p>
+		<b>Menu path:</b> right-click a toolbar for <b>Dock to</b>, <b>Lock Toolbars</b> and <b>Reset Toolbar Layout</b>; View -&gt; Side Panels<br>
+		<b>Settings:</b> Preferences -&gt; Interface (Toolbar Buttons, Side Panels) and Preferences -&gt; Pasting (Clipboard history entries)<br>
+		<b>Actions:</b> none for the toolbars or the side panel list. The Clipboard panel fills from "Copy Selection" and "Cut Selection" (Edit category, default keys Ctrl+C and Ctrl+X).<br>
+		<br>
+		The main toolbar is split into strips that you can move to any edge of the main window, in one or more rows. The side panel on the left or right of the map holds tabbed panels, among them the Clipboard panel, which keeps a list of what you copied so you can paste it again later, in any map.
+	</p>
+
+	<h2>Moving a toolbar strip</h2>
+	<p>
+		Each strip has a dotted grip at its start: the left end of a strip along the top or bottom, the top end of a strip along the left or right side. Over the grip the pointer becomes a four-way arrow.
+	</p>
+	<ol>
+		<li>Press the left mouse button on the grip and drag. The drag starts once the pointer has moved a few pixels.</li>
+		<li>A highlighted bar shows where the strip will go. A long bar along an edge means a new row opens there; a short bar inside a row marks where the strip will start in that row. No bar means the strip can't go there.</li>
+		<li>Release the button to drop the strip. Press <b>Escape</b> before releasing to cancel; the strip stays where it was.</li>
+	</ol>
+	<p>
+		Where the strip lands:
+	</p>
+	<ul>
+		<li>The middle half of an existing row adds the strip to that row. Dropped on the first half of another strip, it takes that strip's place and pushes it along; elsewhere it goes where you dropped it, so a row can have gaps.</li>
+		<li>The outer or inner quarter of a row opens a new row on that side of it.</li>
+		<li>Just inside the last row of an edge (within about 24 pixels) opens a new row there. An edge with no strips yet takes a drop within about 24 pixels of where its rows would start: just below the menu bar for the top, just above the status bar for the bottom, and the window's left or right side (outside the side panel) for the sides.</li>
+	</ul>
+	<p>
+		Rows are counted from the window border inwards, and each row is as thick as its thickest strip. When a row is longer than the window, its strips are pushed back and the last ones shortened; buttons that no longer fit move into the strip's overflow arrow. On the left and right sides, buttons that show text and have an icon show only the icon.
+	</p>
+	<p>
+		The Things Filter / Linedef Colors strip only docks at the top or bottom. On Linux, the Rendering and Testing strips also stay at the top or bottom. Their <b>Left</b> and <b>Right</b> items in <b>Dock to</b> are disabled, and dragging them to a side shows no bar.
+	</p>
+
+	<h2>The toolbar menu</h2>
+	<p>
+		Right-click any toolbar strip while a map is open (with no map open the menu doesn't appear). The top part lists the strips with a check mark on those shown; click one to hide or show it. Hold <b>Shift</b> while clicking to keep the menu open. The same options are in Preferences -&gt; Interface -&gt; Toolbar Buttons. A hidden strip keeps its place and comes back there. Below them:
+	</p>
+	<ul>
+		<li><b>Dock to</b> -&gt; <b>Top</b>, <b>Bottom</b>, <b>Left</b> or <b>Right</b> moves the strip you right-clicked to that edge, at the end of its last row, or into a new row inside it when it doesn't fit there. The edge the strip is on now is checked.</li>
+		<li><b>Lock Toolbars</b> hides the grips so no strip can be dragged. <b>Dock to</b> still works while locked. Click again to unlock.</li>
+		<li><b>Reset Toolbar Layout</b> puts every strip back in one row along the top, in the default order, and the Editing Modes strip back beside the map (below). It doesn't ask first, and it keeps the lock setting.</li>
+	</ul>
+	<p>
+		The layout and the lock setting are kept in the program settings, so they are restored the next time you start the editor. If the saved layout can't be read, the default layout is used.
+	</p>
+
+	<h2>The Editing Modes strip</h2>
+	<p>
+		The strip with the editing mode buttons is shown only while a map is open. By default it follows the side panel: it sits alone in the outermost row of the side opposite it (on the left when the side panel is on the right or turned off), and moves when you change the side panel's position. A strip dropped onto or before that row opens a new row just inside it.
+	</p>
+	<p>
+		Dragging the Editing Modes strip, or using <b>Dock to</b> on it, fixes it to that edge like any other strip. <b>Reset Toolbar Layout</b> makes it follow the side panel again.
+	</p>
+
+	<h2>Side panels</h2>
+	<p>
+		The side panel is set up in Preferences -&gt; Interface -&gt; Side Panels: <b>Position</b> (Left, Right or None) and <b>Auto hide</b>. It is shown only while a map is open. With <b>Auto hide</b> on, the panel shrinks to its row of tabs and opens while the pointer is over it. The narrow button along the top of the panel turns <b>Auto hide</b> on or off (pins the panel open).
+	</p>
+	<p>
+		<b>View -&gt; Side Panels</b> lists every panel tab in tab order, with a check mark on the one showing (none while the panel is collapsed). Click one to open the side panel on that tab. With <b>Auto hide</b> on, a panel opened this way stays open until the pointer moves into it and out again. The item is disabled when <b>Position</b> is None or there are no panels. Which panels are listed depends on the plugins and the map; for example:
+	</p>
+	<ul>
+		<li><b>Textures</b>: the textures and flats you used most recently. See <a href="../all_modes/texture_palette.html">Texture palette</a>.</li>
+		<li><b>Portals</b>: the map's portals, shown only while a map with a ZDoom-family game configuration is open. See <a href="../classic_modes/portals.html">Portals</a>.</li>
+	</ul>
+
+	<h2>Clipboard panel</h2>
+	<p>
+		Every time you copy or cut map elements with <b>Copy Selection</b> or <b>Cut Selection</b> in a classic editing mode, the copy is also added to the top of the <b>Clipboard</b> panel. Each row shows:
+	</p>
+	<ul>
+		<li><b>Contents</b>: how many sectors, linedefs and things were copied (vertices only when there is nothing else);</li>
+		<li><b>Size</b>: the width and height of the copied area, in map units;</li>
+		<li><b>From</b>: the map name and file it was copied from;</li>
+		<li><b>Copied</b>: the time of the copy.</li>
+	</ul>
+	<p>
+		Hover a row for the full date and time and all four counts.
+	</p>
+
+	<h3>Pasting from the panel</h3>
+	<p>
+		Double-click a row to paste it into the open map. You can paste into a different map from the one it was copied from, including one in another map format. The pasted elements are handled the same way as with <b>Paste Selection</b>: they are selected in Edit Selection mode, so you can move them into place before accepting. The paste is one undo step named <i>Paste from history</i>. Pasting from the panel doesn't change the system clipboard.
+	</p>
+	<p>
+		Right-click a row for more:
+	</p>
+	<ul>
+		<li><b>Paste</b>: the same as a double-click. It uses the paste options from Preferences -&gt; Pasting.</li>
+		<li><b>Paste Special...</b>: opens the Paste Special window first, to choose how tags and actions are pasted; <b>Cancel</b> pastes nothing.</li>
+		<li><b>Copy to Clipboard</b>: puts the entry back on the system clipboard, so the normal Paste Selection key pastes it, and moves it to the top of the list.</li>
+		<li><b>Remove</b>: removes the entry, without asking.</li>
+		<li><b>Clear All</b>: removes every entry, after asking. The <b>Clear All</b> button below the list does the same.</li>
+	</ul>
+	<p>
+		<b>Paste</b> and <b>Paste Special...</b> are disabled while no map is open, and every item except <b>Clear All</b> is disabled until you select a row.
+	</p>
+
+	<h3>What the list keeps</h3>
+	<ul>
+		<li><b>Duplicates:</b> copying exactly the same data again (the same elements with the same properties at the same positions) doesn't add a second row. The existing row moves to the top with the new time and source.</li>
+		<li><b>Size:</b> the list keeps 20 entries by default. Set <b>Clipboard history entries</b> in Preferences -&gt; Pasting, from 0 to 100; 0 turns the history off. Lowering it removes the oldest entries at once. The oldest entries are also dropped when all entries together pass 64 MB.</li>
+		<li><b>Lifetime:</b> the list lasts while the editor is running. It stays when you close a map and open another, so you can paste between maps, and it is cleared when you exit. It is not saved.</li>
+		<li><b>Not recorded:</b> copies in Visual mode and other modes that can't copy map elements, and anything copied in another program.</li>
+	</ul>
+
+	<h2>Messages</h2>
+	<ul>
+		<li><i>Selection copied, but too large for clipboard history (16 MB limit).</i> The copy is on the system clipboard as usual, but a copy over 16 MB isn't added to the panel.</li>
+		<li><i>Failed to perform a Clipboard operation...</i> The system clipboard couldn't be written. A copy that fails this way isn't added to the panel either, and <b>Copy to Clipboard</b> leaves the list as it was.</li>
+		<li><i>Paste is not available in this mode.</i> The current mode can't paste (for example Visual mode, or a mode that can't paste map elements). Switch to a classic mode such as Sectors mode and try again.</li>
+		<li><i>Clear all clipboard history entries?</i> Asked by <b>Clear All</b>; <b>Cancel</b> keeps the list.</li>
+		<li><i>Unable to paste geometry. See log file for error details.</i> The entry couldn't be read; nothing is pasted and the error is listed in the Errors and Warnings window.</li>
+	</ul>
+
+	<p>
+		See also: <a href="../../../userinterface.html">User interface</a>, <a href="../../../w_mainwindow.html">Main window</a>.
+	</p>
+	</div>
+</body>
+</html>

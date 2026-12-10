@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Windows.Forms;
 using CodeImp.DoomBuilder.Controls;
+using CodeImp.DoomBuilder.Windows;
 
 namespace CodeImp.DoomBuilder.BuilderModes
 {
@@ -15,6 +16,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		internal TexturePaletteForm(bool showtextures, bool showflats, bool visual)
 		{
 			InitializeComponent();
+			HelpRequested += (s, e) => { General.ShowHelp("gzdb/features/all_modes/texture_palette.html"); e.Handled = true; };
 			this.visual = visual;
 			cursororigin = Cursor.Position;
 			view.SetEntries(General.Map.TextureHistory, showtextures, showflats);
@@ -91,8 +93,15 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); Cancel(); }
 		protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); Cancel(); }
 
+		protected override void WndProc(ref Message m)
+		{
+			MonoHelpKey.NoteMessage(this, ref m);
+			base.WndProc(ref m);
+		}
+
 		protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
 		{
+			if(MonoHelpKey.ShouldRaise(this, keyData)) OnHelpRequested(new HelpEventArgs(MousePosition));
 			if(keyData == Keys.Escape) { Cancel(); return true; }
 			if(keyData >= Keys.D1 && keyData <= Keys.D9 && view.PickEntry((int)keyData - (int)Keys.D1, MouseButtons.Left)) return true;
 			return base.ProcessCmdKey(ref msg, keyData);

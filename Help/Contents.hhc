@@ -260,6 +260,18 @@
 					<param name="Local" value="gzdb\features\general\lightmap_baking.html">
 					</OBJECT>
 				<LI> <OBJECT type="text/sitemap">
+					<param name="Name" value="Baking light into textures">
+					<param name="Local" value="gzdb\features\general\light_baked_textures.html">
+					</OBJECT>
+				<LI> <OBJECT type="text/sitemap">
+					<param name="Name" value="Generated textures">
+					<param name="Local" value="gzdb\features\general\generated_textures.html">
+					</OBJECT>
+				<LI> <OBJECT type="text/sitemap">
+					<param name="Name" value="Toolbars and side panels">
+					<param name="Local" value="gzdb\features\general\toolbars_and_panels.html">
+					</OBJECT>
+				<LI> <OBJECT type="text/sitemap">
 					<param name="Name" value="Macros">
 					<param name="Local" value="gzdb\features\general\macros.html">
 					</OBJECT>
@@ -323,6 +335,10 @@
 					<param name="Name" value="Image Browser">
 					<param name="Local" value="gzdb\features\all_modes\texture_browser.html">
 					</OBJECT>
+				<LI> <OBJECT type="text/sitemap">
+					<param name="Name" value="Texture palette and recent textures">
+					<param name="Local" value="gzdb\features\all_modes\texture_palette.html">
+					</OBJECT>
 			</UL>
 			<LI> <OBJECT type="text/sitemap">
 				<param name="Name" value="New features in Classic modes">
@@ -340,6 +356,14 @@
 				<LI> <OBJECT type="text/sitemap">
 					<param name="Name" value="Enhanced rectangular selection">
 					<param name="Local" value="gzdb\features\classic_modes\selection.html">
+					</OBJECT>
+				<LI> <OBJECT type="text/sitemap">
+					<param name="Name" value="Extrude Linedefs mode">
+					<param name="Local" value="gzdb\features\classic_modes\mode_extrudelinedefs.html">
+					</OBJECT>
+				<LI> <OBJECT type="text/sitemap">
+					<param name="Name" value="Portals">
+					<param name="Local" value="gzdb\features\classic_modes\portals.html">
 					</OBJECT>
 			</UL>
 			<LI> <OBJECT type="text/sitemap">

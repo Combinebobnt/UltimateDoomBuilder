@@ -1,0 +1,230 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en">
+<head>
+
+	<title>Portals</title>
+
+	<meta http-equiv="content-type" content="text/html; charset=iso-8859-1" />
+	<link rel="stylesheet" type="text/css" href="../../../default.css" media="screen" title="Default" />
+</head>
+<body>
+
+	<object type="application/x-oleobject" classid="clsid:1e2a7bd0-dab9-11d0-b93a-00c04fc99f9e">
+	<param name="keyword" value="Portals">
+	<param name="keyword" value="Portals panel">
+	<param name="keyword" value="Create Portal">
+	<param name="keyword" value="Align Portal">
+	<param name="keyword" value="Portal Align">
+	<param name="keyword" value="Check portals">
+	<param name="keyword" value="Stacked sectors">
+	</object>
+
+	<div id="gz_title"><h1>Portals</h1></div>
+
+	<div id="contents">
+	<p>
+		<b>Menu path:</b> Linedefs -&gt; Create Portal... and Linedefs -&gt; Align Portal... (Linedefs mode), Sectors -&gt; Create Portal... (Sectors mode), Things -&gt; Align Portal... (Things mode)<br>
+		<b>Side panel:</b> Portals (View -&gt; Side Panels -&gt; Portals), with a <b>Create Portal...</b> and an <b>Align...</b> button<br>
+		<b>Actions:</b> "Create Portal" and "Align Portal" (Edit category). Neither has a default key; you can bind them in Preferences -&gt; Controls.<br>
+		<b>Map Analysis:</b> the "Check portals" check<br>
+		<br>
+		ZDoom-family ports have several ways to make one place of a map show or lead to another: line portals, quick portals, anchored sector portals, stacked sectors, skyboxes and the lines that copy them. These tools show the map's portals as pairs, the way the engine links them, create both ends of a new portal in one step, set the offset between the two ends, and report what the engine would silently ignore or demote. They are only available with ZDoom-family game configurations (see <a href="#configurations">Which configurations have it</a>).
+	</p>
+
+	<h2>The Portals panel</h2>
+	<p>
+		The Portals side panel lists every portal of the open map, grouped by kind. Each group title shows how many rows it holds. The groups are, in this order: <i>Line portals</i>, <i>Linked line portals (Eternity style)</i>, <i>Quick portals</i>, <i>Anchored sector portals</i>, <i>Stacked sectors</i>, <i>Skybox portals</i>, <i>Skybox pickers</i>, <i>Plane and horizon portals</i>, <i>Portal copies without a source</i> and <i>Portal lines the engine ignores</i>. Empty groups are left out. Open the panel with its tab, or with <b>View -&gt; Side Panels -&gt; Portals</b> (see <a href="../general/toolbars_and_panels.html">Toolbars and side panels</a>).
+	</p>
+	<p>
+		Each row is one link between two ends, for example <i>Linked &middot; line 12 &lt;-&gt; line 40 &middot; exit id 3 &middot; offset 512, 0</i>. A row shows:
+	</p>
+	<ul>
+		<li>the portal's type where it has one: <i>Visual</i>, <i>Teleport</i>, <i>Interactive</i> or <i>Linked</i>, and for sector portals the plane (<i>floor</i>, <i>ceiling</i>, <i>floor and ceiling</i>);</li>
+		<li>the two ends. <b>&lt;-&gt;</b> means the ends lead to each other, <b>-&gt;</b> means the link only works one way. A missing end shows as <i>(missing)</i>;</li>
+		<li>the number that ties the ends together: <i>exit id</i> or <i>id</i> for line portals, <i>tag</i> for sector portals, <i>TID</i> for stacked sectors and skybox pickers, <i>source tag</i> for a copy;</li>
+		<li>the <i>offset</i> from one end to the other, for portals that have one.</li>
+	</ul>
+	<p>
+		Expand a row to see each end with its role (for example <i>Anchor (arg3 = 0): line 12 (front sector 3)</i>), <i>Missing end</i> when the other end can't be found, the lines that copy the portal, the sectors the portal shows in, and each problem as <i>Error: ...</i> or <i>Warning: ...</i>. The dot in front of a row is green when the portal has no problem, orange for a warning and red for an error. A group shows a gray square while all its rows are fine, and an orange or red dot when one of them has a warning or an error. The line under the list sums it up, for example <i>12 portals, 2 with errors, 1 with warnings</i>.
+	</p>
+	<p>
+		<b>Clicking a row</b> selects its ends and centers the view on them, switching to Linedefs, Things or Sectors mode as needed. A row whose ends are of different kinds (a line and a thing) selects only the first end's kind. Clicking an end selects that end, clicking a problem selects the elements it names, and clicking a sector list selects those sectors. <b>Right-click an end</b> to open its properties window (Edit Linedef, Edit Thing or Edit Sector). Row tooltips say what a click will do.
+	</p>
+	<p>
+		The panel's options are remembered between sessions:
+	</p>
+	<ul>
+		<li><b>Select on click</b> (on by default): clicking a row selects its elements.</li>
+		<li><b>Center on click</b> (on by default): clicking a row centers the view on its elements.</li>
+		<li><b>Problems only</b> (off by default): only portals with errors or warnings are listed. When there are none the list says <i>No portal problems found</i>; a map without portals shows <i>No portals in this map</i>.</li>
+	</ul>
+	<p>
+		<b>Create Portal...</b> runs the Create Portal action (below). <b>Align...</b> aligns the portal of the row you clicked last; with no row clicked the status bar says <i>Click a portal row first.</i>
+	</p>
+	<p>
+		The panel refreshes itself shortly after edits, undo, redo, paste and delete, and when a properties window closes, while its tab is the one showing. Switching to the tab refreshes it too.
+	</p>
+
+	<h2>Creating a portal</h2>
+	<ol>
+		<li>In Linedefs mode, select two linedefs for a line portal, a quick portal or an anchored sector portal. In Sectors mode, select two sectors for stacked sectors.</li>
+		<li>Choose <b>Linedefs -&gt; Create Portal...</b> or <b>Sectors -&gt; Create Portal...</b>, click <b>Create Portal...</b> on the Portals panel, or use the key you bound to Create Portal.</li>
+		<li>In the <b>Create Portal</b> window, pick the kind and its options, read the result box, and click <b>Create</b>.</li>
+	</ol>
+	<p>
+		The top of the window says which end is which: <i>Lines: line 12 (front sector 3) and line 40 (front sector 9)</i>; for an anchored sector portal, which line is the <i>Anchor, where the portal shows (arg3 = 0)</i> and which is the <i>Reference, where it looks (arg3 = 1)</i>; for stacked sectors, which sector gets the <i>Upper Sector thing (its floor shows the other sector)</i> and which the <i>Lower Sector thing (its ceiling shows the other sector)</i>. The element you selected first is the first end.
+	</p>
+
+	<h3>Options</h3>
+	<ul>
+		<li><b>Kind:</b> only the kinds the game configuration and map format can make are offered: <i>Line portal (Line_SetPortal)</i>, <i>Quick portal (Line_QuickPortal)</i> (UDMF maps only) and <i>Anchored sector portal (Sector_SetPortal)</i> for two lines, <i>Stacked sectors (Upper and Lower Sector things)</i> for two sectors.</li>
+		<li><b>Type:</b> for a line portal <i>Visual</i>, <i>Teleport</i>, <i>Interactive</i> or <i>Linked</i>; for a quick portal <i>Linked</i> or <i>Visual</i>. Both start at <i>Linked</i> when both lines are two-sided and at <i>Visual</i> otherwise. For an anchored sector portal <i>Visual</i> or <i>Linked</i>; <i>Linked</i> is only offered where the engine has linked sector portals.</li>
+		<li><b>Plane align:</b> (line portal) <i>None</i>, <i>Floor</i> or <i>Ceiling</i>. <b>Plane:</b> (anchored sector portal) <i>Floor</i>, <i>Ceiling</i> or <i>Floor and ceiling</i>; a linked sector portal takes one plane, so <i>Floor and ceiling</i> is not offered for it.</li>
+		<li><b>Opacity:</b> (anchored sector portal and stacked sectors) the opacity of the floor or ceiling drawn over the portal, 0 to 255. It starts at 0 for an anchored sector portal and at the Upper Sector thing's default Flat Opacity for stacked sectors.</li>
+		<li><b>Swap Ends:</b> (anchored sector portal and stacked sectors) exchanges the two ends' roles.</li>
+	</ul>
+	<p>
+		The result box updates as you change options. It shows the offset between the ends, what will be written (which tag or line id each line gets), and then up to three lists: <i>Blocked, the engine would not build this as chosen:</i> (the new portal would have or cause an error, such as a linked pair inside one portal group or taking away another portal's exit; <b>Create</b> stays disabled), <i>Warnings:</i> (allowed, but worth a look) and <i>Asks before creating:</i>. When that last list has entries, clicking <b>Create</b> shows them again with <i>Create the portal anyway?</i> and only creates the portal on <b>Yes</b>.
+	</p>
+
+	<h3>What gets written</h3>
+	<ul>
+		<li><b>Line portal:</b> both lines get Line_SetPortal, each pointing at the other's id, with the chosen type and plane align. A line keeps a tag that no other line carries as its id; otherwise it gets a new, unused tag (in Hexen format maps, a new line id in arg1).</li>
+		<li><b>Quick portal:</b> both lines get Line_QuickPortal and a new tag placed first in their tag lists, since the engine pairs quick portals by their first tag.</li>
+		<li><b>Anchored sector portal:</b> Sector_SetPortal with arg3 = 0 on the anchor line and arg3 = 1 on the reference line, with the same tag, type, plane and opacity on both. The tag is the anchor's front sector's own tag when no other sector has it and no other sector portal uses it. Otherwise the sector gets a new tag (in UDMF as an extra tag beside its others). An existing sector tag is never overwritten. In map formats with one tag per sector, a tag the sector shares with other sectors is used after asking, and the portal then shows in all of them.</li>
+		<li><b>Stacked sectors:</b> an Upper Sector thing in the first sector and a Lower Sector thing in the second, sharing a new TID, each placed at its sector's label position.</li>
+	</ul>
+	<p>
+		New tags, ids and TIDs are the lowest numbers nothing in the map uses yet, including numbers used in action arguments. The whole creation is one undo step, <i>Create portal</i>. The status bar shows <i>Created a portal.</i> and the Portals panel selects the new row.
+	</p>
+
+	<h3>Refusals and questions</h3>
+	<p>In the status bar:</p>
+	<ul>
+		<li><i>Creating portals needs a ZDoom-family game configuration.</i></li>
+		<li><i>Select two linedefs for a line or anchored sector portal, or two sectors for stacked sectors.</i></li>
+		<li><i>Could not create the portal: the map has no room for more things.</i></li>
+	</ul>
+	<p>In the result box, with <b>Create</b> disabled:</p>
+	<ul>
+		<li><i>This configuration or map format cannot create a portal from this selection.</i> No kind is available, for example in a Doom format map.</li>
+		<li><i>Cannot create: Line N has no front sector to show the portal in.</i> The anchor line needs a front sector.</li>
+		<li><i>Cannot create: Sector N's tag T already belongs to another sector portal, and this map format allows one tag per sector. Give the sector a tag of its own first.</i></li>
+		<li><i>Cannot create: Sector N's tag T is above M, which Sector_SetPortal's tag argument cannot hold.</i></li>
+		<li><i>Cannot create: No free line tag is left.</i>, <i>No free line id up to N is left.</i>, <i>No free sector tag up to N is left.</i> or <i>No free thing TID is left.</i></li>
+		<li><i>Sector N has no room for a thing.</i> or <i>Sector N's label position lies outside it, so its stack thing would stand in another sector. Place the things by hand.</i> (stacked sectors)</li>
+	</ul>
+	<p>Under <i>Asks before creating:</i></p>
+	<ul>
+		<li><i>Line N already has action A (name), which is replaced.</i> In Hexen format maps it adds <i>along with any line id it gave the line.</i></li>
+		<li><i>Sector N's tag T is shared with sectors ..., so the portal shows in all of them.</i></li>
+	</ul>
+
+	<h2>Aligning a portal</h2>
+	<p>
+		Align Portal sets the offset between a portal's two ends by moving the exit side. It works on portals that have an offset: linked line portals (Line_SetPortal of type Linked, linked quick portals and Eternity-style linked lines), anchored sector portals (visual or linked) and stacked sectors. Nothing in the map changes until you accept, and the whole change is one undo step.
+	</p>
+	<p>
+		To start, either select a portal line or a stack thing and choose <b>Linedefs -&gt; Align Portal...</b> or <b>Things -&gt; Align Portal...</b> (or the Align Portal key), or click the portal's row in the Portals panel and click <b>Align...</b>. The action uses the selection first; when nothing selected belongs to a portal with an offset, it uses the row last clicked in the Portals panel. The editor switches to <b>Portal Align</b> mode and opens a <b>Portal Align</b> side panel.
+	</p>
+
+	<h3>The handle</h3>
+	<p>What you can move depends on the portal:</p>
+	<ul>
+		<li><b>Stacked sectors:</b> a square handle sits on the other stack thing (the Lower Sector thing of a pair). Dragging it moves that thing.</li>
+		<li><b>Linked line portals and anchored sector portals:</b> the square handle sits at the middle of the exit line (for an anchored sector portal, the reference line). Dragging it moves the exit side's whole portal group: every sector connected to the exit line's front sector through two-sided lines, all their vertices and the things standing in them. In UDMF maps, sloped floors and ceilings in the group keep their heights, and flat offsets stay in place when the <b>Pin Texture Offsets</b> toolbar button is on.</li>
+		<li><b>Re-picking the reference line:</b> when both lines of an anchored sector portal are in one portal group (common for visual portals), or the reference line has no front sector, there is nothing to drag. Instead, point at another line (it is highlighted) and click it: the reference (arg3 = 1) special moves from the old reference line to the clicked one. The clicked line must have no action, otherwise the panel shows <i>Line N already has an action.</i> Click the original reference line to go back.</li>
+	</ul>
+	<p>
+		The map view draws the portal's two ends thick, the outline of the portal side faded where the portal shows it at the current offset, the moved geometry highlighted, and the handle. Press the mouse on the handle and drag. The move snaps to the grid size while snap to grid is on (hold Shift to invert snapping), and is always a whole number of map units.
+	</p>
+
+	<h3>The Portal Align panel</h3>
+	<ul>
+		<li>The top text names the portal and says what the handle moves, for example <i>The handle moves the exit side's portal group: 4 sectors, 16 vertices and the things in them.</i></li>
+		<li><b>Move X:</b> and <b>Y:</b> type how far the handle moves, in whole map units (-65536 to 65536). Dragging updates them. They and <b>Reset</b> are disabled when re-picking a reference line.</li>
+		<li>The offset line shows <i>Offset x, y (unchanged)</i>, <i>Offset x, y becomes x, y</i> (or <i>becomes none</i>), or <i>The ends no longer pair</i>.</li>
+		<li><b>Accept</b> applies the change (disabled until something changed); <b>Cancel</b> leaves without changing the map; <b>Reset</b> puts the handle back where it started; <b>Make Exact</b> is described below.</li>
+		<li>The list shows what the change does: <i>No other portal changes and no new problems.</i>, <i>New error: ...</i>, <i>New warning: ...</i>, <i>Also changes &lt;portal&gt; to x, y</i> (or <i>: no longer pairs</i>, <i>: loses its offset</i>) for every other portal whose offset the move changes, and <i>The moved group's bounds now meet N other lines; the move does not merge geometry, so check for overlaps</i>. Before anything changed it shows instructions.</li>
+	</ul>
+
+	<h3>Make Exact</h3>
+	<p>
+		The engine needs a linked line pair to be exact reversed copies of each other: equally long and running in opposite directions. Otherwise the way through and the way back don't match and the engine reports a link offset mismatch. <b>Make Exact</b> moves the two vertices of the exit line so that it becomes an exact reversed copy of the portal line, at the offset between the two lines' midpoints rounded to whole units. It is only available for linked line pairs. Dragging the handle or typing a move afterwards replaces the Make Exact change.
+	</p>
+	<p>
+		When it can't be used, the panel says <i>Make Exact unavailable:</i> followed by one of: <i>The two lines already match exactly.</i>, <i>Lines A and B share a vertex.</i>, <i>Line N has no vertex numbers.</i>, or <i>Vertex V of line N is also used by line L, which is outside the exit side's portal group, so moving it would drag other geometry.</i>
+	</p>
+
+	<h3>Leaving Portal Align mode</h3>
+	<ul>
+		<li><b>Accept</b> (the button, or the Accept Action key, Enter by default) applies the change as one undo step named <i>Align portal</i>, <i>Make portal exact</i> or <i>Re-pick portal reference line</i>. The status bar shows <i>Aligned the portal.</i>, <i>Made the portal pair exact.</i> or <i>Moved the reference line to line N.</i>, the editor returns to the mode you came from, and the Portals panel shows the portal's row. Accepting with nothing changed just leaves.</li>
+		<li>A move that would put a vertex or thing outside the map format's limits is refused with <i>The move puts a vertex or thing outside the map format's coordinate range (min to max).</i> A move that adds portal errors asks <i>The move adds N portal errors, listed in the Portal Align panel. Apply it anyway?</i>; <b>No</b> keeps you in the mode.</li>
+		<li><b>Cancel</b> (the button, or the Cancel Action key, Esc by default) leaves without changing the map. Switching to another mode, clicking a row in the Portals panel while <b>Select on click</b> is on, right-clicking an end there, or using Create Portal also leaves without changes.</li>
+	</ul>
+
+	<h3>Refusals</h3>
+	<p>Align Portal does not start, and says why in the status bar, when:</p>
+	<ul>
+		<li><i>Portal alignment starts from a classic editing mode.</i> Use it from Linedefs, Things or another classic mode, not from Visual mode or while drawing or dragging.</li>
+		<li><i>Aligning portals needs a ZDoom-family game configuration.</i></li>
+		<li><i>Select a portal line or stack thing, or click a row in the Portals panel.</i></li>
+		<li><i>The selection belongs to N portals. Click one in the Portals panel and use its Align button.</i></li>
+		<li><i>Only a linked line pair, an anchored sector portal or stacked sectors have an offset to align.</i></li>
+		<li><i>Both portal lines are in one portal group (connected through two-sided lines), so moving the exit side would move the portal line too.</i></li>
+		<li><i>Line N has no sector, so there is no group to move.</i></li>
+		<li><i>Vertex V of the exit side's portal group is also used by line L, which is outside that group, so moving the group would drag other geometry.</i></li>
+	</ul>
+	<p>
+		For the last three, if the portal is a linked line pair that Make Exact can fix, the mode still opens with only Make Exact available, and the panel shows the reason followed by <i>Make Exact is still available.</i>
+	</p>
+
+	<h2 id="checkportals">Check portals (Map Analysis)</h2>
+	<p>
+		<a href="../../../e_mapanalysis.html">Map Analysis mode</a> has a <b>Check portals</b> check, on by default. It reports the same problems the Portals panel shows, one result per problem, as <i>Portal error on linedef 12: ...</i> or <i>Portal warning on thing 3: ...</i>; clicking a result shows its full message and the elements involved. There are no automatic fix buttons: fix the map with Create Portal, Align Portal, Make Exact or by editing the lines and things. Each kind of problem below is its own result type, so <b>Hide results of this type(s)</b> hides only that kind.
+	</p>
+	<p><b>Errors</b> (the engine ignores, disables or demotes the portal):</p>
+	<ul>
+		<li><b>No exit:</b> a Line_SetPortal line with exit id 0 or whose exit id no other line has; a quick portal with no line id or no partner; an Eternity-style linked line with no partner.</li>
+		<li><b>No return:</b> the exit line has no portal back, or its portal points elsewhere, so a linked line becomes a teleport portal and an interactive line acts as a one-way teleporter.</li>
+		<li><b>One-sided line:</b> a teleport, interactive or linked portal on a one-sided line, which the engine makes visual.</li>
+		<li><b>Interactive with plane align:</b> an interactive portal with plane align set, which the engine makes a teleport portal.</li>
+		<li><b>Linked lines not exact copies:</b> linked lines that are not exactly reversed copies of each other, so the engine reports a link offset mismatch. Make Exact fixes this.</li>
+		<li><b>Same portal group:</b> both ends of a linked portal are connected through two-sided lines, so the engine disables it or makes both lines teleport portals.</li>
+		<li><b>Offsets disagree:</b> two linked portals between the same portal groups with different offsets, or an offset back that is not the reverse of the offset there.</li>
+		<li><b>Ignored portal lines:</b> a Line_SetPortal or Sector_SetPortal type the engine does not know or support, or a Sector_SetPortal arg3 that is neither 0 nor 1. These are listed under <i>Portal lines the engine ignores</i>.</li>
+		<li><b>Sector tag 0:</b> the portal applies to every untagged sector.</li>
+		<li><b>Bad plane:</b> a sector portal plane that is not 0 (floor), 1 (ceiling) or 2 (both), or a linked sector portal on plane 2.</li>
+		<li><b>Lone anchor:</b> a Sector_SetPortal anchor (arg3 = 0) with no reference line of the same tag, type and plane, or a reference (arg3 = 1) with no anchor.</li>
+		<li><b>Linked portal on a slope:</b> a linked sector portal on a sloped floor or ceiling, which the engine disables in those sectors.</li>
+		<li><b>Copy with nothing to copy:</b> a Sector_SetPortal copy line (type 1 or 5) with no portal of its source tag (and plane) to copy, or a copy to line (type 5) whose tag holds only an anchored portal.</li>
+		<li><b>Unpaired stack thing:</b> an Upper or Lower Sector thing with TID 0, or with no thing of the other kind with its TID.</li>
+		<li><b>Skybox picker without viewpoint:</b> a skybox picker whose TID argument matches no skybox viewpoint thing.</li>
+	</ul>
+	<p><b>Warnings</b>:</p>
+	<ul>
+		<li><b>Return not linked:</b> a linked line whose way back is not linked, which the engine makes interactive.</li>
+		<li><b>Ambiguous exit:</b> several other lines carry the exit id; the engine takes the lowest index, so renumbering lines changes the exit.</li>
+		<li><b>Length mismatch:</b> the two lines of a non-linked line or quick portal differ in length, so the view through the portal does not fit its exit.</li>
+		<li><b>No tagged sector:</b> no sector has the portal's tag, so it appears nowhere.</li>
+		<li><b>Duplicate anchors:</b> several reference lines share a tag, type and plane (the engine uses the lowest index), or an earlier anchor applies the same portal first, so this one shows nowhere.</li>
+		<li><b>Opacity mismatch:</b> arg4 differs between the anchor and the reference line; UZDoom uses the anchor's value and Zandronum the reference's.</li>
+		<li><b>Duplicate stack things:</b> several Upper or Lower Sector things share a TID; only the highest-index one pairs.</li>
+		<li><b>Bad plane (Zandronum):</b> a plane above 2, which Zandronum treats as the ceiling and UZDoom ignores.</li>
+	</ul>
+
+	<h2 id="configurations">Which configurations have it</h2>
+	<p>
+		The Portals panel, the Check portals check and both actions are only available with ZDoom-family game configurations: those that define the Upper Sector stack thing (UZDoom, GZDoom, ZDoom, Zandronum and configurations built on them). With other configurations the panel is not shown, Check portals is not listed in Map Analysis, and the actions refuse in the status bar. The panel appears when such a map is opened and goes away when the map is closed or switched to another kind of configuration.
+	</p>
+	<p>
+		Within the family, what is listed and what can be created follows the portal specials the configuration defines and the map format:
+	</p>
+	<ul>
+		<li>Line portals, anchored sector portals and stacked sectors need a Hexen or UDMF format map: Doom format maps have no action arguments and no thing TIDs, so Create Portal offers no kind there.</li>
+		<li>Quick portals can only be created in UDMF maps.</li>
+		<li><b>Zandronum</b> has a narrower set: it has no line portals and no quick portals, and Sector_SetPortal supports only types 0 to 2 (anchored visual portal, copy and skybox). Lines with types 3 to 6 are listed under <i>Portal lines the engine ignores</i>, the Create Portal window offers no <i>Linked</i> type, a type 1 copy only copies anchored type 0 portals on the exact same plane, and a plane above 2 is a warning instead of an error. The linked-portal checks (same portal group, offsets disagree) don't apply.</li>
+	</ul>
+	</div>
+</body>
+</html>

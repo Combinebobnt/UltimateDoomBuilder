@@ -218,7 +218,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		public override void OnHelp()
 		{
-			General.ShowHelp("e_linedefs.html");
+			General.ShowHelp("gzdb/features/classic_modes/portals.html");
 		}
 
 		public override void OnEngage()

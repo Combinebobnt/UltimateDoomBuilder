@@ -37,6 +37,7 @@ namespace CodeImp.DoomBuilder.Windows
 		internal GeneratedTexturesForm()
 		{
 			Text = "Generated Textures";
+			HelpRequested += (s, e) => { General.ShowHelp("gzdb/features/general/generated_textures.html"); e.Handled = true; };
 			ShowInTaskbar = false;
 			MinimizeBox = false;
 			StartPosition = FormStartPosition.CenterParent;
@@ -97,6 +98,18 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			if(disposing) tips.Dispose();
 			base.Dispose(disposing);
+		}
+
+		protected override void WndProc(ref Message m)
+		{
+			MonoHelpKey.NoteMessage(this, ref m);
+			base.WndProc(ref m);
+		}
+
+		protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+		{
+			if(MonoHelpKey.ShouldRaise(this, keyData)) OnHelpRequested(new HelpEventArgs(MousePosition));
+			return base.ProcessCmdKey(ref msg, keyData);
 		}
 
 		private GeneratedEntry SelectedComposite

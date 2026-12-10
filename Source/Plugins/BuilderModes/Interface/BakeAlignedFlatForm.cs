@@ -70,6 +70,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			packchosen = AlignedFlatBaker.HasPack;
 
 			Text = "Bake Aligned Flat";
+			HelpRequested += (s, e) => { General.ShowHelp("gzdb/features/general/generated_textures.html"); e.Handled = true; };
 			FormBorderStyle = FormBorderStyle.FixedDialog;
 			MaximizeBox = false;
 			MinimizeBox = false;
@@ -144,6 +145,22 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			NumericUpDown box = new NumericUpDown { Location = new Point(x + 88, y), Width = 80, Minimum = -32768, Maximum = 32767 };
 			controls.Add(box);
 			return box;
+		}
+
+		#endregion
+
+		#region ================== Help key
+
+		protected override void WndProc(ref Message m)
+		{
+			MonoHelpKey.NoteMessage(this, ref m);
+			base.WndProc(ref m);
+		}
+
+		protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+		{
+			if(MonoHelpKey.ShouldRaise(this, keyData)) OnHelpRequested(new HelpEventArgs(MousePosition));
+			return base.ProcessCmdKey(ref msg, keyData);
 		}
 
 		#endregion

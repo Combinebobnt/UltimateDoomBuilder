@@ -51,6 +51,9 @@
         <li><strong>[UDMF]</strong> Static lightmaps can be baked with the ZDRay baker for UZDoom (<strong>Tools -&gt; Bake Lightmaps...</strong>). <a href="general/lightmap_baking.html">More info</a>.</li>
         <li>Macros record a sequence of editor actions and replay it as one undo step, from a menu, the Macros toolbar or a bindable key (<strong>Tools -&gt; Macros</strong>). <a href="general/macros.html">More info</a>.</li>
         <li>GLDEFS materials and hardware shaders can be edited in the script editor with a live preview in Visual mode (<strong>Tools -&gt; Edit Material of Target</strong>). <a href="general/material_editing.html">More info</a>.</li>
+        <li><strong>[Zandronum UDMF]</strong> Light from the ZDRay baker can be drawn into the map's textures for engines without lightmaps (<strong>Tools -&gt; Bake Light into Textures...</strong>, undone with <strong>Tools -&gt; Restore Baked Textures</strong>). <a href="general/light_baked_textures.html">More info</a>.</li>
+        <li>Composite textures built from layers, and aligned copies of flats for Doom and Hexen format maps, are written to a generated texture pack beside the map (<strong>Tools -&gt; New Composite Texture...</strong>, <strong>Tools -&gt; Generated Textures...</strong>, <strong>Sectors -&gt; Bake Aligned Flat...</strong>). <a href="general/generated_textures.html">More info</a>.</li>
+        <li>Toolbar strips can be dragged to any edge of the window, docked, locked and reset from their right-click menu, and the Clipboard side panel keeps recent copies to paste again in any map (<strong>View -&gt; Side Panels</strong>). <a href="general/toolbars_and_panels.html">More info</a>.</li>
         <li>Info about current selection is  shown at the bottom of program's window.
           <input class="spoilerbutton" type="button" onclick="ToggleSpoiler(this);" href="javascript:void(0);" value="Show image"/>
           <div style="display: none; margin: 0px; padding: 6px; border: 1px inset;"><img src="general/selection_info.jpg" alt="" /></div>
@@ -110,6 +113,7 @@
         <li><strong>[UDMF] </strong>All UDMF properties can be edited using  Edit Sector/Linedef/Thing/Vertex windows user interface.</li>
         <li>Thing Edit Form  has &quot;Random angle&quot; checkbox.</li>
         <li><strong>[UDMF] </strong>Sector,  Linedef and Vertex info panels show additional info if a map is in UDMF format.</li>
+        <li>Recently used and pinned textures can be applied again from a texture palette popup (Visual, Linedefs and Sectors modes) or the Textures side panel (<strong>Visual -&gt; Textures -&gt; Texture Palette...</strong>, <strong>View -&gt; Side Panels -&gt; Textures</strong>). <a href="all_modes/texture_palette.html">More info</a>.</li>
       </ul>
     </li>
     <li>
@@ -157,6 +161,7 @@
           <div style="display: none; margin: 0px; padding: 6px; border: 1px inset;"><img src="general/menu_selectiongroups.jpg" alt="" /></div>
         </li>
         <li>Center of map is  shown in Classic modes using Highlight color.</li>
+        <li><strong>[ZDoom family]</strong> A Portals side panel lists the map's portals as linked pairs and flags what the engine would ignore; portals can be created in one step and their offsets aligned (<strong>Linedefs -&gt; Create Portal...</strong>, <strong>Linedefs -&gt; Align Portal...</strong>). <a href="classic_modes/portals.html">More info</a>.</li>
       </ul>
     </li>
     <li>
@@ -189,6 +194,7 @@
         <li><strong>[UDMF]</strong> Linedef info panel: relative UDMF light values are  shown like this: <span class="style7">16</span> (<span class="style9">128</span>), which means &quot;<span class="style7">UDMF light value</span>&quot; (&quot;<span class="style9">total surface brightness</span>&quot;). Total surface brightness is UDMF light value + sector brightness.</li>
         <li>Split Linedefs preview (a rectangle, colored using Info line color) is shown in this mode.</li>
         <li>&quot;<strong>Flip Linedefs</strong>&quot; action will try to align linedefs, so their front (or back) point towards the same sector.</li>
+        <li>Selected linedefs can be pulled out into new sectors, with connected lines forming one strip (<strong>Linedefs -&gt; Extrude Linedefs...</strong>). <a href="classic_modes/mode_extrudelinedefs.html">More info</a>.</li>
       </ul>
     </li>
     <li>
@@ -275,6 +281,8 @@
             <li><strong>[UDMF]</strong> Floor/ceiling texture rotation is now taken into account when moving texture offsets with arrow keys.</li>
             <li><strong>[UDMF] </strong>New action:  &quot;<strong>Reset Local Texture Offsets (UDMF)</strong>&quot;. It resets upper/middle/lower texture offsets, scale and brightness of targeted or selected sidedefs, resets texture offsets, rotation, scale and brightness of targeted or selected floors/ceilings and resets scale, pitch and roll of targeted or selected things.</li>
             <li><strong>[UDMF]</strong> &quot;<strong>Reset Texture Offsets</strong>&quot; action now resets texture offsets of targeted or selected floors and ceilings and also  resets scale of targeted or selected things.</li>
+            <li>New action: &quot;<strong>Texture palette</strong>&quot; opens a popup of recent and pinned textures under the crosshair; <strong>Pin Quick Menu</strong> keeps them in a strip under the 3D view (<strong>Visual -&gt; Textures</strong>). <a href="all_modes/texture_palette.html">More info</a>.</li>
+            <li>Doom and Hexen format maps: &quot;<strong>Bake Aligned Flat</strong>&quot; writes a shifted, turned or mirrored copy of a flat (<strong>Visual -&gt; Align -&gt; Bake Aligned Flat...</strong>). <a href="general/generated_textures.html">More info</a>.</li>
           </ul>
         </li>
       </ul>

@@ -45,6 +45,7 @@ namespace CodeImp.DoomBuilder.Windows
 			packchosen = AlignedFlatBaker.HasPack;
 
 			Text = "Composite Texture";
+			HelpRequested += (s, e) => { General.ShowHelp("gzdb/features/general/generated_textures.html"); e.Handled = true; };
 			ShowInTaskbar = false;
 			StartPosition = FormStartPosition.CenterParent;
 			ClientSize = new Size(840, 510);
@@ -162,6 +163,18 @@ namespace CodeImp.DoomBuilder.Windows
 		}
 
 		private static string LayerCaption(CompositeLayer layer) { return layer.Name + (layer.Hidden ? " (hidden)" : ""); }
+
+		protected override void WndProc(ref Message m)
+		{
+			MonoHelpKey.NoteMessage(this, ref m);
+			base.WndProc(ref m);
+		}
+
+		protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+		{
+			if(MonoHelpKey.ShouldRaise(this, keyData)) OnHelpRequested(new HelpEventArgs(MousePosition));
+			return base.ProcessCmdKey(ref msg, keyData);
+		}
 
 		private void RefreshLayers(int index)
 		{

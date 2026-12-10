@@ -37,6 +37,7 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 			Vector2D posa, Vector2D posb, string problema, string problemb, int stackopacity)
 		{
 			InitializeComponent();
+			HelpRequested += (s, e) => { General.ShowHelp("gzdb/features/classic_modes/portals.html"); e.Handled = true; };
 			this.data = data;
 			this.caps = caps;
 			this.ctx = ctx;
