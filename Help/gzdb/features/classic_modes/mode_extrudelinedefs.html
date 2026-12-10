@@ -32,7 +32,7 @@
 		<li>In Linedefs mode, select the linedefs to extrude. With nothing selected, the highlighted linedef is selected and used.</li>
 		<li>Choose <b>Linedefs -&gt; Extrude Linedefs...</b>, or press the key you bound to "Extrude Linedefs".</li>
 		<li>Move the mouse to set how far the strip goes out, or type a value in the <b>Distance</b> field on the toolbar.</li>
-		<li>Left-click in the map, press Enter, or click <b>Apply</b> to extrude. Press Escape or click <b>Cancel</b> to leave without changing the map.</li>
+		<li>Left-click in the map, press Enter, or click <b>Apply</b> to extrude. Press Escape, right-click in the map (the mode leaves when the button is released) or click <b>Cancel</b> to leave without changing the map. A left double-click never cancels.</li>
 	</ol>
 	<p>
 		Keys reach the mode only while the map view has the keyboard focus. After typing in a toolbar field, Enter and Escape act on that field, so click <b>Apply</b>, <b>Cancel</b> or in the map instead.
@@ -63,7 +63,7 @@
 		Changing the Distance value ends mouse tracking for the rest of this extrusion: typing in the Distance field, its arrows, Flip Direction, Reset, or the "Increase Corners Bevel" and "Decrease Corners Bevel" keys (which add or subtract the grid size). From then on every strip moves along its normals by the Distance value, and moving the mouse no longer changes it, but a left click still accepts. Changing the Floor or Ceiling value does not stop tracking.
 	</p>
 	<p>
-		While open strips move freely, the Distance field is not updated and keeps its previous value. Changing the distance then moves the strips along their normals by that value, starting from the field's value rather than from the free offset.
+		While open strips move freely, the Distance field shows how far the free offset goes along the normal of the line nearest to where the mouse started, rounded to the grid size when snapping. Changing the distance then moves the strips along their normals, starting from that value. Flip Direction at a distance of 0 changes nothing, so tracking goes on. The value shown when the mode ends is the one remembered for next time.
 	</p>
 
 	<h2>Which way the lines go</h2>

@@ -239,6 +239,15 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			{
 				freeoffset = (snaptogrid ? General.Map.Grid.SnappedToGrid(mousemappos) - General.Map.Grid.SnappedToGrid(anchor)
 										 : new Vector2D(Math.Round(mousemappos.x - anchor.x), Math.Round(mousemappos.y - anchor.y)));
+
+				// The field shows the offset's distance along the anchor line, so Flip, the arrows and typing start there
+				if(anchorline != null && walknormals.ContainsKey(anchorline))
+				{
+					double step = (snaptogrid ? General.Map.Grid.GridSize : 1.0);
+					double distance = Vector2D.DotProduct(freeoffset, walknormals[anchorline]);
+					panel.SetValues((int)(Math.Round(distance / step) * step), panel.FloorDelta, panel.CeilingDelta);
+					trackeddistance = panel.Distance;
+				}
 				UpdateOffsets();
 				labelpos = mousemappos + new Vector2D(16, 16) / renderer.Scale;
 			}
@@ -370,6 +379,17 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			base.OnCancel();
 			General.Editing.ChangeMode(General.Editing.PreviousStableMode.Name);
 		}
+
+		// Right-click cancels on release, so the release doesn't reach the mode returned to
+		protected override void OnEditEnd()
+		{
+			bool pressed = editpressed;
+			base.OnEditEnd();
+			if(pressed) OnCancel();
+		}
+
+		// BaseClassicMode turns a double left-click into an edit click, which would cancel here
+		public override void OnMouseDoubleClick(MouseEventArgs e) { }
 
 		public override void OnEngage()
 		{
