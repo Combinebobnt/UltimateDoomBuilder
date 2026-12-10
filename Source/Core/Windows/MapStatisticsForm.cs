@@ -72,6 +72,7 @@ namespace CodeImp.DoomBuilder.Windows
 		public MapStatisticsForm(MapStatisticsTab? tab)
 		{
 			InitializeComponent();
+			HelpRequested += (s, e) => { General.ShowHelp("gzdb/features/all_modes/map_statistics.html"); e.Handled = true; };
 			General.ApplyDataGridViewFix(overviewgrid);
 			General.ApplyDataGridViewFix(tallygrid);
 			General.ApplyDataGridViewFix(texturesgrid);

@@ -44,6 +44,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.existing = existing;
 
 			Text = fromrecording ? "Save Recorded Macro" : "Edit Macro";
+			HelpRequested += (s, e) => { General.ShowHelp("gzdb/features/general/macros.html"); e.Handled = true; };
 			FormBorderStyle = FormBorderStyle.Sizable;
 			MaximizeBox = false;
 			MinimizeBox = false;

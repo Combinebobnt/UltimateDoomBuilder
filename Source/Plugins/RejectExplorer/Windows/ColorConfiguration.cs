@@ -9,6 +9,7 @@ namespace CodeImp.DoomBuilder.RejectExplorer
 		public ColorConfiguration()
 		{
 			InitializeComponent();
+			HelpRequested += (s, e) => { General.ShowHelp("gzdb/features/classic_modes/mode_rejectexplorer.html"); e.Handled = true; };
 
 			defaultcolor.Color = PixelColor.FromInt(BuilderPlug.Me.ColorSettings.Default);
 			highlightcolor.Color = PixelColor.FromInt(BuilderPlug.Me.ColorSettings.Highlight)	;

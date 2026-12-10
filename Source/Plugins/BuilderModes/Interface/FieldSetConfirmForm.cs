@@ -40,6 +40,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private FieldSetConfirmForm(string message, string settext, RetargetPlan plan, bool multivalue, string noretarget)
 		{
 			Text = "Find and Replace";
+			HelpRequested += (s, e) => { General.ShowHelp("e_findreplace.html"); e.Handled = true; };
 			FormBorderStyle = FormBorderStyle.FixedDialog;
 			StartPosition = FormStartPosition.CenterParent;
 			MaximizeBox = false;

@@ -94,6 +94,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.autostart = autostart;
 			this.closeonsuccess = closeonsuccess;
 			Text = "Bake Lightmaps";
+			HelpRequested += (s, e) => { General.ShowHelp("gzdb/features/general/lightmap_baking.html"); e.Handled = true; };
 			FormBorderStyle = FormBorderStyle.Sizable;
 			MaximizeBox = false;
 			MinimizeBox = false;

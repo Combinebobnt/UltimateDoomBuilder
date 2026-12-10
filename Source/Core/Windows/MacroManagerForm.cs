@@ -40,6 +40,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.manager = manager;
 
 			Text = "Macros";
+			HelpRequested += (s, e) => { General.ShowHelp("gzdb/features/general/macros.html"); e.Handled = true; };
 			FormBorderStyle = FormBorderStyle.Sizable;
 			MaximizeBox = false;
 			MinimizeBox = false;

@@ -360,6 +360,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		#region ================== Events
 
+		public override void OnHelp()
+		{
+			General.ShowHelp("e_linedefs.html");
+		}
+
 		public override void OnCancel()
 		{
 			base.OnCancel();
