@@ -17,6 +17,22 @@ namespace Builder.Tests
 			return new DarkControlInfo { Kind = kind, BackColor = SystemColors.Control, ForeColor = SystemColors.ControlText, FlatStyle = flat };
 		}
 
+		// The palette reaches the rules and the menu colors by reference, never Dark by default
+		[Fact]
+		public void RulesAndMenusUseThePaletteTheyAreGiven()
+		{
+			var failures = new List<string>();
+			foreach(UIPalette p in UIPalette.All)
+			{
+				DarkControlChanges ch = DarkControlRules.Decide(new DarkControlInfo { Kind = DarkControlKind.Button, BackColor = SystemColors.Control, ForeColor = SystemColors.ControlText, FlatStyle = FlatStyle.Standard }, p);
+				if(ch.BackColor!.Value.ToArgb() != p.Colors[KnownColor.Control].ToArgb() || ch.FlatBorder!.Value.ToArgb() != p.Colors[KnownColor.ControlLight].ToArgb()) failures.Add(p.Id + " rules");
+				if(DarkControlRules.ConvertGridBackground(SystemColors.ControlDark, p)!.Value.ToArgb() != p.Colors[KnownColor.AppWorkspace].ToArgb()) failures.Add(p.Id + " grid");
+				var table = new DarkColorTable(p);
+				if(table.MenuStripGradientBegin != p.Colors[KnownColor.Control] || table.ToolStripDropDownBackground != p.DropDown || table.ButtonCheckedGradientBegin != p.Checked) failures.Add(p.Id + " menus");
+			}
+			Assert.Empty(failures);
+		}
+
 		[Fact]
 		public void ConvertReplacesOnlyPalettedSystemColors()
 		{

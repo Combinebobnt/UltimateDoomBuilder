@@ -17,6 +17,7 @@ namespace Builder.Tests
 			public int PaletteCalls;
 			public int RendererCalls;
 			public UIPalette Palette;
+			public UIPalette? RendererPalette;
 			public IDictionary<KnownColor, Color> Previous;
 			public IDictionary<KnownColor, Color> Restored;
 			public bool Throw;
@@ -46,6 +47,7 @@ namespace Builder.Tests
 			public ToolStripRenderer CreateToolStripRenderer(UIPalette palette)
 			{
 				Calls.Add("create");
+				RendererPalette = palette;
 				if(ThrowOnCreate) throw new InvalidOperationException("no renderer");
 				return null;
 			}
@@ -179,7 +181,7 @@ namespace Builder.Tests
 				try
 				{
 					UITheme.Apply(p.Kind, palette => { built = palette; return backend; }, new UIThemeEnvironment());
-					if(built != p || backend.Palette != p) failures.Add(p.Id + ": backend got another palette");
+					if(built != p || backend.Palette != p || backend.RendererPalette != p) failures.Add(p.Id + ": backend got another palette");
 					if(UITheme.Current != p.Kind || UITheme.Palette != p || !UITheme.IsThemed || UITheme.IsDark != p.DarkBase) failures.Add(p.Id + ": state");
 					if(UITheme.Warning(Color.DarkRed) != p.WarningText) failures.Add(p.Id + ": Warning");
 					if(UITheme.Semantic(Color.DarkGreen, x => x.SuccessText) != p.SuccessText) failures.Add(p.Id + ": Semantic");

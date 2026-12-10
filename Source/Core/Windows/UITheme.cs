@@ -52,7 +52,8 @@ namespace CodeImp.DoomBuilder.Windows
 		private static bool? supportedbuild;
 #endif
 
-		// The Dark palette's warning text and accent, kept for plugins; app code uses Warning() and Palette
+		// The Dark palette's warning text and accent, kept for plugins. Too dim on the gray palettes:
+		// use Warning() and Palette instead.
 		public static readonly Color DarkWarningText = UIPalette.Dark.WarningText;
 		public static readonly Color DarkAccent = UIPalette.Dark.Accent;
 
@@ -252,7 +253,7 @@ namespace CodeImp.DoomBuilder.Windows
 			string field;
 			IDictionary<KnownColor, Color> previous = KnownColorTableWriter.Write(palette.Colors, out field);
 
-			General.WriteLogLine("Interface theme: " + palette.Id + " (" +(theme != null ? theme.GetType().Name : "no theme engine") + ")");
+			General.WriteLogLine("Interface theme: " + palette.Id + " (" + (theme != null ? theme.GetType().Name : "no theme engine") + ")");
 
 			try { SolidScrollBarTrack(theme); }
 			catch(Exception e) { General.WriteLogLine("Interface theme: scrollbar track left dithered (" + e.GetType().Name + ": " + e.Message + ")"); }

@@ -263,9 +263,9 @@ namespace CodeImp.DoomBuilder.Windows
 			if(ch.FlatBorder.HasValue && c is ButtonBase) ((ButtonBase)c).FlatAppearance.BorderColor = ch.FlatBorder.Value;
 			if(ch.OwnerDrawTabs)
 			{
-				TabControl tabs = (TabControl)c;
-				tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
-				tabs.DrawItem += OnDrawTab;
+				TabControl tabcontrol = (TabControl)c;
+				tabcontrol.DrawMode = TabDrawMode.OwnerDrawFixed;
+				tabcontrol.DrawItem += OnDrawTab;
 			}
 			if(ch.DarkGrid) DarkenGrid((DataGridView)c);
 
@@ -439,7 +439,7 @@ namespace CodeImp.DoomBuilder.Windows
 	}
 
 	// Tab painting in a palette's colors, shared by the owner-draw handler and the subclassed strip.
-	// One per palette for the process's life, as subclassed strips keep using it.
+	// Kept for the process's life by its walker or Win32ThemeNative, as subclassed strips keep using it.
 	internal sealed class DarkTabs
 	{
 		private readonly SolidBrush back;
