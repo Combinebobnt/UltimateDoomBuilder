@@ -718,8 +718,20 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private void buttonMarqueSelectTouching_Click(object sender, EventArgs e) 
 		{
 			FlipFromMenu(sender, buttonMarqueSelectTouching);
-			BuilderPlug.Me.MarqueSelectTouching = buttonMarqueSelectTouching.Checked;
-			General.Interface.DisplayStatus(StatusType.Info, (buttonMarqueSelectTouching.Checked ? 
+			SetMarqueSelectTouching(buttonMarqueSelectTouching.Checked);
+		}
+
+		// Action route; a marquee in progress picks the new state up on its next update and on release
+		internal void ToggleMarqueSelectTouching()
+		{
+			SetMarqueSelectTouching(!BuilderPlug.Me.MarqueSelectTouching);
+		}
+
+		private void SetMarqueSelectTouching(bool touching)
+		{
+			BuilderPlug.Me.MarqueSelectTouching = touching;
+			buttonMarqueSelectTouching.Checked = touching;
+			General.Interface.DisplayStatus(StatusType.Info, (touching ?
 				"Select map elements touching selection rectangle" :
 				"Select map elements inside of selection rectangle"));
 		}

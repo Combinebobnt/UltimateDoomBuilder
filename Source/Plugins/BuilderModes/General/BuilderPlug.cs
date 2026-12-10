@@ -776,6 +776,19 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(PinOffsetsAvailableNow()) menusform.ToggleTextureOffset3DFloorLock();
 		}
 
+		// Same contexts as the Select touching button: Linedefs and Sectors modes
+		public static bool MarqueSelectTouchingAvailable(Type mode)
+		{
+			return mode != null && (typeof(LinedefsMode).IsAssignableFrom(mode) || typeof(SectorsMode).IsAssignableFrom(mode));
+		}
+
+		[BeginAction("togglemarqueselecttouching")]
+		private void ToggleMarqueSelectTouching()
+		{
+			if(General.Map != null && General.Editing.Mode != null && MarqueSelectTouchingAvailable(General.Editing.Mode.GetType()))
+				menusform.ToggleMarqueSelectTouching();
+		}
+
 		// The portal of the selected linedef or thing, else the Portals docker's selected row
 		[BeginAction("alignportal")]
 		private void AlignPortalAction()
