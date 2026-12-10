@@ -110,7 +110,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			y += 50;
 
 			Controls.Add(new Label { Text = "Pack:", Location = new Point(12, y + 3), AutoSize = true });
-			Button browse = new Button { Text = "Browse...", Location = new Point(200, y - 2), Width = 80 };
+			Button browse = new Button { Text = "Browse...", Location = new Point(200, y - 2), Width = 80, Enabled = !AlignedFlatBaker.HasPack };
 			packlabel = new Label { Location = new Point(12, y + 26), Size = new Size(268, 44), AutoEllipsis = true };
 			y += 74;
 
@@ -238,7 +238,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			tile = AlignedFlatBaker.Preview(Request(targets[0]), packpath, out error);
 			string proposed = tile == null ? null : AlignedFlatBaker.ProposedName(Request(targets[0]), packpath);
 			autoname.Text = proposed == null ? string.Empty : "Blank: " + proposed;
-			packlabel.Text = string.IsNullOrEmpty(packpath) ? "(asked on Bake)" : packpath;
+			// A map has one pack, so Browse is disabled once it has one and the label says why
+			packlabel.Text = string.IsNullOrEmpty(packpath) ? "(asked on Bake)"
+				: AlignedFlatBaker.HasPack ? "This map's generated texture pack: " + packpath : packpath;
 
 			List<string> lines = new List<string>();
 			if(error != null) lines.Add(error);

@@ -39,7 +39,7 @@
 	<ul>
 		<li>aligned flats and flattened composite flats, between FF_START and FF_END;</li>
 		<li>flattened composite wall patches, between PP_START and PP_END, with copies of the loaded PNAMES, TEXTURE1 and (if there is one) TEXTURE2 that add the new wall textures;</li>
-		<li>layered composites for ZDoom-family engines, in a TEXTURES lump.</li>
+		<li>layered composites, in a TEXTURES lump, when the game configuration's output is ZDoom (see below).</li>
 	</ul>
 	<p>
 		Light-baked textures also live in this pack; see <a href="light_baked_textures.html">Baking light into textures</a>.
@@ -83,7 +83,7 @@
 		<li><b>Rotation</b>: 0, 90 clockwise, 180 or 270 clockwise.</li>
 		<li><b>Mirror X</b> and <b>Mirror Y</b>: mirror the flat horizontally or vertically.</li>
 		<li><b>Name</b>: up to 8 characters. Leave it blank to use the name shown under the box (<i>Blank: &lt;name&gt;</i>): the name of an identical earlier bake, else the first few letters of the flat's name followed by _01, _02 and so on (for example FLOOR_01 from FLOOR0_1). A typed name is only used for the surfaces showing the same flat as the preview.</li>
-		<li><b>Pack</b>: the pack file, or <i>(asked on Bake)</i>. <b>Browse...</b> chooses another file.</li>
+		<li><b>Pack</b>: the pack file, or <i>(asked on Bake)</i>. <b>Browse...</b> chooses another file while the map has no pack yet; once it has one the label reads <i>This map's generated texture pack: &lt;file&gt;</i> and Browse... is disabled, since a map has one pack. A file that can't be the pack is refused when you pick it, with the reason in a warning.</li>
 		<li>The message area below explains the output format and lists any problem that stops the bake.</li>
 	</ul>
 	<p>
@@ -118,7 +118,7 @@
 	</ul>
 	<p><b>Texture</b> tab: <b>Name</b>, <b>Width</b>, <b>Height</b>, <b>Namespace</b> (TEXTURE, WALLTEXTURE or FLAT), <b>XScale</b> and <b>YScale</b> (0 uses the game default), <b>XOffset</b>, <b>YOffset</b>, <b>WorldPanning</b>, <b>Optional</b> and <b>NullTexture</b>, as in a TEXTURES definition.</p>
 	<p>
-		Along the bottom, <b>Pack:</b> shows the file the texture will be saved in, or <i>(choose on Save)</i>. <b>Choose Pack...</b> picks it, and is only available while the map has no pack yet and you are not editing a saved composite. <b>Save</b> writes the texture to the pack; a hidden layer asks first, since only visible layers are saved. The status line shows why Save is unavailable, or what was saved. Closing the window with unsaved changes asks <i>Discard unsaved composite changes?</i>.
+		Along the bottom, <b>Pack:</b> shows the file the texture will be saved in, or <i>(choose on Save)</i>. <b>Choose Pack...</b> picks it, and is only available while the map has no pack yet and you are not editing a saved composite. A file that can't be the pack (for example a WAD the map already loads as a resource) is refused when you pick it, with the reason in a warning, and the previous choice stays. <b>Save</b> writes the texture to the pack; a hidden layer asks first, since only visible layers are saved. The status line shows why Save is unavailable, or what was saved. Closing the window with unsaved changes asks <i>Discard unsaved composite changes?</i>.
 	</p>
 	<p>What Save makes depends on the output format:</p>
 	<ul>
@@ -207,7 +207,7 @@
 		<li><i>Vanilla walls over 128 pixels can render incorrectly.</i></li>
 		<li><i>Classic solid walls can clip non-power-of-two widths.</i></li>
 		<li><i>Texture scale, offsets and WorldPanning are not exported.</i></li>
-		<li><i>Overlay and copy-alpha styles are approximated in UDB's preview.</i></li>
+		<li><i>Overlay and copy-alpha styles are approximated in UDB's preview.</i> (ZDoom output), or <i>Overlay and copy-alpha styles are flattened as UDB's preview approximates them.</i> (Vanilla and Boom output), whenever a visible layer uses one of those styles.</li>
 		<li><i>Dropped from the source definition: ...</i> when a copied TEXTURES definition uses keywords the editor doesn't keep.</li>
 	</ul>
 	<p>Refusals when saving:</p>
@@ -238,7 +238,7 @@
 	</p>
 	<ul>
 		<li><b>ZDoom:</b> ZDoom, GZDoom, UZDoom and Zandronum configurations.</li>
-		<li><b>Boom:</b> Boom, MBF21, EDGE-Classic and ZDaemon configurations, and Eternity in Doom format.</li>
+		<li><b>Boom:</b> Boom, MBF21, EDGE-Classic, ZDaemon, DSDA-Doom and Helion configurations, and Eternity.</li>
 		<li><b>Vanilla:</b> Doom, Heretic, Hexen and Strife configurations, and any configuration that doesn't name a format. Strife can't use flattened composites.</li>
 	</ul>
 	</div>

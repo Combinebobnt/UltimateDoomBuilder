@@ -313,8 +313,9 @@ namespace CodeImp.DoomBuilder.Windows
 			packlabel.Text = "Pack: " + (string.IsNullOrEmpty(packpath) ? "(choose on Save)" : packpath);
 			bool approximate = model.Layers.Exists(l => !l.Hidden && (l.RenderStyle == TexturePathRenderStyle.COPY_ALPHA
 				|| l.RenderStyle == TexturePathRenderStyle.COPY_NEW_ALPHA || l.RenderStyle == TexturePathRenderStyle.OVERLAY));
+			bool classic = SameMap && General.Map.Config.GeneratedTextures != GeneratedOutputFormat.ZDoom;
 			status.Text = reason ?? message ?? "Select a layer and drag on the preview to move it.";
-			if(SameMap && reason == null && General.Map.Config.GeneratedTextures != GeneratedOutputFormat.ZDoom)
+			if(classic && reason == null)
 			{
 				bool vanilla = General.Map.Config.GeneratedTextures == GeneratedOutputFormat.Vanilla;
 				if(vanilla && model.Height > 128) status.Text += Environment.NewLine + "Vanilla walls over 128 pixels can render incorrectly.";
@@ -325,7 +326,8 @@ namespace CodeImp.DoomBuilder.Windows
 					|| model.WorldPanning || model.XOffset != 0 || model.YOffset != 0)
 					status.Text += " Texture scale, offsets and WorldPanning are not exported.";
 			}
-			else if(approximate) status.Text += Environment.NewLine + "Overlay and copy-alpha styles are approximated in UDB's preview.";
+			if(approximate) status.Text += Environment.NewLine + (classic ? "Overlay and copy-alpha styles are flattened as UDB's preview approximates them."
+				: "Overlay and copy-alpha styles are approximated in UDB's preview.");
 			// A disabled button may not receive mouse events; the visible status line carries the same reason.
 			tips.SetToolTip(save, reason ?? string.Empty);
 			if(tips.GetToolTip(status) != status.Text) tips.SetToolTip(status, status.Text);
@@ -336,6 +338,12 @@ namespace CodeImp.DoomBuilder.Windows
 			if(!SameMap || !string.IsNullOrEmpty(originalpack) || previousDefinition != null) return false;
 			string path = AlignedFlatBaker.ChoosePack(this, packpath);
 			if(!SameMap || string.IsNullOrEmpty(path)) return false;
+			string refusal = AlignedFlatBaker.PackRefusal(path);
+			if(refusal != null)
+			{
+				General.ShowWarningMessage(refusal, MessageBoxButtons.OK);
+				return false;
+			}
 			packpath = path;
 			packchosen = true;
 			message = null;
