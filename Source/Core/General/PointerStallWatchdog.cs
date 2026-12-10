@@ -18,15 +18,18 @@ namespace CodeImp.DoomBuilder
 	{
 		public readonly long GapMs;
 		public readonly int Cursor;
+		public readonly int Grab;
 
-		public PointerStallResume(long gapms, int cursor)
+		public PointerStallResume(long gapms, int cursor, int grab)
 		{
 			GapMs = gapms;
 			Cursor = cursor;
+			Grab = grab;
 		}
 
-		// The log line; "showed the cursor" only when the native call reported it shown
-		public string Describe(bool unlocked)
+		// The log line; "showed the cursor" only when the native call reported it shown.
+		// grabreleased: Mono's own state still held a grab when it was synced on resume
+		public string Describe(bool unlocked, bool grabreleased)
 		{
 			string cursor;
 			switch(Cursor)
@@ -38,6 +41,8 @@ namespace CodeImp.DoomBuilder
 				default: cursor = "cursor release failed"; break;
 			}
 			return "Visual mode: the UI thread stalled " + GapMs.ToString(CultureInfo.InvariantCulture) + " ms; " + cursor
+				+ (grabreleased ? "; released Mono's pointer grab" : "")
+				+ (Grab == PointerStallWatchdog.GrabTimedOut ? "; pointer grab release timed out" : "")
 				+ (unlocked ? "; left the cursor unlocked" : "") + ".";
 		}
 
@@ -56,6 +61,13 @@ namespace CodeImp.DoomBuilder
 				}
 			}
 		}
+
+		// The interaction log's grab field: 1 a grab was released, 0 none was held
+		public string GrabField(bool grabreleased)
+		{
+			if(Grab == PointerStallWatchdog.GrabTimedOut) return "timeout";
+			return grabreleased ? "1" : "0";
+		}
 	}
 
 	// Decides when a stall releases the pointer, and when the resume runs. No threads, time is passed in
@@ -69,6 +81,7 @@ namespace CodeImp.DoomBuilder
 		private long lastping;
 		private long stallstart;
 		private int cursor;
+		private int grab;
 
 		public void Arm(long now)
 		{
@@ -86,11 +99,12 @@ namespace CodeImp.DoomBuilder
 		}
 
 		// False when the capture ended or restarted meanwhile, so the release must be undone
-		public bool ReleaseDone(int cursor)
+		public bool ReleaseDone(int cursor, int grab)
 		{
 			if(state != State.Releasing) return false;
 			state = State.Released;
 			this.cursor = cursor;
+			this.grab = grab;
 			return true;
 		}
 
@@ -101,7 +115,7 @@ namespace CodeImp.DoomBuilder
 			PointerStallResume resume = null;
 			if(state == State.Released)
 			{
-				resume = new PointerStallResume(now - stallstart, cursor);
+				resume = new PointerStallResume(now - stallstart, cursor, grab);
 				state = State.Armed;
 			}
 			lastping = now;
@@ -110,14 +124,14 @@ namespace CodeImp.DoomBuilder
 
 		public PointerStallResume Disarm(long now)
 		{
-			PointerStallResume resume = (state == State.Released ? new PointerStallResume(now - stallstart, cursor) : null);
+			PointerStallResume resume = (state == State.Released ? new PointerStallResume(now - stallstart, cursor, grab) : null);
 			state = State.Disarmed;
 			return resume;
 		}
 	}
 
-	// Shows the hidden cursor again when the UI thread stops pinging while Visual mode holds the pointer.
-	// The watchdog thread logs nothing and touches no UI state, so it works while the UI thread is stuck.
+	// Shows the hidden cursor again and drops Mono's pointer grab when the UI thread stops pinging while Visual
+	// mode holds the pointer. Its threads log nothing and touch no UI state, so they work while the UI thread is stuck.
 	internal static class PointerStallWatchdog
 	{
 		// Native results of MouseInput_StallRelease, plus Failed for a call that threw
@@ -127,13 +141,26 @@ namespace CodeImp.DoomBuilder
 		public const int CursorBusy = -1;
 		public const int CursorFailed = -2;
 
+		// What became of the ungrab on Mono's display: not tried, sent, or its thread did not get through in time
+		public const int GrabNone = 0;
+		public const int GrabSent = 1;
+		public const int GrabTimedOut = 2;
+
 		private const int POLL_MS = 250;
+		private const int UNGRAB_WAIT_MS = 500;
+		private const string LIBX11 = "libX11";
 
 		private static readonly object sync = new object();
 		private static readonly PointerStallPolicy policy = new PointerStallPolicy();
 		private static readonly Stopwatch clock = Stopwatch.StartNew();
 		private static Thread thread;
 		private static bool unavailable;
+
+		// Only the grabbing client can ungrab, so this goes over Mono's own display connection
+		private static IntPtr monodisplay;
+		private static readonly AutoResetEvent ungrabwanted = new AutoResetEvent(false);
+		private static readonly ManualResetEvent ungrabdone = new ManualResetEvent(false);
+		private static volatile bool ungrabbusy;
 		private static volatile bool armed;
 
 		public static void Arm()
@@ -171,7 +198,7 @@ namespace CodeImp.DoomBuilder
 			{
 				BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
 				Marshal.Prelink(typeof(PointerStallWatchdog).GetMethod("MouseInput_StallRelease", flags));
-				foreach(string name in new[] { "Run", "Release" })
+				foreach(string name in new[] { "Run", "Release", "Ungrab", "RunUngrab" })
 					RuntimeHelpers.PrepareMethod(typeof(PointerStallWatchdog).GetMethod(name, flags).MethodHandle);
 			}
 			catch(Exception e)
@@ -180,6 +207,21 @@ namespace CodeImp.DoomBuilder
 				General.WriteLogLine("Visual mode: no stall watchdog for the pointer (" + e.GetType().Name + ": " + e.Message + ").");
 				return false;
 			}
+
+			// Without the display or libX11 the cursor is still shown; only the ungrab is skipped
+			try
+			{
+				BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+				foreach(string name in new[] { "XUngrabPointer", "XFlush" })
+					Marshal.Prelink(typeof(PointerStallWatchdog).GetMethod(name, flags));
+				monodisplay = Windows.MonoPointerGrab.DisplayHandle();
+			}
+			catch(Exception)
+			{
+				monodisplay = IntPtr.Zero;
+			}
+			if(monodisplay != IntPtr.Zero)
+				new Thread(RunUngrab) { IsBackground = true, Name = "Pointer stall ungrab" }.Start();
 
 			thread = new Thread(Run) { IsBackground = true, Name = "Pointer stall watchdog" };
 			thread.Start();
@@ -196,8 +238,9 @@ namespace CodeImp.DoomBuilder
 				if(!release) continue;
 
 				int cursor = Release();
+				int grab = Ungrab();
 				bool kept;
-				lock(sync) kept = policy.ReleaseDone(cursor);
+				lock(sync) kept = policy.ReleaseDone(cursor, grab);
 				if(!kept) Rehide();
 			}
 		}
@@ -208,8 +251,43 @@ namespace CodeImp.DoomBuilder
 			catch(Exception) { return CursorFailed; }
 		}
 
+		// Hands the ungrab to its own thread: when the stuck UI thread holds the display's lock, that thread
+		// blocks and this one moves on
+		private static int Ungrab()
+		{
+			if(monodisplay == IntPtr.Zero) return GrabNone;
+			if(ungrabbusy) return GrabTimedOut;
+			ungrabbusy = true;
+			ungrabdone.Reset();
+			ungrabwanted.Set();
+			return ungrabdone.WaitOne(UNGRAB_WAIT_MS) ? GrabSent : GrabTimedOut;
+		}
+
+		// Raw Xlib, not Mono's UngrabWindow: that takes a managed lock the stuck thread may hold
+		private static void RunUngrab()
+		{
+			while(true)
+			{
+				ungrabwanted.WaitOne();
+				try
+				{
+					XUngrabPointer(monodisplay, IntPtr.Zero);
+					XFlush(monodisplay);
+				}
+				catch(Exception) { }
+				ungrabbusy = false;
+				ungrabdone.Set();
+			}
+		}
+
 		[DllImport("BuilderNative.dll", CallingConvention = CallingConvention.Cdecl)]
 		private static extern int MouseInput_StallRelease(bool release);
+
+		[DllImport(LIBX11)]
+		private static extern int XUngrabPointer(IntPtr display, IntPtr time);
+
+		[DllImport(LIBX11)]
+		private static extern int XFlush(IntPtr display);
 	}
 
 	// Test hook: with UDB_DEBUG_STALL_FILE set, a file there holding a number of ms freezes the UI thread that long

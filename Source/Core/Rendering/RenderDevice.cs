@@ -149,12 +149,7 @@ namespace CodeImp.DoomBuilder.Rendering
         {
             // Grab the X11 Display handle by abusing reflection to access internal classes in the mono implementation.
             // That's par for the course for everything in Linux, so yeah..
-            IntPtr display = IntPtr.Zero;
-            Type xplatui = Type.GetType("System.Windows.Forms.XplatUIX11, System.Windows.Forms");
-            if (xplatui != null)
-            {
-                display = (IntPtr)xplatui.GetField("DisplayHandle", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
-            }
+            IntPtr display = CodeImp.DoomBuilder.Windows.MonoPointerGrab.DisplayHandle();
 
             Handle = RenderDevice_New(display, RenderTarget.Handle, General.DebugRenderDevice);
             if (Handle == IntPtr.Zero)

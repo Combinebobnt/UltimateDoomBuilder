@@ -1484,7 +1484,7 @@ namespace CodeImp.DoomBuilder.Windows
 					if(resume != null)
 					{
 						keeppointer = true;
-						LogPointerStallResume(resume, false);
+						LogPointerStallResume(resume, false, SyncPointerStallGrab(resume));
 					}
 				}
 
@@ -1508,6 +1508,7 @@ namespace CodeImp.DoomBuilder.Windows
 		// The first ping after a stall that showed the cursor
 		private void OnPointerStallResume(PointerStallResume resume)
 		{
+			bool grabreleased = SyncPointerStallGrab(resume);
 			bool unlocked = false;
 			Rectangle view = display.RectangleToScreen(display.ClientRectangle);
 			if(!view.Contains(Cursor.Position) && (General.Editing.Mode is VisualMode) && !VisualCursorFree)
@@ -1525,13 +1526,20 @@ namespace CodeImp.DoomBuilder.Windows
 				PointerStallWatchdog.Rehide();
 				if(mouseinput != null) mouseinput.Rebaseline();
 			}
-			LogPointerStallResume(resume, unlocked);
+			LogPointerStallResume(resume, unlocked, grabreleased);
 		}
 
-		private static void LogPointerStallResume(PointerStallResume resume, bool unlocked)
+		// The watchdog ungrabbed on the X server only: Mono's own grab state follows here, on the UI thread.
+		// Only after an ungrab was sent, so a capture taken since then is not dropped for nothing
+		private static bool SyncPointerStallGrab(PointerStallResume resume)
 		{
-			General.WriteLogLine(resume.Describe(unlocked));
-			InteractionLog.PointerRelease(resume, unlocked);
+			return resume.Grab == PointerStallWatchdog.GrabSent && MonoPointerGrab.ReleaseManaged();
+		}
+
+		private static void LogPointerStallResume(PointerStallResume resume, bool unlocked, bool grabreleased)
+		{
+			General.WriteLogLine(resume.Describe(unlocked, grabreleased));
+			InteractionLog.PointerRelease(resume, unlocked, grabreleased);
 		}
 
 		// This requests exclusive mouse input

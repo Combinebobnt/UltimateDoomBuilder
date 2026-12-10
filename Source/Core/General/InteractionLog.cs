@@ -534,10 +534,10 @@ namespace CodeImp.DoomBuilder
 		#region ================== Pointer release
 
 		// A stall in exclusive mouse mode that ended with the cursor shown again
-		internal static void PointerRelease(PointerStallResume resume, bool unlocked)
+		internal static void PointerRelease(PointerStallResume resume, bool unlocked, bool grabreleased)
 		{
 			if(!enabled) return;
-			Write("pointer-release", "gap_ms", resume.GapMs.ToString(CultureInfo.InvariantCulture), "grab", "0",
+			Write("pointer-release", "gap_ms", resume.GapMs.ToString(CultureInfo.InvariantCulture), "grab", resume.GrabField(grabreleased),
 				"cursor", resume.CursorField, "unlocked", unlocked ? "1" : "0");
 		}
 

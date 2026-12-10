@@ -30,7 +30,7 @@ namespace Builder.Tests
 			p.Arm(0);
 			Assert.True(p.Check(T + 1));
 			Assert.False(p.Check(T + 500), "still releasing");
-			Assert.True(p.ReleaseDone(PointerStallWatchdog.CursorShown));
+			Assert.True(p.ReleaseDone(PointerStallWatchdog.CursorShown, PointerStallWatchdog.GrabNone));
 			Assert.False(p.Check(T * 5), "already released");
 
 			// The stall after the resume releases again
@@ -46,12 +46,13 @@ namespace Builder.Tests
 			p.Arm(100);
 			Assert.True(p.Check(100 + T + 1));
 			Assert.Null(p.Ping(100 + T + 2));
-			Assert.True(p.ReleaseDone(PointerStallWatchdog.CursorBusy));
+			Assert.True(p.ReleaseDone(PointerStallWatchdog.CursorBusy, PointerStallWatchdog.GrabTimedOut));
 
 			PointerStallResume resume = p.Ping(100 + T + 50);
 			Assert.NotNull(resume);
 			Assert.Equal(T + 50, resume.GapMs);
 			Assert.Equal(PointerStallWatchdog.CursorBusy, resume.Cursor);
+			Assert.Equal(PointerStallWatchdog.GrabTimedOut, resume.Grab);
 			Assert.Null(p.Ping(100 + T + 60));
 		}
 
@@ -61,7 +62,7 @@ namespace Builder.Tests
 			PointerStallPolicy p = new PointerStallPolicy();
 			p.Arm(0);
 			Assert.True(p.Check(T + 1));
-			Assert.True(p.ReleaseDone(PointerStallWatchdog.CursorShown));
+			Assert.True(p.ReleaseDone(PointerStallWatchdog.CursorShown, PointerStallWatchdog.GrabNone));
 
 			PointerStallResume resume = p.Disarm(T + 700);
 			Assert.NotNull(resume);
@@ -81,7 +82,7 @@ namespace Builder.Tests
 			Assert.Null(p.Disarm(T + 2));
 
 			p.Arm(T + 3);
-			Assert.False(p.ReleaseDone(PointerStallWatchdog.CursorShown), "the caller must undo this release");
+			Assert.False(p.ReleaseDone(PointerStallWatchdog.CursorShown, PointerStallWatchdog.GrabNone), "the caller must undo this release");
 			Assert.Null(p.Ping(T + 4));
 		}
 
@@ -89,20 +90,44 @@ namespace Builder.Tests
 		[Fact]
 		public void TheLogLineClaimsTheCursorOnlyWhenItWasShown()
 		{
-			string shown = new PointerStallResume(2600, PointerStallWatchdog.CursorShown).Describe(false);
+			string shown = new PointerStallResume(2600, PointerStallWatchdog.CursorShown, PointerStallWatchdog.GrabSent).Describe(false, false);
 			Assert.Contains("showed the cursor", shown);
 			Assert.Contains("2600 ms", shown);
 			Assert.DoesNotContain("unlocked", shown);
-			Assert.Contains("unlocked", new PointerStallResume(2600, PointerStallWatchdog.CursorShown).Describe(true));
+			Assert.DoesNotContain("grab", shown);
+			Assert.Contains("unlocked", new PointerStallResume(2600, PointerStallWatchdog.CursorShown, PointerStallWatchdog.GrabSent).Describe(true, false));
 
 			foreach(int other in new[] { PointerStallWatchdog.CursorHidden, PointerStallWatchdog.CursorNothing,
 				PointerStallWatchdog.CursorBusy, PointerStallWatchdog.CursorFailed })
 			{
-				PointerStallResume resume = new PointerStallResume(2600, other);
-				Assert.DoesNotContain("showed the cursor", resume.Describe(false));
+				PointerStallResume resume = new PointerStallResume(2600, other, PointerStallWatchdog.GrabNone);
+				Assert.DoesNotContain("showed the cursor", resume.Describe(false, false));
 				Assert.NotEqual("1", resume.CursorField);
 			}
-			Assert.Equal("1", new PointerStallResume(2600, PointerStallWatchdog.CursorShown).CursorField);
+			Assert.Equal("1", new PointerStallResume(2600, PointerStallWatchdog.CursorShown, PointerStallWatchdog.GrabNone).CursorField);
+		}
+
+		// A grab counts as released only when Mono's own state held one at the resume
+		[Fact]
+		public void TheLogLineClaimsTheGrabOnlyWhenOneWasHeld()
+		{
+			PointerStallResume sent = new PointerStallResume(2600, PointerStallWatchdog.CursorShown, PointerStallWatchdog.GrabSent);
+			Assert.Contains("released Mono's pointer grab", sent.Describe(false, true));
+			Assert.Equal("1", sent.GrabField(true));
+			Assert.DoesNotContain("released", sent.Describe(false, false));
+			Assert.Equal("0", sent.GrabField(false));
+
+			PointerStallResume late = new PointerStallResume(2600, PointerStallWatchdog.CursorShown, PointerStallWatchdog.GrabTimedOut);
+			Assert.Contains("timed out", late.Describe(false, false));
+			Assert.DoesNotContain("released", late.Describe(false, false));
+			Assert.Equal("timeout", late.GrabField(false));
+		}
+
+		[Fact]
+		public void ReleasingMonosGrabWithNoneHeldDoesNothing()
+		{
+			Assert.False(CodeImp.DoomBuilder.Windows.MonoPointerGrab.ReleaseManaged());
+			Assert.False(CodeImp.DoomBuilder.Windows.MonoPointerGrab.ReleaseManaged());
 		}
 
 		// The native calls' results through a capture; what the screen shows needs a framebuffer, not this test
