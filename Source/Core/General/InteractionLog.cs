@@ -533,7 +533,7 @@ namespace CodeImp.DoomBuilder
 
 		#region ================== Pointer release
 
-		// A stall in exclusive mouse mode that ended with the cursor shown again
+		// A stall in exclusive mouse mode that the watchdog acted on, whatever came of it
 		internal static void PointerRelease(PointerStallResume resume, bool unlocked, bool grabreleased)
 		{
 			if(!enabled) return;

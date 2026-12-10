@@ -327,7 +327,7 @@ namespace CodeImp.DoomBuilder.Windows
 			{
 				// Ticks keep pinging where a modal loop stops the processor
 				pointerstalltimer = new GuardedTimer { Interval = 250 };
-				pointerstalltimer.Tick += (s, e) => { PointerStallPing(); DebugStall.Poll(); };
+				pointerstalltimer.Tick += (s, e) => { PointerStallPing(); if(mouseinput != null) DebugStall.Poll(); };
 			}
 			modifierhints = new ModifierHintTracker(
 				() => { modifierhintstimer.Stop(); modifierhintstimer.Start(); },
@@ -1505,7 +1505,6 @@ namespace CodeImp.DoomBuilder.Windows
 			if(resume != null) OnPointerStallResume(resume);
 		}
 
-		// The first ping after a stall that showed the cursor
 		private void OnPointerStallResume(PointerStallResume resume)
 		{
 			bool grabreleased = SyncPointerStallGrab(resume);
@@ -1527,13 +1526,18 @@ namespace CodeImp.DoomBuilder.Windows
 				if(mouseinput != null) mouseinput.Rebaseline();
 			}
 			LogPointerStallResume(resume, unlocked, grabreleased);
+
+			// Without the grab, a button let go outside the window never reported its release
+			if(grabreleased) ReleaseAllKeys();
 		}
 
 		// The watchdog ungrabbed on the X server only: Mono's own grab state follows here, on the UI thread.
-		// Only after an ungrab was sent, so a capture taken since then is not dropped for nothing
+		// Only after an ungrab was sent, if late, so a capture taken since then is not dropped for nothing
 		private static bool SyncPointerStallGrab(PointerStallResume resume)
 		{
-			return resume.Grab == PointerStallWatchdog.GrabSent && MonoPointerGrab.ReleaseManaged();
+			bool sent = resume.Grab == PointerStallWatchdog.GrabSent
+				|| (resume.Grab == PointerStallWatchdog.GrabTimedOut && PointerStallWatchdog.UngrabIdle);
+			return sent && MonoPointerGrab.ReleaseManaged();
 		}
 
 		private static void LogPointerStallResume(PointerStallResume resume, bool unlocked, bool grabreleased)

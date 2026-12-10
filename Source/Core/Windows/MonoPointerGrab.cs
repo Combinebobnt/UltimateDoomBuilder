@@ -16,20 +16,15 @@ namespace CodeImp.DoomBuilder.Windows
 		private static MethodInfo ungrab;
 		private static bool failed;
 
-		// The X display Mono's WinForms draws and grabs on; zero off Mono or before its backend starts
+		// True once the reflection lookup or a call through it has failed, which turns ReleaseManaged off
+		public static bool Failed { get { return failed; } }
+
+		// The X display Mono's WinForms draws and grabs on; zero off Mono. Throws on a Mono without the field
 		public static IntPtr DisplayHandle()
 		{
-			try
-			{
-				Type xplatui = Type.GetType("System.Windows.Forms.XplatUIX11, System.Windows.Forms");
-				if(xplatui == null) return IntPtr.Zero;
-				FieldInfo handle = xplatui.GetField("DisplayHandle", BindingFlags.Static | BindingFlags.NonPublic);
-				return (handle != null ? (IntPtr)handle.GetValue(null) : IntPtr.Zero);
-			}
-			catch(Exception)
-			{
-				return IntPtr.Zero;
-			}
+			Type xplatui = Type.GetType("System.Windows.Forms.XplatUIX11, System.Windows.Forms");
+			if(xplatui == null) return IntPtr.Zero;
+			return (IntPtr)xplatui.GetField("DisplayHandle", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
 		}
 
 		// Ends the pointer grab (XGrabPointer) Mono holds for a captured control; true when it held one. UI thread only

@@ -121,6 +121,11 @@ namespace Builder.Tests
 			Assert.Contains("timed out", late.Describe(false, false));
 			Assert.DoesNotContain("released", late.Describe(false, false));
 			Assert.Equal("timeout", late.GrabField(false));
+
+			// An ungrab that got through after its wait still counts, marked late
+			Assert.Contains("released Mono's pointer grab late", late.Describe(false, true));
+			Assert.DoesNotContain("timed out", late.Describe(false, true));
+			Assert.Equal("late", late.GrabField(true));
 		}
 
 		[Fact]
@@ -128,6 +133,22 @@ namespace Builder.Tests
 		{
 			Assert.False(CodeImp.DoomBuilder.Windows.MonoPointerGrab.ReleaseManaged());
 			Assert.False(CodeImp.DoomBuilder.Windows.MonoPointerGrab.ReleaseManaged());
+
+			// Not because Mono's grab methods are gone
+			if(Type.GetType("Mono.Runtime") != null) Assert.False(CodeImp.DoomBuilder.Windows.MonoPointerGrab.Failed, "the reflection lookup failed");
+		}
+
+		// Arming runs the release path once with nothing to release; it must leave no stall behind
+		[Fact]
+		public void ArmingWarmsTheReleasePathWithoutAStall()
+		{
+			if(Type.GetType("Mono.Runtime") == null) return;
+
+			PointerStallWatchdog.Arm();
+			Assert.True(PointerStallWatchdog.Running, "the watchdog started");
+			Assert.True(PointerStallWatchdog.UngrabIdle, "the warm-up's ungrab thread got through");
+			Assert.Null(PointerStallWatchdog.Ping());
+			Assert.Null(PointerStallWatchdog.Disarm());
 		}
 
 		// The native calls' results through a capture; what the screen shows needs a framebuffer, not this test
