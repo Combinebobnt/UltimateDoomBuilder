@@ -269,11 +269,17 @@ namespace CodeImp.DoomBuilder.Editing
 			return sv;
 		}
 
+		// Whether snapping rotates and offsets: a tiny rotation counts only when the origin is moved too
+		public static bool IsTransformed(double gridrotate, double gridoriginx, double gridoriginy)
+		{
+			return Math.Abs(gridrotate) > 1e-4 || gridoriginx != 0 || gridoriginy != 0;
+		}
+
 		// This snaps to the nearest grid coordinate without clamping to the map boundaries
 		public static Vector2D SnappedToGridUnbounded(Vector2D v, double gridsize, double gridsizeinv, double gridrotate = 0.0f, double gridoriginx = 0, double gridoriginy = 0)
 		{
 			Vector2D origin = new Vector2D(gridoriginx, gridoriginy);
-			bool transformed = Math.Abs(gridrotate) > 1e-4 || gridoriginx != 0 || gridoriginy != 0;
+			bool transformed = IsTransformed(gridrotate, gridoriginx, gridoriginy);
 			if (transformed)
 			{
 				// Grid is transformed, so reverse the transformation first

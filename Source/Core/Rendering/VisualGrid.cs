@@ -49,10 +49,10 @@ namespace CodeImp.DoomBuilder.Rendering
 			gridparams = new Vector4f((float)(1.0 / size), (float)MajorRatio(size), 0f, 0f);
 		}
 
-		// Same rule as GridSetup.SnappedToGridUnbounded: a tiny rotation counts only when the origin is moved too
+		// The snap grid's own rule, so the drawn grid matches where points snap
 		public static bool Transformed(double rotate, double ox, double oy)
 		{
-			return Math.Abs(rotate) > 1e-4 || ox != 0 || oy != 0;
+			return Editing.GridSetup.IsTransformed(rotate, ox, oy);
 		}
 
 		// Mirror of gridCoord() in world3d.shader: grid cell coordinates of a world point

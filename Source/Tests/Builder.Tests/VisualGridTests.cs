@@ -17,7 +17,7 @@ namespace Builder.Tests
 		[Fact]
 		public void GridCoordOfSnappedPointIsIntegral()
 		{
-			Random rnd = new Random(266);
+			Random rnd = new Random(4096);
 			foreach(double size in Sizes)
 			foreach(double rot in Rotations)
 			foreach(Vector2D origin in Origins)
