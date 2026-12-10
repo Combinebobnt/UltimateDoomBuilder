@@ -192,7 +192,7 @@ def run_start(start, work, wad, out, timeout, display):
     build = work / "Build"
     with SettingsDir(work, start) as settings, AppMode(appmode):
         (settings.path / "UDBuilder.cfg").write_text(
-            f'currentversion = 1;\ncheckforupdates = false;\nuitheme = "{uitheme}";\n')
+            f'currentversion = 1;\ncheckforupdates = false;\nuitheme = "{uitheme}";\n', encoding="utf-8")
         log_path = settings.path / "UDBuilder.log"
         env = dict(os.environ, UDB_UI_CENSUS=str(dest), UDB_UI_CENSUS_STATES=states, GALLIUM_DRIVER="llvmpipe",
                    **settings.env)
@@ -208,7 +208,7 @@ def run_start(start, work, wad, out, timeout, display):
             deadline = time.monotonic() + timeout
             finished = False
             while time.monotonic() < deadline:
-                text = log_path.read_text(errors="replace") if log_path.exists() else ""
+                text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
                 if "census: done" in text or "census: stopped" in text:
                     finished = "census: done" in text
                     break
@@ -219,7 +219,7 @@ def run_start(start, work, wad, out, timeout, display):
                 proc.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 stop(proc, group=not WINDOWS)
-        log = log_path.read_text(errors="replace") if log_path.exists() else ""
+        log = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
         if log_path.exists():
             shutil.copyfile(log_path, dest / "UDBuilder.log")
         crash = settings.path / "UDBCrash.txt"
@@ -232,7 +232,7 @@ def run_start(start, work, wad, out, timeout, display):
     lines += [f"  {line.split('census: ', 1)[1]}" for line in log.splitlines() if "census: desktop" in line]
     states_file = dest / "states.txt"
     if states_file.exists():
-        lines += [f"state {start} {line}" for line in states_file.read_text(errors="replace").splitlines() if line]
+        lines += [f"state {start} {line}" for line in states_file.read_text(encoding="utf-8", errors="replace").splitlines() if line]
     return failure is None, lines
 
 
@@ -284,7 +284,7 @@ def main():
     finally:
         if xvfb:
             stop(xvfb)
-        (out / "census.txt").write_text("\n".join(lines) + "\n")
+        (out / "census.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     failed = results.count(False)
     print(f"census: {len(results) - failed} starts ok, {failed} failed; {out / 'census.txt'}")
     return 1 if failed else 0

@@ -40,6 +40,7 @@ namespace UICensus
 		private DateTime mapopenat;
 		private bool mapopen;
 		private bool finished;
+		private bool busy;
 		private int stateindex = -1;
 		private string statename;
 		private IEnumerator<Step> current;
@@ -48,7 +49,7 @@ namespace UICensus
 		private readonly HashSet<Form> ambient = new HashSet<Form>();
 		private readonly HashSet<Form> known = new HashSet<Form>();
 		private readonly HashSet<Form> handled = new HashSet<Form>();
-		private readonly HashSet<IntPtr> handlednative = new HashSet<IntPtr>();
+		private readonly Dictionary<IntPtr, int> nativetries = new Dictionary<IntPtr, int>();
 		private DateTime lastnewform = DateTime.MinValue;
 		private int shotindex;
 		private int unexpected;
@@ -88,7 +89,9 @@ namespace UICensus
 
 		private void OnTick(object sender, EventArgs e)
 		{
-			if(finished) return;
+			// SendKeys and modal loops pump messages, which would re-enter a running state's iterator
+			if(finished || busy) return;
+			busy = true;
 			try { Tick(); }
 			catch(Exception ex)
 			{
@@ -98,6 +101,7 @@ namespace UICensus
 				current = null;
 				waiting = null;
 			}
+			finally { busy = false; }
 		}
 
 		private void Tick()
@@ -163,6 +167,7 @@ namespace UICensus
 		// Any form the current state didn't ask for (a message box, a first-run prompt) is captured and closed
 		private void HandleUnexpected()
 		{
+			if(windows) HandleNativeDialogs();
 			if(!mapopen) return;
 			foreach(Form f in Forms())
 			{
@@ -175,7 +180,6 @@ namespace UICensus
 				Record(name, "ok", "closed " + f.GetType().Name + " '" + OneLine(f.Text) + "'" + MessageText(f) + " during " + (statename ?? "start-up"));
 				CloseForm(f);
 			}
-			if(windows) HandleNativeDialogs();
 		}
 
 		private void HandleNativeDialogs()
@@ -185,19 +189,26 @@ namespace UICensus
 			{
 				StringBuilder cls = new StringBuilder(64);
 				GetClassName(h, cls, cls.Capacity);
-				if(cls.ToString() == "#32770" && IsWindowVisible(h) && !handlednative.Contains(h)) found.Add(h);
+				if(cls.ToString() == "#32770" && IsWindowVisible(h)) found.Add(h);
 				return true;
 			}, IntPtr.Zero);
 			foreach(IntPtr h in found)
 			{
-				handlednative.Add(h);
-				unexpected++;
-				string name = "unexpected-" + unexpected;
-				StringBuilder title = new StringBuilder(256);
-				GetWindowText(h, title, title.Capacity);
-				Capture(h, WindowRect(h), name, true);
-				Record(name, "ok", "closed native dialog '" + OneLine(title.ToString()) + "' during " + (statename ?? "start-up"));
-				PostMessage(h, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+				int tries;
+				if(!nativetries.TryGetValue(h, out tries))
+				{
+					unexpected++;
+					string name = "unexpected-" + unexpected;
+					StringBuilder title = new StringBuilder(256);
+					GetWindowText(h, title, title.Capacity);
+					Capture(h, WindowRect(h), name, true);
+					Record(name, "ok", "closed native dialog '" + OneLine(title.ToString()) + "' during " + (statename ?? "start-up"));
+				}
+				nativetries[h] = tries + 1;
+				// Yes/No boxes ignore WM_CLOSE: Cancel first, then No, then Close, one per tick
+				if(tries % 3 == 0) PostMessage(h, WM_COMMAND, (IntPtr)IDCANCEL, IntPtr.Zero);
+				else if(tries % 3 == 1) PostMessage(h, WM_COMMAND, (IntPtr)IDNO, IntPtr.Zero);
+				else PostMessage(h, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
 			}
 		}
 
@@ -485,12 +496,15 @@ namespace UICensus
 			Rectangle frame = FrameRect(main.Handle, wr);
 			Control display = General.Interface.Display;
 			Rectangle gl = display.RectangleToScreen(display.ClientRectangle);
+			// Off-screen or taskbar-covered parts of the window can't match the screen copy
+			Screen screen = Screen.FromHandle(main.Handle);
+			Rectangle work = screen.WorkingArea;
 			int compared = 0, differ = 0, lit = 0;
 			for(int y = 0; y < shots[1].Height; y += 4)
 			{
 				for(int x = 0; x < shots[1].Width; x += 4)
 				{
-					if(gl.Contains(frame.X + x, frame.Y + y)) continue;
+					if(gl.Contains(frame.X + x, frame.Y + y) || !work.Contains(frame.X + x, frame.Y + y)) continue;
 					int px = frame.X - wr.X + x, py = frame.Y - wr.Y + y;
 					if(px >= shots[0].Width || py >= shots[0].Height) continue;
 					Color a = shots[0].GetPixel(px, py), b = shots[1].GetPixel(x, y);
@@ -499,7 +513,8 @@ namespace UICensus
 					if(Math.Abs(a.R - b.R) > 24 || Math.Abs(a.G - b.G) > 24 || Math.Abs(a.B - b.B) > 24) differ++;
 				}
 			}
-			Log("desktop check: compared " + compared + ", differ " + differ + ", lit " + lit);
+			Log("desktop check: screen " + screen.Bounds.Size + ", working area " + work + ", window " + frame
+				+ ", compared " + compared + ", differ " + differ + ", lit " + lit);
 			return compared > 0 && differ * 20 < compared && lit * 10 > compared;
 		}
 
@@ -638,6 +653,9 @@ namespace UICensus
 		private const uint PW_RENDERFULLCONTENT = 2;
 		private const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
 		private const uint WM_CLOSE = 0x0010;
+		private const uint WM_COMMAND = 0x0111;
+		private const int IDCANCEL = 2;
+		private const int IDNO = 7;
 		private const uint MOUSEEVENTF_WHEEL = 0x0800;
 		private const uint MOUSEEVENTF_RIGHTDOWN = 0x0008;
 		private const uint MOUSEEVENTF_RIGHTUP = 0x0010;

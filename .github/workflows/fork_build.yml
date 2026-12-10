@@ -136,13 +136,13 @@ jobs:
       # UI census: starts the shipped .NET Framework build per interface theme on a copy of Build,
       # with Mesa's software OpenGL beside it, and screenshots a fixed list of editor states
       - uses: actions/cache@v6
-        if: always() && matrix.platform == 'x64' && steps.build.outcome == 'success'
+        if: ${{ !cancelled() && matrix.platform == 'x64' && steps.build.outcome == 'success' }}
         continue-on-error: true
         with:
           path: census-inputs
           key: census-inputs-mesa-26.3.1-freedoom-0.12.1
       - name: Fetch UI census inputs
-        if: always() && matrix.platform == 'x64' && steps.build.outcome == 'success'
+        if: ${{ !cancelled() && matrix.platform == 'x64' && steps.build.outcome == 'success' }}
         continue-on-error: true
         shell: pwsh
         env:
@@ -153,37 +153,44 @@ jobs:
           FREEDOOM_ZIP_SHA256: ''
           FREEDOOM_WAD_SHA256: ''
         run: |
-          function Fetch($url, $file) {
-            if (-not (Test-Path $file)) { Invoke-WebRequest -Uri $url -OutFile $file }
-            return (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
-          }
           function Check($what, $sha, $pin) {
             "$what sha256: $sha"
             if (-not $pin) { "::warning::$what has no pinned sha256; pin $sha" }
             elseif ($sha -ne $pin) { throw "$what sha256 $sha does not match the pin $pin" }
           }
+          # Moved into place only once checked, so a bad download never lands in the cache
+          function Fetch($what, $url, $file, $pin) {
+            if (Test-Path $file) { $part = $file } else { $part = "$file.part"; Invoke-WebRequest -Uri $url -OutFile $part }
+            Check $what (Get-FileHash $part -Algorithm SHA256).Hash.ToLowerInvariant() $pin
+            if ($part -ne $file) { Move-Item $part $file }
+          }
+          if (-not (Get-Command 7z -ErrorAction SilentlyContinue)) {
+            choco install 7zip -y
+            if ($LASTEXITCODE -ne 0) { throw 'Installing 7-Zip failed' }
+            $env:Path += ";$env:ProgramFiles\7-Zip"
+          }
           New-Item -ItemType Directory -Force census-inputs | Out-Null
           $mesa = 'census-inputs\mesa.7z'
-          Check 'Mesa archive' (Fetch $env:MESA_URL $mesa) $env:MESA_SHA256
+          Fetch 'Mesa archive' $env:MESA_URL $mesa $env:MESA_SHA256
           if (-not (Test-Path 'census-inputs\mesa\x64\opengl32.dll')) {
             & 7z x $mesa '-ocensus-inputs\mesa' -y | Out-Null
             if ($LASTEXITCODE -ne 0) { throw 'Extracting Mesa failed' }
           }
           $zip = 'census-inputs\freedoom.zip'
-          Check 'Freedoom zip' (Fetch $env:FREEDOOM_URL $zip) $env:FREEDOOM_ZIP_SHA256
+          Fetch 'Freedoom zip' $env:FREEDOOM_URL $zip $env:FREEDOOM_ZIP_SHA256
           if (-not (Test-Path 'census-inputs\freedoom-0.12.1\freedoom2.wad')) { Expand-Archive $zip 'census-inputs' -Force }
           $wadsha = (Get-FileHash 'census-inputs\freedoom-0.12.1\freedoom2.wad' -Algorithm SHA256).Hash.ToLowerInvariant()
           Check 'freedoom2.wad' $wadsha $env:FREEDOOM_WAD_SHA256
       - name: Run the UI census
         id: census
-        if: always() && matrix.platform == 'x64' && steps.build.outcome == 'success'
+        if: ${{ !cancelled() && matrix.platform == 'x64' && steps.build.outcome == 'success' }}
         continue-on-error: true
         shell: pwsh
         run: |
-          python Source\Tests\UICensus\run_census.py --build Build --wad census-inputs\freedoom-0.12.1\freedoom2.wad --out ui-census --msbuild $env:MSBUILD --gl-dir census-inputs\mesa\x64
+          python -X utf8 Source\Tests\UICensus\run_census.py --build Build --wad census-inputs\freedoom-0.12.1\freedoom2.wad --out ui-census --msbuild $env:MSBUILD --gl-dir census-inputs\mesa\x64
           if ($LASTEXITCODE -ne 0) { throw 'UI census start-up check failed' }
       - uses: actions/upload-artifact@v7
-        if: always() && matrix.platform == 'x64'
+        if: ${{ !cancelled() && matrix.platform == 'x64' }}
         with:
           name: ui-census
           path: ui-census/
