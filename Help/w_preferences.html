@@ -21,6 +21,8 @@
 		This tab contains some interface related options.
 		<h3>Default view:</h3>
 		This sets the default view mode that you wish to use when opening or creating a new map.
+		<h3>Interface theme:</h3>
+		<b>System</b> (the default) follows the operating system's light or dark setting, <b>Light</b> and <b>Dark</b> force one. The change applies after a restart. On Windows the Dark theme needs Windows 10 version 1809 or later; on older versions the box is disabled. With Windows High Contrast on, the editor stays light.
 		<h3>Preview image size:</h3>
 		The size of all preview images in the editor and in the <a href="w_imagesbrowser.html">Image Browser</a>. Smaller preview images consume less system memory.
 		<h3>Autoscroll speed:</h3>
@@ -50,7 +52,9 @@
 		Frame pacing paces Visual Mode frames by the display's refresh and waits at least the minimum frame time between them; raise it to lower the frame rate and the load. Turning frame pacing on or off applies after a restart; the minimum frame time applies at once.
 		
 	  <h2>Controls</h2>
-		This is where you configure your keyboard and mouse shortcut keys. On the left is a list of all <a href="actions.html">Actions</a> in Doom Builder with the current mouse or key combination shown next to them. Select an action to view a summary of this action on the right. Press any key combination to set to this action, or select a special mouse combination from the drop down box. Below that, you can see which other actions share the same key combination so that you can verify any conflicts it may have. Note that actions used in different editing modes can safely share the same key combination.
+		This is where you configure your keyboard and mouse shortcut keys. On the left is a list of all <a href="actions.html">Actions</a> in Doom Builder with the current mouse or key combination shown next to them. Select an action to view a summary of this action on the right. Press any key combination to set to this action, or select a special mouse combination from the drop down box. Below that, you can see which other actions share the same key combination so that you can verify any conflicts it may have. Note that actions used in different editing modes can safely share the same key combination.<br />
+		<br />
+		Each action can also have a second key in the <b>Alternate</b> column. Set it in the <b>Alternate key combination</b> box, or pick a special mouse control from the drop down box below it; the clear button beside the alternate key box removes it. Either key triggers the action. An alternate key equal to the first one is dropped, and an action with only an alternate key gets it as its first key.
 		
 		<h2>Appearance</h2>
 		On this tab you can change some settings related to visual aesthetics. On the top and the left of this tab you can change colors that are used in the <a href="w_mainwindow.html">Working Area</a>
@@ -82,6 +86,8 @@
 		When enabled, height of models will be scaled down by 15% in Visual mode to mimick GZDoom's way of rendering them.
 		<h3>Black background in image browser:</h3>
 		Turn this on to create a black background in the <a href="w_imagesbrowser.html">Image Browser</a>.
+        <h3>Pin quick menu in Visual mode:</h3>
+		Shows the quick menu, a strip under the 3D view, in <a href="e_visual.html">Visual Mode</a>. It holds compact rows of your pinned and recent textures: click one to apply it. While the strip is shown, the Texture Palette key frees the mouse cursor onto it instead of opening the palette window, and Escape takes the cursor back. The same setting is <b>Pin Quick Menu</b> in Visual mode's Textures menu, and an action you can bind a key to.
         <h3>Always show selection in visual modes <span class="red">(GZDB only)</span>:</h3>
 		When enabled, selected surfaces will be highlighted in Visual mode even if "Show highlight" mode is disabled (Doom Builder 2 behaviour).
         <h3>Mark 3D floors in classic modes <span class="red">(GZDB only)</span>:</h3>

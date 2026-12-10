@@ -18,6 +18,11 @@
 	<div id="contents">
 	<p>
 		When opening a map from a WAD file, this is the dialog that lets you choose what level to open and what options to use. At the top you can choose the <b>Game Configuration</b> that you wish to use when editing this map. When you select the game configuration you need, Doom Builder will show you a list of maps from the WAD file that can be opened with the selected configuration. You must select a map from the list to open.
+
+		<h2>Maps inside PK3 and ZIP archives</h2>
+		Opening a PK3 or ZIP file (from the File menu, the command line or by dragging it onto the editor) shows this dialog as <b>Open Map from</b> the archive's name. It lists the maps of every WAD inside the archive, with the WAD's <b>Archive entry</b> beside each map name, so maps with the same name in different WADs can be told apart. A WAD in <b>maps/</b> whose file name differs from its map's name shows the name GZDoom-family engines will use for it. The map you opened last from the archive is preselected. A map never opened from the archive before starts with the archive itself in its resource list, which you can remove.<br />
+		<br />
+		<b>Save</b> writes the map back into its archive entry, after checking that the entry was not changed by another program meanwhile, and keeps a backup of the old entry. The map's settings, autosaves and entry backups are kept in the editor's settings folder, so the mod's folder gets no new files. The archive's name shows in the window title, the recent files list and export folders.
 		
 		<h2>Resources</h2>
 		The Resources area allows you to specify which resources are loaded when editing this map. The <b>Strictly load patches between P_START and P_END only for this file</b> checkbox applies to the wad file you are editing (where your map is in). When this is checked, Doom Builder will resolve texture patch conflicts by strictly loading patch lumps only from between the P_START and P_END lumps as it was intended by id Software, but most sourceports do not require this (as result, older maps have texture patch lumps that are not in between P_START and P_END).<br />
