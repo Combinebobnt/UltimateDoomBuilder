@@ -267,6 +267,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			{
 				// An edit with its own undo level before the first write may have changed the geometry: start over from it
 				pressticket = CurrentTicket();
+				keptedges.Clear(); // old graph indices
 				if(!BuildTerrain())
 				{
 					Halt("Sculpt stroke stopped: no triangular sectors left to sculpt.");
