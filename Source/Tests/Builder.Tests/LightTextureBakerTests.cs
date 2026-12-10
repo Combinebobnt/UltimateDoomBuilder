@@ -12,10 +12,34 @@ namespace Builder.Tests
 		[Fact]
 		public void MeasuredCurvesSelectFirstRepresentableLevel()
 		{
-			Assert.Equal(34, LightCurves.ZandronumGl.LevelFor(49f / 255));
+			Assert.Equal(145, LightCurves.ZandronumGl.LevelFor(49f / 255));
 			Assert.Equal(101, LightCurves.ZandronumSoftware.LevelFor(19f / 255));
 			Assert.Equal(8f / 255, LightCurves.UZDoomGl.At(32));
 			Assert.Equal(255, LightCurves.ZandronumGl.LevelFor(1.1f));
+		}
+
+		[Fact]
+		public void ZandronumGlFloorIsFirstLevelUnclippedAtAmbient100()
+		{
+			// Light mode 3 remaps a level under 192, then clips it up to gl_light_ambient (100 at most here).
+			int first = Enumerable.Range(0, 256).First(l => l >= 192 || (int)Math.Round(192 - (192 - l) * 1.95) >= 100);
+			Assert.Equal(first, LightCurves.ZandronumGl.MinimumLevel);
+			Assert.Equal(0, LightCurves.ZandronumSoftware.MinimumLevel);
+		}
+
+		[Fact]
+		public void DimUniformGroupGetsFloorLevelAndUniformPatch()
+		{
+			LightCurve gl = LightCurves.ZandronumGl;
+			float peak = gl.At(gl.MinimumLevel) / 2;
+			var part = LightTextureBaker.Rasterize(2, 1, 0, Quad(0, 0, 2, 1, 0),
+				(layer, uv) => new Vector3f(peak), CancellationToken.None);
+			int level = LightTextureBaker.GroupLevel(new[] { part }, gl);
+			Assert.Equal(gl.MinimumLevel, level);
+			int c = (int)Math.Round(peak / gl.At(level) * 255, MidpointRounding.AwayFromZero);
+			int texel = unchecked((int)0xff000000) | c * 0x010101;
+			Assert.Equal(new[] { texel, texel }, LightTextureBaker.Modulation(part, gl, level, out int clipped));
+			Assert.Equal(0, clipped);
 		}
 
 		[Fact]
@@ -117,8 +141,10 @@ namespace Builder.Tests
 			var part = LightTextureBaker.Rasterize(2, 1, LightCurves.UZDoomGl.At(32), Quad(0, 0, 2, 1, 0),
 				(layer, uv) => new Vector3f(uv.x < 0.5 ? 16f / 255 : 0f, 0, 0), CancellationToken.None);
 			int level = LightTextureBaker.GroupLevel(new[] { part }, LightCurves.ZandronumGl);
-			Assert.Equal(3, level);
-			Assert.Equal(new[] { unchecked((int)0xff993333), unchecked((int)0xff333333) },
+			Assert.Equal(145, level);
+			float g = LightCurves.ZandronumGl.At(level);
+			Func<int, int> c = n => (int)Math.Round(n / 255.0 / g * 255, MidpointRounding.AwayFromZero);
+			Assert.Equal(new[] { unchecked((int)0xff000000) | c(24) << 16 | c(8) * 0x0101, unchecked((int)0xff000000) | c(8) * 0x010101 },
 				LightTextureBaker.Modulation(part, LightCurves.ZandronumGl, level, out int clipped));
 			Assert.Equal(0, clipped);
 		}
