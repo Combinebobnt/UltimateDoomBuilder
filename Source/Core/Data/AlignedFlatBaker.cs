@@ -329,7 +329,7 @@ namespace CodeImp.DoomBuilder.Data
 				using(var bitmap = ZDoom.CompositeTexture.Parse(entry.Definition).CreatePreview(true, true))
 					return ClassicComposite.PixelHash(ToArgb(bitmap));
 			}
-			catch(Exception e) when(IsFlattenError(e))
+			catch(Exception e) when(IsFlattenError(e) || e is ExternalException || e is OutOfMemoryException)
 			{
 				error = e.Message;
 				return null;
@@ -443,7 +443,6 @@ namespace CodeImp.DoomBuilder.Data
 			}
 		}
 
-		// Each entry's state against the loaded sources, the open map and its undo history
 		// What every entry's own check shares, computed once per status pass; the light inputs only when asked for
 		private sealed class StatusContext
 		{
@@ -502,9 +501,9 @@ namespace CodeImp.DoomBuilder.Data
 			}
 			if(entry.IsClassicComposite)
 			{
-				if(GeneratedTexturesBookkeeping.LayersItself(entry)) { reason = "a layer is its own output"; return GeneratedEntryState.NotChecked; }
 				// Tables win; Regenerate rebuilds them and checks the image in the same pass
 				if(entry.IsClassicWall && context.TableStale != null) { reason = context.TableStale; return GeneratedEntryState.Stale; }
+				if(GeneratedTexturesBookkeeping.LayersItself(entry)) { reason = "a layer is its own output"; return GeneratedEntryState.NotChecked; }
 				return ClassicImageStatus(entry, context, out reason);
 			}
 			if(entry.Kind != GeneratedEntryKind.Flat || entry.Recipe.SourceKind != GeneratedEntryKind.Flat)
@@ -524,6 +523,7 @@ namespace CodeImp.DoomBuilder.Data
 			return GeneratedTexturesBookkeeping.CompositeStaleness(entry, hash, error, context.PaletteHash, out reason);
 		}
 
+		// Each entry's state against the loaded sources, the open map and its undo history
 		internal static List<GeneratedEntryStatus> Statuses(GeneratedPack pack)
 		{
 			List<GeneratedEntryStatus> result = new List<GeneratedEntryStatus>();
@@ -569,7 +569,8 @@ namespace CodeImp.DoomBuilder.Data
 			{
 				if(pass > 1)
 				{
-					pack = OpenForRead(path);
+					try { pack = OpenForRead(path); }
+					catch(Exception e) when(e is IOException || e is UnauthorizedAccessException || e is InvalidDataException || e is FormatException) { error = "Cannot reopen the generated texture pack: " + e.Message; break; }
 					if(pack == null) { error = "The generated texture pack is gone."; break; }
 				}
 				// The last pass only checks, so a layer cycle that never settles ends here

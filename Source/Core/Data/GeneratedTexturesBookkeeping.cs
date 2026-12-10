@@ -249,7 +249,8 @@ namespace CodeImp.DoomBuilder.Data
 		internal static Dictionary<string, List<string>> Dependents(GeneratedManifest manifest)
 		{
 			var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-			foreach(GeneratedEntry entry in manifest.Entries) names[entry.Name] = entry.Name;
+			// Light entries never regenerate, so nothing waits on them
+			foreach(GeneratedEntry entry in manifest.Entries.Where(e => e.Light == null && e.Kind != GeneratedEntryKind.LightPatch)) names[entry.Name] = entry.Name;
 			var result = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
 			foreach(GeneratedEntry entry in manifest.Entries)
 			{

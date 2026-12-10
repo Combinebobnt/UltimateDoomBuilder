@@ -126,7 +126,10 @@ namespace Builder.Tests
 		public void DependentsFollowLayersAndFlatSourcesWithinThePackOnly()
 		{
 			var manifest = new GeneratedManifest();
-			manifest.Entries.AddRange(new[] { Classic("A", "STOCK"), Classic("B", "a", "STOCK"), Classic("C", "B"), FlatFrom("F", "c"), Classic("SELF", "SELF"), Entry("PLAIN") });
+			var lightpatch = Entry("LP");
+			lightpatch.Kind = GeneratedEntryKind.LightPatch;
+			// Nothing waits on a light entry: Regenerate never rebuilds one
+			manifest.Entries.AddRange(new[] { Classic("A", "STOCK"), Classic("B", "a", "STOCK"), Classic("C", "B"), FlatFrom("F", "c"), Classic("SELF", "SELF"), Entry("PLAIN"), lightpatch, FlatFrom("G", "LP") });
 			var dependents = GeneratedTexturesBookkeeping.Dependents(manifest);
 			Assert.Equal(new[] { "A", "B", "C" }, dependents.Keys.OrderBy(k => k));
 			Assert.Equal(new[] { "B" }, dependents["a"]);
