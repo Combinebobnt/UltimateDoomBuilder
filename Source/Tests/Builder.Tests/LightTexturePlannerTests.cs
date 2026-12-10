@@ -324,8 +324,10 @@ namespace Builder.Tests
 			Assert.Equal(new[] { LightBakeSurface.Upper, LightBakeSurface.Lower }, group.Parts.Select(p => p.Surface));
 			// Lower from -32 to A's floor 0, pegged to that floor: z -32 is row 32
 			Assert.Equal(new Vector2D(0, 32), group.Parts[1].Triangles[0].A.Material);
-			// Fake contrast reads the line's direction, the same from either side
-			Assert.Equal(LightTexturePlanner.WallLevel(r.Shared.Front, LightBakeSurface.Upper, r.Rules), LightTexturePlanner.WallLevel(back, LightBakeSurface.Upper, r.Rules));
+			// Light from the back side's own sector; the line is north-south from either side (+16)
+			Set(r.B, "brightness", 200);
+			Assert.Equal(216, LightTexturePlanner.WallLevel(back, LightBakeSurface.Upper, r.Rules));
+			Assert.Equal(176, LightTexturePlanner.WallLevel(r.Shared.Front, LightBakeSurface.Upper, r.Rules));
 		}
 
 		[Fact]
@@ -370,7 +372,12 @@ namespace Builder.Tests
 				("Scroll_Wall by line ID", r => LineId(r, 52), r => r.Group(r.West.Front), LightTexturePlanner.Scrolled),
 				("offset setter by line ID", r => LineId(r, 53), r => r.Group(r.West.Front), LightTexturePlanner.Moved),
 				("explicit polyobject line", r => Set(r.South, "action", 5), r => r.Group(r.South.Front), LightTexturePlanner.Polyobject),
-				("polyobject loop", r => Polyobject(r), r => r.Group(r.Map.Linedefs.Last().Front), LightTexturePlanner.Polyobject),
+				("polyobject loop", r => Polyobject(r, false), r => r.Group(r.Map.Linedefs.Last().Front), LightTexturePlanner.Polyobject),
+				("polyobject loop with a branch", r => Polyobject(r, true), r => r.Group(r.Map.Linedefs.Last().Front), LightTexturePlanner.Polyobject),
+				("teleport destination bakes", r => { r.B.Tags = new List<int> { 5 }; Set(r.Shared, "action", 70); r.Shared.Args[1] = 5; }, r => r.Group(r.B, false), null),
+				("offset scroller with an ID scrolls its own side", r => { LineId(r, 225); r.South.Args[0] = 0; r.South.Args[1] = 9; }, r => r.Group(r.South.Front), LightTexturePlanner.Scrolled),
+				("copy scroller's front floor", r => { Set(r.South, "action", 58); r.South.Args[1] = 2; }, r => r.Group(r.A, false), LightTexturePlanner.Scrolled),
+				("copy scroller's front ceiling bakes for floor only", r => { Set(r.South, "action", 58); r.South.Args[1] = 2; }, r => r.Group(r.A, true), null),
 				("sector damage by tag bakes", r => Special(r, 214, 5), r => r.Group(r.B, false), null),
 				("Static_Init gravity bakes", r => { Special(r, 190, 5); r.Shared.Args[1] = 0; }, r => r.Group(r.B, false), null),
 				("Static_Init colour", r => { Special(r, 190, 5); r.Shared.Args[1] = 1; }, r => r.Group(r.B, false), LightTexturePlanner.Coloured),
@@ -385,7 +392,7 @@ namespace Builder.Tests
 			foreach(var c in cases)
 			{
 				var r = new Rooms();
-				r.Rules.SectorTagArgument = (action, arg) => (action == 12 || action == 190 || action == 214) && arg == 0;
+				r.Rules.SectorTagArgument = (action, arg) => ((action == 12 || action == 190 || action == 214) && arg == 0) || (action == 70 && arg == 1);
 				foreach(Sector s in r.Map.Sectors) { r.Source.Square(s, false, 0, 0, 128, 128); r.Source.Square(s, true, 0, 0, 128, 128); }
 				foreach(Sidedef sd in r.Map.Sidedefs) foreach(LightmapWallPart p in Enum.GetValues(typeof(LightmapWallPart))) r.Source.Wall(sd, p);
 				c.setup(r);
@@ -421,12 +428,14 @@ namespace Builder.Tests
 			r.West.Tags = new List<int> { 9 };
 		}
 
-		// A lit 32x32 square loop inside room A whose first line is Polyobj_StartLine
-		private static void Polyobject(Rooms r)
+		// A lit 32x32 square loop inside room A whose first line is Polyobj_StartLine; with a branch, a dead-end
+		// bar leaves the second vertex before the loop goes on, so a single chain walk would stop there.
+		private static void Polyobject(Rooms r, bool branch)
 		{
-			Vertex[] p = new[] { new Vector2D(32, 32), new Vector2D(64, 32), new Vector2D(64, 64), new Vector2D(32, 64) }.Select(r.Map.CreateVertex).ToArray();
+			Vertex[] p = new[] { new Vector2D(32, 32), new Vector2D(64, 32), new Vector2D(64, 64), new Vector2D(32, 64), new Vector2D(48, 48) }.Select(r.Map.CreateVertex).ToArray();
 			for(int i = 0; i < 4; i++)
 			{
+				if(i == 1 && branch) r.Source.Wall(r.Line(p[1], p[4], r.A, null).Front, LightmapWallPart.Middle);
 				Linedef l = r.Line(p[i], p[(i + 1) % 4], r.A, null);
 				r.Source.Wall(l.Front, LightmapWallPart.Middle);
 				if(i == 0) Set(l, "action", 1);

@@ -105,7 +105,7 @@ namespace CodeImp.DoomBuilder.Data
 		internal const int BytesPerTexel = 20; // light (12) and score (4) while rasterizing, then the patch (4)
 		internal const long GroupBudget = (long)LightTextureBaker.MaxSize * LightTextureBaker.MaxSize * BytesPerTexel;
 
-		internal const string Sky = "sky", MissingTexture = "missing texture", LightSpecial = "light special",
+		internal const string Sky = "sky", LightSpecial = "light special",
 			LightTransfer = "light transfer target", Fog = "fog", Coloured = "coloured light", Desaturated = "desaturated",
 			Glow = "glowing plane", SurfaceColour = "surface colour", Slope = "sloped", ThreeDFloor = "3D floor",
 			HeightTransfer = "height transfer", Moved = "changed by a special", MaskedMiddle = "masked middle",
@@ -113,8 +113,8 @@ namespace CodeImp.DoomBuilder.Data
 			TooLarge = "over 4096 texels", OverBudget = "over the memory budget", Scrolled = "scrolled", Polyobject = "polyobject";
 
 		private static readonly HashSet<int> lightspecials = new HashSet<int> { 1, 2, 3, 4, 65, 66, 67, 68, 72, 76, 77, 81, 197, 198, 199 };
-		// Sector-tag specials that change neither geometry, light nor mapping: teleport, reflection, damage, gravity, wind, friction, current, pusher.
-		private static readonly HashSet<int> harmlessspecials = new HashSet<int> { 154, 159, 214, 216, 218, 219, 220, 227 };
+		// Sector-tag specials that change neither geometry, light nor mapping: teleports, reflection, damage, gravity, wind, friction, current, pusher.
+		private static readonly HashSet<int> harmlessspecials = new HashSet<int> { 39, 70, 71, 78, 154, 159, 214, 216, 218, 219, 220, 227 };
 		private static readonly HashSet<int> harmlessinits = new HashSet<int> { 0, 2, 255 }; // Static_Init gravity, damage, sky transfer
 		private static readonly HashSet<int> slopethings = new HashSet<int> { 1500, 1501, 1504, 1505, 9500, 9501, 9502, 9503, 9510, 9511, 9530, 9531 };
 		private static readonly string[] colourfields = { "color_floor", "color_ceiling", "color_walltop", "color_wallbottom", "color_sprites" };
@@ -156,7 +156,7 @@ namespace CodeImp.DoomBuilder.Data
 				if(lightspecials.Contains(special) && !rules.BakeLightSpecials) get(s).Sector = get(s).Sector ?? LightSpecial;
 				if(special == 74 || special == 78) whole(s, Moved);
 				if(special == 84 || (special >= 201 && special <= 229)) get(s).Floor = get(s).Floor ?? Scrolled;
-				if(Number(s.Fields, "fadecolor", 0) != 0 || rules.MapFog || (rules.OutsideFog && (s.CeilTexture == rules.SkyFlat || s.Effect == 87)))
+				if(Number(s.Fields, "fadecolor", 0) != 0 || rules.MapFog || (rules.OutsideFog && (s.CeilTexture == rules.SkyFlat || special == 87)))
 					get(s).Sector = get(s).Sector ?? Fog;
 				if(Number(s.Fields, "lightcolor", 0xffffff) != 0xffffff) get(s).Sector = get(s).Sector ?? Coloured;
 				if(Number(s.Fields, "desaturation", 0) != 0) get(s).Sector = get(s).Sector ?? Desaturated;
@@ -177,6 +177,10 @@ namespace CodeImp.DoomBuilder.Data
 					case 50: tagged(args[0], ThreeDFloor); whole(front, ThreeDFloor); break;
 					case 209: tagged(args[0], HeightTransfer); whole(front, HeightTransfer); break;
 					case 181: whole(front, Slope); whole(back, Slope); break;
+					case 58: // Sector_CopyScroller: the tagged scroller also moves this line's front sector (1 ceiling, 2 floor)
+						if(front != null && (args[1] & 1) != 0) get(front).Ceiling = get(front).Ceiling ?? Scrolled;
+						if(front != null && (args[1] & 2) != 0) get(front).Floor = get(front).Floor ?? Scrolled;
+						break;
 					case 118: whole(front, Slope); whole(back, Slope); tagged(args[0], Slope); tagged(args[1], Slope); break;
 					case 210: case 211:
 						List<Sector> targets;
@@ -258,7 +262,7 @@ namespace CodeImp.DoomBuilder.Data
 			string tier = part == LightBakeSurface.Upper ? "top" : part == LightBakeSurface.Lower ? "bottom" : "mid";
 			int light = (int)Number(sd.Fields, "light", 0), tierlight = (int)Number(sd.Fields, "light_" + tier, 0);
 			bool absolute = sd.Fields.GetValue("lightabsolute", false), tierabsolute = sd.Fields.GetValue("lightabsolute_" + tier, false);
-			int level = Clamp(tierabsolute ? tierlight : absolute ? light + tierlight : sd.Sector.Brightness + light + tierlight);
+			int level = Clamp(tierabsolute ? tierlight : absolute ? light + tierlight : Clamp(sd.Sector.Brightness) + light + tierlight);
 			if(level == 0) return 0;
 			int rel = 0;
 			if(!sd.IsFlagSet("nofakecontrast"))
@@ -294,14 +298,13 @@ namespace CodeImp.DoomBuilder.Data
 			if(flat == null) return null;
 			bool lit = false;
 			for(int i = 2; i < flat.Lightmap.Length && !lit; i += 9) lit = (int)flat.Lightmap[i] - 1 >= 0;
-			if(!lit) return null; // the bake lights the sector but not this plane
-			LightBakeGroup group = new LightBakeGroup(s, ceiling);
 			string texture = ceiling ? s.CeilTexture : s.FloorTexture;
+			if(!lit || string.IsNullOrEmpty(texture) || texture == "-") return null; // unlit or undrawn, as for walls
+			LightBakeGroup group = new LightBakeGroup(s, ceiling);
 			SectorRefusal refusal;
 			refusals.TryGetValue(s, out refusal);
 			if(refusal != null) group.Refusal = refusal.Sector ?? (ceiling ? refusal.Ceiling : refusal.Floor);
 			if(group.Refusal == null && texture == rules.SkyFlat) group.Refusal = Sky;
-			if(group.Refusal == null && (string.IsNullOrEmpty(texture) || texture == "-")) group.Refusal = MissingTexture;
 			if(group.Refusal != null) return group;
 			string why;
 			LightBakeBase basetex = resolve(texture, true, out why);
@@ -501,6 +504,7 @@ namespace CodeImp.DoomBuilder.Data
 			{
 				if(action == 16) ids(args[0], null, true, WallLightTransfer);
 				else if(action == 52) ids(args[0], null, true, Scrolled); // Scroll_Wall
+				else if(action == 221) ids(Math.Abs(args[0]), null, true, Scrolled); // Scroll_Texture_Both run by ID; negative is the back side
 				else if(action == 53 || action == 56) ids(args[0], null, true, Moved); // Line_SetTextureOffset, Line_SetTextureScale
 			};
 
@@ -512,15 +516,23 @@ namespace CodeImp.DoomBuilder.Data
 					case 100: case 101: case 102: case 103: sides(l, false, Scrolled); break; // Scroll_Texture_Left/Right/Up/Down
 					case 221: if(a[0] == 0) sides(l, false, Scrolled); break; // Scroll_Texture_Both
 					case 222: if(a[0] == 0) sides(l, false, Scrolled); else ids(a[0], l, false, Scrolled); break; // Scroll_Texture_Model
-					case 225: if(a[1] == 0) sides(l, false, Scrolled); else ids(a[1], null, false, Scrolled); break; // Scroll_Texture_Offsets
+					case 225: sides(l, false, Scrolled); ids(a[1], null, false, Scrolled); break; // Scroll_Texture_Offsets: Zandronum ignores arg1
 					case 5: sides(l, true, Polyobject); break; // Polyobj_ExplicitLine
-					case 1: // Polyobj_StartLine: the loop from its end vertex back to its start
-						Linedef current = l;
-						for(int n = 0; current != null && n < map.Linedefs.Count; n++)
+					case 1: // Polyobj_StartLine: every sidedef reachable from its first vertex, as IterFindPolySides searches
+						Queue<Vertex> queue = new Queue<Vertex>();
+						HashSet<Vertex> seen = new HashSet<Vertex> { l.Start };
+						queue.Enqueue(l.Start);
+						while(queue.Count > 0)
 						{
-							sides(current, true, Polyobject);
-							Vertex v = current.End;
-							current = v == l.Start ? null : v.Linedefs.FirstOrDefault(x => x != current && x.Start == v);
+							Vertex v = queue.Dequeue();
+							foreach(Linedef x in v.Linedefs)
+							{
+								Sidedef sd = x.Start == v ? x.Front : x.End == v ? x.Back : null; // sides whose first vertex is v
+								if(sd == null) continue;
+								if(!result.ContainsKey(sd)) result.Add(sd, Polyobject);
+								Vertex next = sd.IsFront ? x.End : x.Start;
+								if(seen.Add(next)) queue.Enqueue(next);
+							}
 						}
 						break;
 					default: runtime(l.Action, a); break;
