@@ -1,0 +1,348 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using CodeImp.DoomBuilder.Geometry;
+using CodeImp.DoomBuilder.Map;
+using CodeImp.DoomBuilder.Rendering;
+using CodeImp.DoomBuilder.Types;
+using CodeImp.DoomBuilder.ZDoom;
+
+namespace CodeImp.DoomBuilder.Data
+{
+	// The UDMF fields and flag a light bake owns on a plane or sidedef, and the record that keeps their old values
+	internal static class LightBakeFields
+	{
+		internal const string NoFakeContrast = "nofakecontrast";
+		// Zandronum reads no tier light, so a baked sidedef drops them along with its own
+		private static readonly string[] sidedef = { "light", "lightabsolute", "light_top", "light_mid", "light_bottom",
+			"lightabsolute_top", "lightabsolute_mid", "lightabsolute_bottom" };
+
+		internal static IList<string> Sidedef { get { return sidedef; } }
+		internal static string[] Plane(bool ceiling) { return ceiling ? new[] { "lightceiling", "lightceilingabsolute" } : new[] { "lightfloor", "lightfloorabsolute" }; }
+
+		internal static void Capture(LightBakeRecord record, UniFields fields, IEnumerable<string> keys)
+		{
+			foreach(string key in keys)
+			{
+				UniValue value;
+				if(fields != null && fields.TryGetValue(key, out value) && value.Value != null)
+					record.Fields[key] = value.Value is float ? (double)(float)value.Value : value.Value;
+				else record.Absent.Add(key);
+			}
+		}
+
+		internal static void CaptureSidedef(LightBakeRecord record, Sidedef sd)
+		{
+			Capture(record, sd.Fields, sidedef);
+			record.Flags[NoFakeContrast] = sd.IsFlagSet(NoFakeContrast);
+		}
+
+		// Puts back exactly the fields and flags the record holds; the caller has made the undo step
+		internal static void Restore(LightBakeRecord record, UniFields fields, Sidedef sd)
+		{
+			fields.BeforeFieldsChange();
+			foreach(var f in record.Fields)
+			{
+				UniversalType type = f.Value is int ? UniversalType.Integer : f.Value is bool ? UniversalType.Boolean
+					: f.Value is string ? UniversalType.String : UniversalType.Float;
+				if(fields.ContainsKey(f.Key)) fields.Remove(f.Key);
+				fields.Add(f.Key, new UniValue(type, f.Value));
+			}
+			UniFields.RemoveFields(fields, record.Absent);
+			bool flag;
+			if(sd != null && record.Flags.TryGetValue(NoFakeContrast, out flag)) sd.SetFlag(NoFakeContrast, flag);
+		}
+
+		// The plane or sidedef as baked: absolute level, and for a sidedef no tier light and no fake contrast
+		internal static void SetBaked(UniFields fields, string[] keys, int level)
+		{
+			fields.BeforeFieldsChange();
+			UniFields.RemoveFields(fields, keys);
+			fields.Add(keys[0], new UniValue(UniversalType.Integer, level));
+			fields.Add(keys[1], new UniValue(UniversalType.Boolean, true));
+		}
+
+		internal static void SetBaked(Sidedef sd, int level)
+		{
+			SetBaked(sd.Fields, sidedef, level);
+			sd.SetFlag(NoFakeContrast, true);
+		}
+
+		private static string N(double v) { return v.ToString("R", CultureInfo.InvariantCulture); }
+
+		// How the surface maps its texture, for staleness: a change means the light patch no longer lines up
+		internal static string PlaneMapping(Sector s, bool ceiling)
+		{
+			string x = ceiling ? "ceiling" : "floor";
+			Func<string, double, string> f = (key, fallback) => N(LightTexturePlanner.Number(s.Fields, key + x, fallback));
+			return "pan " + f("xpanning", 0) + "," + f("ypanning", 0) + " scale " + f("xscale", 1) + "," + f("yscale", 1) + " rot " + f("rotation", 0);
+		}
+
+		internal static string WallMapping(Sidedef sd, LightBakeSurface part, LightBakeMapRules rules)
+		{
+			string tier = part == LightBakeSurface.Upper ? "top" : part == LightBakeSurface.Lower ? "bottom" : "mid";
+			return "offset " + sd.OffsetX + "," + sd.OffsetY + " " + tier + " " + N(LightTexturePlanner.Number(sd.Fields, "offsetx_" + tier, 0)) + ","
+				+ N(LightTexturePlanner.Number(sd.Fields, "offsety_" + tier, 0)) + " peg " + (sd.Line.IsFlagSet(rules.UpperUnpeggedFlag) ? "u" : "")
+				+ (sd.Line.IsFlagSet(rules.LowerUnpeggedFlag) ? "l" : "");
+		}
+	}
+
+	// Which planes and sidedefs an action covers
+	internal sealed class LightBakeScope
+	{
+		internal Func<Sector, bool, bool> Plane = (s, ceiling) => true;
+		internal Func<Sidedef, bool> Side = sd => true;
+	}
+
+	internal sealed class LightBakeRestoreResult
+	{
+		internal int Planes, Sidedefs;
+		internal readonly List<string> Unmatched = new List<string>();
+	}
+
+	// Puts back the base texture and the old light fields of light-baked surfaces, found by name, then by the
+	// open map's record of the same kind and geometry. Records stay: undo can bring the names back.
+	internal static class LightBakeRestore
+	{
+		internal static LightBakeRestoreResult Restore(MapSet map, GeneratedManifest manifest, GeneratedUser user, string skyflat, LightBakeScope scope)
+		{
+			LightBakeRestoreResult result = new LightBakeRestoreResult();
+			foreach(Sector s in map.Sectors)
+				foreach(bool ceiling in new[] { false, true })
+				{
+					GeneratedEntry entry = Light(manifest, ceiling ? s.CeilTexture : s.FloorTexture);
+					if(entry == null || !scope.Plane(s, ceiling)) continue;
+					LightBakeSurface kind = ceiling ? LightBakeSurface.Ceiling : LightBakeSurface.Floor;
+					LightBakeRecord record = Find(entry, user, kind, LightBakeGeometry.Plane(s, ceiling));
+					if(record == null) { result.Unmatched.Add("sector " + s.Index + " " + GeneratedFormats.Name(kind)); continue; }
+					if(ceiling) s.SetCeilTexture(entry.Light.Base);
+					else s.SetFloorTexture(entry.Light.Base);
+					LightBakeFields.Restore(record, s.Fields, null);
+					result.Planes++;
+				}
+			foreach(Sidedef sd in map.Sidedefs)
+			{
+				if(!scope.Side(sd)) continue;
+				LightBakeRecord fields = null;
+				bool any = false;
+				foreach(LightBakeSurface part in new[] { LightBakeSurface.Upper, LightBakeSurface.Middle, LightBakeSurface.Lower })
+				{
+					GeneratedEntry entry = Light(manifest, Texture(sd, part));
+					if(entry == null) continue;
+					LightBakeRecord record = Find(entry, user, part, LightBakeGeometry.Wall(sd, part, skyflat));
+					if(record == null) { result.Unmatched.Add("sidedef " + sd.Index + " " + GeneratedFormats.Name(part)); continue; }
+					SetTexture(sd, part, entry.Light.Base);
+					fields = fields ?? record;
+					any = true;
+				}
+				if(!any) continue;
+				LightBakeFields.Restore(fields, sd.Fields, sd);
+				result.Sidedefs++;
+			}
+			return result;
+		}
+
+		private static GeneratedEntry Light(GeneratedManifest manifest, string name)
+		{
+			GeneratedEntry entry = string.IsNullOrEmpty(name) ? null : manifest.Find(name);
+			return entry != null && entry.Light != null ? entry : null;
+		}
+
+		internal static LightBakeRecord Find(GeneratedEntry entry, GeneratedUser user, LightBakeSurface surface, string geometry)
+		{
+			return entry.Light.Records.LastOrDefault(r => r.User.Equals(user) && r.Surface == surface && r.Geometry == geometry);
+		}
+
+		internal static string Texture(Sidedef sd, LightBakeSurface part)
+		{
+			return part == LightBakeSurface.Upper ? sd.HighTexture : part == LightBakeSurface.Lower ? sd.LowTexture : sd.MiddleTexture;
+		}
+
+		internal static void SetTexture(Sidedef sd, LightBakeSurface part, string name)
+		{
+			if(part == LightBakeSurface.Upper) sd.SetTextureHigh(name);
+			else if(part == LightBakeSurface.Lower) sd.SetTextureLow(name);
+			else sd.SetTextureMid(name);
+		}
+	}
+
+	// A copy made by MapSet.Clone keeps vertex, linedef and sector indexes but numbers sidedefs per linedef.
+	// The bake's preview is indexed by the open map's sidedefs, so a plan over the copy reads it through this.
+	internal sealed class ClonedMapBakeSource : ILightBakeSource
+	{
+		private readonly ILightBakeSource source;
+		private readonly int[] sidedefs;
+
+		internal ClonedMapBakeSource(ILightBakeSource source, MapSet clone, MapSet original)
+		{
+			this.source = source;
+			sidedefs = SidedefMap(clone, original);
+		}
+
+		// Clone sidedef index to the original's
+		internal static int[] SidedefMap(MapSet clone, MapSet original)
+		{
+			if(clone.Linedefs.Count != original.Linedefs.Count || clone.Sidedefs.Count != original.Sidedefs.Count)
+				throw new ArgumentException("The copy doesn't match the map.");
+			int[] map = new int[clone.Sidedefs.Count];
+			for(int i = 0; i < clone.Linedefs.Count; i++)
+			{
+				Linedef c = clone.GetLinedefByIndex(i), o = original.GetLinedefByIndex(i);
+				if(c.Front != null) map[c.Front.Index] = o.Front.Index;
+				if(c.Back != null) map[c.Back.Index] = o.Back.Index;
+			}
+			return map;
+		}
+
+		public LightmapFlat GetFlat(int sector, bool ceiling) { return source.GetFlat(sector, ceiling); }
+		public Vector2D[] GetWallCorners(int sidedef, LightmapWallPart part, out int layer) { return source.GetWallCorners(sidedefs[sidedef], part, out layer); }
+		public Vector3f Sample(int layer, Vector2D uv) { return source.Sample(layer, uv); }
+	}
+
+	// One plane or sidedef the bake retextures: the new name per part, the level and the record of what it had
+	internal sealed class LightBakeEdit
+	{
+		internal Sector Sector;
+		internal bool Ceiling;
+		internal Sidedef Sidedef;
+		internal int Level;
+		internal readonly Dictionary<LightBakeSurface, string> Names = new Dictionary<LightBakeSurface, string>();
+	}
+
+	// What a finished bake writes: the new manifest, the lumps and the surface edits, plus the summary numbers
+	internal sealed class LightBakeWrite
+	{
+		internal GeneratedManifest Manifest;
+		internal readonly List<GeneratedLump> Lumps = new List<GeneratedLump>();
+		internal readonly List<LightBakeEdit> Edits = new List<LightBakeEdit>();
+		internal readonly List<string> NewTextures = new List<string>();
+		internal readonly SortedDictionary<string, int> Refused = new SortedDictionary<string, int>(StringComparer.Ordinal);
+		// Groups the bake didn't light, and groups whose light clipped at the brightest level
+		internal int Unlit, Clipped;
+		internal long LumpBytes, TextureBytes;
+		// Planes and sidedefs left as they are because their group was refused
+		internal readonly HashSet<KeyValuePair<Sector, bool>> KeptPlanes = new HashSet<KeyValuePair<Sector, bool>>();
+		internal readonly HashSet<Sidedef> KeptSidedefs = new HashSet<Sidedef>();
+	}
+
+	internal static class LightBakeWriter
+	{
+		// Turns planned and baked groups (planned over a restored copy of map) into pack entries and edits of map.
+		// takenelsewhere: names the loaded resources or the undo history hold. Throws InvalidOperationException
+		// when the light names run out.
+		internal static LightBakeWrite Prepare(GeneratedPack pack, GeneratedManifest manifest, MapSet map, MapSet planned,
+			IList<KeyValuePair<LightBakeGroup, LightBakeOutcome>> baked, GeneratedUser user, string bakeid, string curve,
+			LightBakeMapRules rules, Func<string, bool> takenelsewhere)
+		{
+			LightBakeWrite write = new LightBakeWrite { Manifest = manifest };
+			int[] sides = ClonedMapBakeSource.SidedefMap(planned, map);
+			int counter = 1;
+			foreach(var item in baked)
+			{
+				LightBakeGroup group = item.Key;
+				Sector realsector = map.GetSectorByIndex(group.Sector.Index);
+				Sidedef realside = group.Sidedef != null ? map.GetSidedefByIndex(sides[group.Sidedef.Index]) : null;
+				if(group.Refusal != null)
+				{
+					write.Refused[group.Refusal] = (write.Refused.TryGetValue(group.Refusal, out int n) ? n : 0) + 1;
+					if(realside != null) write.KeptSidedefs.Add(realside);
+					else write.KeptPlanes.Add(new KeyValuePair<Sector, bool>(realsector, group.Ceiling));
+					continue;
+				}
+				LightBakeOutcome outcome = item.Value;
+				if(outcome == null || outcome.Level < 0) { write.Unlit++; continue; }
+				if(outcome.Clipped > 0) write.Clipped++;
+
+				LightBakeEdit edit = new LightBakeEdit { Sector = realsector, Ceiling = group.Ceiling, Sidedef = realside, Level = outcome.Level };
+				for(int i = 0; i < group.Parts.Count; i++)
+				{
+					LightBakePart part = group.Parts[i];
+					bool flat = realside == null;
+					int[] pixels = outcome.Patches[i] ?? Uniform(part.Width * part.Height, -1);
+					string hash = LightBakeComposite.PixelHash(pixels, part.Width, part.Height);
+					GeneratedEntryKind basekind = flat ? GeneratedEntryKind.Flat : GeneratedEntryKind.Texture;
+					GeneratedEntry entry = manifest.FindLight(part.Base.Name, basekind, hash);
+					if(entry == null)
+					{
+						string texture, patch;
+						counter = pack.AllocateLightNames(counter, takenelsewhere, out texture, out patch);
+						if(counter < 0) throw new InvalidOperationException("Every light-baked texture name is taken.");
+						byte[] png = LightBakeComposite.PatchPng(pixels, part.Width, part.Height);
+						manifest.Entries.Add(new GeneratedEntry { Name = patch, Kind = GeneratedEntryKind.LightPatch,
+							Recipe = GeneratedRecipe.Stored(part.Base.Name, basekind, FlatOrientation.Identity, 0, 0, GeneratedOutputFormat.ZDoom) });
+						entry = new GeneratedEntry { Name = texture, Kind = GeneratedEntryKind.Composite,
+							Recipe = GeneratedRecipe.Stored(texture, GeneratedEntryKind.Composite, FlatOrientation.Identity, 0, 0, GeneratedOutputFormat.ZDoom) };
+						entry.Definition = LightBakeComposite.Definition(texture, part.Base, flat, part.Width, part.Height, patch);
+						entry.Light = new GeneratedLight { Base = part.Base.Name, BaseKind = basekind, Patch = patch, PatchHash = hash };
+						manifest.Entries.Add(entry);
+						write.Lumps.Add(new GeneratedLump(patch, GeneratedNamespace.Patches, png));
+						write.NewTextures.Add(texture);
+						write.LumpBytes += png.Length;
+						write.TextureBytes += (long)part.Width * part.Height * 4;
+					}
+					// A reused entry takes this bake's base and bake id, or base staleness would never clear
+					entry.Light.BaseHash = part.Base.Hash;
+					entry.Light.Bake = bakeid ?? string.Empty;
+					entry.Light.Curve = curve ?? string.Empty;
+					entry.AddUser(user);
+
+					LightBakeRecord record = new LightBakeRecord { User = user, Surface = part.Surface };
+					if(flat)
+					{
+						record.Geometry = LightBakeGeometry.Plane(realsector, group.Ceiling);
+						record.Mapping = LightBakeFields.PlaneMapping(group.Sector, group.Ceiling);
+						LightBakeFields.Capture(record, group.Sector.Fields, LightBakeFields.Plane(group.Ceiling));
+					}
+					else
+					{
+						record.Geometry = LightBakeGeometry.Wall(realside, part.Surface, rules.SkyFlat);
+						record.Mapping = LightBakeFields.WallMapping(group.Sidedef, part.Surface, rules);
+						LightBakeFields.CaptureSidedef(record, group.Sidedef);
+					}
+					entry.Light.Records.RemoveAll(r => r.User.Equals(user) && r.Surface == record.Surface && r.Geometry == record.Geometry);
+					entry.Light.Records.Add(record);
+					edit.Names[part.Surface] = entry.Name;
+				}
+				write.Edits.Add(edit);
+			}
+			return write;
+		}
+
+		private static int[] Uniform(int count, int argb)
+		{
+			int[] pixels = new int[count];
+			for(int i = 0; i < count; i++) pixels[i] = argb;
+			return pixels;
+		}
+
+		// Applies a prepared write to map inside the caller's undo step: in-scope light-baked surfaces go back to
+		// their base first (those whose group was refused keep their old bake), then the edits take effect.
+		internal static LightBakeRestoreResult Apply(LightBakeWrite write, MapSet map, GeneratedManifest manifest, GeneratedUser user,
+			string skyflat, LightBakeScope scope)
+		{
+			LightBakeScope restore = new LightBakeScope
+			{
+				Plane = (s, ceiling) => scope.Plane(s, ceiling) && !write.KeptPlanes.Contains(new KeyValuePair<Sector, bool>(s, ceiling)),
+				Side = sd => scope.Side(sd) && !write.KeptSidedefs.Contains(sd),
+			};
+			LightBakeRestoreResult restored = LightBakeRestore.Restore(map, manifest, user, skyflat, restore);
+			foreach(LightBakeEdit edit in write.Edits)
+			{
+				if(edit.Sidedef == null)
+				{
+					string name = edit.Names[edit.Ceiling ? LightBakeSurface.Ceiling : LightBakeSurface.Floor];
+					if(edit.Ceiling) edit.Sector.SetCeilTexture(name);
+					else edit.Sector.SetFloorTexture(name);
+					LightBakeFields.SetBaked(edit.Sector.Fields, LightBakeFields.Plane(edit.Ceiling), edit.Level);
+				}
+				else
+				{
+					foreach(var part in edit.Names) LightBakeRestore.SetTexture(edit.Sidedef, part.Key, part.Value);
+					LightBakeFields.SetBaked(edit.Sidedef, edit.Level);
+				}
+			}
+			return restored;
+		}
+	}
+}

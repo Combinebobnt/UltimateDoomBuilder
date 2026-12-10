@@ -409,6 +409,68 @@ namespace Builder.Tests
 			Assert.True(failures.Count == 0, string.Join("\n", failures));
 		}
 
+		private static List<KeyValuePair<LightBakeGroup, LightBakeOutcome>> BakeAll(List<LightBakeGroup> groups, ILightBakeSource source)
+		{
+			return groups.Select(g => new KeyValuePair<LightBakeGroup, LightBakeOutcome>(g,
+				g.Refusal == null ? LightTexturePlanner.Bake(g, source, Linear, System.Threading.CancellationToken.None) : null!)).ToList();
+		}
+
+		[Fact]
+		public void ARebakeStartsFromTheBaseAndTheOriginalFields()
+		{
+			// MapSet.Clone reads the linedef colour presets
+			var info = (CodeImp.DoomBuilder.Config.ConfigurationInfo)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(CodeImp.DoomBuilder.Config.ConfigurationInfo));
+			GC.SuppressFinalize(info);
+			info.LinedefColorPresets = new CodeImp.DoomBuilder.GZBuilder.Data.LinedefColorPreset[0];
+			typeof(MapManager).GetField("configinfo", Instance)!.SetValue(General.Map, info);
+			var r = new Rooms();
+			r.Source.Square(r.A, false, 0, 0, 128, 128);
+			r.Source.Light = (layer, uv) => new Vector3f(0.3f * (float)uv.x, 0.3f * (float)uv.x, 0.3f * (float)uv.x);
+			Field(r.A.Fields, "lightfloor", 16);
+			GeneratedPack pack = GeneratedPack.Open(Path.Combine(Path.GetTempPath(), "udb-rebake-" + Guid.NewGuid().ToString("N") + ".wad"));
+			GeneratedManifest manifest = new GeneratedManifest();
+			GeneratedUser user = new GeneratedUser("/maps/m.wad", "MAP01");
+			LightBakeScope all = new LightBakeScope();
+			Func<LightBakeWrite> bake = () =>
+			{
+				MapSet copy = r.Map.Clone();
+				LightBakeRestore.Restore(copy, manifest, user, "F_SKY1", all);
+				Sector a = copy.GetSectorByIndex(r.A.Index);
+				Assert.Equal("FLOOR", a.FloorTexture);
+				Assert.Equal(16, a.Fields.GetValue("lightfloor", 0));
+				Assert.False(a.Fields.GetValue("lightfloorabsolute", false));
+				var groups = LightTexturePlanner.Plan(copy, new[] { a }, new Sector[0], new Sidedef[0], new ClonedMapBakeSource(r.Source, copy, r.Map), r.Resolve, r.Rules);
+				LightBakeWrite w = LightBakeWriter.Prepare(pack, manifest, r.Map, copy, BakeAll(groups, r.Source), user, "bake", "linear", r.Rules, n => false);
+				LightBakeWriter.Apply(w, r.Map, manifest, user, "F_SKY1", all);
+				return w;
+			};
+
+			LightBakeWrite first = bake();
+			string name = r.A.FloorTexture;
+			int level = r.A.Fields.GetValue("lightfloor", 0);
+			Assert.StartsWith("LB", name);
+			Assert.True(r.A.Fields.GetValue("lightfloorabsolute", false));
+			Assert.Equal(2, first.Lumps.Count + first.NewTextures.Count);
+			LightBakeRecord record = manifest.Find(name).Light.Records.Single();
+			Assert.Equal(16, record.Fields["lightfloor"]);
+			Assert.Contains("lightfloorabsolute", record.Absent);
+
+			// The same bake again reads the base and old fields, so it reuses the entry and its one record
+			LightBakeWrite second = bake();
+			Assert.Equal(name, r.A.FloorTexture);
+			Assert.Equal(level, r.A.Fields.GetValue("lightfloor", 0));
+			Assert.Empty(second.Lumps);
+			Assert.Single(manifest.Find(name).Light.Records);
+			Assert.Equal(2, manifest.Entries.Count);
+
+			// Restore puts the base and the old fields back
+			LightBakeRestoreResult restored = LightBakeRestore.Restore(r.Map, manifest, user, "F_SKY1", all);
+			Assert.Equal(1, restored.Planes);
+			Assert.Equal("FLOOR", r.A.FloorTexture);
+			Assert.Equal(16, r.A.Fields.GetValue("lightfloor", 0));
+			Assert.False(r.A.Fields.ContainsKey("lightfloorabsolute"));
+		}
+
 		private static void Transfer(Rooms r, int action)
 		{
 			r.A.Tags = new List<int> { 3 };

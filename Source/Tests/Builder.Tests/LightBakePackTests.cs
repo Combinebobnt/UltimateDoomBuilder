@@ -367,6 +367,51 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void RestoreFindsSurfacesByGeometryAfterIndexesRenumber()
+		{
+			var built = Rooms(false);
+			LightBakeRecord floor = Record(Map01, LightBakeSurface.Floor, LightBakeGeometry.Plane(built.west, false));
+			floor.Fields.Add("lightfloor", 8);
+			floor.Absent.Add("lightfloorabsolute");
+			LightBakeRecord upper = Record(Map01, LightBakeSurface.Upper, LightBakeGeometry.Wall(built.shared.Back!, LightBakeSurface.Upper, "F_SKY1"));
+			upper.Absent.UnionWith(LightBakeFields.Sidedef);
+			upper.Flags.Add(LightBakeFields.NoFakeContrast, false);
+			GeneratedManifest manifest = new GeneratedManifest();
+			manifest.Entries.Add(Patch("LP000001"));
+			manifest.Entries.Add(Lit("LB000001", "LP000001", records: new[] { floor }));
+			manifest.Entries.Add(Patch("LP000002", "STARTAN2"));
+			GeneratedEntry wall = Lit("LB000002", "LP000002", basename: "STARTAN2", patchhash: HashC, records: new[] { upper });
+			wall.Light.BaseKind = GeneratedEntryKind.Texture;
+			manifest.Entries.Add(wall);
+
+			// The same rooms built in another order: every index differs, positions don't
+			var (map, west, east, shared) = Rooms(true);
+			Assert.NotEqual(built.west.Index, west.Index);
+			west.SetFloorTexture("LB000001");
+			east.SetFloorTexture("LB000001");
+			LightBakeFields.SetBaked(west.Fields, LightBakeFields.Plane(false), 200);
+			shared.Back!.SetTextureHigh("LB000002");
+			LightBakeFields.SetBaked(shared.Back, 180);
+
+			// Out of scope stays; the east floor has no record and is listed
+			LightBakeRestoreResult none = LightBakeRestore.Restore(map, manifest, Map01, "F_SKY1", new LightBakeScope { Plane = (s, c) => false, Side = sd => false });
+			Assert.Equal(0, none.Planes + none.Sidedefs);
+			LightBakeRestoreResult result = LightBakeRestore.Restore(map, manifest, Map01, "F_SKY1", new LightBakeScope());
+			Assert.Equal(1, result.Planes);
+			Assert.Equal(1, result.Sidedefs);
+			Assert.Equal(new[] { "sector " + east.Index + " floor" }, result.Unmatched);
+			Assert.Equal("FLOOR0_1", west.FloorTexture);
+			Assert.Equal(8, west.Fields.GetValue("lightfloor", 0));
+			Assert.False(west.Fields.ContainsKey("lightfloorabsolute"));
+			Assert.Equal("LB000001", east.FloorTexture);
+			Assert.Equal("STARTAN2", shared.Back.HighTexture);
+			Assert.False(shared.Back.Fields.ContainsKey("light"));
+			Assert.False(shared.Back.IsFlagSet(LightBakeFields.NoFakeContrast));
+			// Records stay: undo can bring the names back
+			Assert.Single(manifest.Find("LB000001").Light.Records);
+		}
+
+		[Fact]
 		public void SaveAsAdoptsTheRecordsOfTheSurfacesItShows()
 		{
 			var (map, west, east, shared) = Rooms(false);
