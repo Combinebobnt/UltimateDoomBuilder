@@ -512,6 +512,32 @@ namespace Builder.Tests
 			Assert.StartsWith("LB", r.B.FloorTexture);
 		}
 
+		[Fact]
+		public void ASessionPlansWallsOnItsCopyAndASectorSelectionLeavesTheNeighboursSides()
+		{
+			var info = (CodeImp.DoomBuilder.Config.ConfigurationInfo)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(CodeImp.DoomBuilder.Config.ConfigurationInfo));
+			GC.SuppressFinalize(info);
+			info.LinedefColorPresets = new CodeImp.DoomBuilder.GZBuilder.Data.LinedefColorPreset[0];
+			typeof(MapManager).GetField("configinfo", Instance)!.SetValue(General.Map, info);
+			var r = new Rooms();
+			foreach(Sidedef sd in r.Map.Sidedefs) foreach(LightmapWallPart p in Enum.GetValues(typeof(LightmapWallPart))) r.Source.Wall(sd, p);
+			r.Source.Light = (layer, uv) => new Vector3f(0.3f * (float)uv.x, 0.3f * (float)uv.x, 0.3f * (float)uv.x);
+
+			// Sectors mode selects a sector's boundary lines with it, the shared line included
+			r.A.Selected = true;
+			foreach(Sidedef sd in r.A.Sidedefs) sd.Line.Selected = true;
+			HashSet<int> sectors, lines;
+			LightTextureBakeSession.Selection(r.Map, out sectors, out lines);
+			Assert.Empty(lines);
+
+			var options = new LightTextureBakeOptions { SelectionOnly = true, Floors = false, Ceilings = false };
+			LightTextureBakePlan plan = LightTextureBakeSession.Plan(r.Map, r.Source, new GeneratedManifest(), new GeneratedUser("/maps/m.wad", "MAP01"),
+				LightTextureBakeSession.Scope(options, sectors, lines), r.Resolve, r.Rules);
+			Assert.All(plan.Groups, g => Assert.Equal(r.A.Index, g.Sidedef!.Sector.Index));
+			Assert.Contains(plan.Groups, g => g.Refusal == null && g.Parts.Count > 0);
+			Assert.DoesNotContain(plan.Groups, g => g.Refusal == LightTexturePlanner.TooLarge || g.Refusal == LightTexturePlanner.NoSize);
+		}
+
 		private static void Transfer(Rooms r, int action)
 		{
 			r.A.Tags = new List<int> { 3 };

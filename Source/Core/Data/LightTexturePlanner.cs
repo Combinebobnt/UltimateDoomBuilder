@@ -411,7 +411,8 @@ namespace CodeImp.DoomBuilder.Data
 			if(group.Refusal == null && masked) group.Refusal = MaskedMiddle;
 			if(group.Refusal != null) return group;
 
-			double length = Math.Round(line.Length);
+			// From the vertices: a MapSet.Clone copy has no cached Length
+			double length = Math.Round(Vector2D.Distance(line.Start.Position, line.End.Position));
 			foreach(WallSpan span in spans)
 			{
 				if(Number(sd.Fields, "scalex_" + span.Tier, 1) != 1 || Number(sd.Fields, "scaley_" + span.Tier, 1) != 1)

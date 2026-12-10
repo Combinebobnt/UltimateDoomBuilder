@@ -49,11 +49,15 @@ namespace CodeImp.DoomBuilder.Data
 			};
 		}
 
-		// The selection as sector and linedef indexes: selected sectors cover their planes and walls, selected lines their sides
+		// The selection as sector and linedef indexes: selected sectors cover their planes and walls, selected lines their
+		// sides. Sectors mode also selects a selected sector's boundary lines; those don't pull in the neighbour's sides.
 		internal static void Selection(MapSet map, out HashSet<int> sectors, out HashSet<int> linedefs)
 		{
-			sectors = new HashSet<int>(map.GetSelectedSectors(true).Select(s => s.Index));
-			linedefs = new HashSet<int>(map.GetSelectedLinedefs(true).Select(l => l.Index));
+			HashSet<int> s = new HashSet<int>(map.GetSelectedSectors(true).Select(x => x.Index));
+			sectors = s;
+			linedefs = new HashSet<int>(map.GetSelectedLinedefs(true)
+				.Where(l => !(l.Front != null && s.Contains(l.Front.Sector.Index)) && !(l.Back != null && s.Contains(l.Back.Sector.Index)))
+				.Select(l => l.Index));
 		}
 
 		// A surface the restore left on a light-baked name has no record for this map, so its base is unknown
@@ -71,8 +75,7 @@ namespace CodeImp.DoomBuilder.Data
 		internal static LightTextureBakePlan Plan(MapSet map, ILightBakeSource source, GeneratedManifest manifest, GeneratedUser user,
 			LightBakeScope scope, LightBakeBaseResolver resolve, LightBakeMapRules rules)
 		{
-			MapSet copy = map.Clone();
-			LightBakeRestore.Restore(copy, manifest, user, rules.SkyFlat, scope);
+			MapSet copy = map.Clone();			LightBakeRestore.Restore(copy, manifest, user, rules.SkyFlat, scope);
 			ILightBakeSource cloned = new ClonedMapBakeSource(source, copy, map);
 			HashSet<string> baked = new HashSet<string>(LightBakeBases.BaseNames(manifest).Keys, StringComparer.OrdinalIgnoreCase);
 			List<LightBakeGroup> groups = LightTexturePlanner.Plan(copy,
@@ -120,20 +123,14 @@ namespace CodeImp.DoomBuilder.Data
 			return null;
 		}
 
-		internal static string Bytes(long n)
-		{
-			return n >= 1 << 20 ? (n / (double)(1 << 20)).ToString("0.0", CultureInfo.InvariantCulture) + " MB"
-				: n >= 1 << 10 ? (n / 1024.0).ToString("0.0", CultureInfo.InvariantCulture) + " KB" : n + " bytes";
-		}
-
 		// The summary shown before anything is written
 		internal static string Summary(LightBakeWrite write, int sources)
 		{
 			int planes = write.Edits.Count(e => e.Sidedef == null), sidedefs = write.Edits.Count - planes;
 			StringBuilder sb = new StringBuilder();
 			sb.AppendLine("Baked: " + planes + " plane(s), " + sidedefs + " sidedef(s), " + write.Edits.Sum(e => e.Names.Count) + " surface(s).");
-			sb.AppendLine("New textures: " + write.NewTextures.Count + ", light patches " + Bytes(write.LumpBytes)
-				+ ", estimated texture memory " + Bytes(write.TextureBytes) + ".");
+			sb.AppendLine("New textures: " + write.NewTextures.Count + ", light patches " + Windows.LightmapBakeForm.FormatBytes(write.LumpBytes)
+				+ ", estimated texture memory " + Windows.LightmapBakeForm.FormatBytes(write.TextureBytes) + ".");
 			if(write.Unlit > 0) sb.AppendLine("Left as they are, no baked light: " + write.Unlit + ".");
 			if(write.Clipped > 0) sb.AppendLine("Light brighter than the engine can show, clipped: " + write.Clipped + ".");
 			if(write.Refused.Count > 0)

@@ -230,7 +230,26 @@ namespace CodeImp.DoomBuilder.Windows
 			};
 		}
 
+		// Exceptions after an await vanish on Mono, which would leave the dialog busy for good
 		private async void StartBake()
+		{
+			try { await StartBakeCore(); }
+			catch(Exception e) when(!(e is OutOfMemoryException)) { Failed(e); }
+		}
+
+		private async void BakerFinished(LightmapBakeJob job, int exitcode)
+		{
+			try { await FinishBake(job, exitcode); }
+			catch(Exception e) when(!(e is OutOfMemoryException)) { Failed(e); }
+		}
+
+		private void Failed(Exception e)
+		{
+			General.WriteLogLine("Bake Light into Textures failed: " + e);
+			if(!IsDisposed) Fail("The bake failed: " + e.Message);
+		}
+
+		private async Task StartBakeCore()
 		{
 			if(busy || runner.Running) return;
 			options = ReadOptions();
@@ -248,6 +267,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 			write = null;
 			plan = null;
+			closerequested = false;
 			if(cancel != null) { cancel.Dispose(); cancel = null; }
 			apply.Enabled = false;
 			output.Text = string.Empty;
@@ -263,7 +283,6 @@ namespace CodeImp.DoomBuilder.Windows
 			if(IsDisposed) return;
 			if(closerequested)
 			{
-				closerequested = false;
 				Fail("Cancelled.");
 				return;
 			}
@@ -284,9 +303,15 @@ namespace CodeImp.DoomBuilder.Windows
 			SetBusy(false);
 			SetProgress(0);
 			status.Text = message;
+			// Close during a bake cancels it; the dialog closes once the bake has stopped
+			if(closerequested)
+			{
+				closerequested = false;
+				Close();
+			}
 		}
 
-		private async void BakerFinished(LightmapBakeJob job, int exitcode)
+		private async Task FinishBake(LightmapBakeJob job, int exitcode)
 		{
 			LightmapPreview preview;
 			string message;
@@ -430,7 +455,7 @@ namespace CodeImp.DoomBuilder.Windows
 				// Close cancels first; the dialog stays until the bake has stopped
 				if(runner.Running) runner.Cancel();
 				else if(cancel != null) cancel.Cancel();
-				else closerequested = true;
+				closerequested = true;
 				e.Cancel = true;
 				return;
 			}

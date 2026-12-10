@@ -410,7 +410,7 @@ namespace CodeImp.DoomBuilder.Windows
 			stats.Text = string.Join(Environment.NewLine, lines);
 		}
 
-		private static string FormatBytes(long bytes)
+		internal static string FormatBytes(long bytes)
 		{
 			if(bytes < 1024 * 1024) return (bytes / 1024.0).ToString("0.0", CultureInfo.InvariantCulture) + " KiB";
 			return (bytes / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.InvariantCulture) + " MiB";
