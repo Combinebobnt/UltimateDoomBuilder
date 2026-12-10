@@ -24,7 +24,7 @@ namespace CodeImp.DoomBuilder.Windows
 		#region ================== Variables
 
 		private readonly RadioButton wholemap, selection;
-		private readonly CheckBox floors, ceilings, walls, lightspecials, glowingplanes;
+		private readonly CheckBox floors, ceilings, walls, lightspecials, glowingplanes, stretchedshaders;
 		private readonly ComboBox curve, qualitybox;
 		private readonly Label packlabel, status;
 		private readonly Button packbutton, bake, apply, bakerbutton, close;
@@ -57,8 +57,8 @@ namespace CodeImp.DoomBuilder.Windows
 			MinimizeBox = false;
 			MaximizeBox = false;
 			StartPosition = FormStartPosition.CenterParent;
-			ClientSize = new Size(640, 600);
-			MinimumSize = new Size(560, 520);
+			ClientSize = new Size(640, 624);
+			MinimumSize = new Size(560, 544);
 			AnchorStyles across = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
 
 			LightTextureBakeSession.Selection(General.Map.Map, out selectedsectors, out selectedlines);
@@ -82,34 +82,35 @@ namespace CodeImp.DoomBuilder.Windows
 			qualitybox.SelectedIndex = 0;
 			lightspecials = new CheckBox { Text = "Bake sectors with light specials (their light stops changing)", Location = new Point(12, 150), AutoSize = true };
 			glowingplanes = new CheckBox { Text = "Bake glowing planes (the glow stays on top)", Location = new Point(12, 174), AutoSize = true };
+			stretchedshaders = new CheckBox { Text = "Bake textures with texture-space shaders (their pattern stretches)", Location = new Point(12, 198), AutoSize = true };
 
-			Label packcaption = new Label { Text = "Pack:", Location = new Point(12, 206), AutoSize = true };
-			packlabel = new Label { Location = new Point(130, 206), Size = new Size(400, 18), AutoEllipsis = true, Anchor = across };
-			packbutton = new Button { Text = "Change...", Location = new Point(538, 201), Width = 90, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+			Label packcaption = new Label { Text = "Pack:", Location = new Point(12, 230), AutoSize = true };
+			packlabel = new Label { Location = new Point(130, 230), Size = new Size(400, 18), AutoEllipsis = true, Anchor = across };
+			packbutton = new Button { Text = "Change...", Location = new Point(538, 225), Width = 90, Anchor = AnchorStyles.Top | AnchorStyles.Right };
 
 			Label note = new Label
 			{
-				Location = new Point(12, 232), Size = new Size(616, 62), Anchor = across,
+				Location = new Point(12, 256), Size = new Size(616, 62), Anchor = across,
 				Text = "Light comes from the Light Bake Sources things. Baked surfaces get absolute light, so Light_* specials and scripts "
 					+ "no longer change them. Movement, light changes and scrolling done by ACS can't be detected: leave such surfaces out "
 					+ "of the selection. Restore Baked Textures puts the original textures and light back.",
 			};
 
-			status = new Label { Location = new Point(12, 300), Size = new Size(616, 18), AutoEllipsis = true, Anchor = across };
-			progress = new ProgressBar { Location = new Point(12, 322), Size = new Size(616, 16), Anchor = across };
+			status = new Label { Location = new Point(12, 324), Size = new Size(616, 18), AutoEllipsis = true, Anchor = across };
+			progress = new ProgressBar { Location = new Point(12, 346), Size = new Size(616, 16), Anchor = across };
 			output = new TextBox
 			{
-				Location = new Point(12, 346), Size = new Size(616, 206), Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
+				Location = new Point(12, 370), Size = new Size(616, 206), Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
 				WordWrap = false, Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
 			};
 
-			bake = new Button { Text = "Bake", Location = new Point(12, 562), Width = 90, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
-			apply = new Button { Text = "Apply", Location = new Point(108, 562), Width = 90, Enabled = false, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
-			bakerbutton = new Button { Text = "ZDRay...", Location = new Point(204, 562), Width = 90, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
-			close = new Button { Text = "Close", Location = new Point(538, 562), Width = 90, Anchor = AnchorStyles.Bottom | AnchorStyles.Right };
+			bake = new Button { Text = "Bake", Location = new Point(12, 586), Width = 90, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+			apply = new Button { Text = "Apply", Location = new Point(108, 586), Width = 90, Enabled = false, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+			bakerbutton = new Button { Text = "ZDRay...", Location = new Point(204, 586), Width = 90, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+			close = new Button { Text = "Close", Location = new Point(538, 586), Width = 90, Anchor = AnchorStyles.Bottom | AnchorStyles.Right };
 			CancelButton = close;
 
-			Controls.AddRange(new Control[] { scope, curvelabel, curve, qualitylabel, qualitybox, lightspecials, glowingplanes, packcaption, packlabel,
+			Controls.AddRange(new Control[] { scope, curvelabel, curve, qualitylabel, qualitybox, lightspecials, glowingplanes, stretchedshaders, packcaption, packlabel,
 				packbutton, note, status, progress, output, bake, apply, bakerbutton, close });
 
 			packpath = AlignedFlatBaker.PackPath;
@@ -117,7 +118,7 @@ namespace CodeImp.DoomBuilder.Windows
 			packbutton.Enabled = !packchosen;
 			ShowPack();
 
-			foreach(Control c in new Control[] { wholemap, selection, floors, ceilings, walls, lightspecials, glowingplanes })
+			foreach(Control c in new Control[] { wholemap, selection, floors, ceilings, walls, lightspecials, glowingplanes, stretchedshaders })
 			{
 				if(c is RadioButton) ((RadioButton)c).CheckedChanged += (s, e) => OptionsChanged();
 				else ((CheckBox)c).CheckedChanged += (s, e) => OptionsChanged();
@@ -152,6 +153,8 @@ namespace CodeImp.DoomBuilder.Windows
 			tips.SetToolTip(qualitylabel, qualitytip);
 			tips.SetToolTip(qualitybox, qualitytip);
 			tips.SetToolTip(packbutton, "Choose the pack the light textures are written to");
+			tips.SetToolTip(stretchedshaders, "A GLDEFS shader that draws its pattern in texture coordinates is kept on a baked texture only when it is "
+				+ "the base's size; on a larger one its pattern stretches by the size ratio. Off, such surfaces are left unbaked.");
 			UpdateAvailability();
 		}
 
@@ -255,7 +258,7 @@ namespace CodeImp.DoomBuilder.Windows
 			bakerbutton.Enabled = !value;
 			packbutton.Enabled = !value && !AlignedFlatBaker.HasPack;
 			close.Text = value ? "Cancel" : "Close";
-			foreach(Control c in new Control[] { wholemap, floors, ceilings, walls, curve, qualitybox, lightspecials, glowingplanes })
+			foreach(Control c in new Control[] { wholemap, floors, ceilings, walls, curve, qualitybox, lightspecials, glowingplanes, stretchedshaders })
 				c.Enabled = !value;
 			selection.Enabled = !value && selectedsectors.Count + selectedlines.Count > 0;
 		}
@@ -271,6 +274,7 @@ namespace CodeImp.DoomBuilder.Windows
 				Renderer = curve.SelectedIndex == 1 ? LightBakeRenderer.ZandronumSoftware : LightBakeRenderer.ZandronumGl,
 				BakeLightSpecials = lightspecials.Checked,
 				BakeGlowingPlanes = glowingplanes.Checked,
+				BakeStretchedShaders = stretchedshaders.Checked,
 			};
 		}
 
@@ -375,6 +379,7 @@ namespace CodeImp.DoomBuilder.Windows
 			LightBakeMapRules rules = LightBakeMapRules.FromMap(General.Map);
 			rules.BakeLightSpecials = options.BakeLightSpecials;
 			rules.BakeGlowingPlanes = options.BakeGlowingPlanes;
+			rules.BakeStretchedShaders = options.BakeStretchedShaders;
 			LightBakeScope scope = LightTextureBakeSession.Scope(options, selectedsectors, selectedlines);
 			try
 			{

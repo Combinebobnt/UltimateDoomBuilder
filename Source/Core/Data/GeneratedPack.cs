@@ -288,7 +288,7 @@ namespace CodeImp.DoomBuilder.Data
 			if(Manifest.Retired.Contains(name)) return false;
 			GeneratedEntry entry = Manifest.Find(name);
 			if(entry != null) return recipe != null && recipe.Equals(entry.Recipe);
-			if(name == GeneratedManifest.TEXTURES || ClassicComposite.TableNames.Contains(name)) return false;
+			if(GeneratedManifest.IsDerivedLumpName(name) || ClassicComposite.TableNames.Contains(name)) return false;
 			if(lumpnames.Contains(name)) return false;
 			return takenelsewhere == null || !takenelsewhere(name);
 		}
@@ -349,7 +349,7 @@ namespace CodeImp.DoomBuilder.Data
 			manifest = null;
 			if(!IsWritable) return ReadOnlyReason;
 			name = (name ?? string.Empty).ToUpperInvariant();
-			if(!IsValidName(name) || name == GeneratedManifest.TEXTURES || name == "-") return "Choose a valid, non-reserved texture name (1 to 8 characters).";
+			if(!IsValidName(name) || GeneratedManifest.IsDerivedLumpName(name) || name == "-") return "Choose a valid, non-reserved texture name (1 to 8 characters).";
 			if(previousDefinition == null)
 			{
 				string refusal = NameRefusal(name, null, taken);
@@ -404,7 +404,7 @@ namespace CodeImp.DoomBuilder.Data
 			Dictionary<string, GeneratedLump> lumps = new Dictionary<string, GeneratedLump>(StringComparer.OrdinalIgnoreCase);
 			foreach(GeneratedLump lump in changed ?? new GeneratedLump[0])
 			{
-				if(!newowned.Contains(lump.Name) || (lump.Name == GeneratedManifest.TEXTURES && manifest.SharedLumps.Contains(lump.Name)))
+				if(!newowned.Contains(lump.Name) || (GeneratedManifest.IsDerivedLumpName(lump.Name) && manifest.SharedLumps.Contains(lump.Name)))
 					throw new ArgumentException(lump.Name + " is not a physical entry in the manifest.");
 				if(manifest.ClassicTables.TryGetValue(lump.Name, out var table)
 					&& (lump.Namespace != GeneratedNamespace.Global || GeneratedManifest.Sha256(lump.Data) != table.CopyHash))
@@ -412,10 +412,12 @@ namespace CodeImp.DoomBuilder.Data
 				lumps[lump.Name] = lump;
 			}
 
-			if(manifest.SharedLumps.Contains(GeneratedManifest.TEXTURES))
-				lumps.Add(GeneratedManifest.TEXTURES, new GeneratedLump(GeneratedManifest.TEXTURES, GeneratedNamespace.Global, manifest.TexturesData()));
+			foreach(KeyValuePair<string, byte[]> derived in manifest.DerivedLumps)
+				lumps.Add(derived.Key, new GeneratedLump(derived.Key, GeneratedNamespace.Global, derived.Value));
 			foreach(string name in newowned)
 			{
+				if(lumpnames.Contains(name) && !oldowned.Contains(name) && GeneratedManifest.IsDerivedLumpName(name))
+					throw new ArgumentException("The pack already contains a " + name + " lump not owned by UDB.");
 				if(lumpnames.Contains(name) && !oldowned.Contains(name)) throw new ArgumentException(name + " is a lump UDB doesn't own.");
 				if(!lumps.ContainsKey(name) && !oldowned.Contains(name)) throw new ArgumentException(name + " has no lump to write.");
 				if(!lumps.ContainsKey(name) && manifest.ClassicTables.TryGetValue(name, out var table)
@@ -569,12 +571,15 @@ namespace CodeImp.DoomBuilder.Data
 						if(!lumpnames.Contains(name)) { ReadOnlyReason = name + " was removed outside UDB."; return; }
 						if(duplicates.Contains(name)) { ReadOnlyReason = name + " appears more than once; ownership is ambiguous."; return; }
 					}
-					if(Manifest.SharedLumps.Contains(GeneratedManifest.TEXTURES))
+					foreach(KeyValuePair<string, byte[]> derived in Manifest.DerivedLumps)
 					{
-						Lump lump = wad.Lumps[wad.FindLumpIndex(GeneratedManifest.TEXTURES)];
-						byte[] expected = Manifest.TexturesData();
+						Lump lump = wad.Lumps[wad.FindLumpIndex(derived.Key)];
 						using(BinaryReader reader = new BinaryReader(lump.GetSafeStream()))
-							if(expected.Length != lump.Length || !reader.ReadBytes(lump.Length).SequenceEqual(expected)) ReadOnlyReason = "The owned TEXTURES lump was changed outside UDB.";
+							if(derived.Value.Length != lump.Length || !reader.ReadBytes(lump.Length).SequenceEqual(derived.Value))
+							{
+								ReadOnlyReason = "The owned " + derived.Key + " lump was changed outside UDB.";
+								return;
+							}
 					}
 					foreach(var table in Manifest.ClassicTables)
 					{

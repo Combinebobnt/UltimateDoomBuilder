@@ -441,7 +441,7 @@ namespace CodeImp.DoomBuilder.Data
 					LightBakeBase found = resolve(entry.Light.Base, entry.Light.BaseKind == GeneratedEntryKind.Flat, out refusal);
 					List<LightBakeShown> surfaces;
 					shown.TryGetValue(entry.Name, out surfaces);
-					status.State = GeneratedTexturesBookkeeping.LightStaleness(entry, found?.Hash, refusal, surfaces, OpenMapUser, sources, out status.Reason);
+					status.State = GeneratedTexturesBookkeeping.LightStaleness(entry, found, refusal, surfaces, OpenMapUser, sources, out status.Reason);
 				}
 				else if(entry.Kind == GeneratedEntryKind.LightPatch)
 				{

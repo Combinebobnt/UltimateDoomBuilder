@@ -464,7 +464,7 @@ namespace Builder.Tests
 			{
 				Dictionary<string, List<LightBakeShown>> shown = LightBakeGeometry.Shown(map, new[] { "LB000001", "LB000002" }, rules.SkyFlat, rules);
 				shown.TryGetValue(entry.Name, out List<LightBakeShown>? surfaces);
-				return GeneratedTexturesBookkeeping.LightStaleness(entry, hash!, refusal!, surfaces!, Map01, null!, out reason);
+				return GeneratedTexturesBookkeeping.LightStaleness(entry, hash == null ? null! : new LightBakeBase("FLOOR0_1", 64, 64, hash), refusal!, surfaces!, Map01, null!, out reason);
 			};
 
 			// Another map's record isn't checked; the hash compares without case
@@ -535,7 +535,7 @@ namespace Builder.Tests
 			{
 				shown().TryGetValue(entry.Name, out List<LightBakeShown>? surfaces);
 				string why;
-				return GeneratedTexturesBookkeeping.LightStaleness(entry, HashA, null!, surfaces!, Map01, current, out why) + ":" + why;
+				return GeneratedTexturesBookkeeping.LightStaleness(entry, new LightBakeBase("FLOOR0_1", 64, 64, HashA), null!, surfaces!, Map01, current, out why) + ":" + why;
 			};
 
 			// Only a tracked record of the open map that differs counts; untracked and another map's records never do
@@ -660,6 +660,8 @@ namespace Builder.Tests
 				(f => f.LayerPixels = null, LightBakeBases.AmbiguousPatch),
 				(f => f.LayerPixels![0] ^= 1, LightBakeBases.AmbiguousPatch),
 				(f => f.LayerWidth = 4, LightBakeBases.AmbiguousPatch),
+				(f => f.Shader = "shaders/water.fp", LightBakeBases.ShaderNotFound),
+				(f => { f.Shader = "shaders/water.fp"; f.Brightmap = true; }, LightBakeBases.Brightmapped),
 			};
 			var failures = new List<string>();
 			foreach(var c in cases)
@@ -670,6 +672,154 @@ namespace Builder.Tests
 				if(result != null || refusal != c.reason) failures.Add(c.reason + " -> " + (refusal ?? "baked"));
 			}
 			Assert.Empty(failures);
+
+			LightBakeBaseFacts shaded = Good();
+			shaded.Shader = "shaders/water.fp";
+			shaded.ShaderSpeed = 0.5f;
+			shaded.ShaderSource = "vec4 ProcessTexel() { return getTexel(gl_TexCoord[0].st * 2.0); }";
+			LightBakeBase carried = LightBakeBases.Check("ROCK", shaded, out refusal);
+			Assert.Null(refusal);
+			Assert.Equal(("shaders/water.fp", LightBakeShaderSpace.Texture, 0.5f), (carried.Shader, carried.ShaderSpace, carried.ShaderSpeed));
+			Assert.Equal((null, LightBakeShaderSpace.None, 1f), (ok.Shader, ok.ShaderSpace, ok.ShaderSpeed));
+		}
+
+		#endregion
+
+		#region ================== Carried shaders
+
+		private static GeneratedManifest ShaderManifest()
+		{
+			GeneratedManifest manifest = LitManifest();
+			manifest.Entries.Add(new GeneratedEntry { Name = "LP000002", Kind = GeneratedEntryKind.LightPatch,
+				Recipe = GeneratedRecipe.Stored("STARTAN3", GeneratedEntryKind.Texture, FlatOrientation.Identity, 0, 0, GeneratedOutputFormat.ZDoom) });
+			GeneratedEntry wall = new GeneratedEntry { Name = "LB000002", Kind = GeneratedEntryKind.Composite,
+				Recipe = GeneratedRecipe.Stored("LB000002", GeneratedEntryKind.Composite, FlatOrientation.Identity, 0, 0, GeneratedOutputFormat.ZDoom) };
+			wall.Definition = LightBakeComposite.Definition("LB000002", new LightBakeBase("STARTAN3", 64, 64), false, 64, 64, "LP000002");
+			wall.Light = new GeneratedLight { Base = "STARTAN3", BaseKind = GeneratedEntryKind.Texture, BaseHash = HashA, Patch = "LP000002", PatchHash = HashC,
+				Bake = HashC, Curve = "zandronum-gl", Shader = "shaders/metal.fp", ShaderSpace = LightBakeShaderSpace.Texel };
+			manifest.Entries.Add(wall);
+			GeneratedLight flat = manifest.Find("LB000001").Light;
+			flat.Shader = "shaders/water/caustic.fp";
+			flat.ShaderSpace = LightBakeShaderSpace.Texture;
+			flat.ShaderSpeed = 0.5f;
+			return manifest;
+		}
+
+		[Fact]
+		public void ShaderEntriesRoundTripAtTheShaderVersionAndDeriveGldefs()
+		{
+			GeneratedManifest manifest = ShaderManifest();
+			string text = manifest.ToText();
+			GeneratedManifest parsed = GeneratedManifest.Parse(text);
+			Assert.Equal(GeneratedManifest.SHADER_VERSION, parsed.Version);
+			Assert.Equal(text, parsed.ToText());
+			GeneratedLight flat = parsed.Find("LB000001").Light;
+			Assert.Equal(("shaders/water/caustic.fp", LightBakeShaderSpace.Texture, 0.5f), (flat.Shader, flat.ShaderSpace, flat.ShaderSpeed));
+			Assert.Equal(1f, parsed.Find("LB000002").Light.ShaderSpeed);
+			Assert.Contains(GeneratedManifest.GLDEFS, parsed.SharedLumps);
+
+			// Sorted by name, the composite's own namespace keyword, Speed only when not 1, invariant under a comma-decimal culture
+			var culture = System.Threading.Thread.CurrentThread.CurrentCulture;
+			string gldefs;
+			try
+			{
+				System.Threading.Thread.CurrentThread.CurrentCulture = new System.Globalization.CultureInfo("de-DE");
+				gldefs = Encoding.UTF8.GetString(parsed.GldefsData());
+			}
+			finally { System.Threading.Thread.CurrentThread.CurrentCulture = culture; }
+			Assert.Equal("HardwareShader flat LB000001 { Shader \"shaders/water/caustic.fp\" Speed 0.5 }\n"
+				+ "HardwareShader texture LB000002 { Shader \"shaders/metal.fp\" }\n", gldefs);
+			var data = new TextResourceData(new MemoryStream(Encoding.UTF8.GetBytes(gldefs)),
+				new DataLocation(DataLocation.RESOURCE_DIRECTORY, string.Empty, false, false, false, new List<string>()), "GLDEFS");
+			var parser = new GldefsParser();
+			Assert.True(parser.Parse(data, true), parser.ErrorDescription);
+			Assert.Equal(new[] { ("LB000001", "shaders/water/caustic.fp", 0.5f, false), ("LB000002", "shaders/metal.fp", 1f, false) },
+				parser.Materials.Select(m => (m.Name, m.Shader, m.Speed, m.Overridable)));
+
+			// No shader left: back to the light version and no GLDEFS
+			foreach(GeneratedEntry e in parsed.Entries.Where(e => e.Light != null)) e.Light.Shader = string.Empty;
+			Assert.Equal(GeneratedManifest.LIGHT_VERSION, GeneratedManifest.Parse(parsed.ToText()).Version);
+			Assert.DoesNotContain(GeneratedManifest.GLDEFS, parsed.SharedLumps);
+			Assert.DoesNotContain("shader", parsed.ToText());
+
+			// Shader keys need the shader version; a path can't break the GLDEFS string
+			string older = text.Replace("version = " + GeneratedManifest.SHADER_VERSION + ";", "version = " + GeneratedManifest.LIGHT_VERSION + ";");
+			Assert.Contains("needs version", Assert.Throws<FormatException>(() => GeneratedManifest.Parse(older)).Message);
+			Assert.Throws<FormatException>(() => GeneratedManifest.Parse(text.Replace("\"shaders/metal.fp\"", "\"shaders/me\\\"tal.fp\"")));
+			Assert.Throws<FormatException>(() => GeneratedManifest.Parse(text.Replace("\"texel\"", "\"pixel\"")));
+		}
+
+		[Fact]
+		public void ThePackOwnsItsGldefsLikeItsTextures()
+		{
+			string path = Path.Combine(dir, "shaded.wad");
+			Func<GeneratedLump[]> patches = () => new[]
+			{
+				new GeneratedLump("LP000001", GeneratedNamespace.Patches, LightBakeComposite.PatchPng(new int[128 * 64], 128, 64)),
+				new GeneratedLump("LP000002", GeneratedNamespace.Patches, LightBakeComposite.PatchPng(new int[64 * 64], 64, 64)),
+			};
+			GeneratedPack pack = GeneratedPack.Open(path);
+			Assert.False(pack.IsNameFree(GeneratedManifest.GLDEFS, null, null!));
+			GeneratedManifest manifest = ShaderManifest();
+			Assert.Throws<ArgumentException>(() => pack.Write(manifest,
+				patches().Concat(new[] { new GeneratedLump(GeneratedManifest.GLDEFS, GeneratedNamespace.Global, new byte[1]) })));
+			pack.Write(manifest, patches());
+			Assert.Equal(manifest.GldefsData(), ReadLump(path, GeneratedManifest.GLDEFS));
+			pack = GeneratedPack.Open(path);
+			Assert.True(pack.IsWritable, pack.ReadOnlyReason);
+
+			// Dropping the last shader drops the lump
+			GeneratedManifest plain = GeneratedManifest.Parse(pack.Manifest.ToText());
+			foreach(GeneratedEntry e in plain.Entries.Where(e => e.Light != null)) e.Light.Shader = string.Empty;
+			pack.Write(plain, null);
+			using(WAD wad = new WAD(path, true)) Assert.Null(wad.FindLump(GeneratedManifest.GLDEFS));
+			pack.Write(manifest, null);
+			Assert.True(GeneratedPack.Open(path).IsWritable);
+
+			// A GLDEFS changed by hand makes the pack read-only
+			using(WAD wad = new WAD(path, false))
+			{
+				int index = wad.FindLumpIndex(GeneratedManifest.GLDEFS);
+				wad.RemoveAt(index);
+				byte[] changed = Encoding.ASCII.GetBytes("// edited\n");
+				wad.Insert(GeneratedManifest.GLDEFS, index, changed.Length).Stream.Write(changed, 0, changed.Length);
+				wad.WriteHeaders();
+			}
+			Assert.Equal("The owned GLDEFS lump was changed outside UDB.", GeneratedPack.Open(path).ReadOnlyReason);
+
+			// A pack with its own GLDEFS refuses a write that would take it over, and is left as it was
+			string foreign = Path.Combine(dir, "foreign.wad");
+			GeneratedPack other = GeneratedPack.Open(foreign);
+			other.Write(LitManifest(), patches().Take(1));
+			using(WAD wad = new WAD(foreign, false))
+			{
+				wad.Insert(GeneratedManifest.GLDEFS, wad.Lumps.Count, 1).Stream.WriteByte((byte)'\n');
+				wad.WriteHeaders();
+			}
+			byte[] before = File.ReadAllBytes(foreign);
+			other = GeneratedPack.Open(foreign);
+			Assert.True(other.IsWritable, other.ReadOnlyReason);
+			Assert.Equal("The pack already contains a GLDEFS lump not owned by UDB.",
+				Assert.Throws<ArgumentException>(() => other.Write(ShaderManifest(), patches().Skip(1))).Message);
+			Assert.Equal(before, File.ReadAllBytes(foreign));
+		}
+
+		[Fact]
+		public void AChangedShaderMakesTheEntryStale()
+		{
+			GeneratedManifest manifest = ShaderManifest();
+			GeneratedEntry entry = manifest.Find("LB000001");
+			Func<LightBakeBase, string> state = found =>
+			{
+				string why;
+				return GeneratedTexturesBookkeeping.LightStaleness(entry, found, null!, null!, Map01, null!, out why) + ":" + why;
+			};
+			Func<string, LightBakeShaderSpace, float, LightBakeBase> shader = (path, space, speed) => new LightBakeBase("FLOOR0_1", 64, 64, HashA, false, path, space, speed);
+			Assert.Equal("Current:", state(shader("SHADERS/Water/caustic.fp", LightBakeShaderSpace.Texture, 0.5f)));
+			Assert.Equal("Stale:FLOOR0_1 shader changed", state(shader("shaders/water/other.fp", LightBakeShaderSpace.Texture, 0.5f)));
+			Assert.Equal("Stale:FLOOR0_1 shader changed", state(shader("shaders/water/caustic.fp", LightBakeShaderSpace.Texel, 0.5f)));
+			Assert.Equal("Stale:FLOOR0_1 shader changed", state(shader("shaders/water/caustic.fp", LightBakeShaderSpace.Texture, 1f)));
+			Assert.Equal("Stale:FLOOR0_1 shader changed", state(new LightBakeBase("FLOOR0_1", 64, 64, HashA)));
 		}
 
 		#endregion

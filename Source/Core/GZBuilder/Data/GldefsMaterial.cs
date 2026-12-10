@@ -116,6 +116,10 @@ namespace CodeImp.DoomBuilder.GZBuilder.Data
 		internal bool DisableFullbright;
 		internal string Shader;
 		internal float Speed = 1.0f;
+		// The last HardwareShader block's shader, which Zandronum runs whatever material blocks say
+		internal string HardwareShader;
+		internal float HardwareShaderSpeed = 1.0f;
+		internal MaterialSource HardwareShaderSource;
 		internal bool DisableAlphaTest;
 		// UZDoom's defaults when a material block gives no value
 		internal const float DefaultGlossiness = 10.0f, DefaultSpecularLevel = 0.1f;
@@ -141,6 +145,12 @@ namespace CodeImp.DoomBuilder.GZBuilder.Data
 			if(definition.Glossiness.HasValue) Glossiness = definition.Glossiness;
 			if(definition.SpecularLevel.HasValue) SpecularLevel = definition.SpecularLevel;
 			if(definition.Shader == null) return;
+			if(!definition.Overridable)
+			{
+				HardwareShader = definition.Shader;
+				HardwareShaderSpeed = definition.Speed;
+				HardwareShaderSource = definition.Sources.LastOrDefault();
+			}
 			Shader = definition.Shader;
 			Speed = definition.Speed;
 			DisableAlphaTest = definition.DisableAlphaTest;

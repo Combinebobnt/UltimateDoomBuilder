@@ -214,22 +214,28 @@ namespace CodeImp.DoomBuilder.Data
 			return GeneratedEntryState.Current;
 		}
 
-		// basehash: the base's pixel hash now, or null with baserefusal. Only the open map's shown surfaces are checked:
+		// found: the base as it resolves now, or null with baserefusal. Only the open map's shown surfaces are checked:
 		// stale with no record of user for their geometry, a record whose mapping differs, or one baked from other light sources.
-		internal static GeneratedEntryState LightStaleness(GeneratedEntry entry, string basehash, string baserefusal,
+		internal static GeneratedEntryState LightStaleness(GeneratedEntry entry, LightBakeBase found, string baserefusal,
 			ICollection<LightBakeShown> shown, GeneratedUser user, string currentsources, out string reason)
 		{
 			reason = null;
 			GeneratedLight light = entry.Light;
-			if(basehash == null)
+			if(found == null)
 			{
 				bool missing = baserefusal == null || baserefusal == LightBakeBases.Missing;
 				reason = light.Base + (missing ? " isn't loaded" : " can't be a base now (" + baserefusal + ")");
 				return missing ? GeneratedEntryState.SourceMissing : GeneratedEntryState.Stale;
 			}
-			if(!string.Equals(basehash, light.BaseHash, StringComparison.OrdinalIgnoreCase))
+			if(!string.Equals(found.Hash, light.BaseHash, StringComparison.OrdinalIgnoreCase))
 			{
 				reason = light.Base + " changed";
+				return GeneratedEntryState.Stale;
+			}
+			if(!string.Equals(found.Shader ?? string.Empty, light.Shader, StringComparison.OrdinalIgnoreCase)
+				|| (found.Shader != null && (found.ShaderSpace != light.ShaderSpace || found.ShaderSpeed != light.ShaderSpeed)))
+			{
+				reason = light.Base + " shader changed";
 				return GeneratedEntryState.Stale;
 			}
 			int moved = 0, realigned = 0, relit = 0;

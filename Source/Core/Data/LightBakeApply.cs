@@ -225,6 +225,11 @@ namespace CodeImp.DoomBuilder.Data
 		// Planes and sidedefs left as they are because their group was refused
 		internal readonly HashSet<KeyValuePair<Sector, bool>> KeptPlanes = new HashSet<KeyValuePair<Sector, bool>>();
 		internal readonly HashSet<Sidedef> KeptSidedefs = new HashSet<Sidedef>();
+		// Light-baked textures this write gives a HardwareShader, those whose texture-space pattern stretches, and
+		// refused planes and sidedefs restored to their base so they get its shader back
+		internal readonly SortedSet<string> ShaderTextures = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+		internal readonly SortedSet<string> StretchedTextures = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+		internal int ShaderRestored;
 	}
 
 	internal static class LightBakeWriter
@@ -247,7 +252,8 @@ namespace CodeImp.DoomBuilder.Data
 				if(group.Refusal != null)
 				{
 					write.Refused[group.Refusal] = (write.Refused.TryGetValue(group.Refusal, out int n) ? n : 0) + 1;
-					if(realside != null) write.KeptSidedefs.Add(realside);
+					if(ShaderRefusal(group.Refusal) && ShowsShaderlessBake(manifest, realsector, group.Ceiling, realside)) write.ShaderRestored++;
+					else if(realside != null) write.KeptSidedefs.Add(realside);
 					else write.KeptPlanes.Add(new KeyValuePair<Sector, bool>(realsector, group.Ceiling));
 					continue;
 				}
@@ -286,6 +292,11 @@ namespace CodeImp.DoomBuilder.Data
 					entry.Light.BaseHash = part.Base.Hash;
 					entry.Light.Bake = bakeid ?? string.Empty;
 					entry.Light.Curve = curve ?? string.Empty;
+					entry.Light.Shader = part.Base.Shader ?? string.Empty;
+					entry.Light.ShaderSpace = part.Base.ShaderSpace;
+					entry.Light.ShaderSpeed = part.Base.ShaderSpeed;
+					if(part.Base.Shader != null) write.ShaderTextures.Add(entry.Name);
+					if(LightTexturePlanner.Stretches(part.Base, part.Width, part.Height)) write.StretchedTextures.Add(entry.Name);
 					entry.AddUser(user);
 
 					LightBakeRecord record = new LightBakeRecord { User = user, Surface = part.Surface, Sources = sources ?? string.Empty };
@@ -308,6 +319,24 @@ namespace CodeImp.DoomBuilder.Data
 				write.Edits.Add(edit);
 			}
 			return write;
+		}
+
+		internal static bool ShaderRefusal(string refusal)
+		{
+			return refusal == LightTexturePlanner.TextureSpaceShader || refusal == LightBakeBases.ShaderNotFound;
+		}
+
+		// The surface shows a light-baked texture from before shaders were carried: keeping it would keep the base's shader off
+		private static bool ShowsShaderlessBake(GeneratedManifest manifest, Sector sector, bool ceiling, Sidedef side)
+		{
+			IEnumerable<string> names = side != null
+				? new[] { LightBakeSurface.Upper, LightBakeSurface.Middle, LightBakeSurface.Lower }.Select(p => LightBakeRestore.Texture(side, p))
+				: new[] { ceiling ? sector.CeilTexture : sector.FloorTexture };
+			return names.Any(name =>
+			{
+				GeneratedEntry entry = string.IsNullOrEmpty(name) ? null : manifest.Find(name);
+				return entry != null && entry.Light != null && entry.Light.Shader.Length == 0;
+			});
 		}
 
 		private static int[] Uniform(int count, int argb)

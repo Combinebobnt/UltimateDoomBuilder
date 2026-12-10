@@ -201,6 +201,10 @@ namespace CodeImp.DoomBuilder.Data
 		internal string PatchHash = string.Empty;
 		internal string Bake = string.Empty;
 		internal string Curve = string.Empty;
+		// The base's GLDEFS HardwareShader, carried onto the light-baked texture; empty when none
+		internal string Shader = string.Empty;
+		internal LightBakeShaderSpace ShaderSpace;
+		internal float ShaderSpeed = 1;
 		internal readonly List<LightBakeRecord> Records = new List<LightBakeRecord>();
 
 		internal bool Matches(string basename, GeneratedEntryKind basekind, string patchhash)
@@ -271,9 +275,11 @@ namespace CodeImp.DoomBuilder.Data
 		#region ================== Constants
 
 		internal const string LUMP_NAME = "UDBGEN";
-		internal const int VERSION = 4;
+		internal const int VERSION = 5;
 		internal const int LIGHT_VERSION = 4;
+		internal const int SHADER_VERSION = 5;
 		internal const string TEXTURES = "TEXTURES";
+		internal const string GLDEFS = "GLDEFS";
 
 		#endregion
 
@@ -313,6 +319,10 @@ namespace CodeImp.DoomBuilder.Data
 		}
 
 		private bool HasLight { get { return Entries.Any(e => e.Light != null || e.Kind == GeneratedEntryKind.LightPatch); } }
+		private IEnumerable<GeneratedEntry> ShaderEntries { get { return Entries.Where(e => e.Light != null && e.Light.Shader.Length > 0); } }
+
+		// Lumps written from the manifest itself on every write, never by a caller
+		internal static bool IsDerivedLumpName(string name) { return name == TEXTURES || name == GLDEFS; }
 
 		// Derive shared ownership from the recipes so removing the last definition also releases the lump.
 		internal IEnumerable<string> SharedLumps
@@ -320,6 +330,7 @@ namespace CodeImp.DoomBuilder.Data
 			get
 			{
 				if(Entries.Any(e => e.Definition != null && !e.IsClassicComposite)) yield return TEXTURES;
+				if(ShaderEntries.Any()) yield return GLDEFS;
 				foreach(string name in ClassicComposite.TableNames) if(ClassicTables.ContainsKey(name)) yield return name;
 			}
 		}
@@ -327,6 +338,33 @@ namespace CodeImp.DoomBuilder.Data
 		internal IEnumerable<string> OwnedLumps
 		{
 			get { return Entries.Where(e => e.Definition == null || e.IsClassicComposite).Select(e => e.Name).Concat(SharedLumps); }
+		}
+
+		// Each shared lump the manifest derives, with its bytes
+		internal IEnumerable<KeyValuePair<string, byte[]>> DerivedLumps
+		{
+			get
+			{
+				foreach(string name in SharedLumps)
+				{
+					if(name == TEXTURES) yield return new KeyValuePair<string, byte[]>(name, TexturesData());
+					else if(name == GLDEFS) yield return new KeyValuePair<string, byte[]>(name, GldefsData());
+				}
+			}
+		}
+
+		// One HardwareShader block per light-baked texture that carries its base's shader, by name
+		internal byte[] GldefsData()
+		{
+			StringBuilder text = new StringBuilder();
+			foreach(GeneratedEntry e in ShaderEntries.OrderBy(e => e.Name, StringComparer.Ordinal))
+			{
+				text.Append("HardwareShader ").Append(e.CompositeNamespace == TextureNamespace.FLAT ? "flat " : "texture ").Append(e.Name)
+					.Append(" { Shader \"").Append(e.Light.Shader).Append('"');
+				if(e.Light.ShaderSpeed != 1) text.Append(" Speed ").Append(e.Light.ShaderSpeed.ToString("R", CultureInfo.InvariantCulture));
+				text.Append(" }\n");
+			}
+			return Encoding.UTF8.GetBytes(text.ToString());
 		}
 
 		internal byte[] TexturesData()
@@ -465,7 +503,7 @@ namespace CodeImp.DoomBuilder.Data
 				IDictionary light = fields["light"] as IDictionary;
 				if(version < LIGHT_VERSION || light == null || kind != GeneratedEntryKind.Composite || entry.Definition == null || entry.Recipe.Format != GeneratedOutputFormat.ZDoom)
 					throw new FormatException("Manifest entry " + name + " has an invalid light block.");
-				entry.Light = ParseLight(name, light);
+				entry.Light = ParseLight(name, light, version);
 				if(!entry.LayerNames.Contains(entry.Light.Patch, StringComparer.OrdinalIgnoreCase))
 					throw new FormatException("Light-baked texture " + name + " doesn't draw its light patch.");
 			}
@@ -482,7 +520,7 @@ namespace CodeImp.DoomBuilder.Data
 			return entry;
 		}
 
-		private static GeneratedLight ParseLight(string name, IDictionary fields)
+		private static GeneratedLight ParseLight(string name, IDictionary fields, int version)
 		{
 			GeneratedLight light = new GeneratedLight
 			{
@@ -495,6 +533,7 @@ namespace CodeImp.DoomBuilder.Data
 				|| !GeneratedPack.IsValidName(light.Patch) || !IsHash(light.BaseHash) || !IsHash(light.PatchHash))
 				throw new FormatException("Light-baked texture " + name + " has an invalid base or patch.");
 			light.BaseKind = basekind;
+			ParseShader(name, light, fields, version);
 			IDictionary records = fields["records"] as IDictionary;
 			if(records == null) return light;
 			foreach(DictionaryEntry item in records)
@@ -522,6 +561,22 @@ namespace CodeImp.DoomBuilder.Data
 				light.Records.Add(record);
 			}
 			return light;
+		}
+
+		// A shader path is a GLDEFS string: no quotes or line breaks. Speed is a finite number, written as text.
+		private static void ParseShader(string name, GeneratedLight light, IDictionary fields, int version)
+		{
+			if(!fields.Contains("shader") && !fields.Contains("shaderspace") && !fields.Contains("shaderspeed")) return;
+			LightBakeShaderSpace space;
+			float speed = 1;
+			string speedtext = Text(fields, "shaderspeed");
+			light.Shader = Text(fields, "shader");
+			if(version < SHADER_VERSION || light.Shader.Length == 0 || light.Shader.IndexOfAny(new[] { '"', '\n', '\r' }) >= 0
+				|| !LightBakeShaders.TryParse(Text(fields, "shaderspace"), out space)
+				|| (speedtext.Length > 0 && (!float.TryParse(speedtext, NumberStyles.Float, CultureInfo.InvariantCulture, out speed) || float.IsNaN(speed) || float.IsInfinity(speed))))
+				throw new FormatException("Light-baked texture " + name + " has an invalid shader" + (version < SHADER_VERSION ? ", which needs version " + SHADER_VERSION : "") + ".");
+			light.ShaderSpace = space;
+			light.ShaderSpeed = speed;
 		}
 
 		// UDMF values keep their type and full precision: Configuration floats are single precision
@@ -556,6 +611,12 @@ namespace CodeImp.DoomBuilder.Data
 				{ "base", light.Base }, { "basekind", GeneratedFormats.Name(light.BaseKind) }, { "basehash", light.BaseHash },
 				{ "patch", light.Patch }, { "patchhash", light.PatchHash }, { "bake", light.Bake ?? string.Empty }, { "curve", light.Curve ?? string.Empty },
 			};
+			if(!string.IsNullOrEmpty(light.Shader))
+			{
+				fields.Add("shader", light.Shader);
+				fields.Add("shaderspace", LightBakeShaders.Name(light.ShaderSpace));
+				if(light.ShaderSpeed != 1) fields.Add("shaderspeed", light.ShaderSpeed.ToString("R", CultureInfo.InvariantCulture));
+			}
 			if(light.Records.Count == 0) return fields;
 			ListDictionary records = new ListDictionary();
 			int counter = 1;
@@ -591,7 +652,7 @@ namespace CodeImp.DoomBuilder.Data
 		{
 			Configuration cfg = new Configuration(true);
 			string shared = string.Join(" ", SharedLumps);
-			cfg.WriteSetting("version", HasLight ? LIGHT_VERSION : Entries.Any(e => e.IsClassicComposite) || ClassicTables.Count > 0 ? 3 : shared.Length > 0 ? 2 : 1);
+			cfg.WriteSetting("version", ShaderEntries.Any() ? SHADER_VERSION : HasLight ? LIGHT_VERSION : Entries.Any(e => e.IsClassicComposite) || ClassicTables.Count > 0 ? 3 : shared.Length > 0 ? 2 : 1);
 			if(shared.Length > 0) cfg.WriteSetting("ownedlumps", shared);
 			if(ClassicTables.Count > 0)
 			{

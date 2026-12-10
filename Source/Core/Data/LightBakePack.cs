@@ -163,23 +163,29 @@ namespace CodeImp.DoomBuilder.Data
 		// What a TEXTURES "Patch <name>" draws in UDB; null when nothing or something unreadable
 		internal int[] LayerPixels;
 		internal int LayerWidth, LayerHeight;
+		// The HardwareShader path the engine runs on it, null when none; its saved text, null when unreadable
+		internal string Shader, ShaderSource;
+		internal float ShaderSpeed = 1;
 	}
 
 	internal static class LightBakeBases
 	{
 		internal const string Missing = "missing texture", Animated = "animated", Scaled = "scaled texture", Glowing = "glowing texture",
 			Brightmapped = "brightmapped texture", Unreadable = "unreadable texture", Translucent = "translucent texture",
-			AmbiguousPatch = "patch name resolves to another image";
+			AmbiguousPatch = "patch name resolves to another image", ShaderNotFound = "shader not found";
 
 		// Null with a refusal when the image can't be the composite's tiled patch
 		internal static LightBakeBase Check(string name, LightBakeBaseFacts f, out string refusal)
 		{
 			refusal = !f.Found ? Missing : f.Animated ? Animated : f.ScaleX != 1 || f.ScaleY != 1 ? Scaled : f.Glows ? Glowing
-				: f.Brightmap ? Brightmapped : f.Pixels == null || f.Width < 1 || f.Height < 1 || f.Pixels.Length != f.Width * f.Height ? Unreadable
+				: f.Brightmap ? Brightmapped : f.Shader != null && f.ShaderSource == null ? ShaderNotFound
+				: f.Pixels == null || f.Width < 1 || f.Height < 1 || f.Pixels.Length != f.Width * f.Height ? Unreadable
 				: f.Pixels.Any(p => (p >> 24 & 0xff) != 0xff) ? Translucent
 				: f.LayerPixels == null || f.LayerWidth != f.Width || f.LayerHeight != f.Height || !f.LayerPixels.SequenceEqual(f.Pixels) ? AmbiguousPatch
 				: null;
-			return refusal != null ? null : new LightBakeBase(name, f.Width, f.Height, LightBakeComposite.PixelHash(f.Pixels, f.Width, f.Height), f.WorldPanning);
+			if(refusal != null) return null;
+			LightBakeShaderSpace space = f.Shader != null ? LightBakeShaders.Classify(f.ShaderSource) : LightBakeShaderSpace.None;
+			return new LightBakeBase(name, f.Width, f.Height, LightBakeComposite.PixelHash(f.Pixels, f.Width, f.Height), f.WorldPanning, f.Shader, space, f.ShaderSpeed);
 		}
 
 		// Each light-baked texture's base, by its LB name
@@ -267,6 +273,14 @@ namespace CodeImp.DoomBuilder.Data
 			f.Glows = data.GlowingFlats != null && data.GlowingFlats.ContainsKey(image.LongName);
 			GZBuilder.Data.GldefsMaterial material = data.GetMaterialDefinition(image);
 			f.Brightmap = material != null && material.Brightmap != null;
+			// Zandronum runs only HardwareShader blocks and drops a warped texture's shader; an unsaved block runs nowhere
+			if(material != null && material.HardwareShader != null && material.HardwareShaderSource != null
+				&& !material.HardwareShaderSource.Id.IsVirtual && data.GetWarp(image) == null)
+			{
+				f.Shader = material.HardwareShader;
+				f.ShaderSpeed = material.HardwareShaderSpeed;
+				f.ShaderSource = SavedText(data, f.Shader);
+			}
 			using(Bitmap bitmap = image.LocalGetBitmapOrNull(false))
 			{
 				if(bitmap == null) return f;
@@ -282,6 +296,14 @@ namespace CodeImp.DoomBuilder.Data
 				f.LayerPixels = AlignedFlatBaker.ToArgb(layer);
 			}
 			return f;
+		}
+
+		// The file as saved, not a live-edit overlay, since the engine runs the file
+		private static string SavedText(DataManager data, string path)
+		{
+			TextResourceData text = data.GetTextResourceData(path);
+			if(text == null || text.Stream == null) return null;
+			using(StreamReader reader = new StreamReader(text.Stream)) return reader.ReadToEnd();
 		}
 
 		// As TEXTURESImage draws an automatic layer: a patch lump first, else the texture by that name

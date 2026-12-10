@@ -591,7 +591,7 @@ namespace Builder.Tests
 				Dictionary<string, List<LightBakeShown>> shown = LightBakeGeometry.Shown(r.Map, lit, r.Rules.SkyFlat, r.Rules);
 				Assert.True(shown.ContainsKey(name));
 				string why;
-				return GeneratedTexturesBookkeeping.LightStaleness(e, e.Light.BaseHash, null!, shown[name], user, null!, out why) + ":" + why;
+				return GeneratedTexturesBookkeeping.LightStaleness(e, new LightBakeBase(e.Light.Base, 64, 64, e.Light.BaseHash), null!, shown[name], user, null!, out why) + ":" + why;
 			};
 			Assert.All(lit, name => Assert.Equal("Current:", state(name)));
 			var baked = r.Map.Sidedefs.SelectMany(sd => new[] { (sd, tier: "top", name: sd.HighTexture), (sd, tier: "mid", name: sd.MiddleTexture), (sd, tier: "bottom", name: sd.LowTexture) })
@@ -612,6 +612,132 @@ namespace Builder.Tests
 			r.B.Tags = new List<int> { 5 };
 			Set(r.Shared, "action", action);
 			r.Shared.Args[0] = tag;
+		}
+
+		// Bases that carry a shader, by name: size and space; every other name as Rooms resolves it
+		private static LightBakeBaseResolver Shaded(Rooms r, params (string name, int width, int height, LightBakeShaderSpace space)[] bases)
+		{
+			return (string name, bool flat, out string refusal) =>
+			{
+				foreach(var b in bases)
+					if(b.name == name) { refusal = null!; return new LightBakeBase(name, b.width, b.height, "", false, "shaders/" + name + ".fp", b.space, 2f); }
+				return r.Resolve(name, flat, out refusal);
+			};
+		}
+
+		[Fact]
+		public void ATextureSpaceShaderBaseBakesOnlyAtItsOwnSizeUnlessAllowed()
+		{
+			var r = new Rooms();
+			LightBakeGroup group = null!;
+			Action<LightBakeBaseResolver> plan = resolve => group = LightTexturePlanner.Plan(r.Map, new[] { r.A }, new Sector[0], new Sidedef[0], r.Source, resolve, r.Rules).Single();
+			LightBakeBaseResolver texturespace = Shaded(r, ("FLOOR", 64, 64, LightBakeShaderSpace.Texture));
+
+			r.Source.Square(r.A, false, 0, 0, 64, 64);
+			plan(texturespace);
+			Assert.Null(group.Refusal);
+			LightBakePart part = Assert.Single(group.Parts);
+			Assert.Equal((64, 64, "shaders/FLOOR.fp"), (part.Width, part.Height, part.Base.Shader));
+
+			r.Source.Square(r.A, false, 0, 0, 70, 64);
+			plan(texturespace);
+			Assert.Equal(LightTexturePlanner.TextureSpaceShader, group.Refusal);
+			r.Rules.BakeStretchedShaders = true;
+			plan(texturespace);
+			Assert.Null(group.Refusal);
+			Assert.Equal((128, 64), (group.Parts[0].Width, group.Parts[0].Height));
+			Assert.True(LightTexturePlanner.Stretches(group.Parts[0].Base, 128, 64));
+			r.Rules.BakeStretchedShaders = false;
+
+			// A texel-space shader keeps its look at any size
+			r.Source.Square(r.A, false, 0, 0, 256, 256);
+			plan(Shaded(r, ("FLOOR", 64, 64, LightBakeShaderSpace.Texel)));
+			Assert.Null(group.Refusal);
+			Assert.Equal((256, 256, LightBakeShaderSpace.Texel), (group.Parts[0].Width, group.Parts[0].Height, group.Parts[0].Base.ShaderSpace));
+		}
+
+		[Fact]
+		public void ATextureSpaceShaderPartAtAnotherSizeRefusesTheWholeSidedef()
+		{
+			var r = new Rooms();
+			Sidedef side = r.Shared.Front;
+			r.Source.Wall(side, LightmapWallPart.Upper);
+			Rooms.Texture(side, "-", "TSWIDE", "LOWER");
+			LightBakeBaseResolver resolve = Shaded(r, ("TSWIDE", 128, 64, LightBakeShaderSpace.Texture), ("TS", 64, 64, LightBakeShaderSpace.Texture));
+			Func<LightBakeGroup> group = () => LightTexturePlanner.Plan(r.Map, new Sector[0], new Sector[0], new[] { side }, r.Source, resolve, r.Rules).Single();
+			LightBakeGroup whole = group();
+			Assert.Null(whole.Refusal);
+			Assert.Equal((128, 64), (whole.Parts[0].Width, whole.Parts[0].Height));
+
+			Rooms.Texture(side, "-", "TSWIDE", "TS");
+			LightBakeGroup refused = group();
+			Assert.Equal(LightTexturePlanner.TextureSpaceShader, refused.Refusal);
+			Assert.Empty(refused.Parts);
+		}
+
+		[Fact]
+		public void ShaderRefusalsRestoreAShaderlessBakeAndOtherRefusalsKeepIt()
+		{
+			var info = (CodeImp.DoomBuilder.Config.ConfigurationInfo)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(CodeImp.DoomBuilder.Config.ConfigurationInfo));
+			GC.SuppressFinalize(info);
+			info.LinedefColorPresets = new CodeImp.DoomBuilder.GZBuilder.Data.LinedefColorPreset[0];
+			typeof(MapManager).GetField("configinfo", Instance)!.SetValue(General.Map, info);
+			var r = new Rooms();
+			r.Source.Square(r.A, false, 0, 0, 128, 128);
+			r.Source.Light = (layer, uv) => new Vector3f(0.3f * (float)uv.x, 0.3f * (float)uv.x, 0.3f * (float)uv.x);
+			GeneratedPack pack = GeneratedPack.Open(Path.Combine(Path.GetTempPath(), "udb-shaderbake-" + Guid.NewGuid().ToString("N") + ".wad"));
+			GeneratedManifest manifest = new GeneratedManifest();
+			GeneratedUser user = new GeneratedUser("/maps/m.wad", "MAP01");
+			var options = new LightTextureBakeOptions { Ceilings = false, Walls = false };
+			Func<LightBakeBaseResolver, LightBakeWrite> bake = resolve =>
+			{
+				LightBakeScope scope = LightTextureBakeSession.Scope(options, new HashSet<int>(), new HashSet<int>());
+				LightTextureBakePlan plan = LightTextureBakeSession.Plan(r.Map, r.Source, manifest, user, scope, resolve, r.Rules);
+				LightTextureBakeSession.Bake(plan, Linear, CancellationToken.None, null);
+				LightBakeWrite w = LightBakeWriter.Prepare(pack, manifest, r.Map, plan.Planned, plan.Baked, user, "bake", "linear", r.Rules, n => false, "");
+				LightBakeWriter.Apply(w, r.Map, manifest, user, "F_SKY1", scope);
+				return w;
+			};
+
+			// A bake from before shaders were carried, then the base's texture-space shader refuses the 2x floor: the base comes back
+			bake(r.Resolve);
+			string name = r.A.FloorTexture;
+			Assert.StartsWith("LB", name);
+			LightBakeWrite refused = bake(Shaded(r, ("FLOOR", 64, 64, LightBakeShaderSpace.Texture)));
+			Assert.Equal(1, refused.Refused[LightTexturePlanner.TextureSpaceShader]);
+			Assert.Equal(1, refused.ShaderRestored);
+			Assert.Equal("FLOOR", r.A.FloorTexture);
+			Assert.Contains("Restored to keep their shader: 1", LightTextureBakeSession.Summary(refused, 0));
+
+			// Another refusal keeps the old bake
+			bake(r.Resolve);
+			Assert.Equal(name, r.A.FloorTexture);
+			LightBakeBaseResolver odd = (string n, bool flat, out string refusal) => { refusal = "not opaque"; return null!; };
+			LightBakeWrite kept = bake(odd);
+			Assert.Equal(0, kept.ShaderRestored);
+			Assert.Equal(name, r.A.FloorTexture);
+
+			// The same light under a texel-space shader reuses the entry and gives it the shader
+			LightBakeWrite shaded = bake(Shaded(r, ("FLOOR", 64, 64, LightBakeShaderSpace.Texel)));
+			Assert.Equal(name, r.A.FloorTexture);
+			Assert.Empty(shaded.NewTextures);
+			Assert.Equal(new[] { name }, shaded.ShaderTextures);
+			Assert.Empty(shaded.StretchedTextures);
+			GeneratedLight light = manifest.Find(name).Light;
+			Assert.Equal(("shaders/FLOOR.fp", LightBakeShaderSpace.Texel, 2f), (light.Shader, light.ShaderSpace, light.ShaderSpeed));
+			string summary = LightTextureBakeSession.Summary(shaded, 0);
+			Assert.Contains("Kept the hardware shader on 1 texture(s).", summary);
+			Assert.Contains("load the mod with the pack", summary);
+
+			// A shader refusal on a bake that already carries a shader keeps it
+			r.Rules.BakeStretchedShaders = true;
+			LightBakeWrite stretched = bake(Shaded(r, ("FLOOR", 64, 64, LightBakeShaderSpace.Texture)));
+			Assert.Equal(new[] { name }, stretched.StretchedTextures);
+			Assert.Contains("(1 stretched)", LightTextureBakeSession.Summary(stretched, 0));
+			r.Rules.BakeStretchedShaders = false;
+			LightBakeWrite keepshader = bake(Shaded(r, ("FLOOR", 64, 64, LightBakeShaderSpace.Texture)));
+			Assert.Equal(0, keepshader.ShaderRestored);
+			Assert.Equal(name, r.A.FloorTexture);
 		}
 
 		private static Linedef EastOfB(Rooms r) { return r.Map.Linedefs.Single(l => l.Start.Position.x == 256 && l.End.Position.x == 256); }

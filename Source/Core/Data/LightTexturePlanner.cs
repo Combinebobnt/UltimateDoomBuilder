@@ -25,9 +25,17 @@ namespace CodeImp.DoomBuilder.Data
 		// SHA-256 of the pixels the composite tiles; empty in planner tests
 		internal readonly string Hash;
 		internal readonly bool WorldPanning;
-		internal LightBakeBase(string name, int width, int height, string hash = "", bool worldpanning = false)
+		// The GLDEFS HardwareShader the LB texture carries; null with space None when there is none
+		internal readonly string Shader;
+		internal readonly LightBakeShaderSpace ShaderSpace;
+		internal readonly float ShaderSpeed;
+		internal LightBakeBase(string name, int width, int height, string hash = "", bool worldpanning = false,
+			string shader = null, LightBakeShaderSpace shaderspace = LightBakeShaderSpace.None, float shaderspeed = 1)
 		{
 			Name = name; Width = width; Height = height; Hash = hash ?? string.Empty; WorldPanning = worldpanning;
+			Shader = string.IsNullOrEmpty(shader) ? null : shader;
+			ShaderSpace = Shader == null ? LightBakeShaderSpace.None : shaderspace;
+			ShaderSpeed = Shader == null ? 1 : shaderspeed;
 		}
 	}
 
@@ -81,7 +89,7 @@ namespace CodeImp.DoomBuilder.Data
 		internal bool SmoothLighting, MapFog, OutsideFog;
 		internal int HorizWallShade = -16, VertWallShade = 16;
 		internal LightCurve Source = LightCurves.UZDoomGl;
-		internal bool BakeLightSpecials, BakeGlowingPlanes;
+		internal bool BakeLightSpecials, BakeGlowingPlanes, BakeStretchedShaders;
 		internal Func<int, int, bool> SectorTagArgument = (action, arg) => false;
 		// GLDEFS gives the sector's floor or ceiling flat a glow
 		internal Func<Sector, bool, bool> GldefsGlow = (s, ceiling) => false;
@@ -120,7 +128,7 @@ namespace CodeImp.DoomBuilder.Data
 			HeightTransfer = "height transfer", Moved = "changed by a special", MaskedMiddle = "masked middle",
 			ScaledPart = "scaled wall part", WallLightTransfer = "wall light transfer target", NoSize = "no destination size",
 			TooLarge = "over 4096 texels", OverBudget = "over the memory budget", Scrolled = "scrolled", Polyobject = "polyobject",
-			TooManyTiles = "over 4096 base tiles", NoRecord = "baked before, record missing";
+			TooManyTiles = "over 4096 base tiles", NoRecord = "baked before, record missing", TextureSpaceShader = "texture-space shader";
 		internal const int MaxTiles = 4096;
 
 		private static readonly HashSet<int> lightspecials = new HashSet<int> { 1, 2, 3, 4, 65, 66, 67, 68, 72, 76, 77, 81, 197, 198, 199 };
@@ -467,12 +475,19 @@ namespace CodeImp.DoomBuilder.Data
 				group.Refusal = shapefits || (!flat && extent > LightTextureBaker.MaxSize) ? TooLarge : NoSize;
 				return false;
 			}
+			// The shader's pattern scales with the texture, so it is kept only at the base's own size
+			if(Stretches(basetex, width, height) && !rules.BakeStretchedShaders) { group.Refusal = TextureSpaceShader; return false; }
 			// Each tile is one Patch line in TEXTURES: an 8x8 base over 4096 squared would write 262,144
 			if((long)(width / basetex.Width) * (height / basetex.Height) > MaxTiles) { group.Refusal = TooManyTiles; return false; }
 			LightBakePart part = new LightBakePart(surface, basetex, width, height, level, rules.Source.At(level), triangles);
 			if(group.RasterBytes + part.RasterBytes > GroupBudget) { group.Refusal = OverBudget; return false; }
 			group.Parts.Add(part);
 			return true;
+		}
+
+		internal static bool Stretches(LightBakeBase basetex, int width, int height)
+		{
+			return basetex.ShaderSpace == LightBakeShaderSpace.Texture && (width != basetex.Width || height != basetex.Height);
 		}
 
 		private sealed class WallSpan

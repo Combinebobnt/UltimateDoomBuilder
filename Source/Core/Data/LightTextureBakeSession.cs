@@ -18,7 +18,7 @@ namespace CodeImp.DoomBuilder.Data
 		internal bool Floors = true, Ceilings = true, Walls = true;
 		internal bool SelectionOnly;
 		internal LightBakeRenderer Renderer = LightBakeRenderer.ZandronumGl;
-		internal bool BakeLightSpecials, BakeGlowingPlanes;
+		internal bool BakeLightSpecials, BakeGlowingPlanes, BakeStretchedShaders;
 
 		internal LightCurve Curve { get { return Renderer == LightBakeRenderer.ZandronumSoftware ? LightCurves.ZandronumSoftware : LightCurves.ZandronumGl; } }
 		internal string CurveName { get { return Renderer == LightBakeRenderer.ZandronumSoftware ? "zandronum-software" : "zandronum-gl"; } }
@@ -137,6 +137,13 @@ namespace CodeImp.DoomBuilder.Data
 			{
 				sb.AppendLine("Refused, left as they are:");
 				foreach(var r in write.Refused) sb.AppendLine("  " + r.Key + ": " + r.Value);
+			}
+			if(write.ShaderRestored > 0) sb.AppendLine("Restored to keep their shader: " + write.ShaderRestored + " plane(s) and sidedef(s).");
+			if(write.ShaderTextures.Count > 0)
+			{
+				sb.AppendLine("Kept the hardware shader on " + write.ShaderTextures.Count + " texture(s)"
+					+ (write.StretchedTextures.Count > 0 ? " (" + write.StretchedTextures.Count + " stretched)" : "") + ".");
+				sb.AppendLine("The pack's GLDEFS names the mod's shader files: load the mod with the pack, or Zandronum stops at startup.");
 			}
 			if(sources > 0) sb.AppendLine("Light bake sources that spawn in game, skill flags cleared: " + sources + ".");
 			return sb.ToString().TrimEnd();
