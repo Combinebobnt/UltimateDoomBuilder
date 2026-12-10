@@ -403,6 +403,30 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				vertexpicking,
 				adjacentvertices);
 
+			ToolStripMenuItem sculpton = ActionItem("Sculpt Terrain", "visualsculptterrain");
+			ToolStripMenuItem sculptraise = ActionItem("Raise", "visualsculptraise");
+			ToolStripMenuItem sculptlower = ActionItem("Lower", "visualsculptlower");
+			ToolStripMenuItem sculptsmooth = ActionItem("Smooth", "visualsculptsmooth");
+			ToolStripMenuItem sculptflatten = ActionItem("Flatten", "visualsculptflatten");
+			ToolStripMenuItem sculpt = Submenu("Sculpt &Terrain",
+				sculpton,
+				new ToolStripSeparator(),
+				sculptraise, sculptlower, sculptsmooth, sculptflatten,
+				new ToolStripSeparator(),
+				ActionItem("Larger Brush", "visualsculptbrushlarger"),
+				ActionItem("Smaller Brush", "visualsculptbrushsmaller"),
+				ActionItem("Brush Settings...", "visualsculptsettings"));
+			sculpt.DropDownOpening += delegate
+			{
+				BaseVisualMode mode = General.Editing.Mode as BaseVisualMode;
+				SculptMode current = BuilderPlug.Me.SculptSettings.Mode;
+				sculpton.Checked = (mode != null) && mode.SculptToolActive;
+				sculptraise.Checked = current == SculptMode.Raise;
+				sculptlower.Checked = current == SculptMode.Lower;
+				sculptsmooth.Checked = current == SculptMode.Smooth;
+				sculptflatten.Checked = current == SculptMode.Flatten;
+			};
+
 			ToolStripMenuItem things = Submenu("Th&ings",
 				ActionItem("Move Left", "builder_movethingleft"),
 				ActionItem("Move Right", "builder_movethingright"),
@@ -433,7 +457,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			ToolStripMenuItem alphahighlight = ActionItem("Alpha-based Texture Highlighting", "alphabasedtexturehighlighting");
 
 			ToolStripMenuItem menu = Submenu("V&isual", freecursor, new ToolStripSeparator(),
-				offsets, scale, align, textures, heights, properties, slopes, things, linedefs, groups,
+				offsets, scale, align, textures, heights, properties, slopes, sculpt, things, linedefs, groups,
 				new ToolStripSeparator(),
 				ActionItem("Select Opposite Side", "selectoppositeside"),
 				ActionItem("Cycle Thing Display", "showvisualthings"),

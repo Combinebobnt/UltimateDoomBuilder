@@ -45,6 +45,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 	{
 		public static readonly string VISUALSLOPING = "visualsloping";
 		public static readonly string CHANGEMAPELEMENTINDEX = "changemapelementindex";
+		public static readonly string TERRAINSCULPT = "terrainsculpt";
 	}
 
 	public class BuilderPlug : Plug
@@ -158,6 +159,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private bool alphabasedtexturehighlighting; //mxd
 		private bool showlightradii; //mxd
 		private bool showsoundradii; //mxd
+		private SculptSettings sculptsettings = new SculptSettings();
 		private int scaletexturesonslopes; // 0 = base scale of 1, 1 = use current scale as base, 2 = don't scale
 		private int eventlinelabelvisibility; // 0 = never show, 1 = forward only, 2 = reverse only, 3 = forward + reverse
 		private int eventlinelabelstyle; // 0 = Action only, 1 = Action + short arguments, 2 = action + full arguments
@@ -221,6 +223,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public bool AlphaBasedTextureHighlighting { get { return alphabasedtexturehighlighting; } internal set { alphabasedtexturehighlighting = value; } } //mxd
 		public bool ShowLightRadii { get { return showlightradii; } internal set { showlightradii = value; } } //mxd
 		public bool ShowSoundRadii { get { return showsoundradii; } internal set { showsoundradii = value; } } //mxd
+		public SculptSettings SculptSettings { get { return sculptsettings; } internal set { sculptsettings = value; } }
 		public int ScaleTexturesOnSlopes { get { return scaletexturesonslopes; } internal set { scaletexturesonslopes = value; } }
 		public int EventLineLabelVisibility { get { return eventlinelabelvisibility; } internal set { eventlinelabelvisibility = value; } }
 		public int EventLineLabelStyle { get { return eventlinelabelstyle; } internal set { eventlinelabelstyle = value; } }
@@ -290,6 +293,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			// Register toasts
 			General.ToastManager.RegisterToast(ToastMessages.VISUALSLOPING, "Visual sloping", "Toasts related to visual sloping");
 			General.ToastManager.RegisterToast(ToastMessages.CHANGEMAPELEMENTINDEX, "Change map element index", "Toasts related to changing the index of map elements");
+			General.ToastManager.RegisterToast(ToastMessages.TERRAINSCULPT, "Terrain sculpting", "Toasts related to terrain sculpting in Visual mode");
 		}
 
 		// Disposer
@@ -376,6 +380,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			alphabasedtexturehighlighting = General.Settings.ReadPluginSetting("alphabasedtexturehighlighting", true);
 			showlightradii = General.Settings.ReadPluginSetting("showlightradii", true);
 			showsoundradii = General.Settings.ReadPluginSetting("showsoundradii", true);
+			sculptsettings = new SculptSettings();
+			sculptsettings.Mode = (SculptMode)Math.Max(0, Math.Min(3, General.Settings.ReadPluginSetting("sculptmode", 0)));
+			sculptsettings.Radius = SculptSettings.ClampRadius(General.Settings.ReadPluginSetting("sculptradius", (int)SculptSettings.DEFAULT_RADIUS));
+			sculptsettings.Speed = SculptSettings.ClampSpeed(General.Settings.ReadPluginSetting("sculptspeed", (int)SculptSettings.DEFAULT_SPEED));
+			sculptsettings.Falloff = (SculptFalloff)Math.Max(0, Math.Min(2, General.Settings.ReadPluginSetting("sculptfalloff", 0)));
+			sculptsettings.KeepEdges = General.Settings.ReadPluginSetting("sculptkeepedges", true);
 		}
 
 		//mxd. Save settings, which can be changed via UI
@@ -389,6 +399,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Settings.WritePluginSetting("alphabasedtexturehighlighting", alphabasedtexturehighlighting);
 			General.Settings.WritePluginSetting("showlightradii", showlightradii);
 			General.Settings.WritePluginSetting("showsoundradii", showsoundradii);
+			General.Settings.WritePluginSetting("sculptmode", (int)sculptsettings.Mode);
+			General.Settings.WritePluginSetting("sculptradius", (int)Math.Round(sculptsettings.Radius));
+			General.Settings.WritePluginSetting("sculptspeed", (int)Math.Round(sculptsettings.Speed));
+			General.Settings.WritePluginSetting("sculptfalloff", (int)sculptsettings.Falloff);
+			General.Settings.WritePluginSetting("sculptkeepedges", sculptsettings.KeepEdges);
 		}
 
 		//mxd. These should be reset when changing maps

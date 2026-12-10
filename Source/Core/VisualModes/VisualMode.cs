@@ -754,6 +754,12 @@ namespace CodeImp.DoomBuilder.VisualModes
 			if(occlusiontopology != null) occlusiontopology.Invalidate();
 		}
 
+		// Lowers the cached lowest surface in place, for edits that move heights every tick without a full recompute
+		protected void LowerLowestSurface(double z)
+		{
+			if(lowestsurfacevalid && z < lowestsurface) lowestsurface = z;
+		}
+
 		// A height no sector geometry is drawn below, so geometry culling can leave out the view under it.
 		// Things are culled to the whole view, since they can draw well below their origin.
 		private double GetLowestGeometryHeight()

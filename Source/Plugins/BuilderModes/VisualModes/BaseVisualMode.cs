@@ -104,6 +104,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		protected Type paintselecttype = null;
 		protected IVisualPickable highlighted; // biwa
 
+		// A tool owning the select and edit buttons while on, and which held press it owns
+		private IVisualToolSession activetool;
+		private bool toolownsselect;
+		private bool toolownsedit;
+		private readonly List<Line3D> overlaylines = new List<Line3D>();
+
 		//mxd. Moved here from Tools
 		private struct SidedefAlignJob
 		{
@@ -174,6 +180,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public bool PaintSelectPressed { get { return paintselectpressed; } } // biwa
 		public Type PaintSelectType { get { return paintselecttype; } set { paintselecttype = value; } } // biwa
 		public IVisualPickable Highlighted { get { return highlighted; } } // biwa
+		internal VisualPickResult PickResult { get { return target; } }
+		internal bool SculptToolActive { get { return activetool is VisualSculptSession; } }
+		internal IVisualToolSession ActiveTool { get { return activetool; } }
 		public Group3D SelectedGroup3D { get; internal set; }
 		public Group3D LastSelectedGroup3D { get; internal set; }
 
@@ -665,7 +674,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		}
 
 		// This updates the VisualSectors and VisualThings that have their Changed property set
-		private void UpdateChangedObjects()
+		private void UpdateChangedObjects() { UpdateChangedObjects(true); }
+
+		private void UpdateChangedObjects(bool eventlines)
 		{
 			foreach(KeyValuePair<Sector, VisualSector> vs in allsectors)
 			{
@@ -701,8 +712,36 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 
 			//mxd. Update event lines (still better than updating them on every frame redraw)
-			renderer.SetEventLines(LinksCollector.GetHelperShapes(General.Map.ThingsFilter.VisibleThings, blockmap));
+			if(eventlines) renderer.SetEventLines(LinksCollector.GetHelperShapes(General.Map.ThingsFilter.VisibleThings, blockmap));
 		}
+
+		#region ================== Tool session hooks
+
+		internal void PreActionForTool() { PreActionNoChange(); }
+
+		// Rebuilds what a tool marked changed; event lines only when asked (once per stroke, not per tick)
+		internal void UpdateChangedObjectsForTool(bool eventlines) { UpdateChangedObjects(eventlines); }
+
+		internal void LowerLowestSurfaceForTool(double z) { LowerLowestSurface(z); }
+		internal void InvalidateLowestSurfaceForTool() { InvalidateLowestSurface(); }
+		internal void AddThingToBlockmapForTool(Thing t) { blockmap.AddThing(t); }
+		internal Sector SectorAtForTool(Vector2D p) { return General.Map.Map.GetSectorByCoordinates(p, blockmap); }
+
+		// Turns a tool on, ending the one before; null turns tools off
+		private void SetActiveTool(IVisualToolSession tool, string reason)
+		{
+			if(activetool != null && activetool != tool) activetool.End(tool == null ? reason : null);
+			activetool = tool;
+			overlaylines.Clear();
+			renderer.SetOverlayLines(null);
+		}
+
+		private void EndActiveTool(string reason)
+		{
+			if(activetool != null) SetActiveTool(null, reason);
+		}
+
+		#endregion
 
 		//mxd
 		protected override void MoveSelectedThings(Vector2D direction, bool absoluteposition) 
@@ -1675,6 +1714,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		// When returning to another mode
 		public override void OnDisengage()
 		{
+			EndActiveTool(null);
 			base.OnDisengage();
 			General.Map.LightmapPreviewChanged -= OnLightmapPreviewChanged;
 
@@ -1810,9 +1850,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 
 			// biwa. Use a lower pick interval for paint selection, to make it more reliable
-			if (paintselectpressed)
+			// A tool's brush follows the aim at the same rate
+			if (paintselectpressed || activetool != null)
 				pickinterval = PICK_INTERVAL_PAINT_SELECT;
-			
+
 			// Time to pick a new target?
 			if(Clock.CurrentTime > (lastpicktime + pickinterval))
 			{
@@ -1821,7 +1862,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				FrameTiming.Lap(FrameBucket.Pick);
 				lastpicktime = Clock.CurrentTime;
 			}
-			
+
+			if(activetool != null) activetool.Process(deltatime);
+
 			// The mouse is always in motion
 			if(!cursorunlocked)
 			{
@@ -1885,6 +1928,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				}
 
 				renderer.SetVisualSlopeHandles(usedslopehandles);
+
+				overlaylines.Clear();
+				if(activetool != null) activetool.AddOverlay(overlaylines);
+				renderer.SetOverlayLines(overlaylines);
 
 				// Done rendering geometry
 				renderer.FinishGeometry();
@@ -2060,6 +2107,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public override void OnMouseMove(MouseEventArgs e)
 		{
 			base.OnMouseMove(e);
+
+			// A tool stroke owns the held button, so the target never starts a texture drag under it
+			if(toolownsselect || toolownsedit) return;
+
 			IVisualEventReceiver o = GetTargetEventReceiver(true);
 			o.OnMouseMove(e);
 
@@ -2102,6 +2153,31 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				highlighted = (VisualThing)o;
 		}
 		
+		// Undo and redo end a held tool stroke first; the tool stays on
+		public override bool OnUndoBegin()
+		{
+			if(activetool != null) activetool.EndStroke();
+			return base.OnUndoBegin();
+		}
+
+		public override bool OnRedoBegin()
+		{
+			if(activetool != null) activetool.EndStroke();
+			return base.OnRedoBegin();
+		}
+
+		public override bool OnScriptRunBegin()
+		{
+			EndActiveTool("Terrain sculpting turned off for the script run.");
+			return base.OnScriptRunBegin();
+		}
+
+		public override void OnReloadResources()
+		{
+			EndActiveTool("Terrain sculpting turned off: resources reloaded.");
+			base.OnReloadResources();
+		}
+
 		// Undo performed
 		public override void OnUndoEnd()
 		{
@@ -2858,6 +2934,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		[BeginAction("visualselect", BaseAction = true)]
 		public void BeginSelect()
 		{
+			if(activetool != null)
+			{
+				toolownsselect = true;
+				activetool.PrimaryBegin();
+				return;
+			}
+
 			PreActionNoChange();
 			PickTargetUnlocked();
 			GetTargetEventReceiver(true).OnSelectBegin();
@@ -2867,6 +2950,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		[EndAction("visualselect", BaseAction = true)]
 		public void EndSelect()
 		{
+			// Routed by who owned the press, so a tool turned off mid-press never lets the release select
+			if(toolownsselect)
+			{
+				toolownsselect = false;
+				if(activetool != null) activetool.PrimaryEnd();
+				return;
+			}
+
 			IVisualEventReceiver target = GetTargetEventReceiver(true);
 			target.OnSelectEnd();
 
@@ -2895,6 +2986,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		[BeginAction("visualedit", BaseAction = true)]
 		public void BeginEdit()
 		{
+			if(activetool != null)
+			{
+				toolownsedit = true;
+				activetool.SecondaryBegin();
+				return;
+			}
+
 			PreAction(UndoGroup.None);
 			GetTargetEventReceiver(false).OnEditBegin();
 			PostAction();
@@ -2903,6 +3001,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		[EndAction("visualedit", BaseAction = true)]
 		public void EndEdit()
 		{
+			if(toolownsedit)
+			{
+				toolownsedit = false;
+				if(activetool != null) activetool.SecondaryEnd();
+				return;
+			}
+
 			PreActionNoChange();
 			GetTargetEventReceiver(false).OnEditEnd();
 			PostAction();
@@ -3759,7 +3864,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		// Escape takes a freed cursor back into mouse look
 		public override void OnCancel()
 		{
-			if(General.Interface.VisualCursorFree) General.Actions.InvokeAction("builder_unlockcursor");
+			// A tool goes off first; the next Escape takes the cursor back
+			if(activetool != null) EndActiveTool("Terrain sculpting is off.");
+			else if(General.Interface.VisualCursorFree) General.Actions.InvokeAction("builder_unlockcursor");
 			else base.OnCancel();
 		}
 
@@ -4068,6 +4175,81 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				message += $" Press '{key}' to toggle.";
 
 			General.ToastManager.ShowToast("togglegravity", ToastType.INFO, "Changed gravity", message, new StatusInfo(StatusType.Action, shortmessage));
+		}
+
+		[BeginAction("visualsculptterrain")]
+		public void ToggleSculptTerrain()
+		{
+			if(SculptToolActive) EndActiveTool("Terrain sculpting is off.");
+			else StartSculptTool();
+		}
+
+		[BeginAction("visualsculptraise")]
+		public void SculptRaise() { SetSculptMode(SculptMode.Raise); }
+
+		[BeginAction("visualsculptlower")]
+		public void SculptLower() { SetSculptMode(SculptMode.Lower); }
+
+		[BeginAction("visualsculptsmooth")]
+		public void SculptSmooth() { SetSculptMode(SculptMode.Smooth); }
+
+		[BeginAction("visualsculptflatten")]
+		public void SculptFlatten() { SetSculptMode(SculptMode.Flatten); }
+
+		[BeginAction("visualsculptbrushlarger")]
+		public void SculptBrushLarger() { ScaleSculptBrush(1.25); }
+
+		[BeginAction("visualsculptbrushsmaller")]
+		public void SculptBrushSmaller() { ScaleSculptBrush(1.0 / 1.25); }
+
+		[BeginAction("visualsculptsettings")]
+		public void SculptSettingsDialog()
+		{
+			using(SculptSettingsForm form = new SculptSettingsForm(BuilderPlug.Me.SculptSettings))
+			{
+				if(form.ShowDialog((Form)General.Interface) != DialogResult.OK) return;
+				BuilderPlug.Me.SculptSettings = form.Result;
+			}
+			if(!SculptToolActive) StartSculptTool();
+			else ShowSculptStatus();
+		}
+
+		// Turns the sculpt tool on; false when the map has no vertex heights to write
+		private bool StartSculptTool()
+		{
+			VertexHeightSource source = VertexHeightSource.For(General.Map);
+			if(source == null)
+			{
+				General.ToastManager.ShowToast(ToastMessages.TERRAINSCULPT, ToastType.WARNING, "Terrain sculpting", VertexHeightSource.UNAVAILABLE + ".");
+				return false;
+			}
+			SetActiveTool(new VisualSculptSession(this, source), null);
+			ShowSculptStatus();
+			return true;
+		}
+
+		private void SetSculptMode(SculptMode mode)
+		{
+			BuilderPlug.Me.SculptSettings.Mode = mode;
+			if(!SculptToolActive) StartSculptTool();
+			else ShowSculptStatus();
+		}
+
+		private void ScaleSculptBrush(double factor)
+		{
+			SculptSettings s = BuilderPlug.Me.SculptSettings;
+			s.Radius = SculptSettings.ClampRadius(Math.Round(s.Radius * factor));
+			if(SculptToolActive) ShowSculptStatus();
+			else General.Interface.DisplayStatus(StatusType.Action, "Sculpt brush radius " + s.Radius + ".");
+		}
+
+		private void ShowSculptStatus()
+		{
+			SculptSettings s = BuilderPlug.Me.SculptSettings;
+			SculptMode inverse = TerrainSculpt.Inverse(s.Mode);
+			string buttons = inverse == s.Mode ? "hold LMB to " + s.Mode.ToString().ToLowerInvariant()
+				: "hold LMB to " + s.Mode.ToString().ToLowerInvariant() + ", RMB to " + inverse.ToString().ToLowerInvariant();
+			General.Interface.DisplayStatus(StatusType.Action, "Sculpt terrain: " + s.Mode + ", radius " + s.Radius + "; " + buttons + ". Escape turns it off.");
 		}
 
 		[BeginAction("resettexture")]

@@ -17,7 +17,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		
 		// Floor or ceiling?
 		private bool slopefloor;
-		
+
+		public bool IsFloor { get { return slopefloor; } }
+
 		// Constructor
 		public EffectThingVertexSlope(SectorData data, List<Thing> sourcethings, bool floor) : base(data)
 		{
@@ -32,6 +34,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 		}
 		
+		// A thing placed on a corner after the effect was made (terrain sculpting)
+		public void AddThing(Thing t)
+		{
+			if(!things.Contains(t)) things.Add(t);
+		}
+
 		// This makes sure we are updated with the source linedef information
 		public override void Update()
 		{

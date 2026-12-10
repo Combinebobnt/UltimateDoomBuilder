@@ -61,6 +61,7 @@ namespace CodeImp.DoomBuilder.Rendering
 		void SetVisualVertices(List<VisualVertex> verts);
 		void SetVisualSlopeHandles(ICollection<VisualSlope> handles);
 		void SetEventLines(List<Line3D> lines);
+		void SetOverlayLines(List<Line3D> lines);
 		void RenderCrosshair();
 		void SetFogMode(bool usefog);
 		void SetCrosshairBusy(bool busy);

@@ -148,6 +148,9 @@ namespace CodeImp.DoomBuilder.Rendering
 		//mxd. Event lines
 		private List<Line3D> eventlines;
 
+		// Tool overlay lines, drawn last without depth test
+		private List<Line3D> overlaylines;
+
         // FPS-related
         private int fps = 0;
         private readonly System.Diagnostics.Stopwatch fpsWatch;
@@ -182,7 +185,8 @@ namespace CodeImp.DoomBuilder.Rendering
 			showselection = true;
 			showhighlight = true;
 			eventlines = new List<Line3D>(); //mxd
-			
+			overlaylines = new List<Line3D>();
+
 			// Dummy frustum, until CreateProjection sets the real angles
 			frustumfov = frustumfovy = (float)Angle2D.DegToRad(General.Settings.VisualFOV);
 			frustumnear = PROJ_NEAR_PLANE;
@@ -640,6 +644,14 @@ namespace CodeImp.DoomBuilder.Rendering
 			//mxd. Event lines
 			if (General.Settings.GZShowEventLines != EventLinesRenderMode.NONE) RenderArrows(eventlines); //Updating this so Event Lines render in 3D mode for either Highlight or Selection modes
 
+			// Tool overlay, over everything
+			if(overlaylines.Count > 0)
+			{
+				graphics.SetZEnable(false);
+				RenderArrows(overlaylines, Blend.InverseSourceAlpha);
+				graphics.SetZEnable(true);
+			}
+
 			// Remove references
 			graphics.SetTexture(null);
 			FrameTiming.NoteLights(lightthings.Count, litsurfaces, lightuploads);
@@ -857,7 +869,9 @@ namespace CodeImp.DoomBuilder.Rendering
 		}
 
 		//mxd
-		private void RenderArrows(ICollection<Line3D> lines) 
+		private void RenderArrows(ICollection<Line3D> lines) { RenderArrows(lines, Blend.SourceAlpha); }
+
+		private void RenderArrows(ICollection<Line3D> lines, Blend destblend)
 		{
 			// Calculate required points count
 			if(lines.Count == 0) return;
@@ -919,7 +933,7 @@ namespace CodeImp.DoomBuilder.Rendering
 			graphics.SetAlphaTestEnable(false);
 			graphics.SetZWriteEnable(false);
 			graphics.SetSourceBlend(Blend.SourceAlpha);
-			graphics.SetDestinationBlend(Blend.SourceAlpha);
+			graphics.SetDestinationBlend(destblend);
 
             graphics.SetShader(ShaderName.world3d_vertex_color);
 
@@ -2250,6 +2264,8 @@ namespace CodeImp.DoomBuilder.Rendering
 
 		//mxd
 		public void SetEventLines(List<Line3D> lines) { eventlines = lines; }
+
+		public void SetOverlayLines(List<Line3D> lines) { overlaylines = lines ?? new List<Line3D>(); }
 
 		// Picks one surface's dynamic lights and uploads them when the set changed; true when it uploaded
 		private bool SelectSurfaceLights(Vector3D[] box)

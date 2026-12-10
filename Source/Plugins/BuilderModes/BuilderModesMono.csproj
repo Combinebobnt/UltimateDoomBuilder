@@ -454,6 +454,10 @@
     <Compile Include="General\LinedefSplit.cs" />
     <Compile Include="General\CameraFall.cs" />
     <Compile Include="General\TerrainSculpt.cs" />
+    <Compile Include="Interface\SculptSettingsForm.cs" />
+    <Compile Include="VisualModes\VertexHeightSource.cs" />
+    <Compile Include="VisualModes\VisualSculptSession.cs" />
+    <Compile Include="VisualModes\IVisualToolSession.cs" />
     <Compile Include="General\SelectionLabel.cs" />
     <Compile Include="General\UndoGroup.cs" />
     <Compile Include="Interface\BridgeModeForm.cs">

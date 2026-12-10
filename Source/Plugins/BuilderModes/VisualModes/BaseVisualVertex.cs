@@ -97,34 +97,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		}
 
 		//get the most appropriate height from sectors
-		private int GetSectorHeight() 
+		private int GetSectorHeight()
 		{
-			int height;
-
-			VertexData vd = mode.GetVertexData(vertex);
-			Sector[] sectors = new Sector[vd.UpdateAlso.Keys.Count];
-			vd.UpdateAlso.Keys.CopyTo(sectors, 0);
-
-			if(ceilingVertex) 
-			{
-				height = sectors[0].CeilHeight;
-				for(int i = 1; i < sectors.Length; i++) 
-				{
-					if(sectors[i].CeilHeight < height)
-						height = sectors[i].CeilHeight;
-				}
-			} 
-			else 
-			{
-				height = sectors[0].FloorHeight;
-				for(int i = 1; i < sectors.Length; i++) 
-				{
-					if(sectors[i].FloorHeight > height)
-						height = sectors[i].FloorHeight;
-				}
-			}
-
-			return height;
+			return VertexHeights.DefaultHeight(vertex, ceilingVertex);
 		}
 
 		//mxd

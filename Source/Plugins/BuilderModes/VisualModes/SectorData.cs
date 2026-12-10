@@ -195,6 +195,21 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			alleffects.Add(e);
 		}
 
+		// Adds a new vertex height thing to this sector's vertex slope for that plane, making the effect when there is none
+		public void AddThingToVertexSlope(Thing t, bool slopefloor)
+		{
+			foreach(SectorEffect e in alleffects)
+			{
+				EffectThingVertexSlope vs = e as EffectThingVertexSlope;
+				if(vs != null && vs.IsFloor == slopefloor)
+				{
+					vs.AddThing(t);
+					return;
+				}
+			}
+			AddEffectThingVertexSlope(new List<Thing> { t }, slopefloor);
+		}
+
 		//mxd. Add UDMF vertex offset effect
 		public void AddEffectVertexOffset() 
 		{
