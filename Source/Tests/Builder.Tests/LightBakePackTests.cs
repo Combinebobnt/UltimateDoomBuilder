@@ -443,6 +443,55 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void LightStalenessFollowsTheBaseAndTheOpenMapsSurfaces()
+		{
+			var (map, west, east, shared) = Rooms(false);
+			Sidedef upper = shared.Back!;
+			Set(west, "floortexname", "LB000001");
+			Set(upper, "texnamehigh", "LB000002");
+			LightBakeMapRules rules = new LightBakeMapRules();
+			LightBakeRecord floor = Record(Map01, LightBakeSurface.Floor, LightBakeGeometry.Plane(west, false));
+			floor.Mapping = LightBakeFields.PlaneMapping(west, false);
+			LightBakeRecord wall = Record(Map01, LightBakeSurface.Upper, LightBakeGeometry.Wall(upper, LightBakeSurface.Upper, rules.SkyFlat));
+			wall.Mapping = LightBakeFields.WallMapping(upper, LightBakeSurface.Upper, rules);
+			GeneratedEntry flat = Lit("LB000001", "LP000001", records: new[] { floor, Record(Map02, LightBakeSurface.Floor, "elsewhere") });
+			GeneratedEntry tex = Lit("LB000002", "LP000002", records: new[] { wall });
+			string reason = null!;
+			Func<GeneratedEntry, string?, string?, GeneratedEntryState> state = (entry, hash, refusal) =>
+			{
+				Dictionary<string, List<LightBakeShown>> shown = LightBakeGeometry.Shown(map, new[] { "LB000001", "LB000002" }, rules.SkyFlat, rules);
+				shown.TryGetValue(entry.Name, out List<LightBakeShown>? surfaces);
+				return GeneratedTexturesBookkeeping.LightStaleness(entry, hash!, refusal!, surfaces!, Map01, out reason);
+			};
+
+			// Another map's record isn't checked; the hash compares without case
+			Assert.Equal(GeneratedEntryState.Current, state(flat, HashA, null));
+			Assert.Null(reason);
+			Assert.Equal(GeneratedEntryState.Current, state(tex, HashA.ToUpperInvariant(), null));
+			Assert.Equal(GeneratedEntryState.Stale, state(flat, HashB, null));
+			Assert.Contains("FLOOR0_1 changed", reason);
+			Assert.Equal(GeneratedEntryState.SourceMissing, state(flat, null, LightBakeBases.Missing));
+			Assert.Equal(GeneratedEntryState.Stale, state(flat, null, LightBakeBases.Scaled));
+			Assert.Contains(LightBakeBases.Scaled, reason);
+
+			west.Fields.Add("xpanningfloor", new UniValue(CodeImp.DoomBuilder.Types.UniversalType.Float, 8.0));
+			Set(upper, "offsetx", 8);
+			Assert.Equal(GeneratedEntryState.Stale, state(flat, HashA, null));
+			Assert.Equal("1 surface(s) realigned", reason);
+			Assert.Equal(GeneratedEntryState.Stale, state(tex, HashA, null));
+			Assert.Equal("1 surface(s) realigned", reason);
+			west.Fields.Remove("xpanningfloor");
+			Set(upper, "offsetx", 0);
+			Assert.Equal(GeneratedEntryState.Current, state(tex, HashA, null));
+
+			// A reshaped room, and the name copied by hand onto a surface the bake never saw
+			Set(west, "floorheight", 8);
+			Set(east, "floortexname", "LB000001");
+			Assert.Equal(GeneratedEntryState.Stale, state(flat, HashA, null));
+			Assert.Equal("2 surface(s) moved or reshaped", reason);
+		}
+
+		[Fact]
 		public void GeometryHashesIgnoreIndexesAndFollowTheBoundingHeights()
 		{
 			var a = Rooms(false);

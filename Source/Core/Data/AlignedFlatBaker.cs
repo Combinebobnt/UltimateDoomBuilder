@@ -425,10 +425,29 @@ namespace CodeImp.DoomBuilder.Data
 			HashSet<string> history = General.Map.UndoRedo.NamesInHistory(names);
 			string palettehash = GeneratedManifest.PaletteHash(General.Map.Data.Palette);
 			string tableStale = ClassicStaleReason(pack, General.Map.Data.Containers);
+			List<string> lit = pack.Manifest.Entries.Where(e => e.Light != null).Select(e => e.Name).ToList();
+			Dictionary<string, List<LightBakeShown>> shown = lit.Count > 0
+				? LightBakeGeometry.Shown(General.Map.Map, lit, General.Map.Config.SkyFlatName, LightBakeMapRules.FromMap(General.Map)) : null;
+			LightBakeBaseResolver resolve = lit.Count > 0 ? LightBakeBases.FromData(General.Map.Data, General.Map.Config.MixTexturesFlats) : null;
+			Dictionary<string, string> patchowners = pack.Manifest.Entries.Where(e => e.Light != null)
+				.ToDictionary(e => e.Light.Patch, e => e.Name, StringComparer.OrdinalIgnoreCase);
 			foreach(GeneratedEntry entry in pack.Manifest.Entries.OrderBy(e => e.Name, StringComparer.Ordinal))
 			{
 				GeneratedEntryStatus status = new GeneratedEntryStatus { Entry = entry, UsedByOpenMap = used.Contains(entry.Name), InHistory = history.Contains(entry.Name) };
-				if(entry.IsClassicWall && tableStale != null)
+				if(entry.Light != null)
+				{
+					string refusal;
+					LightBakeBase found = resolve(entry.Light.Base, entry.Light.BaseKind == GeneratedEntryKind.Flat, out refusal);
+					List<LightBakeShown> surfaces;
+					shown.TryGetValue(entry.Name, out surfaces);
+					status.State = GeneratedTexturesBookkeeping.LightStaleness(entry, found?.Hash, refusal, surfaces, OpenMapUser, out status.Reason);
+				}
+				else if(entry.Kind == GeneratedEntryKind.LightPatch)
+				{
+					status.State = GeneratedEntryState.NotChecked;
+					status.Reason = patchowners.TryGetValue(entry.Name, out string owner) ? "light of " + owner : "not checked";
+				}
+				else if(entry.IsClassicWall && tableStale != null)
 				{
 					status.State = GeneratedEntryState.Stale;
 					status.Reason = tableStale;

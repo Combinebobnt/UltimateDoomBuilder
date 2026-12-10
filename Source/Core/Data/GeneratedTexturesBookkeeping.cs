@@ -214,6 +214,40 @@ namespace CodeImp.DoomBuilder.Data
 			return GeneratedEntryState.Current;
 		}
 
+		// A light-baked entry: basehash is its base's current pixel hash, or null with baserefusal when the base can't be
+		// one now. shown: the open map's surfaces showing it, with mappings. A surface is stale when no record of user
+		// has its geometry, or the record's mapping differs. Other maps' records can't be checked from the open map.
+		internal static GeneratedEntryState LightStaleness(GeneratedEntry entry, string basehash, string baserefusal,
+			ICollection<LightBakeShown> shown, GeneratedUser user, out string reason)
+		{
+			reason = null;
+			GeneratedLight light = entry.Light;
+			if(basehash == null)
+			{
+				bool missing = baserefusal == null || baserefusal == LightBakeBases.Missing;
+				reason = light.Base + (missing ? " isn't loaded" : " can't be a base now (" + baserefusal + ")");
+				return missing ? GeneratedEntryState.SourceMissing : GeneratedEntryState.Stale;
+			}
+			if(!string.Equals(basehash, light.BaseHash, StringComparison.OrdinalIgnoreCase))
+			{
+				reason = light.Base + " changed";
+				return GeneratedEntryState.Stale;
+			}
+			int moved = 0, realigned = 0;
+			foreach(LightBakeShown s in shown ?? new LightBakeShown[0])
+			{
+				LightBakeRecord record = light.Records.LastOrDefault(r => r.User.Equals(user) && r.Surface == s.Surface && r.Geometry == s.Geometry);
+				if(record == null) moved++;
+				else if(s.Mapping != null && record.Mapping != s.Mapping) realigned++;
+			}
+			List<string> parts = new List<string>();
+			if(moved > 0) parts.Add(moved + " surface(s) moved or reshaped");
+			if(realigned > 0) parts.Add(realigned + " surface(s) realigned");
+			if(parts.Count == 0) return GeneratedEntryState.Current;
+			reason = string.Join(", ", parts);
+			return GeneratedEntryState.Stale;
+		}
+
 		// The recipe as text for the list: "rotated 90, mirrored, offset 13,0"
 		internal static string DescribeRecipe(GeneratedRecipe recipe)
 		{

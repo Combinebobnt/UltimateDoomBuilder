@@ -130,6 +130,19 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void SaveAcceptsAPatchOnlyTheSamePackWriteAdds()
+		{
+			Configure("zandronum", true);
+			Load(Archive(Image("patches/BASE.png")));
+			var manifest = new GeneratedManifest();
+			manifest.Entries.Add(new GeneratedEntry { Name = "LB000001", Kind = GeneratedEntryKind.Composite,
+				Definition = "Texture LB000001, 4, 4 { Patch BASE, 0, 0 Patch LP000001, 0, 0 { Style Modulate } }" });
+			string pack = Path.Combine(directory, "generated.wad");
+			Assert.Contains("Cannot verify the resource supplying layer LP000001", CompositeTexture.DependencyRefusal(manifest, "LB000001", pack));
+			Assert.Null(CompositeTexture.DependencyRefusal(manifest, "LB000001", pack, new HashSet<string> { "LP000001" }));
+		}
+
+		[Fact]
 		public void DraftSaveIsBoundToItsOriginalMapAndFormat()
 		{
 			Load(Archive(Image("patches/BASE.png")));

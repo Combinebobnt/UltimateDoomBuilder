@@ -13,12 +13,13 @@ using CodeImp.DoomBuilder.ZDoom;
 
 namespace CodeImp.DoomBuilder.Data
 {
-	// A surface showing a generated name: its kind and geometry hash
+	// A surface showing a generated name: its kind, geometry hash and, when asked for, its mapping
 	internal struct LightBakeShown
 	{
 		internal readonly LightBakeSurface Surface;
 		internal readonly string Geometry;
-		internal LightBakeShown(LightBakeSurface surface, string geometry) { Surface = surface; Geometry = geometry; }
+		internal readonly string Mapping;
+		internal LightBakeShown(LightBakeSurface surface, string geometry, string mapping = null) { Surface = surface; Geometry = geometry; Mapping = mapping; }
 	}
 
 	// What a light-baked texture writes to the pack: its TEXTURES definition and light patch lump
@@ -111,8 +112,8 @@ namespace CodeImp.DoomBuilder.Data
 			return Hash(text.ToString());
 		}
 
-		// Every surface showing one of names, by name
-		internal static Dictionary<string, List<LightBakeShown>> Shown(MapSet map, ICollection<string> names, string skyflat)
+		// Every surface showing one of names, by name. With rules, each also carries its mapping.
+		internal static Dictionary<string, List<LightBakeShown>> Shown(MapSet map, ICollection<string> names, string skyflat, LightBakeMapRules rules = null)
 		{
 			Dictionary<string, List<LightBakeShown>> result = new Dictionary<string, List<LightBakeShown>>(StringComparer.OrdinalIgnoreCase);
 			HashSet<string> wanted = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
@@ -125,14 +126,16 @@ namespace CodeImp.DoomBuilder.Data
 			};
 			foreach(Sector s in map.Sectors)
 			{
-				add(s.FloorTexture, () => new LightBakeShown(LightBakeSurface.Floor, Plane(s, false)));
-				add(s.CeilTexture, () => new LightBakeShown(LightBakeSurface.Ceiling, Plane(s, true)));
+				add(s.FloorTexture, () => new LightBakeShown(LightBakeSurface.Floor, Plane(s, false), rules != null ? LightBakeFields.PlaneMapping(s, false) : null));
+				add(s.CeilTexture, () => new LightBakeShown(LightBakeSurface.Ceiling, Plane(s, true), rules != null ? LightBakeFields.PlaneMapping(s, true) : null));
 			}
+			Func<Sidedef, LightBakeSurface, LightBakeShown> wall = (sd, part) =>
+				new LightBakeShown(part, Wall(sd, part, skyflat), rules != null ? LightBakeFields.WallMapping(sd, part, rules) : null);
 			foreach(Sidedef sd in map.Sidedefs)
 			{
-				add(sd.HighTexture, () => new LightBakeShown(LightBakeSurface.Upper, Wall(sd, LightBakeSurface.Upper, skyflat)));
-				add(sd.MiddleTexture, () => new LightBakeShown(LightBakeSurface.Middle, Wall(sd, LightBakeSurface.Middle, skyflat)));
-				add(sd.LowTexture, () => new LightBakeShown(LightBakeSurface.Lower, Wall(sd, LightBakeSurface.Lower, skyflat)));
+				add(sd.HighTexture, () => wall(sd, LightBakeSurface.Upper));
+				add(sd.MiddleTexture, () => wall(sd, LightBakeSurface.Middle));
+				add(sd.LowTexture, () => wall(sd, LightBakeSurface.Lower));
 			}
 			return result;
 		}
@@ -255,6 +258,8 @@ namespace CodeImp.DoomBuilder.Data
 			ImageData image = flat ? data.GetFlatImage(name) : data.GetTextureImage(name);
 			if(image == null || image is UnknownImage || image == data.UnknownImage || image == data.WhiteTexture) return f;
 			f.Found = true;
+			// A flat's scale is set only when it loads, and a resource reload unloads it. Callers are on the UI thread.
+			if(!image.IsImageLoaded) image.LoadImageNow(false);
 			f.Animated = data.IsAnimated(image);
 			f.ScaleX = image.Scale.x;
 			f.ScaleY = image.Scale.y;

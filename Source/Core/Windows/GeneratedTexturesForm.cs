@@ -178,11 +178,22 @@ namespace CodeImp.DoomBuilder.Windows
 
 		private void RegenerateStale(object sender, EventArgs e)
 		{
-			List<string> names = statuses.Where(s => s.State == GeneratedEntryState.Stale).Select(s => s.Entry.Name).ToList();
+			List<GeneratedEntryStatus> stale = statuses.Where(s => s.State == GeneratedEntryState.Stale).ToList();
+			List<string> lit = stale.Where(s => s.Entry.Light != null).Select(s => s.Entry.Name).ToList();
+			List<string> names = stale.Where(s => s.Entry.Light == null).Select(s => s.Entry.Name).ToList();
+			if(lit.Count > 0)
+				MessageBox.Show(this, LightStaleMessage(lit), Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
 			if(names.Count == 0) return;
 			string error;
 			if(!AlignedFlatBaker.Regenerate(pack, names, out error)) MessageBox.Show(this, error, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
 			RefreshList();
+		}
+
+		internal static string LightStaleMessage(ICollection<string> names)
+		{
+			return "Regenerate Stale skips " + names.Count + " light-baked texture(s): " + string.Join(", ", names) + "." + Environment.NewLine + Environment.NewLine
+				+ "Run Tools > Bake Light into Textures again on their surfaces. A surface whose geometry changed has no matching record, so the bake "
+				+ "and Restore Baked Textures list it instead: give it its base texture (the Source column) by hand first.";
 		}
 
 		private void OpenFolder(object sender, EventArgs e)
