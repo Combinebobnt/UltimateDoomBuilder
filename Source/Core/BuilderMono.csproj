@@ -757,6 +757,7 @@
     <Compile Include="Data\AlignedFlatBaker.cs" />
     <Compile Include="Data\LightCurves.cs" />
     <Compile Include="Data\LightTextureBaker.cs" />
+    <Compile Include="Data\LightTexturePlanner.cs" />
     <Compile Include="Data\GeneratedTexturesBookkeeping.cs" />
     <Compile Include="ZDoom\CompositeTexture.cs" />
     <Compile Include="Windows\CompositeTextureForm.cs">
