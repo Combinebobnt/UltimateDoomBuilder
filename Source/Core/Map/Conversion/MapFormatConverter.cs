@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using CodeImp.DoomBuilder.Config;
 
 #endregion
@@ -48,6 +49,8 @@ namespace CodeImp.DoomBuilder.Map.Conversion
 		private const int ML2_RESERVEDLINEFLAG = 0x2;
 		private const int BTF_BADEDITORCHECK = 0x100;
 		private const string DROPACTORS = "dropactors"; // UDMF sector flag for SECF_FLOORDROP
+		private const string ALPHA = "alpha";
+		private const string RENDERSTYLE = "renderstyle";
 
 		private static readonly string[] doomthingdefaults = { "single", "coop", "dm", "class1", "class2", "class3" };
 
@@ -94,6 +97,14 @@ namespace CodeImp.DoomBuilder.Map.Conversion
 
 			MapRecords result = map.Clone();
 			for(int i = 0; i < lines.Count; i++) result.Lines[i] = WriteLine(lines[i], i, target, referenced, report);
+			if(target.Format == MapFormat.Udmf || source.Format == MapFormat.Udmf)
+			{
+				// Binary and UDMF loads reach different lines with a TranslucentLine by ID
+				List<AlphaLine> before = AlphaLines(lines, map.Lines);
+				LineAlpha[] want = LineAlphaModel.Resolve(before, source.Format == MapFormat.Udmf ? LoadOrder.Udmf : LoadOrder.Binary);
+				if(target.Format == MapFormat.Udmf) KeepLineAlpha(result.Lines, before, want, target, report);
+				else ReportLineAlpha(map.Lines, result.Lines, before, want, target, report);
+			}
 			for(int i = 0; i < map.Sectors.Count; i++) result.Sectors[i] = ConvertSector(map.Sectors[i], i, source, target, report);
 			for(int i = 0; i < things.Count; i++) result.Things[i] = WriteThing(things[i], i, target, report);
 			return result;
@@ -263,7 +274,8 @@ namespace CodeImp.DoomBuilder.Map.Conversion
 			}
 
 			foreach(int id in s.MoreIds) report.Drop(ConversionElement.Linedef, index, "extra line ID " + id);
-			foreach(string f in s.Fields) report.Drop(ConversionElement.Linedef, index, "field " + f);
+			foreach(string f in s.Fields)
+				if(f != ALPHA && f != RENDERSTYLE) report.Drop(ConversionElement.Linedef, index, "field " + f); // ReportLineAlpha weighs those two
 
 			if(p.Format == MapFormat.Hexen)
 			{
@@ -414,6 +426,124 @@ namespace CodeImp.DoomBuilder.Map.Conversion
 					if(a[1] == Specials.Init_SectorLink) ids.Add(a[0]);
 					break;
 			}
+		}
+
+		#endregion
+
+		#region ================== Line alpha
+
+		private static List<AlphaLine> AlphaLines(List<LineState> states, List<LineRecord> records)
+		{
+			List<AlphaLine> lines = new List<AlphaLine>(states.Count);
+			for(int i = 0; i < states.Count; i++)
+			{
+				LineState s = states[i];
+				AlphaLine a = new AlphaLine { Special = s.Line.Special, Alpha = records[i].Alpha, Additive = records[i].Additive, Translucent = IsSet(s.Flags, "translucent"), Transparent = IsSet(s.Flags, "transparent") };
+				for(int k = 0; k < 5; k++) a.Args[k] = s.Line.Args[k];
+				a.Ids.Add(s.Line.LineId);
+				a.Ids.AddRange(s.MoreIds);
+				lines.Add(a);
+			}
+			return lines;
+		}
+
+		private static List<AlphaLine> WrittenAlphaLines(List<LineRecord> written, FormatProfile target)
+		{
+			// Read back as the target stores them: a Doom line's ID is its tag, a Hexen arg may have been cut to a byte
+			ConversionReport scratch = new ConversionReport();
+			List<LineState> states = new List<LineState>(written.Count);
+			for(int i = 0; i < written.Count; i++) states.Add(ReadLine(written[i], i, target, scratch));
+			return AlphaLines(states, written);
+		}
+
+		private static void KeepLineAlpha(List<LineRecord> written, List<AlphaLine> source, LineAlpha[] want, FormatProfile target, ConversionReport report)
+		{
+			// A UDMF load undoes a TranslucentLine on later lines, so those get the binary result as their own alpha and renderstyle
+			LineAlpha[] got = LineAlphaModel.Resolve(WrittenAlphaLines(written, target), LoadOrder.Udmf);
+			for(int i = 0; i < written.Count; i++)
+			{
+				bool alpha = !LineAlphaModel.SameAlpha(want[i].Alpha, got[i].Alpha), additive = want[i].Additive && !got[i].Additive;
+				if(!alpha && !additive) continue;
+
+				LineRecord r = written[i];
+				List<string> what = new List<string>();
+				int from = -1;
+				if(alpha)
+				{
+					r.Alpha = want[i].Alpha;
+					// The translucent and transparent flags act only on alpha 1.0, so an opaque result drops them instead
+					if(r.Alpha == 1.0)
+					{
+						r.Flags.Remove("translucent");
+						r.Flags.Remove("transparent");
+					}
+					else if(!r.Fields.Contains(ALPHA)) r.Fields.Add(ALPHA);
+					what.Add("alpha " + Number(r.Alpha));
+					from = want[i].AlphaFrom;
+				}
+				if(additive)
+				{
+					r.Additive = true;
+					if(!r.Fields.Contains(RENDERSTYLE)) r.Fields.Add(RENDERSTYLE);
+					what.Add("additive style");
+					if(from < 0) from = want[i].AdditiveFrom;
+				}
+				string by = from >= 0 ? " from " + Translucent(source, from) : "";
+				report.Add(ConversionElement.Linedef, i, ConversionSeverity.Note, string.Join(" and ", what) + by + ", written on the line: UDMF loads apply it only to lines up to its own");
+			}
+		}
+
+		private static void ReportLineAlpha(List<LineRecord> source, List<LineRecord> written, List<AlphaLine> before, LineAlpha[] want, FormatProfile target, ConversionReport report)
+		{
+			// The alpha and renderstyle fields go silently when the binary load's TranslucentLine gives the same result, and by final value where one is involved
+			List<AlphaLine> after = WrittenAlphaLines(written, target);
+			LineAlpha[] got = LineAlphaModel.Resolve(after, LoadOrder.Binary);
+			for(int i = 0; i < written.Count; i++)
+			{
+				LineAlpha w = want[i], g = got[i];
+				List<string> what = new List<string>();
+				int gotfrom = -1, wantfrom = -1;
+
+				bool samealpha = LineAlphaModel.SameAlpha(w.Alpha, g.Alpha);
+				if(!samealpha && (w.AlphaFrom >= 0 || g.AlphaFrom >= 0))
+				{
+					what.Add("alpha " + Number(w.Alpha) + " becomes " + Number(g.Alpha));
+					gotfrom = g.AlphaFrom;
+					wantfrom = w.AlphaFrom;
+				}
+				else if(source[i].Fields.Contains(ALPHA) && !(samealpha && g.AlphaFrom >= 0))
+				{
+					report.Drop(ConversionElement.Linedef, i, "field " + ALPHA);
+				}
+
+				if(w.Additive != g.Additive && (w.AdditiveFrom >= 0 || g.AdditiveFrom >= 0))
+				{
+					what.Add(w.Additive ? "the additive style is lost" : "it becomes additive");
+					if(gotfrom < 0) gotfrom = g.AdditiveFrom;
+					if(wantfrom < 0) wantfrom = w.AdditiveFrom;
+				}
+				else if(source[i].Fields.Contains(RENDERSTYLE) && !(w.Additive == g.Additive && g.AdditiveFrom >= 0))
+				{
+					report.Drop(ConversionElement.Linedef, i, "field " + RENDERSTYLE);
+				}
+
+				if(what.Count == 0) continue;
+				string why = gotfrom >= 0
+					? Translucent(after, gotfrom) + " reaches it: a binary load applies one to every line with its ID, UDMF only to lines up to its own"
+					: Translucent(before, wantfrom) + " no longer reaches it in the target";
+				report.Add(ConversionElement.Linedef, i, ConversionSeverity.Lossy, string.Join(" and ", what) + ": " + why);
+			}
+		}
+
+		private static string Translucent(List<AlphaLine> lines, int index)
+		{
+			int id = lines[index].Args[0];
+			return "TranslucentLine on line " + index + (id == 0 ? " (the line itself)" : " (ID " + id + ")");
+		}
+
+		private static string Number(double v)
+		{
+			return v.ToString("0.###", CultureInfo.InvariantCulture);
 		}
 
 		#endregion

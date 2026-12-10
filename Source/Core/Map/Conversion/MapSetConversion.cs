@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using CodeImp.DoomBuilder.Config;
@@ -125,6 +126,9 @@ namespace CodeImp.DoomBuilder.Map.Conversion
 						r.Tags = new List<int>(l.Tags);
 						l.Args.CopyTo(r.Args, 0);
 						r.Fields.AddRange(l.Fields.Keys);
+						// Convert, not GetValue<double>: an alpha stored as an int (alpha = 0;) would read as the default
+						if(l.Fields.ContainsKey("alpha")) r.Alpha = Convert.ToDouble(l.Fields["alpha"].Value, CultureInfo.InvariantCulture);
+						r.Additive = string.Equals(l.Fields.GetValue("renderstyle", ""), "add", StringComparison.OrdinalIgnoreCase);
 						if(l.Front != null) AddSidedefFields(l.Front, "front.", parts[l.Front], r.Fields);
 						if(l.Back != null) AddSidedefFields(l.Back, "back.", parts[l.Back], r.Fields);
 						break;
@@ -261,6 +265,8 @@ namespace CodeImp.DoomBuilder.Map.Conversion
 				else
 				{
 					l.Update(r.Flags, 0, 0, r.Tags, r.Action, r.Args);
+					if(r.Alpha != 1.0) UniFields.SetFloat(l.Fields, "alpha", r.Alpha, 1.0);
+					if(r.Additive) UniFields.SetString(l.Fields, "renderstyle", "add", "translucent");
 				}
 			}
 

@@ -39,6 +39,20 @@ namespace Builder.Tests
 			return MapFormatConverter.Convert(map, Profile(from), Profile(to), report);
 		}
 
+		private const string AlphaWritten = "written on the line";
+
+		private static LineRecord UdmfRecord(int id, int action = 0, int arg0 = 0, int arg1 = 0, int arg2 = 0)
+		{
+			LineRecord r = new LineRecord { Action = action, Args = new[] { arg0, arg1, arg2, 0, 0 }, Tags = new List<int> { id } };
+			if(action != 0) r.Flags["playercross"] = true;
+			return r;
+		}
+
+		private static string Indices(ConversionReport report, Func<ConversionIssue, bool> match)
+		{
+			return string.Join(",", report.Issues.Where(i => i.Element == ConversionElement.Linedef && match(i)).Select(i => i.Index).OrderBy(i => i));
+		}
+
 		[Fact]
 		public void Profiles_ReadFormatTablesAndWhatTheTargetOffers()
 		{
@@ -81,19 +95,50 @@ namespace Builder.Tests
 				map.Lines.Add(DoomRecord(type, 0, 0x200 | 0x20 | 0x4)); // passthrough, secret, two-sided
 			}
 
+			// The binary load: every tag-23 line gets the last tag-23 TranslucentLine's alpha, and additive if any of them is
+			// A UDMF load still reaches the lines up to the last one, so only the lines after it need the alpha written
+			double alpha23 = 1.0;
+			int last23 = -1, lastadditive23 = -1;
+			for(int i = 0; i < map.Lines.Count; i++)
+			{
+				LineRecord l = map.Lines[i];
+				CanonicalLine c = x.Translate(l.Action, l.Bits, l.Tags[0]);
+				if(c.Special != 208 || l.Tags[0] != 23) continue;
+				alpha23 = c.Args[1] / 255.0;
+				if(c.Args[2] != 0) lastadditive23 = i;
+				last23 = i;
+			}
+			bool additive23 = lastadditive23 >= 0;
+			List<int> needed = Enumerable.Range(0, map.Lines.Count).Where(i => map.Lines[i].Tags[0] == 23 && (i > last23 || i > lastadditive23 && additive23)).ToList();
+
 			List<string> failures = new List<string>();
 			foreach(string via in new[] { "GZDoom_DoomUDMF", "GZDoom_DoomHexen" })
 			{
 				ConversionReport there, back;
 				MapRecords mid = Convert(map, "GZDoom_DoomDoom", via, out there);
 				MapRecords result = Convert(mid, via, "GZDoom_DoomDoom", out back);
+
+				// A UDMF load reaches only the tag-23 lines up to each TranslucentLine, so the later ones carry the result themselves
+				List<ConversionIssue> written = there.Issues.Where(i => i.Message.Contains(AlphaWritten)).ToList();
+				if(via.EndsWith("UDMF") && !written.Select(i => i.Index).SequenceEqual(needed))
+					failures.Add(via + ": wrote " + written.Count + " lines, " + needed.Count + " needed: " + string.Join(",", written.Select(i => i.Index).Take(10)));
+				foreach(ConversionIssue i in written)
+				{
+					LineRecord m = mid.Lines[i.Index];
+					double alpha = i.Index > last23 ? alpha23 : 1.0;
+					if(i.Severity != ConversionSeverity.Note || map.Lines[i.Index].Tags[0] != 23 || m.Alpha != alpha || m.Additive != additive23)
+						failures.Add(via + " line " + i.Index + " tag " + map.Lines[i.Index].Tags[0] + ": wrote alpha " + m.Alpha + " additive " + m.Additive + ", expected " + alpha + " " + additive23);
+				}
+
 				// Every tag-23 line is ID 23, which the map's TranslucentLine types refer to, so Hexen reports IDs everywhere; only other reasons may skip a line
 				string[] known = { "has no Hexen equivalent", "doesn't fit Hexen's one-byte action", "doesn't fit Hexen's one byte", "has no Doom type the target offers" };
-				var lossy = there.Issues.Concat(back.Issues).Where(i => i.Element == ConversionElement.Linedef && !i.Message.StartsWith("line ID") && !i.Message.StartsWith("tag ")).ToList();
+				List<ConversionIssue> issues = there.Issues.Concat(back.Issues).Except(written).ToList();
+				var lossy = issues.Where(i => i.Element == ConversionElement.Linedef && !i.Message.StartsWith("line ID") && !i.Message.StartsWith("tag ")).ToList();
 				HashSet<int> reported = new HashSet<int>(lossy.Select(i => i.Index));
-				HashSet<int> idreported = new HashSet<int>(there.Issues.Concat(back.Issues).Where(i => i.Message.StartsWith("line ID")).Select(i => i.Index));
+				HashSet<int> idreported = new HashSet<int>(issues.Where(i => i.Message.StartsWith("line ID")).Select(i => i.Index));
 				foreach(ConversionIssue i in lossy) if(!known.Any(k => i.Message.Contains(k))) failures.Add(via + " unexpected: " + i);
-				if(via.EndsWith("UDMF") && there.Issues.Count + back.Issues.Count > 0) failures.Add(via + ": UDMF reported " + string.Join("; ", there.Issues.Concat(back.Issues).Take(5)));
+				if(via.EndsWith("UDMF") && issues.Count > 0) failures.Add(via + ": UDMF reported " + string.Join("; ", issues.Take(5)));
+				if(back.HasDropped(ConversionElement.Linedef, "field alpha") || back.HasDropped(ConversionElement.Linedef, "field renderstyle")) failures.Add(via + ": the written alpha is reported dropped on the way back");
 
 				for(int i = 0; i < map.Lines.Count; i++)
 				{
@@ -112,6 +157,131 @@ namespace Builder.Tests
 				}
 			}
 			Assert.True(failures.Count == 0, failures.Count + " failures:\n" + string.Join("\n", failures.Take(40)));
+		}
+
+		// A binary load runs TranslucentLine after every line exists, a UDMF load before the later lines are copied in (udmf.cpp)
+		[Fact]
+		public void TranslucentLine_ToUdmfWritesAlphaOnlyOnLaterTargets()
+		{
+			MapRecords map = new MapRecords();
+			map.Lines.Add(DoomRecord(0, 7));
+			map.Lines.Add(DoomRecord(260, 7)); // TranslucentLine(7, 168)
+			map.Lines.Add(DoomRecord(0, 7));
+			map.Lines.Add(DoomRecord(287, 8)); // TranslucentLine(8, 128, additive)
+			map.Lines.Add(DoomRecord(0, 8));
+			map.Lines.Add(DoomRecord(0, 8));
+			ConversionReport report;
+			MapRecords udmf = Convert(map, "GZDoom_DoomDoom", "GZDoom_DoomUDMF", out report);
+
+			Assert.Equal("2,4,5", Indices(report, i => i.Message.Contains(AlphaWritten)));
+			Assert.All(report.Issues, i => Assert.Equal(ConversionSeverity.Note, i.Severity));
+			Assert.Contains("TranslucentLine on line 1 (ID 7)", report.Issues[0].Message);
+			Assert.Equal(168 / 255.0, udmf.Lines[2].Alpha);
+			Assert.False(udmf.Lines[2].Additive);
+			Assert.Equal(new[] { "alpha" }, udmf.Lines[2].Fields);
+			foreach(int i in new[] { 4, 5 })
+			{
+				Assert.Equal(128 / 255.0, udmf.Lines[i].Alpha);
+				Assert.True(udmf.Lines[i].Additive);
+				Assert.Equal(new[] { "alpha", "renderstyle" }, udmf.Lines[i].Fields);
+			}
+			foreach(int i in new[] { 0, 1, 3 })
+				Assert.True(udmf.Lines[i].Alpha == 1.0 && !udmf.Lines[i].Additive && udmf.Lines[i].Fields.Count == 0, "line " + i);
+
+			// And back: the Doom load reproduces the written fields, so nothing is reported and the lines are the same
+			MapRecords back = Convert(udmf, "GZDoom_DoomUDMF", "GZDoom_DoomDoom", out report);
+			Assert.True(report.Issues.Count == 0 && report.Dropped.Count == 0, report.ToString());
+			for(int i = 0; i < map.Lines.Count; i++)
+				Assert.True(back.Lines[i].Action == map.Lines[i].Action && back.Lines[i].Bits == map.Lines[i].Bits && back.Lines[i].Tags.SequenceEqual(map.Lines[i].Tags), "line " + i);
+		}
+
+		[Fact]
+		public void TranslucentLine_HexenToUdmfAndBack()
+		{
+			MapRecords map = new MapRecords();
+			map.Lines.Add(new LineRecord { Action = 208, Args = new[] { 5, 128, 0, 0, 0 } }); // TranslucentLine(5, 128): its own ID is 5
+			map.Lines.Add(new LineRecord { Action = 121, Args = new[] { 5, 0, 0, 0, 0 } }); // Line_SetIdentification(5)
+			map.Lines.Add(new LineRecord { Action = 208, Args = new[] { 6, 64, 1, 0, 0 } });
+			map.Lines.Add(new LineRecord { Action = 121, Args = new[] { 6, 0, 0, 0, 0 } });
+			ConversionReport report;
+			MapRecords udmf = Convert(map, "GZDoom_DoomHexen", "GZDoom_DoomUDMF", out report);
+			Assert.Equal("1,3", Indices(report, i => i.Message.Contains(AlphaWritten)));
+			Assert.Equal(128 / 255.0, udmf.Lines[1].Alpha);
+			Assert.True(udmf.Lines[3].Alpha == 64 / 255.0 && udmf.Lines[3].Additive);
+			Assert.True(udmf.Lines[0].Fields.Count == 0 && udmf.Lines[2].Fields.Count == 0);
+
+			MapRecords back = Convert(udmf, "GZDoom_DoomUDMF", "GZDoom_DoomHexen", out report);
+			Assert.True(report.Issues.Count == 0 && report.Dropped.Count == 0, report.ToString());
+			for(int i = 0; i < map.Lines.Count; i++)
+				Assert.True(back.Lines[i].Action == map.Lines[i].Action && back.Lines[i].Args.SequenceEqual(map.Lines[i].Args), "line " + i + ": " + back.Lines[i].Action + "(" + string.Join(", ", back.Lines[i].Args) + ")");
+		}
+
+		[Fact]
+		public void TranslucentLine_ToUdmfFollowsTheLastOneAndTheAdditiveBit()
+		{
+			// Two on one ID: the line between them is reached by the later one in UDMF too; the line after both needs its value
+			MapRecords map = new MapRecords();
+			map.Lines.Add(DoomRecord(284, 9)); // 128
+			map.Lines.Add(DoomRecord(0, 9));
+			map.Lines.Add(DoomRecord(285, 9)); // 192
+			map.Lines.Add(DoomRecord(0, 9));
+			ConversionReport report;
+			MapRecords udmf = Convert(map, "GZDoom_DoomDoom", "GZDoom_DoomUDMF", out report);
+			Assert.Equal("3", Indices(report, i => i.Message.Contains(AlphaWritten)));
+			Assert.Equal(192 / 255.0, udmf.Lines[3].Alpha);
+			Assert.Equal(1.0, udmf.Lines[1].Alpha);
+
+			// Additive first, then the same alpha without it: only the style is missing, also on the later TranslucentLine's own line
+			map = new MapRecords();
+			map.Lines.Add(DoomRecord(287, 6)); // 128, additive
+			map.Lines.Add(DoomRecord(0, 6));
+			map.Lines.Add(DoomRecord(284, 6)); // 128
+			udmf = Convert(map, "GZDoom_DoomDoom", "GZDoom_DoomUDMF", out report);
+			Assert.Equal("1,2", Indices(report, i => i.Message.Contains(AlphaWritten)));
+			Assert.All(report.Issues, i => Assert.StartsWith("additive style from TranslucentLine on line 0", i.Message));
+			foreach(int i in new[] { 1, 2 })
+				Assert.True(udmf.Lines[i].Additive && udmf.Lines[i].Alpha == 1.0 && udmf.Lines[i].Fields.SequenceEqual(new[] { "renderstyle" }), "line " + i);
+		}
+
+		[Fact]
+		public void TranslucentLine_FromUdmfReportsWhatTheBinaryLoadChanges()
+		{
+			MapRecords map = new MapRecords();
+			map.Lines.Add(UdmfRecord(5)); // reached in both loads
+			map.Lines.Add(UdmfRecord(0, 208, 5, 128)); // no ID; Doom writes 5 as its tag, so it reaches itself
+			map.Lines.Add(UdmfRecord(5)); // UDMF leaves it opaque
+			LineRecord own = UdmfRecord(5);
+			own.Alpha = 0.501960784313725; // what the Doom load gives it anyway, as a saved map's 15 decimals hold it
+			own.Fields.Add("alpha");
+			map.Lines.Add(own);
+			LineRecord plain = UdmfRecord(0);
+			plain.Alpha = 0.5;
+			plain.Fields.Add("alpha");
+			map.Lines.Add(plain);
+
+			ConversionReport report;
+			Convert(map, "GZDoom_DoomUDMF", "GZDoom_DoomDoom", out report);
+			Assert.Equal("1,2", Indices(report, i => i.Severity == ConversionSeverity.Lossy && i.Message.Contains("becomes")));
+			Assert.Contains(report.Issues, i => i.Index == 2 && i.Message.StartsWith("alpha 1 becomes 0.502: TranslucentLine on line 1 (ID 5) reaches it"));
+			Assert.Equal(new[] { 4 }, report.Dropped["Linedef field alpha"].Indices);
+
+			// Vanilla has no TranslucentLine type: the lines it reached in UDMF lose their alpha
+			map = new MapRecords();
+			map.Lines.Add(UdmfRecord(5));
+			map.Lines.Add(UdmfRecord(5, 208, 5, 128));
+			map.Lines.Add(UdmfRecord(5));
+			Convert(map, "GZDoom_DoomUDMF", "Doom_DoomDoom", out report);
+			Assert.Equal("0,1", Indices(report, i => i.Severity == ConversionSeverity.Lossy && i.Message.Contains("no longer reaches it")));
+
+			// The translucent flag sets 0.75 only on an alpha of 1.0, which the Doom load's TranslucentLine(5, 255) gives after it
+			map = new MapRecords();
+			map.Lines.Add(UdmfRecord(0, 208, 5, 255));
+			LineRecord flagged = UdmfRecord(5);
+			flagged.Flags["translucent"] = true;
+			map.Lines.Add(flagged);
+			Convert(map, "GZDoom_DoomUDMF", "GZDoom_DoomDoom", out report);
+			Assert.Equal("1", Indices(report, i => i.Message.Contains("becomes")));
+			Assert.Contains(report.Issues, i => i.Message.StartsWith("alpha 0.75 becomes 1"));
 		}
 
 		[Fact]

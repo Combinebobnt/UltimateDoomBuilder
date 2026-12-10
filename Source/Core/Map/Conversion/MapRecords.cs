@@ -16,6 +16,8 @@ namespace CodeImp.DoomBuilder.Map.Conversion
 		public Dictionary<string, bool> Flags = new Dictionary<string, bool>();
 		public List<int> Tags = new List<int> { 0 }; // Doom tag or UDMF id and moreids; Hexen keeps 0
 		public List<string> Fields = new List<string>(); // UDMF properties with no binary equivalent, sidedef ones as "front.<name>" / "back.<name>"
+		public double Alpha = 1.0; // UDMF alpha; its name stays in Fields
+		public bool Additive; // UDMF renderstyle "add"
 
 		public LineRecord Clone()
 		{
