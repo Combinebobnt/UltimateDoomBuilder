@@ -51,6 +51,9 @@ namespace CodeImp.DoomBuilder.Rendering
 			return source.Replace("gl_TexCoord[0]", "vTexCoord");
 		}
 
+		// The embedded world3d.shader never changes in a process, and compiling it is most of a program build
+		private static readonly Lazy<string> SharedSource = new Lazy<string>(() => ShaderCompiler.Compile(Resource("world3d.shader")).GetShader("world3d_main_fog").GetSharedSource());
+
 		private static string Resource(string name)
 		{
 			using(var stream = typeof(UserShaderBuilder).Assembly.GetManifestResourceStream("CodeImp.DoomBuilder.Resources." + name))
@@ -93,8 +96,7 @@ namespace CodeImp.DoomBuilder.Rendering
 		{
 			// Only UZDoom has layered light models
 			bool layered = dialect == UserShaderDialect.UZDoom && model != MaterialModel.Default;
-			var shader = ShaderCompiler.Compile(Resource("world3d.shader")).GetShader("world3d_main_fog");
-			string shared = shader.GetSharedSource();
+			string shared = SharedSource.Value;
 			string vertex = @"
 layout(location=0) in vec3 AttrPosition;
 layout(location=1) in vec4 AttrColor;

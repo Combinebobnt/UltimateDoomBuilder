@@ -79,6 +79,20 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void RepeatedBuildsReuseTheFreshSharedSource()
+		{
+			string text;
+			using(var stream = typeof(UserShaderBuilder).Assembly.GetManifestResourceStream("CodeImp.DoomBuilder.Resources.world3d.shader")!)
+			using(var reader = new StreamReader(stream)) text = reader.ReadToEnd();
+			string shared = ShaderCompiler.Compile(text).GetShader("world3d_main_fog").GetSharedSource().Replace("\r\n", "\n");
+			const string source = "vec4 Process(vec4 color) { return color; }";
+			UserShaderProgram first = Build(source), second = Build(source);
+			Assert.Equal(first.VertexSource, second.VertexSource);
+			Assert.Equal(first.FragmentSource, second.FragmentSource);
+			Assert.StartsWith(shared, second.FragmentSource);
+		}
+
+		[Fact]
 		public void LegacyCleanupRetainsUserLineNumbers()
 		{
 			string source = "uniform\n float timer ;\nuniform sampler2D tex;\nvec4 Process(vec4 c) { return texture2D(tex, gl_TexCoord[0].st) * c; }";
