@@ -3048,7 +3048,7 @@ namespace CodeImp.DoomBuilder.Data
 					AddAutoMaterials(image);
 			}
 			if(stages != null) stages.Mark("auto materials");
-			DeclareMaterialPrograms();
+			DeclareMaterialPrograms(timing);
 			if(stages != null)
 			{
 				stages.Mark("material programs");
@@ -3306,35 +3306,68 @@ namespace CodeImp.DoomBuilder.Data
 			return errors;
 		}
 
-		private void DeclareMaterialPrograms()
+		private void DeclareMaterialPrograms(bool timing)
 		{
+			Stopwatch warp = new Stopwatch(), layered = new Stopwatch(), keys = new Stopwatch(), reads = new Stopwatch(), build = new Stopwatch(), declare = new Stopwatch();
+			int warpcount = 0, layereds = 0, materialcount = 0, readcount = 0, builds = 0;
+			warp.Start();
 			UserShaderDialect warpdialect = UserShaderBuilder.WarpDialect(General.Map.Config.MaterialEngineName);
 			if(!string.IsNullOrEmpty(General.Map.Config.DecorateGames) || General.Map.Config.BaseGame == GameType.HEXEN)
-				foreach(int style in warps.Values.Select(warp => warp.Style).Distinct())
-					DeclareMaterialProgram(UserShaderBuilder.WarpKey(style, warpdialect), UserShaderBuilder.BuildWarp(style, warpdialect));
-			UserShaderDialect dialect = UserShaderBuilder.Dialect(General.Map.Config.MaterialEngineName);
-			if(dialect == UserShaderDialect.None) return;
-			// Both built-ins, also when only auto layers exist, since GetMaterial can find those later
-			if(dialect == UserShaderDialect.UZDoom && (materials.Values.Any(material => LayerModel(material, dialect) != MaterialModel.Default)
-				|| AutoMaterialFiles().Values.Any(file => file.Value)))
-				foreach(MaterialModel model in new[] { MaterialModel.Specular, MaterialModel.Pbr })
-					DeclareMaterialProgram(UserShaderBuilder.LayeredKey(model), UserShaderBuilder.BuildLayered(model));
-			foreach(GldefsMaterial material in materials.Values)
-			{
-				if(string.IsNullOrEmpty(material.Shader)) continue;
-				MaterialModel shadermodel = MaterialModels.DeclaredShaderModel(material, LayerModel(material, dialect), dialect);
-				string key = UserShaderBuilder.Key(material, dialect, shadermodel);
-				if(materialprograms.ContainsKey(key)) continue;
-				string source = GetMaterialShaderSource(material.Shader);
-				if(source == null)
+				foreach(int style in warps.Values.Select(w => w.Style).Distinct())
 				{
-					materialprograms[key] = null;
-					General.ErrorLogger.Add(ErrorType.Warning, "Hardware shader not found: " + material.Shader);
-					continue;
+					DeclareMaterialProgram(UserShaderBuilder.WarpKey(style, warpdialect), UserShaderBuilder.BuildWarp(style, warpdialect));
+					warpcount++;
 				}
-				UserShaderProgram program = UserShaderBuilder.Build(material, dialect, source, shadermodel);
-				DeclareMaterialProgram(key, program);
+			warp.Stop();
+			UserShaderDialect dialect = UserShaderBuilder.Dialect(General.Map.Config.MaterialEngineName);
+			if(dialect != UserShaderDialect.None)
+			{
+				layered.Start();
+				// Both built-ins, also when only auto layers exist, since GetMaterial can find those later
+				if(dialect == UserShaderDialect.UZDoom && (materials.Values.Any(material => LayerModel(material, dialect) != MaterialModel.Default)
+					|| AutoMaterialFiles().Values.Any(file => file.Value)))
+					foreach(MaterialModel model in new[] { MaterialModel.Specular, MaterialModel.Pbr })
+					{
+						DeclareMaterialProgram(UserShaderBuilder.LayeredKey(model), UserShaderBuilder.BuildLayered(model));
+						layereds++;
+					}
+				layered.Stop();
+				foreach(GldefsMaterial material in materials.Values)
+				{
+					if(string.IsNullOrEmpty(material.Shader)) continue;
+					materialcount++;
+					keys.Start();
+					MaterialModel shadermodel = MaterialModels.DeclaredShaderModel(material, LayerModel(material, dialect), dialect);
+					string key = UserShaderBuilder.Key(material, dialect, shadermodel);
+					bool known = materialprograms.ContainsKey(key);
+					keys.Stop();
+					if(known) continue;
+					reads.Start();
+					string source = GetMaterialShaderSource(material.Shader);
+					reads.Stop();
+					readcount++;
+					if(source == null)
+					{
+						materialprograms[key] = null;
+						General.ErrorLogger.Add(ErrorType.Warning, "Hardware shader not found: " + material.Shader);
+						continue;
+					}
+					build.Start();
+					UserShaderProgram program = UserShaderBuilder.Build(material, dialect, source, shadermodel);
+					build.Stop();
+					builds++;
+					declare.Start();
+					DeclareMaterialProgram(key, program);
+					declare.Stop();
+				}
 			}
+			if(!timing) return;
+			General.WriteLogLine(StageTimer.FormatLine("Gldefs", "programs warp (" + warpcount + ")", warp.Elapsed.TotalMilliseconds));
+			General.WriteLogLine(StageTimer.FormatLine("Gldefs", "programs layered (" + layereds + ")", layered.Elapsed.TotalMilliseconds));
+			General.WriteLogLine(StageTimer.FormatLine("Gldefs", "programs keys (" + materialcount + " materials)", keys.Elapsed.TotalMilliseconds));
+			General.WriteLogLine(StageTimer.FormatLine("Gldefs", "programs shader source (" + readcount + " reads)", reads.Elapsed.TotalMilliseconds));
+			General.WriteLogLine(StageTimer.FormatLine("Gldefs", "programs build (" + builds + ")", build.Elapsed.TotalMilliseconds));
+			General.WriteLogLine(StageTimer.FormatLine("Gldefs", "programs declare", declare.Elapsed.TotalMilliseconds));
 		}
 
 		// Material programs take the shader slots after every built-in one

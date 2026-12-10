@@ -561,7 +561,7 @@ namespace Builder.Tests
 			var missing = new GldefsMaterial { Shader = "shaders/new.fp" };
 			materials[new TargetImage()] = material;
 			materials[new TargetImage()] = missing;
-			Call(data, "DeclareMaterialPrograms");
+			Call(data, "DeclareMaterialPrograms", false);
 			string key = Assert.Single(programs.Where(p => p.Value != null)).Key;
 			int original = (int)programs[key].Index;
 
