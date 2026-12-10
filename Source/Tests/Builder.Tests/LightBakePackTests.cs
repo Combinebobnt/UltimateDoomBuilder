@@ -761,8 +761,9 @@ namespace Builder.Tests
 			GeneratedPack pack = GeneratedPack.Open(path);
 			Assert.False(pack.IsNameFree(GeneratedManifest.GLDEFS, null, null!));
 			GeneratedManifest manifest = ShaderManifest();
-			Assert.Throws<ArgumentException>(() => pack.Write(manifest,
+			ArgumentException supplied = Assert.Throws<ArgumentException>(() => pack.Write(manifest,
 				patches().Concat(new[] { new GeneratedLump(GeneratedManifest.GLDEFS, GeneratedNamespace.Global, new byte[1]) })));
+			Assert.Equal("GLDEFS is not a physical entry in the manifest.", supplied.Message);
 			pack.Write(manifest, patches());
 			Assert.Equal(manifest.GldefsData(), ReadLump(path, GeneratedManifest.GLDEFS));
 			pack = GeneratedPack.Open(path);

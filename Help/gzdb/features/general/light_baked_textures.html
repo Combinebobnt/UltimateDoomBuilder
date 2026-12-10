@@ -117,7 +117,7 @@
 		<li><i>Kept the hardware shader on N texture(s) (M stretched).</i> and <i>Restored to keep their shader: N plane(s) and sidedef(s).</i> See <a href="#shaders">Textures with hardware shaders</a>.</li>
 	</ul>
 	<p>
-		A refused surface keeps its texture, and if it was baked before, it keeps that earlier bake. The reasons:
+		A refused surface keeps its texture, and if it was baked before, it keeps that earlier bake (except an earlier bake without its shader, see <a href="#shaders">Textures with hardware shaders</a>). The reasons:
 	</p>
 	<table border="1" cellpadding="5" cellspacing="0">
 		<tr>
@@ -164,10 +164,10 @@
 		<li><b>Texture-space:</b> anything else, such as a pattern computed from the texture coordinate (caustic water). Texture coordinates run from 0 to 1 across the whole texture, and a light texture is usually larger than its base (the base tiled over the surface), so the pattern would stretch by that ratio. Such a surface is baked only when its light texture is the base's size, else refused as <i>texture-space shader</i> unless <b>Bake textures with texture-space shaders</b> is on. When the editor can't tell, it treats the shader as texture-space.</li>
 	</ul>
 	<p>
-		Only shaders from HardwareShader blocks in saved files are kept, as Zandronum reads them; a shader from a <b>material</b> block or an unsaved edit is not, and a warped texture never keeps one. A surface refused for its shader that shows a light texture baked without the shader (by an older version of the editor) is put back to its base texture on Apply, so it gets its shader back.
+		Only shaders from HardwareShader blocks are kept, as Zandronum reads them; a shader from a <b>material</b> block or from a GLDEFS file that was never saved is not, and a warped texture never keeps one. Save a live-edited GLDEFS file before baking: the bake uses the edited block. A surface refused for its shader that shows a light texture baked without the shader (by an older version of the editor) is put back to its base texture on Apply, so it gets its shader back; it is listed under the refusal and again as <i>Restored to keep their shader</i>.
 	</p>
 	<p>
-		The pack now depends on the mod's shader files: the summary says <i>The pack's GLDEFS names the mod's shader files: load the mod with the pack, or Zandronum stops at startup.</i> Zandronum's OpenGL renderer stops with <i>Unable to load '...'</i> when the pack is loaded without the mod, or after a shader file is renamed. The pack's GLDEFS lump is owned like its TEXTURES lump: it is rewritten on every write, a pack whose GLDEFS was changed outside the editor opens read-only, and a pack that already has a GLDEFS lump of its own can't take a bake (<i>The pack already contains a GLDEFS lump not owned by UDB.</i>). A light texture whose base's shader file, kind or speed changed is marked stale (<i>&lt;name&gt; shader changed</i>).
+		The pack now depends on the mod's shader files: the summary says <i>The pack's GLDEFS names the mod's shader files: load the mod with the pack, or Zandronum stops at startup.</i> Zandronum's OpenGL renderer stops with <i>Unable to load '...'</i> when the pack is loaded without the mod, or after a shader file is renamed. The pack's GLDEFS lump is owned like its TEXTURES lump: it is rewritten on every write, a pack whose GLDEFS was changed outside the editor opens read-only, and a pack that already has a GLDEFS lump of its own can't take a bake that keeps a shader (<i>The generated texture pack wasn't written: The pack already contains a GLDEFS lump not owned by UDB.</i>). A light texture whose base's shader file, kind or speed changed is marked stale (<i>&lt;name&gt; shader changed</i>).
 	</p>
 
 	<h2>When the light changes</h2>

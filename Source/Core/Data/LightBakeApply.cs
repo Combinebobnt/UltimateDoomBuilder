@@ -230,6 +230,8 @@ namespace CodeImp.DoomBuilder.Data
 		internal readonly SortedSet<string> ShaderTextures = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 		internal readonly SortedSet<string> StretchedTextures = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 		internal int ShaderRestored;
+		// A restore alone is worth an Apply: it gives a refused surface its base's shader back
+		internal bool HasChanges { get { return Edits.Count > 0 || ShaderRestored > 0; } }
 	}
 
 	internal static class LightBakeWriter

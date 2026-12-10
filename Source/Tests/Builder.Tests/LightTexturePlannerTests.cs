@@ -706,6 +706,8 @@ namespace Builder.Tests
 			LightBakeWrite refused = bake(Shaded(r, ("FLOOR", 64, 64, LightBakeShaderSpace.Texture)));
 			Assert.Equal(1, refused.Refused[LightTexturePlanner.TextureSpaceShader]);
 			Assert.Equal(1, refused.ShaderRestored);
+			Assert.Empty(refused.Edits);
+			Assert.True(refused.HasChanges); // the dialog offers Apply for a restore alone
 			Assert.Equal("FLOOR", r.A.FloorTexture);
 			Assert.Contains("Restored to keep their shader: 1", LightTextureBakeSession.Summary(refused, 0));
 
@@ -715,6 +717,7 @@ namespace Builder.Tests
 			LightBakeBaseResolver odd = (string n, bool flat, out string refusal) => { refusal = "not opaque"; return null!; };
 			LightBakeWrite kept = bake(odd);
 			Assert.Equal(0, kept.ShaderRestored);
+			Assert.False(kept.HasChanges);
 			Assert.Equal(name, r.A.FloorTexture);
 
 			// The same light under a texel-space shader reuses the entry and gives it the shader

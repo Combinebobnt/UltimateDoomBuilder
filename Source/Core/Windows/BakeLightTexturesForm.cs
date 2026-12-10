@@ -457,7 +457,7 @@ namespace CodeImp.DoomBuilder.Windows
 				write = null;
 				status.Text = refusal;
 			}
-			else if(write.Edits.Count == 0)
+			else if(!write.HasChanges)
 			{
 				write = null;
 				status.Text = "Nothing to bake: no surface in scope got baked light.";
@@ -492,6 +492,7 @@ namespace CodeImp.DoomBuilder.Windows
 			General.Interface.RefreshInfo();
 
 			Result = "Baked light into " + write.Edits.Count + " plane(s) and sidedef(s), " + write.NewTextures.Count + " new texture(s)"
+				+ (write.ShaderRestored > 0 ? ", restored " + write.ShaderRestored + " to keep their shader" : "")
 				+ (sources.Count > 0 ? ", cleared the skill flags of " + sources.Count + " light bake source(s)" : "") + ".";
 			General.WriteLogLine(Result);
 			DialogResult = DialogResult.OK;
