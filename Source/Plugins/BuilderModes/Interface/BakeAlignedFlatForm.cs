@@ -78,14 +78,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			ClientSize = new Size(560, 400);
 
 			int y = 12;
-			floorradio = new RadioButton { Text = "Floor", Location = new Point(12, y), AutoSize = true, Checked = !surfacechoice || targets[0].Floor, Enabled = surfacechoice };
-			ceilingradio = new RadioButton { Text = "Ceiling", Location = new Point(90, y), AutoSize = true, Checked = surfacechoice && !targets[0].Floor, Enabled = surfacechoice };
+			// Fixed sizes: Mono's AutoSize radio is wider than its text and covered the Ceiling button
+			floorradio = new RadioButton { Text = "Floor", Location = new Point(12, y), Size = new Size(100, 24), Checked = !surfacechoice || targets[0].Floor, Enabled = surfacechoice };
+			ceilingradio = new RadioButton { Text = "Ceiling", Location = new Point(116, y), Size = new Size(130, 24), Checked = surfacechoice && !targets[0].Floor, Enabled = surfacechoice };
 			if(!surfacechoice)
 			{
 				int floors = targets.Count(t => t.Floor);
 				floorradio.Text = floors + " floor(s)";
 				ceilingradio.Text = (targets.Count - floors) + " ceiling(s)";
-				ceilingradio.Location = new Point(110, y);
 			}
 			y += 30;
 
