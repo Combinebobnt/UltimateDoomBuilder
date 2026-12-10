@@ -26,6 +26,9 @@ namespace CodeImp.DoomBuilder.Windows
 		private readonly RadioButton wholemap, selection;
 		private readonly CheckBox floors, ceilings, walls, lightspecials, glowingplanes, stretchedshaders;
 		private readonly ComboBox curve, qualitybox;
+
+		// The quality list's entries; null is Quick. Bake Lightmaps can't run on the maps this form serves, so its settings can't be edited here
+		private static readonly LightmapQualityPreset?[] QUALITY_PRESETS = { null, LightmapQualityPreset.Draft, LightmapQualityPreset.Normal, LightmapQualityPreset.Final };
 		private readonly Label packlabel, status;
 		private readonly Button packbutton, bake, apply, bakerbutton, close;
 		private readonly ProgressBar progress;
@@ -78,8 +81,9 @@ namespace CodeImp.DoomBuilder.Windows
 			curve.SelectedIndex = 0;
 			Label qualitylabel = new Label { Text = "Bake quality:", Location = new Point(12, 124), AutoSize = true };
 			qualitybox = new ComboBox { Location = new Point(130, 120), Width = 220, DropDownStyle = ComboBoxStyle.DropDownList };
-			qualitybox.Items.AddRange(new object[] { "As in Bake Lightmaps", "Quick" });
-			qualitybox.SelectedIndex = 0;
+			qualitybox.Items.AddRange(new object[] { "Quick", "Draft", "Normal", "Final" });
+			LightmapQualityPreset preset = EffectiveQuality().Preset;
+			qualitybox.SelectedIndex = Array.IndexOf(QUALITY_PRESETS, (LightmapQualityPreset?)(preset == LightmapQualityPreset.Custom ? LightmapQualityPreset.Final : preset));
 			lightspecials = new CheckBox { Text = "Bake sectors with light specials (their light stops changing)", Location = new Point(12, 150), AutoSize = true };
 			glowingplanes = new CheckBox { Text = "Bake glowing planes (the glow stays on top)", Location = new Point(12, 174), AutoSize = true };
 			stretchedshaders = new CheckBox { Text = "Bake textures with texture-space shaders (their pattern stretches)", Location = new Point(12, 198), AutoSize = true };
@@ -149,7 +153,7 @@ namespace CodeImp.DoomBuilder.Windows
 			string curvetip = "Which renderer's sector light the baked textures reproduce: Zandronum's OpenGL renderer or its software renderer";
 			tips.SetToolTip(curvelabel, curvetip);
 			tips.SetToolTip(curve, curvetip);
-			string qualitytip = "As in Bake Lightmaps uses the map's lightmap quality settings; Quick bakes at Draft quality with a capped texture size";
+			string qualitytip = "Draft, Normal and Final are Bake Lightmaps' quality presets; Quick bakes at Draft quality with a capped texture size";
 			tips.SetToolTip(qualitylabel, qualitytip);
 			tips.SetToolTip(qualitybox, qualitytip);
 			tips.SetToolTip(packbutton, "Choose the pack the light textures are written to");
@@ -251,6 +255,12 @@ namespace CodeImp.DoomBuilder.Windows
 			}
 		}
 
+		// The map's lightmap quality: its preset picks the default list entry and its texture size is baked
+		private static LightmapBakeQuality EffectiveQuality()
+		{
+			return General.Map.Options.LightmapBake.Quality ?? General.Settings.LightmapBake.Quality;
+		}
+
 		private void SetBusy(bool value)
 		{
 			busy = value;
@@ -325,8 +335,9 @@ namespace CodeImp.DoomBuilder.Windows
 			SetProgress(-1);
 
 			LightmapBakeSettings global = General.Settings.LightmapBake;
-			LightmapBakeQuality quality = (General.Map.Options.LightmapBake.Quality ?? global.Quality).Clone();
-			LightmapBakeSettings settings = global.With(qualitybox.SelectedIndex == 1 ? LightmapBakeQuality.Quick(quality.TextureSize) : quality);
+			int texturesize = EffectiveQuality().TextureSize;
+			LightmapQualityPreset? choice = QUALITY_PRESETS[Math.Max(0, qualitybox.SelectedIndex)];
+			LightmapBakeSettings settings = global.With(choice.HasValue ? LightmapBakeQuality.FromPreset(choice.Value, texturesize) : LightmapBakeQuality.Quick(texturesize));
 			string bakerpath = settings.BakerPath;
 			settings.Features = await Task.Run(() => LightmapBakerFeatures.Probe(bakerpath));
 			if(IsDisposed) return;
