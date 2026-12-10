@@ -216,7 +216,7 @@ namespace Builder.Tests
 			Assert.Equal(160, LightTexturePlanner.WallLevel(eastwest, LightBakeSurface.Middle, r.Rules));
 			eastwest.SetFlag("nofakecontrast", false);
 			Field(eastwest.Fields, "light", 40);
-			eastwest.SetFlag("lightabsolute", true);
+			Field(eastwest.Fields, "lightabsolute", true);
 			Assert.Equal(24, LightTexturePlanner.WallLevel(eastwest, LightBakeSurface.Middle, r.Rules));
 			Field(eastwest.Fields, "light_mid", 8);
 			Assert.Equal(32, LightTexturePlanner.WallLevel(eastwest, LightBakeSurface.Middle, r.Rules));

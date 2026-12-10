@@ -168,7 +168,8 @@ namespace CodeImp.DoomBuilder.Data
 					case 160: tagged(args[0], ThreeDFloor); whole(front, ThreeDFloor); break;
 					case 50: tagged(args[0], ThreeDFloor); whole(front, ThreeDFloor); break;
 					case 209: tagged(args[0], HeightTransfer); whole(front, HeightTransfer); break;
-					case 181: case 118: whole(front, Slope); whole(back, Slope); tagged(args[0], Slope); if(l.Action == 118) tagged(args[1], Slope); break;
+					case 181: whole(front, Slope); whole(back, Slope); break;
+					case 118: whole(front, Slope); whole(back, Slope); tagged(args[0], Slope); tagged(args[1], Slope); break;
 					case 210: case 211:
 						List<Sector> targets;
 						if(args[0] != 0 && bytag.TryGetValue(args[0], out targets))
@@ -241,7 +242,7 @@ namespace CodeImp.DoomBuilder.Data
 		{
 			string tier = part == LightBakeSurface.Upper ? "top" : part == LightBakeSurface.Lower ? "bottom" : "mid";
 			int light = (int)Number(sd.Fields, "light", 0), tierlight = (int)Number(sd.Fields, "light_" + tier, 0);
-			bool absolute = sd.IsFlagSet("lightabsolute"), tierabsolute = sd.IsFlagSet("lightabsolute_" + tier);
+			bool absolute = sd.Fields.GetValue("lightabsolute", false), tierabsolute = sd.Fields.GetValue("lightabsolute_" + tier, false);
 			int level = tierabsolute ? tierlight : absolute ? light + tierlight : sd.Sector.Brightness;
 			if(!sd.IsFlagSet("nofakecontrast"))
 			{
