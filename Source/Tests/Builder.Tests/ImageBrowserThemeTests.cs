@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Reflection;
 using System.Windows.Forms;
+using CodeImp.DoomBuilder;
 using CodeImp.DoomBuilder.Controls;
 
 namespace Builder.Tests
@@ -57,6 +58,49 @@ namespace Builder.Tests
 		{
 			using(ImageBrowserControl browser = new ImageBrowserControl())
 				Assert.False(BrowserList(browser).AutoScroll, "browser list AutoScroll is on");
+		}
+
+		[Fact]
+		public void WheelOverBrowserListScrollsWithoutMovingFocus()
+		{
+			using(Form form = new Form { ClientSize = new Size(800, 400) })
+			{
+				var browser = new ImageBrowserControl { Dock = DockStyle.Fill };
+				var input = new TextBox { Dock = DockStyle.Top };
+				form.Controls.Add(browser);
+				form.Controls.Add(input);
+				form.Show();
+				input.Focus();
+				Application.DoEvents();
+
+				var list = BrowserList(browser);
+				var bar = (VScrollBar)list.Controls[0];
+				bar.Maximum = list.ClientSize.Height + 500;
+				bar.SmallChange = 10;
+				Point saved = Cursor.Position;
+				try
+				{
+					IMessageFilter filter = browser;
+					Point overList = list.PointToScreen(new Point(30, 30));
+					Point overInput = input.PointToScreen(new Point(5, 5));
+					Assert.True(FilterWheel(filter, input, overList, -120));
+					Assert.Equal(10, bar.Value);
+					Assert.False(FilterWheel(filter, input, overInput, -120));
+					Assert.Equal(10, bar.Value);
+					Assert.True(FilterWheel(filter, input, overList, 120));
+					Assert.Equal(0, bar.Value);
+					Assert.True(input.Focused);
+				}
+				finally { Cursor.Position = saved; }
+			}
+		}
+
+		private static bool FilterWheel(IMessageFilter filter, Control receiver, Point pointer, int delta)
+		{
+			Cursor.Position = pointer;
+			int packed = (pointer.Y << 16) | (ushort)pointer.X;
+			var message = Message.Create(receiver.Handle, General.WM_MOUSEWHEEL, (IntPtr)(delta << 16), (IntPtr)packed);
+			return filter.PreFilterMessage(ref message);
 		}
 	}
 }

@@ -23,7 +23,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 - **Split Linedefs in Middle:** a new action in Linedefs and Visual mode splits the selected or highlighted linedefs at their halfway points. Splitting at the cursor in Linedefs mode snaps to the nearest grid crossing when snapping is on.
 - **Clipboard history:** a bounded, in-memory side panel reuses copied or cut geometry across maps without replacing the system clipboard, with duplicate detection, Paste Special and per-entry actions.
 - **Texture history:** a recent-texture docker and bindable key/mouse palette reuse textures and flats, set the texture brush, and apply picks to selected or captured surfaces with one undo step. In Linedefs and Sectors modes, Edit > Paste Textures pastes only the textures or flats of the copied linedef or sector, filling the parts each target uses.
-- **Texture selection:** fuzzy and bounded regex search, size and color sorting, color/transparency filters, and per-configuration pinned favorites with Ctrl+D, context-menu pinning, and favorites-only browsing.
+- **Texture selection:** fuzzy and bounded regex search, size and color sorting, color/transparency filters, and per-configuration pinned favorites with Ctrl+D, context-menu pinning, and favorites-only browsing. The mouse wheel scrolls the texture and flat grids without a first tile click.
 - **Editing:** arg0str survives bulk edits, the Undo panel previews on single click, a discarded redo branch stays restorable, draw tools withdraw a failed draw cleanly, pasting from another program's clipboard no longer hangs, and saving a prefab no longer marks an unchanged map changed.
 
 ### Visual mode

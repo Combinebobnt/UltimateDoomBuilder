@@ -653,7 +653,12 @@ namespace CodeImp.DoomBuilder.Controls
 		protected override void OnMouseWheel(MouseEventArgs e)
 		{
 			base.OnMouseWheel(e);
-			ScrollByAmount(scrollbar.SmallChange * (e.Delta / -120));
+			ScrollWheel(e.Delta);
+		}
+
+		internal void ScrollWheel(int delta)
+		{
+			ScrollByAmount(scrollbar.SmallChange * (delta / -120));
 		}
 
 		//mxd. Otherwise arrow keys won't be handled by OnKeyDown

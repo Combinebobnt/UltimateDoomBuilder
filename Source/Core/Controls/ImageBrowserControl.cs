@@ -48,7 +48,7 @@ namespace CodeImp.DoomBuilder.Controls
 		}
 	}
 
-	internal partial class ImageBrowserControl : UserControl
+	internal partial class ImageBrowserControl : UserControl, IMessageFilter
 	{
 		#region ================== Constants
 		
@@ -1148,6 +1148,25 @@ namespace CodeImp.DoomBuilder.Controls
 			return result != 0 ? result : left.CompareTo(right);
 		}
 		
+		// Mono can send WM_MOUSEWHEEL to the focused control rather than the hovered list.
+		bool IMessageFilter.PreFilterMessage(ref Message m)
+		{
+			if(m.Msg != General.WM_MOUSEWHEEL || !list.Visible || !list.Enabled) return false;
+			Control target = Control.FromChildHandle(m.HWnd);
+			if(target == null || target.FindForm() != FindForm() || (target is ComboBox combo && combo.DroppedDown)) return false;
+
+			#if MONO_WINFORMS
+			// Mono/X11 packs client coordinates from the hovered X window, not screen coordinates.
+			Point pointer = Cursor.Position;
+			#else
+			long position = m.LParam.ToInt64();
+			Point pointer = new Point((short)position, (short)(position >> 16));
+			#endif
+			if(!list.RectangleToScreen(list.ClientRectangle).Contains(pointer)) return false;
+			list.ScrollWheel((short)(m.WParam.ToInt64() >> 16));
+			return true;
+		}
+
 		//mxd. This sends the focus to the textures list
 		public void FocusList()
 		{

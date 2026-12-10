@@ -559,7 +559,11 @@ namespace CodeImp.DoomBuilder.Windows
 
 				using(browser)
 				{
-					if(browser.ShowDialog(parent) == DialogResult.OK) return browser.SelectedName;
+					DialogResult result;
+					Application.AddMessageFilter(browser.browser);
+					try { result = browser.ShowDialog(parent); }
+					finally { Application.RemoveMessageFilter(browser.browser); }
+					if(result == DialogResult.OK) return browser.SelectedName;
 					CompositeTexture copy = browser.compositecopy;
 					if(copy != null)
 					{
