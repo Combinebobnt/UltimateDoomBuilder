@@ -19,12 +19,14 @@ namespace CodeImp.DoomBuilder.Data
 	// What a generated pack writes: game configs name it with the generatedtextures key
 	internal enum GeneratedOutputFormat { Vanilla, Boom, ZDoom }
 
-	internal enum GeneratedEntryKind { Flat, Patch, Texture, Composite }
+	// LightPatch: a baked light patch PNG, never rebuilt from its recipe
+	internal enum GeneratedEntryKind { Flat, Patch, Texture, Composite, LightPatch }
 
 	internal static class GeneratedFormats
 	{
 		private static readonly string[] FORMAT_NAMES = { "vanilla", "boom", "zdoom" };
-		private static readonly string[] KIND_NAMES = { "flat", "patch", "texture", "composite" };
+		private static readonly string[] KIND_NAMES = { "flat", "patch", "texture", "composite", "lightpatch" };
+		private static readonly string[] SURFACE_NAMES = { "floor", "ceiling", "upper", "middle", "lower" };
 
 		// The default when a config has no key: vanilla output loads only with -merge, the safest assumption
 		internal static GeneratedOutputFormat ParseFormat(string name)
@@ -41,6 +43,15 @@ namespace CodeImp.DoomBuilder.Data
 		{
 			int index = Array.IndexOf(KIND_NAMES, name);
 			kind = index < 0 ? GeneratedEntryKind.Flat : (GeneratedEntryKind)index;
+			return index >= 0;
+		}
+
+		internal static string Name(LightBakeSurface surface) { return SURFACE_NAMES[(int)surface]; }
+
+		internal static bool TryParseSurface(string name, out LightBakeSurface surface)
+		{
+			int index = Array.IndexOf(SURFACE_NAMES, name);
+			surface = index < 0 ? LightBakeSurface.Floor : (LightBakeSurface)index;
 			return index >= 0;
 		}
 	}
@@ -156,6 +167,37 @@ namespace CodeImp.DoomBuilder.Data
 		public override int GetHashCode() { return StringComparer.Ordinal.GetHashCode(File) ^ Map.GetHashCode(); }
 	}
 
+	// One surface a light bake retextured on one map: found again by geometry, restored from what it had before
+	internal sealed class LightBakeRecord
+	{
+		internal GeneratedUser User;
+		internal LightBakeSurface Surface;
+		internal string Geometry = string.Empty;
+		internal string Mapping = string.Empty;
+		// The bake's UDMF fields and flags as they were; a field in Absent wasn't set
+		internal readonly SortedDictionary<string, object> Fields = new SortedDictionary<string, object>(StringComparer.Ordinal);
+		internal readonly SortedSet<string> Absent = new SortedSet<string>(StringComparer.Ordinal);
+		internal readonly SortedDictionary<string, bool> Flags = new SortedDictionary<string, bool>(StringComparer.Ordinal);
+	}
+
+	// What a light-baked composite was made from. The dedup key is base, base kind and patch hash.
+	internal sealed class GeneratedLight
+	{
+		internal string Base = string.Empty;
+		internal GeneratedEntryKind BaseKind;
+		internal string BaseHash = string.Empty;
+		internal string Patch = string.Empty;
+		internal string PatchHash = string.Empty;
+		internal string Bake = string.Empty;
+		internal string Curve = string.Empty;
+		internal readonly List<LightBakeRecord> Records = new List<LightBakeRecord>();
+
+		internal bool Matches(string basename, GeneratedEntryKind basekind, string patchhash)
+		{
+			return string.Equals(Base, basename, StringComparison.OrdinalIgnoreCase) && BaseKind == basekind && PatchHash == patchhash;
+		}
+	}
+
 	internal sealed class GeneratedEntry
 	{
 		internal string Name;
@@ -188,6 +230,8 @@ namespace CodeImp.DoomBuilder.Data
 		}
 		internal string PaletteHash = string.Empty;
 		internal string SourceHash = string.Empty;
+		// Only on a ZDoom composite made by Bake Light into Textures
+		internal GeneratedLight Light;
 		internal readonly List<GeneratedUser> Users = new List<GeneratedUser>();
 
 		internal bool AddUser(GeneratedUser user)
@@ -216,7 +260,8 @@ namespace CodeImp.DoomBuilder.Data
 		#region ================== Constants
 
 		internal const string LUMP_NAME = "UDBGEN";
-		internal const int VERSION = 3;
+		internal const int VERSION = 4;
+		internal const int LIGHT_VERSION = 4;
 		internal const string TEXTURES = "TEXTURES";
 
 		#endregion
@@ -245,10 +290,18 @@ namespace CodeImp.DoomBuilder.Data
 			return Entries.FirstOrDefault(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase));
 		}
 
+		// Light patches name their base as the recipe source, which an aligned flat's recipe could equal
 		internal GeneratedEntry FindByRecipe(GeneratedRecipe recipe)
 		{
-			return Entries.FirstOrDefault(e => recipe.Equals(e.Recipe));
+			return Entries.FirstOrDefault(e => e.Kind != GeneratedEntryKind.LightPatch && recipe.Equals(e.Recipe));
 		}
+
+		internal GeneratedEntry FindLight(string basename, GeneratedEntryKind basekind, string patchhash)
+		{
+			return Entries.FirstOrDefault(e => e.Light != null && e.Light.Matches(basename, basekind, patchhash));
+		}
+
+		private bool HasLight { get { return Entries.Any(e => e.Light != null || e.Kind == GeneratedEntryKind.LightPatch); } }
 
 		// Derive shared ownership from the recipes so removing the last definition also releases the lump.
 		internal IEnumerable<string> SharedLumps
@@ -333,6 +386,14 @@ namespace CodeImp.DoomBuilder.Data
 					throw new FormatException("Invalid source or hash for " + name + ".");
 				manifest.ClassicTables.Add(name, copy);
 			}
+			foreach(GeneratedEntry entry in manifest.Entries.Where(e => e.Light != null))
+			{
+				GeneratedEntry patch = manifest.Find(entry.Light.Patch);
+				if(patch == null || patch.Kind != GeneratedEntryKind.LightPatch)
+					throw new FormatException("Light-baked texture " + entry.Name + " has no light patch entry " + entry.Light.Patch + ".");
+			}
+			if(manifest.HasLight && manifest.Entries.Any(e => e.IsClassicComposite))
+				throw new FormatException("Light-baked textures and classic composites can't share a pack.");
 			bool hasWalls = manifest.Entries.Any(e => e.IsClassicWall);
 			if(hasWalls ? !manifest.ClassicTables.ContainsKey(ClassicComposite.PNAMES) || !manifest.ClassicTables.ContainsKey(ClassicComposite.TEXTURE1)
 				: manifest.ClassicTables.Count != 0) throw new FormatException("Classic wall composites and their copied tables must be stored together.");
@@ -378,6 +439,17 @@ namespace CodeImp.DoomBuilder.Data
 				string refusal = ClassicComposite.OutputRefusal(CompositeTexture.Parse(entry.Definition), entry.Recipe.Format, null);
 				if(refusal != null) throw new FormatException(refusal);
 			}
+			if(kind == GeneratedEntryKind.LightPatch && (version < LIGHT_VERSION || entry.Recipe.Format != GeneratedOutputFormat.ZDoom))
+				throw new FormatException("Manifest entry " + name + " is a light patch, which needs version " + LIGHT_VERSION + " and ZDoom output.");
+			if(fields.Contains("light"))
+			{
+				IDictionary light = fields["light"] as IDictionary;
+				if(version < LIGHT_VERSION || light == null || kind != GeneratedEntryKind.Composite || entry.Definition == null || entry.Recipe.Format != GeneratedOutputFormat.ZDoom)
+					throw new FormatException("Manifest entry " + name + " has an invalid light block.");
+				entry.Light = ParseLight(name, light);
+				if(!entry.LayerNames.Contains(entry.Light.Patch, StringComparer.OrdinalIgnoreCase))
+					throw new FormatException("Light-baked texture " + name + " doesn't draw its light patch.");
+			}
 
 			IDictionary users = fields["users"] as IDictionary;
 			if(users != null)
@@ -391,11 +463,114 @@ namespace CodeImp.DoomBuilder.Data
 			return entry;
 		}
 
+		private static GeneratedLight ParseLight(string name, IDictionary fields)
+		{
+			GeneratedLight light = new GeneratedLight
+			{
+				Base = Text(fields, "base"), BaseHash = Text(fields, "basehash"), Patch = Text(fields, "patch").ToUpperInvariant(),
+				PatchHash = Text(fields, "patchhash"), Bake = Text(fields, "bake"), Curve = Text(fields, "curve"),
+			};
+			GeneratedEntryKind basekind;
+			if(light.Base.Length == 0 || !GeneratedFormats.TryParseKind(Text(fields, "basekind"), out basekind)
+				|| (basekind != GeneratedEntryKind.Flat && basekind != GeneratedEntryKind.Texture)
+				|| !GeneratedPack.IsValidName(light.Patch) || !IsHash(light.BaseHash) || !IsHash(light.PatchHash))
+				throw new FormatException("Light-baked texture " + name + " has an invalid base or patch.");
+			light.BaseKind = basekind;
+			IDictionary records = fields["records"] as IDictionary;
+			if(records == null) return light;
+			foreach(DictionaryEntry item in records)
+			{
+				IDictionary r = item.Value as IDictionary;
+				LightBakeSurface surface;
+				if(r == null || !GeneratedFormats.TryParseSurface(Text(r, "surface"), out surface) || Text(r, "file").Length == 0)
+					throw new FormatException("Light-baked texture " + name + " has an invalid surface record.");
+				LightBakeRecord record = new LightBakeRecord
+				{
+					User = new GeneratedUser(Text(r, "file"), Text(r, "map")), Surface = surface,
+					Geometry = Text(r, "geometry"), Mapping = Text(r, "mapping"),
+				};
+				if(r["fields"] is IDictionary)
+					foreach(DictionaryEntry field in (IDictionary)r["fields"]) record.Fields.Add(field.Key.ToString(), DecodeValue(name, field.Value as string));
+				if(r["flags"] is IDictionary)
+					foreach(DictionaryEntry flag in (IDictionary)r["flags"])
+					{
+						if(!(flag.Value is bool)) throw new FormatException("Light-baked texture " + name + " has a flag that isn't true or false.");
+						record.Flags.Add(flag.Key.ToString(), (bool)flag.Value);
+					}
+				foreach(string field in Text(r, "absent").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+					if(record.Fields.ContainsKey(field) || !record.Absent.Add(field)) throw new FormatException("Light-baked texture " + name + " lists field " + field + " twice.");
+				light.Records.Add(record);
+			}
+			return light;
+		}
+
+		// UDMF values keep their type and full precision: Configuration floats are single precision
+		private static object DecodeValue(string entry, string text)
+		{
+			int colon = text == null ? -1 : text.IndexOf(':');
+			string type = colon < 0 ? string.Empty : text.Substring(0, colon), value = colon < 0 ? string.Empty : text.Substring(colon + 1);
+			int i; double d; bool b;
+			switch(type)
+			{
+				case "int": if(int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out i)) return i; break;
+				case "float": if(double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out d) && !double.IsNaN(d) && !double.IsInfinity(d)) return d; break;
+				case "bool": if(bool.TryParse(value, out b)) return b; break;
+				case "string": return value;
+			}
+			throw new FormatException("Light-baked texture " + entry + " has an unreadable field value \"" + text + "\".");
+		}
+
+		internal static string EncodeValue(object value)
+		{
+			if(value is int) return "int:" + ((int)value).ToString(CultureInfo.InvariantCulture);
+			if(value is double || value is float) return "float:" + Convert.ToDouble(value, CultureInfo.InvariantCulture).ToString("R", CultureInfo.InvariantCulture);
+			if(value is bool) return (bool)value ? "bool:true" : "bool:false";
+			if(value is string) return "string:" + value;
+			throw new ArgumentException("A UDMF field value must be an int, float, bool or string.");
+		}
+
+		private static ListDictionary LightFields(GeneratedLight light)
+		{
+			ListDictionary fields = new ListDictionary
+			{
+				{ "base", light.Base }, { "basekind", GeneratedFormats.Name(light.BaseKind) }, { "basehash", light.BaseHash },
+				{ "patch", light.Patch }, { "patchhash", light.PatchHash }, { "bake", light.Bake ?? string.Empty }, { "curve", light.Curve ?? string.Empty },
+			};
+			if(light.Records.Count == 0) return fields;
+			ListDictionary records = new ListDictionary();
+			int counter = 1;
+			foreach(LightBakeRecord record in light.Records.OrderBy(r => r.User.File, StringComparer.Ordinal).ThenBy(r => r.User.Map, StringComparer.Ordinal)
+				.ThenBy(r => r.Surface).ThenBy(r => r.Geometry, StringComparer.Ordinal).ThenBy(r => r.Mapping, StringComparer.Ordinal))
+			{
+				ListDictionary r = new ListDictionary
+				{
+					{ "file", record.User.File }, { "map", record.User.Map }, { "surface", GeneratedFormats.Name(record.Surface) },
+					{ "geometry", record.Geometry ?? string.Empty }, { "mapping", record.Mapping ?? string.Empty },
+				};
+				if(record.Fields.Count > 0)
+				{
+					ListDictionary values = new ListDictionary();
+					foreach(var field in record.Fields) values.Add(field.Key, EncodeValue(field.Value));
+					r.Add("fields", values);
+				}
+				if(record.Absent.Count > 0) r.Add("absent", string.Join(" ", record.Absent));
+				if(record.Flags.Count > 0)
+				{
+					ListDictionary flags = new ListDictionary();
+					foreach(var flag in record.Flags) flags.Add(flag.Key, flag.Value);
+					r.Add("flags", flags);
+				}
+				records.Add("record" + counter++, r);
+			}
+			fields.Add("records", records);
+			return fields;
+		}
+
 		internal string ToText()
 		{
 			Configuration cfg = new Configuration(true);
 			string shared = string.Join(" ", SharedLumps);
-			cfg.WriteSetting("version", Entries.Any(e => e.IsClassicComposite) || ClassicTables.Count > 0 ? 3 : shared.Length > 0 ? 2 : 1);
+			cfg.WriteSetting("version", HasLight ? LIGHT_VERSION : Entries.Any(e => e.IsClassicComposite) || ClassicTables.Count > 0 ? 3 : shared.Length > 0 ? 2 : 1);
 			if(shared.Length > 0) cfg.WriteSetting("ownedlumps", shared);
 			if(ClassicTables.Count > 0)
 			{
@@ -428,6 +603,7 @@ namespace CodeImp.DoomBuilder.Data
 					{ "sourcehash", entry.SourceHash ?? string.Empty },
 				};
 				if(entry.Definition != null) fields.Add("definition", entry.Definition);
+				if(entry.Light != null) fields.Add("light", LightFields(entry.Light));
 				if(entry.Users.Count > 0)
 				{
 					ListDictionary users = new ListDictionary();

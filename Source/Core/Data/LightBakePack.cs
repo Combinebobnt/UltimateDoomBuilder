@@ -1,0 +1,274 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using CodeImp.DoomBuilder.IO;
+using CodeImp.DoomBuilder.Map;
+using CodeImp.DoomBuilder.ZDoom;
+
+namespace CodeImp.DoomBuilder.Data
+{
+	// A surface showing a generated name: its kind and geometry hash
+	internal struct LightBakeShown
+	{
+		internal readonly LightBakeSurface Surface;
+		internal readonly string Geometry;
+		internal LightBakeShown(LightBakeSurface surface, string geometry) { Surface = surface; Geometry = geometry; }
+	}
+
+	// What a light-baked texture writes to the pack: its TEXTURES definition and light patch lump
+	internal static class LightBakeComposite
+	{
+		// The base tiled over the destination, then the light patch modulating it; the surface keeps its own mapping
+		internal static string Definition(string name, LightBakeBase basetex, bool flat, int width, int height, string patch)
+		{
+			if(basetex == null || basetex.Width < 1 || basetex.Height < 1 || width % basetex.Width != 0 || height % basetex.Height != 0)
+				throw new ArgumentException("The destination must hold a whole number of base tiles.");
+			CompositeTexture texture = new CompositeTexture
+			{
+				Name = name, Width = width, Height = height, WorldPanning = basetex.WorldPanning,
+				Namespace = flat ? TextureNamespace.FLAT : TextureNamespace.TEXTURE,
+			};
+			for(int y = 0; y < height; y += basetex.Height)
+				for(int x = 0; x < width; x += basetex.Width)
+					texture.Layers.Add(new CompositeLayer { Name = basetex.Name, X = x, Y = y });
+			texture.Layers.Add(new CompositeLayer { Name = patch, RenderStyle = TexturePathRenderStyle.MODULATE });
+			return texture.Write();
+		}
+
+		// An opaque RGB PNG; Modulate reads only colour
+		internal static byte[] PatchPng(int[] argb, int width, int height)
+		{
+			CheckPixels(argb, width, height);
+			using(Bitmap bitmap = new Bitmap(width, height, PixelFormat.Format24bppRgb))
+			{
+				BitmapData data = bitmap.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.WriteOnly, PixelFormat.Format24bppRgb);
+				try
+				{
+					byte[] row = new byte[data.Stride];
+					for(int y = 0; y < height; y++)
+					{
+						for(int x = 0; x < width; x++)
+						{
+							int c = argb[y * width + x];
+							row[x * 3] = (byte)c;
+							row[x * 3 + 1] = (byte)(c >> 8);
+							row[x * 3 + 2] = (byte)(c >> 16);
+						}
+						Marshal.Copy(row, 0, data.Scan0 + y * data.Stride, row.Length);
+					}
+				}
+				finally { bitmap.UnlockBits(data); }
+				return PngLumpWriter.Write(bitmap);
+			}
+		}
+
+		// SHA-256 over the size and the ARGB pixels, little endian
+		internal static string PixelHash(int[] argb, int width, int height)
+		{
+			CheckPixels(argb, width, height);
+			byte[] bytes = new byte[8 + argb.Length * 4];
+			BitConverter.GetBytes(width).CopyTo(bytes, 0);
+			BitConverter.GetBytes(height).CopyTo(bytes, 4);
+			Buffer.BlockCopy(argb, 0, bytes, 8, argb.Length * 4);
+			if(!BitConverter.IsLittleEndian)
+				for(int i = 0; i < bytes.Length; i += 4) Array.Reverse(bytes, i, 4);
+			return GeneratedManifest.Sha256(bytes);
+		}
+
+		private static void CheckPixels(int[] argb, int width, int height)
+		{
+			if(argb == null || width < 1 || height < 1 || argb.Length != (long)width * height) throw new ArgumentException("The pixels don't match the size.");
+		}
+
+		internal static int[] Pixels(Bitmap bitmap)
+		{
+			int[] pixels = new int[bitmap.Width * bitmap.Height];
+			BitmapData data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+			try
+			{
+				for(int y = 0; y < bitmap.Height; y++) Marshal.Copy(data.Scan0 + y * data.Stride, pixels, y * bitmap.Width, bitmap.Width);
+			}
+			finally { bitmap.UnlockBits(data); }
+			return pixels;
+		}
+	}
+
+	// Geometry hashes find a baked surface again after indexes renumber. Mapping is kept apart, in the record.
+	internal static class LightBakeGeometry
+	{
+		internal static string Plane(Sector s, bool ceiling)
+		{
+			IEnumerable<string> segments = s.Sidedefs.Select(Segment).OrderBy(x => x, StringComparer.Ordinal);
+			return Hash((ceiling ? "ceiling|" + s.CeilHeight : "floor|" + s.FloorHeight) + "|" + string.Join(";", segments));
+		}
+
+		// Only the heights that bound the part, as the planner's wall spans use them
+		internal static string Wall(Sidedef sd, LightBakeSurface part, string skyflat)
+		{
+			Sector front = sd.Sector, back = sd.Other != null ? sd.Other.Sector : null;
+			StringBuilder text = new StringBuilder(GeneratedFormats.Name(part)).Append('|').Append(Segment(sd));
+			text.Append('|').Append(front.FloorHeight).Append(',').Append(front.CeilHeight);
+			if(back != null && part == LightBakeSurface.Upper)
+				text.Append("|bc").Append(back.CeilHeight).Append(front.CeilTexture == skyflat && back.CeilTexture == skyflat ? "|sky" : "");
+			else if(back != null && part == LightBakeSurface.Lower)
+				text.Append("|bf").Append(back.FloorHeight);
+			else if(back != null)
+				text.Append("|b").Append(back.FloorHeight).Append(',').Append(back.CeilHeight);
+			return Hash(text.ToString());
+		}
+
+		// Every surface showing one of names, by name
+		internal static Dictionary<string, List<LightBakeShown>> Shown(MapSet map, ICollection<string> names, string skyflat)
+		{
+			Dictionary<string, List<LightBakeShown>> result = new Dictionary<string, List<LightBakeShown>>(StringComparer.OrdinalIgnoreCase);
+			HashSet<string> wanted = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
+			Action<string, Func<LightBakeShown>> add = (name, shown) =>
+			{
+				if(string.IsNullOrEmpty(name) || !wanted.Contains(name)) return;
+				List<LightBakeShown> list;
+				if(!result.TryGetValue(name, out list)) result.Add(name, list = new List<LightBakeShown>());
+				list.Add(shown());
+			};
+			foreach(Sector s in map.Sectors)
+			{
+				add(s.FloorTexture, () => new LightBakeShown(LightBakeSurface.Floor, Plane(s, false)));
+				add(s.CeilTexture, () => new LightBakeShown(LightBakeSurface.Ceiling, Plane(s, true)));
+			}
+			foreach(Sidedef sd in map.Sidedefs)
+			{
+				add(sd.HighTexture, () => new LightBakeShown(LightBakeSurface.Upper, Wall(sd, LightBakeSurface.Upper, skyflat)));
+				add(sd.MiddleTexture, () => new LightBakeShown(LightBakeSurface.Middle, Wall(sd, LightBakeSurface.Middle, skyflat)));
+				add(sd.LowTexture, () => new LightBakeShown(LightBakeSurface.Lower, Wall(sd, LightBakeSurface.Lower, skyflat)));
+			}
+			return result;
+		}
+
+		// The sidedef's edge in its own direction, so the two sides of a line differ
+		private static string Segment(Sidedef sd)
+		{
+			Vertex a = sd.IsFront ? sd.Line.Start : sd.Line.End, b = sd.IsFront ? sd.Line.End : sd.Line.Start;
+			return Number(a.Position.x) + "," + Number(a.Position.y) + ">" + Number(b.Position.x) + "," + Number(b.Position.y);
+		}
+
+		private static string Number(double value) { return value.ToString("R", CultureInfo.InvariantCulture); }
+
+		private static string Hash(string text) { return GeneratedManifest.Sha256(Encoding.UTF8.GetBytes(text)).Substring(0, 16); }
+	}
+
+	// What the base resolver learns about one texture or flat
+	internal sealed class LightBakeBaseFacts
+	{
+		internal bool Found, Animated, Glows, Brightmap, WorldPanning;
+		internal double ScaleX = 1, ScaleY = 1;
+		internal int Width, Height;
+		// The image as UDB draws it; null when it doesn't load
+		internal int[] Pixels;
+		// What a TEXTURES "Patch <name>" draws in UDB; null when nothing or something unreadable
+		internal int[] LayerPixels;
+		internal int LayerWidth, LayerHeight;
+	}
+
+	internal static class LightBakeBases
+	{
+		internal const string Missing = "missing texture", Animated = "animated", Scaled = "scaled texture", Glowing = "glowing texture",
+			Brightmapped = "brightmapped texture", Unreadable = "unreadable texture", Translucent = "translucent texture",
+			AmbiguousPatch = "patch name resolves to another image";
+
+		// Null with a refusal when the image can't be the composite's tiled patch
+		internal static LightBakeBase Check(string name, LightBakeBaseFacts f, out string refusal)
+		{
+			refusal = !f.Found ? Missing : f.Animated ? Animated : f.ScaleX != 1 || f.ScaleY != 1 ? Scaled : f.Glows ? Glowing
+				: f.Brightmap ? Brightmapped : f.Pixels == null || f.Width < 1 || f.Height < 1 || f.Pixels.Length != f.Width * f.Height ? Unreadable
+				: f.Pixels.Any(p => (p >> 24 & 0xff) != 0xff) ? Translucent
+				: f.LayerPixels == null || f.LayerWidth != f.Width || f.LayerHeight != f.Height || !f.LayerPixels.SequenceEqual(f.Pixels) ? AmbiguousPatch
+				: null;
+			return refusal != null ? null : new LightBakeBase(name, f.Width, f.Height, LightBakeComposite.PixelHash(f.Pixels, f.Width, f.Height), f.WorldPanning);
+		}
+
+		// The resolver over loaded resources; answers are cached for one bake
+		internal static LightBakeBaseResolver FromData(DataManager data, bool mixtexturesflats)
+		{
+			Dictionary<string, KeyValuePair<LightBakeBase, string>> cache = new Dictionary<string, KeyValuePair<LightBakeBase, string>>(StringComparer.OrdinalIgnoreCase);
+			return (string name, bool flat, out string refusal) =>
+			{
+				string key = (flat ? "F|" : "T|") + name;
+				KeyValuePair<LightBakeBase, string> answer;
+				if(!cache.TryGetValue(key, out answer))
+				{
+					LightBakeBase result = Check(name, Facts(data, name, flat, mixtexturesflats), out refusal);
+					cache.Add(key, answer = new KeyValuePair<LightBakeBase, string>(result, refusal));
+				}
+				refusal = answer.Value;
+				return answer.Key;
+			};
+		}
+
+		private static LightBakeBaseFacts Facts(DataManager data, string name, bool flat, bool mixtexturesflats)
+		{
+			LightBakeBaseFacts f = new LightBakeBaseFacts();
+			ImageData image = flat ? data.GetFlatImage(name) : data.GetTextureImage(name);
+			if(image == null || image is UnknownImage || image == data.UnknownImage || image == data.WhiteTexture) return f;
+			f.Found = true;
+			f.Animated = data.IsAnimated(image);
+			f.ScaleX = image.Scale.x;
+			f.ScaleY = image.Scale.y;
+			f.WorldPanning = image.WorldPanning;
+			f.Glows = data.GlowingFlats != null && data.GlowingFlats.ContainsKey(image.LongName);
+			GZBuilder.Data.GldefsMaterial material = data.GetMaterialDefinition(image);
+			f.Brightmap = material != null && material.Brightmap != null;
+			using(Bitmap bitmap = image.LocalGetBitmapOrNull(false))
+			{
+				if(bitmap == null) return f;
+				f.Width = bitmap.Width;
+				f.Height = bitmap.Height;
+				f.Pixels = LightBakeComposite.Pixels(bitmap);
+			}
+			using(Bitmap layer = LayerBitmap(data, name, mixtexturesflats))
+			{
+				if(layer == null) return f;
+				f.LayerWidth = layer.Width;
+				f.LayerHeight = layer.Height;
+				f.LayerPixels = LightBakeComposite.Pixels(layer);
+			}
+			return f;
+		}
+
+		// As TEXTURESImage draws an automatic layer: a patch lump first, else the texture by that name
+		private static Bitmap LayerBitmap(DataManager data, string name, bool mixtexturesflats)
+		{
+			string location = string.Empty;
+			using(Stream stream = data.GetPatchData(name, Path.GetFileNameWithoutExtension(name) != name, ref location))
+			{
+				if(stream != null)
+				{
+					byte[] bytes;
+					lock(stream)
+					{
+						stream.Seek(0, SeekOrigin.Begin);
+						bytes = new byte[stream.Length];
+						int read = 0;
+						while(read < bytes.Length) { int n = stream.Read(bytes, read, bytes.Length - read); if(n <= 0) break; read += n; }
+					}
+					using(MemoryStream mem = new MemoryStream(bytes))
+					{
+						Bitmap patch = ImageDataFormat.TryLoadImage(mem, ImageDataFormat.DOOMPICTURE, data.Palette);
+						if(patch == null && mixtexturesflats)
+						{
+							mem.Seek(0, SeekOrigin.Begin);
+							patch = ImageDataFormat.TryLoadImage(mem, ImageDataFormat.DOOMFLAT, data.Palette);
+						}
+						return patch;
+					}
+				}
+			}
+			ImageData texture = data.GetTextureImage(name);
+			return texture == null || texture is UnknownImage ? null : texture.LocalGetBitmapOrNull(false);
+		}
+	}
+}

@@ -22,7 +22,13 @@ namespace CodeImp.DoomBuilder.Data
 	{
 		internal readonly string Name;
 		internal readonly int Width, Height;
-		internal LightBakeBase(string name, int width, int height) { Name = name; Width = width; Height = height; }
+		// SHA-256 of the pixels the composite tiles; empty in planner tests
+		internal readonly string Hash;
+		internal readonly bool WorldPanning;
+		internal LightBakeBase(string name, int width, int height, string hash = "", bool worldpanning = false)
+		{
+			Name = name; Width = width; Height = height; Hash = hash ?? string.Empty; WorldPanning = worldpanning;
+		}
 	}
 
 	// Null with a refusal when the base can't be a composite's tiled patch (scaled, translucent, animated, ambiguous).

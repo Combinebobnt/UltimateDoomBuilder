@@ -1,0 +1,424 @@
+using CodeImp.DoomBuilder.Data;
+using CodeImp.DoomBuilder.Geometry;
+using CodeImp.DoomBuilder.IO;
+using CodeImp.DoomBuilder.Map;
+using CodeImp.DoomBuilder.ZDoom;
+using System.Drawing;
+using System.Reflection;
+using System.Text;
+
+namespace Builder.Tests
+{
+	[Collection("GeneralStatics")]
+	public class LightBakePackTests : IDisposable
+	{
+		private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.NonPublic;
+		private static readonly string HashA = new string('a', 64), HashB = new string('b', 64), HashC = new string('c', 64);
+		private readonly string dir = Path.Combine(Path.GetTempPath(), "udb-lightpack-" + Guid.NewGuid().ToString("N"));
+		private readonly MapReferenceIndexTests.FakeMap fakemap = new MapReferenceIndexTests.FakeMap();
+		private static readonly GeneratedUser Map01 = new GeneratedUser("/maps/a.wad", "MAP01"), Map02 = new GeneratedUser("/maps/a.wad", "MAP02");
+
+		public LightBakePackTests() { Directory.CreateDirectory(dir); }
+
+		public void Dispose()
+		{
+			fakemap.Dispose();
+			Directory.Delete(dir, true);
+		}
+
+		#region ================== Helpers
+
+		private static GeneratedEntry Patch(string name, string basename = "FLOOR0_1")
+		{
+			return new GeneratedEntry { Name = name, Kind = GeneratedEntryKind.LightPatch,
+				Recipe = GeneratedRecipe.Stored(basename, GeneratedEntryKind.Flat, FlatOrientation.Identity, 0, 0, GeneratedOutputFormat.ZDoom) };
+		}
+
+		private static GeneratedEntry Lit(string name, string patch, string basename = "FLOOR0_1", string patchhash = null!, LightBakeRecord[]? records = null)
+		{
+			GeneratedEntry entry = new GeneratedEntry { Name = name, Kind = GeneratedEntryKind.Composite,
+				Recipe = GeneratedRecipe.Stored(name, GeneratedEntryKind.Composite, FlatOrientation.Identity, 0, 0, GeneratedOutputFormat.ZDoom) };
+			entry.Definition = LightBakeComposite.Definition(name, new LightBakeBase(basename, 64, 64), true, 128, 64, patch);
+			entry.Light = new GeneratedLight { Base = basename, BaseKind = GeneratedEntryKind.Flat, BaseHash = HashA, Patch = patch,
+				PatchHash = patchhash ?? HashB, Bake = HashC, Curve = "zandronum-gl" };
+			foreach(LightBakeRecord r in records ?? new LightBakeRecord[0]) { entry.Light.Records.Add(r); entry.AddUser(r.User); }
+			return entry;
+		}
+
+		private static LightBakeRecord Record(GeneratedUser user, LightBakeSurface surface, string geometry)
+		{
+			return new LightBakeRecord { User = user, Surface = surface, Geometry = geometry, Mapping = "pan 0,0" };
+		}
+
+		private static GeneratedManifest LitManifest()
+		{
+			GeneratedManifest manifest = new GeneratedManifest();
+			manifest.Entries.Add(Patch("LP000001"));
+			manifest.Entries.Add(Lit("LB000001", "LP000001", records: new[] { Record(Map01, LightBakeSurface.Floor, "g1") }));
+			return manifest;
+		}
+
+		private static void Set(object o, string field, object value) { o.GetType().GetField(field, Instance)!.SetValue(o, value); }
+
+		private static Sector Sector(MapSet map, int floor, int ceil)
+		{
+			Sector s = map.CreateSector();
+			Set(s, "floorheight", floor);
+			Set(s, "ceilheight", ceil);
+			return s;
+		}
+
+		private static Linedef Line(MapSet map, Vertex a, Vertex b, Sector front, Sector? back)
+		{
+			Linedef l = map.CreateLinedef(a, b);
+			map.CreateSidedef(l, true, front);
+			if(back != null) map.CreateSidedef(l, false, back);
+			return l;
+		}
+
+		// Two rooms side by side; created in either order, so indexes differ but positions don't
+		private static (MapSet map, Sector west, Sector east, Linedef shared) Rooms(bool eastfirst, int eastfloor = 16)
+		{
+			MapSet map = new MapSet();
+			Sector west = null!, east = null!;
+			if(eastfirst) { east = Sector(map, eastfloor, 112); west = Sector(map, 0, 128); }
+			else { west = Sector(map, 0, 128); east = Sector(map, eastfloor, 112); }
+			Vertex v0 = map.CreateVertex(new Vector2D(0, 0)), v1 = map.CreateVertex(new Vector2D(128, 0)), v2 = map.CreateVertex(new Vector2D(256, 0));
+			Vertex v3 = map.CreateVertex(new Vector2D(0, 128)), v4 = map.CreateVertex(new Vector2D(128, 128)), v5 = map.CreateVertex(new Vector2D(256, 128));
+			Line(map, v0, v1, west, null);
+			Line(map, v3, v0, west, null);
+			Line(map, v4, v3, west, null);
+			Linedef shared = Line(map, v4, v1, west, east);
+			Line(map, v1, v2, east, null);
+			Line(map, v5, v4, east, null);
+			Line(map, v2, v5, east, null);
+			return (map, west, east, shared);
+		}
+
+		#endregion
+
+		#region ================== Manifest
+
+		[Fact]
+		public void LightEntriesRoundTripAtTheLightVersion()
+		{
+			GeneratedManifest manifest = LitManifest();
+			LightBakeRecord record = manifest.Find("LB000001").Light.Records[0];
+			record.Fields.Add("light", 16);
+			record.Fields.Add("lightfloor", -8);
+			record.Fields.Add("xpanningfloor", 0.1);
+			record.Fields.Add("comment", "a \"quoted\" note");
+			record.Fields.Add("lightfloorabsolute", true);
+			record.Absent.Add("lightabsolute");
+			record.Flags.Add("nofakecontrast", false);
+
+			string text = manifest.ToText();
+			GeneratedManifest parsed = GeneratedManifest.Parse(text);
+
+			Assert.Equal(GeneratedManifest.LIGHT_VERSION, parsed.Version);
+			Assert.Equal(text, parsed.ToText());
+			GeneratedLight light = parsed.Find("lb000001").Light;
+			Assert.Equal("LP000001", light.Patch);
+			Assert.Equal(GeneratedEntryKind.Flat, light.BaseKind);
+			LightBakeRecord back = light.Records.Single();
+			Assert.Equal(Map01, back.User);
+			Assert.Equal(LightBakeSurface.Floor, back.Surface);
+			Assert.Equal(16, back.Fields["light"]);
+			Assert.Equal(0.1, back.Fields["xpanningfloor"]);
+			Assert.Equal("a \"quoted\" note", back.Fields["comment"]);
+			Assert.Equal(true, back.Fields["lightfloorabsolute"]);
+			Assert.Equal(new[] { "lightabsolute" }, back.Absent);
+			Assert.False(back.Flags["nofakecontrast"]);
+			Assert.Equal(GeneratedEntryKind.LightPatch, parsed.Find("LP000001").Kind);
+		}
+
+		[Fact]
+		public void OnlyALightEntryRaisesTheVersion()
+		{
+			GeneratedManifest manifest = new GeneratedManifest();
+			manifest.Entries.Add(new GeneratedEntry { Name = "FLOOR_01", Kind = GeneratedEntryKind.Flat,
+				Recipe = GeneratedRecipe.ForFlat("FLOOR0_1", GeneratedEntryKind.Flat, FlatOrientation.Identity, 3, 0, 64, 64, GeneratedOutputFormat.ZDoom) });
+			Assert.Equal(1, GeneratedManifest.Parse(manifest.ToText()).Version);
+
+			GeneratedManifest lit = LitManifest();
+			GeneratedTexturesBookkeeping.Remove(lit, new[] { "LB000001", "LP000001" });
+			Assert.Equal(1, GeneratedManifest.Parse(lit.ToText()).Version);
+		}
+
+		[Theory]
+		[InlineData("lightpatch")]
+		[InlineData("light")]
+		public void OlderVersionsRefuseLightData(string what)
+		{
+			// The light block alone: its patch entry downgraded to a plain patch
+			string text = LitManifest().ToText().Replace("version = " + GeneratedManifest.LIGHT_VERSION + ";", "version = 3;").Replace("\"lightpatch\"", "\"patch\"");
+			if(what == "lightpatch")
+			{
+				GeneratedManifest patchonly = new GeneratedManifest();
+				patchonly.Entries.Add(Patch("LP000001"));
+				text = patchonly.ToText().Replace("version = " + GeneratedManifest.LIGHT_VERSION + ";", "version = 3;");
+			}
+			Assert.Contains("version = 3;", text);
+			Assert.Throws<FormatException>(() => GeneratedManifest.Parse(text));
+		}
+
+		[Fact]
+		public void ALightTextureNeedsItsPatchEntryAndMustDrawIt()
+		{
+			GeneratedManifest nopatch = new GeneratedManifest();
+			nopatch.Entries.Add(Lit("LB000001", "LP000001"));
+			Assert.Contains("no light patch", Assert.Throws<FormatException>(() => GeneratedManifest.Parse(nopatch.ToText())).Message);
+
+			GeneratedManifest wrongpatch = LitManifest();
+			wrongpatch.Find("LB000001").Light.Patch = "LP000002";
+			wrongpatch.Entries.Add(Patch("LP000002"));
+			Assert.Contains("doesn't draw", Assert.Throws<FormatException>(() => GeneratedManifest.Parse(wrongpatch.ToText())).Message);
+		}
+
+		[Fact]
+		public void RecipeLookupAndDedupIgnoreEachOther()
+		{
+			GeneratedManifest manifest = LitManifest();
+			// The light patch's recipe equals an identity ZDoom copy of its base
+			Assert.Null(manifest.FindByRecipe(GeneratedRecipe.ForFlat("FLOOR0_1", GeneratedEntryKind.Flat, FlatOrientation.Identity, 0, 0, 64, 64, GeneratedOutputFormat.ZDoom)));
+			Assert.Equal("LB000001", manifest.FindLight("floor0_1", GeneratedEntryKind.Flat, HashB)!.Name);
+			Assert.Null(manifest.FindLight("FLOOR0_1", GeneratedEntryKind.Texture, HashB));
+			Assert.Null(manifest.FindLight("FLOOR0_1", GeneratedEntryKind.Flat, HashA));
+		}
+
+		[Fact]
+		public void CompositeEditorWontEditALightTexture()
+		{
+			string path = Path.Combine(dir, "lit.wad");
+			GeneratedPack pack = GeneratedPack.Open(path);
+			GeneratedManifest manifest = LitManifest();
+			pack.Write(manifest, new[] { new GeneratedLump("LP000001", GeneratedNamespace.Patches, LightBakeComposite.PatchPng(new int[128 * 64], 128, 64)) });
+			pack = GeneratedPack.Open(path);
+			Assert.True(pack.IsWritable, pack.ReadOnlyReason);
+			string definition = pack.Manifest.Find("LB000001").Definition;
+			Assert.Contains("light-baked", pack.PrepareComposite("LB000001", definition, definition, null!, out _));
+		}
+
+		#endregion
+
+		#region ================== Pack and bookkeeping
+
+		[Fact]
+		public void RemovingALightTextureDropsItsDefinitionAndPatchLump()
+		{
+			string path = Path.Combine(dir, "lit.wad");
+			GeneratedPack pack = GeneratedPack.Open(path);
+			GeneratedManifest manifest = LitManifest();
+			manifest.Entries.Add(Patch("LP000002"));
+			manifest.Entries.Add(Lit("LB000002", "LP000002", patchhash: HashC));
+			byte[] png = LightBakeComposite.PatchPng(new int[128 * 64], 128, 64);
+			pack.Write(manifest, new[] { new GeneratedLump("LP000001", GeneratedNamespace.Patches, png), new GeneratedLump("LP000002", GeneratedNamespace.Patches, png) });
+			pack = GeneratedPack.Open(path);
+			Assert.True(pack.IsWritable, pack.ReadOnlyReason);
+
+			// LB000002 has no user: Remove Unused offers it and its patch; LP000001 is held by LB000001
+			var statuses = pack.Manifest.Entries.Select(e => new GeneratedEntryStatus { Entry = e, UsedByOpenMap = false }).ToList();
+			GeneratedTexturesBookkeeping.MarkDependencies(statuses);
+			List<string> unused = GeneratedTexturesBookkeeping.Unused(statuses).Select(e => e.Name).OrderBy(n => n).ToList();
+			Assert.Equal(new[] { "LB000002", "LP000002" }, unused);
+
+			GeneratedManifest removed = GeneratedManifest.Parse(pack.Manifest.ToText());
+			GeneratedTexturesBookkeeping.Remove(removed, unused);
+			pack.Write(removed, null);
+			string[] names;
+			using(WAD wad = new WAD(path, true)) names = wad.Lumps.Select(l => l.Name).ToArray();
+			Assert.Contains("LP000001", names);
+			Assert.DoesNotContain("LP000002", names);
+			Assert.DoesNotContain("LB000002", Encoding.ASCII.GetString(ReadLump(path, "TEXTURES")));
+			Assert.Contains("LB000001", Encoding.ASCII.GetString(ReadLump(path, "TEXTURES")));
+		}
+
+		private static byte[] ReadLump(string path, string name)
+		{
+			using(WAD wad = new WAD(path, true))
+			{
+				Lump lump = wad.FindLump(name);
+				using(BinaryReader reader = new BinaryReader(lump.GetSafeStream())) return reader.ReadBytes(lump.Length);
+			}
+		}
+
+		[Fact]
+		public void ANameOnlyInUndoHistoryCountsAsUsed()
+		{
+			var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			GeneratedTexturesBookkeeping.FindNames(Encoding.ASCII.GetBytes("\0\u0008lb00000a\0FLOOR"), new[] { "LB00000A", "LP00000A" }, found);
+			Assert.Equal(new[] { "LB00000A" }, found);
+		}
+
+		[Fact]
+		public void LightNamesSharetheirCounterAndSkipTakenNames()
+		{
+			string path = Path.Combine(dir, "names.wad");
+			GeneratedPack pack = GeneratedPack.Open(path);
+			GeneratedManifest manifest = LitManifest();
+			manifest.Retired.Add("LP000002");
+			pack.Write(manifest, new[] { new GeneratedLump("LP000001", GeneratedNamespace.Patches, LightBakeComposite.PatchPng(new int[128 * 64], 128, 64)) });
+			pack = GeneratedPack.Open(path);
+
+			// 1 is an entry, 2's patch name is retired, 3's texture name is a loaded resource
+			string texture, patch;
+			int next = pack.AllocateLightNames(1, n => n == "LB000003", out texture, out patch);
+			Assert.Equal(("LB000004", "LP000004", 5), (texture, patch, next));
+			next = pack.AllocateLightNames(next, null!, out texture, out patch);
+			Assert.Equal(("LB000005", "LP000005", 6), (texture, patch, next));
+			Assert.Equal("00000Z", GeneratedPack.LightCounter(35));
+			Assert.Equal("000010", GeneratedPack.LightCounter(36));
+			Assert.Equal(-1, pack.AllocateLightNames(GeneratedPack.MAX_LIGHT_COUNTER + 1, null!, out texture, out patch));
+		}
+
+		[Fact]
+		public void SavingKeepsRecordsAndDropsOnlyRetexturedSurfaces()
+		{
+			var (map, west, east, shared) = Rooms(false);
+			Sidedef upper = shared.Back!;
+			Set(west, "floortexname", "LB000001");
+			Set(east, "floortexname", "LB000001");
+			Set(upper, "texnamehigh", "LB000002");
+			GeneratedManifest manifest = new GeneratedManifest();
+			manifest.Entries.Add(Patch("LP000001"));
+			manifest.Entries.Add(Patch("LP000002"));
+			manifest.Entries.Add(Lit("LB000001", "LP000001", records: new[]
+			{
+				Record(Map01, LightBakeSurface.Floor, LightBakeGeometry.Plane(west, false)),
+				Record(Map01, LightBakeSurface.Floor, LightBakeGeometry.Plane(east, false)),
+				Record(Map02, LightBakeSurface.Floor, "elsewhere"),
+			}));
+			manifest.Entries.Add(Lit("LB000002", "LP000002", patchhash: HashC, records: new[] { Record(Map01, LightBakeSurface.Upper, LightBakeGeometry.Wall(upper, LightBakeSurface.Upper, "F_SKY1")) }));
+			string[] lit = { "LB000001", "LB000002" };
+
+			// Unchanged: nothing to write
+			Assert.False(GeneratedTexturesBookkeeping.UpdateLightRecords(manifest, Map01, LightBakeGeometry.Shown(map, lit, "F_SKY1")));
+			Assert.Equal(3, manifest.Find("LB000001").Light.Records.Count);
+
+			// Retexturing the east floor drops its record only; another map's records stay
+			Set(east, "floortexname", "FLOOR0_1");
+			Assert.True(GeneratedTexturesBookkeeping.UpdateLightRecords(manifest, Map01, LightBakeGeometry.Shown(map, lit, "F_SKY1")));
+			Assert.Equal(new[] { LightBakeGeometry.Plane(west, false), "elsewhere" }, manifest.Find("LB000001").Light.Records.Select(r => r.Geometry));
+			Assert.Single(manifest.Find("LB000002").Light.Records);
+
+			// A surface still on its name but edited keeps its record (stale, not lost); retexturing it then drops it
+			Set(east, "floorheight", 40);
+			Assert.False(GeneratedTexturesBookkeeping.UpdateLightRecords(manifest, Map01, LightBakeGeometry.Shown(map, lit, "F_SKY1")));
+			Assert.Single(manifest.Find("LB000002").Light.Records);
+			Set(upper, "texnamehigh", "STARTAN3");
+			Assert.True(GeneratedTexturesBookkeeping.UpdateLightRecords(manifest, Map01, LightBakeGeometry.Shown(map, lit, "F_SKY1")));
+			Assert.Empty(manifest.Find("LB000002").Light.Records);
+		}
+
+		[Fact]
+		public void GeometryHashesIgnoreIndexesAndFollowTheBoundingHeights()
+		{
+			var a = Rooms(false);
+			var b = Rooms(true);
+			Assert.NotEqual(a.west.Index, b.west.Index);
+			Assert.Equal(LightBakeGeometry.Plane(a.west, false), LightBakeGeometry.Plane(b.west, false));
+			Assert.NotEqual(LightBakeGeometry.Plane(a.west, false), LightBakeGeometry.Plane(a.west, true));
+			Assert.NotEqual(LightBakeGeometry.Plane(a.west, false), LightBakeGeometry.Plane(a.east, false));
+			foreach(LightBakeSurface part in new[] { LightBakeSurface.Upper, LightBakeSurface.Lower })
+			{
+				Assert.Equal(LightBakeGeometry.Wall(a.shared.Front, part, "F_SKY1"), LightBakeGeometry.Wall(b.shared.Front, part, "F_SKY1"));
+				Assert.NotEqual(LightBakeGeometry.Wall(a.shared.Front, part, "F_SKY1"), LightBakeGeometry.Wall(a.shared.Back, part, "F_SKY1"));
+			}
+
+			// The back floor bounds the lower part, not the upper
+			var c = Rooms(false, eastfloor: 24);
+			Assert.Equal(LightBakeGeometry.Wall(a.shared.Front, LightBakeSurface.Upper, "F_SKY1"), LightBakeGeometry.Wall(c.shared.Front, LightBakeSurface.Upper, "F_SKY1"));
+			Assert.NotEqual(LightBakeGeometry.Wall(a.shared.Front, LightBakeSurface.Lower, "F_SKY1"), LightBakeGeometry.Wall(c.shared.Front, LightBakeSurface.Lower, "F_SKY1"));
+		}
+
+		#endregion
+
+		#region ================== Composite and patch
+
+		[Fact]
+		public void CompositeTilesTheBaseThenModulates()
+		{
+			string text = LightBakeComposite.Definition("LB000001", new LightBakeBase("STARTAN3", 64, 32, HashA, true), false, 128, 96, "LP000001");
+			CompositeTexture parsed = CompositeTexture.Parse(text);
+
+			Assert.Equal(TextureNamespace.TEXTURE, parsed.Namespace);
+			Assert.Equal((128, 96), (parsed.Width, parsed.Height));
+			Assert.True(parsed.WorldPanning);
+			Assert.Equal(0f, parsed.XScale);
+			Assert.Equal(0f, parsed.YScale);
+			Assert.Empty(parsed.SkippedKeywords);
+			List<CompositeLayer> tiles = parsed.Layers.Take(parsed.Layers.Count - 1).ToList();
+			Assert.Equal(6, tiles.Count);
+			Assert.All(tiles, l => Assert.Equal(("STARTAN3", TexturePathRenderStyle.COPY), (l.Name, l.RenderStyle)));
+			Assert.Equal(new[] { (0, 0), (64, 0), (0, 32), (64, 32), (0, 64), (64, 64) }, tiles.Select(l => (l.X, l.Y)));
+			CompositeLayer light = parsed.Layers.Last();
+			Assert.Equal(("LP000001", 0, 0, TexturePathRenderStyle.MODULATE), (light.Name, light.X, light.Y, light.RenderStyle));
+
+			Assert.Equal(TextureNamespace.FLAT, CompositeTexture.Parse(LightBakeComposite.Definition("LB000002", new LightBakeBase("F", 64, 64), true, 64, 64, "LP000002")).Namespace);
+			Assert.Throws<ArgumentException>(() => LightBakeComposite.Definition("LB000003", new LightBakeBase("F", 64, 64), true, 96, 64, "LP000003"));
+		}
+
+		[Fact]
+		public void PatchPngKeepsItsPixelsAndHashesBySizeAndPixels()
+		{
+			int[] pixels = Enumerable.Range(0, 6).Select(i => unchecked((int)0xff000000) | (i * 40 << 16) | (255 - i * 40) << 8 | 7).ToArray();
+			byte[] png = LightBakeComposite.PatchPng(pixels, 3, 2);
+			using(MemoryStream stream = new MemoryStream(png))
+			using(Bitmap bitmap = new Bitmap(stream))
+			{
+				Assert.Equal((3, 2), (bitmap.Width, bitmap.Height));
+				Assert.Equal(pixels, LightBakeComposite.Pixels(bitmap));
+			}
+			Assert.NotEqual(LightBakeComposite.PixelHash(pixels, 3, 2), LightBakeComposite.PixelHash(pixels, 2, 3));
+			int[] changed = (int[])pixels.Clone();
+			changed[5] ^= 1;
+			Assert.NotEqual(LightBakeComposite.PixelHash(pixels, 3, 2), LightBakeComposite.PixelHash(changed, 3, 2));
+		}
+
+		#endregion
+
+		#region ================== Base resolver
+
+		private static LightBakeBaseFacts Good()
+		{
+			int[] pixels = Enumerable.Range(0, 4).Select(i => unchecked((int)0xff102030) + i).ToArray();
+			return new LightBakeBaseFacts { Found = true, Width = 2, Height = 2, Pixels = pixels, LayerPixels = (int[])pixels.Clone(), LayerWidth = 2, LayerHeight = 2 };
+		}
+
+		[Fact]
+		public void BaseRefusals()
+		{
+			string refusal;
+			LightBakeBase ok = LightBakeBases.Check("ROCK", Good(), out refusal);
+			Assert.Null(refusal);
+			Assert.Equal(("ROCK", 2, 2), (ok.Name, ok.Width, ok.Height));
+			Assert.Equal(LightBakeComposite.PixelHash(Good().Pixels!, 2, 2), ok.Hash);
+
+			var cases = new (Action<LightBakeBaseFacts> change, string reason)[]
+			{
+				(f => f.Found = false, LightBakeBases.Missing),
+				(f => f.Animated = true, LightBakeBases.Animated),
+				(f => f.ScaleX = 0.5, LightBakeBases.Scaled),
+				(f => f.ScaleY = 2, LightBakeBases.Scaled),
+				(f => f.Glows = true, LightBakeBases.Glowing),
+				(f => f.Brightmap = true, LightBakeBases.Brightmapped),
+				(f => f.Pixels = null, LightBakeBases.Unreadable),
+				(f => f.Pixels![2] &= 0x7fffffff, LightBakeBases.Translucent),
+				(f => f.LayerPixels = null, LightBakeBases.AmbiguousPatch),
+				(f => f.LayerPixels![0] ^= 1, LightBakeBases.AmbiguousPatch),
+				(f => f.LayerWidth = 4, LightBakeBases.AmbiguousPatch),
+			};
+			var failures = new List<string>();
+			foreach(var c in cases)
+			{
+				LightBakeBaseFacts facts = Good();
+				c.change(facts);
+				LightBakeBase result = LightBakeBases.Check("ROCK", facts, out refusal);
+				if(result != null || refusal != c.reason) failures.Add(c.reason + " -> " + (refusal ?? "baked"));
+			}
+			Assert.Empty(failures);
+		}
+
+		#endregion
+	}
+}

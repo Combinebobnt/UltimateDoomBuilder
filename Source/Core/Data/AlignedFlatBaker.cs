@@ -517,7 +517,12 @@ namespace CodeImp.DoomBuilder.Data
 			if(pack == null || !pack.Exists || !pack.IsWritable || !General.Map.Data.IsLoadedResource(pack.Path)) return;
 
 			GeneratedManifest manifest = GeneratedManifest.Parse(pack.Manifest.ToText());
-			if(!GeneratedTexturesBookkeeping.SetUsers(manifest, OpenMapUser, GeneratedTexturesBookkeeping.UsedNames(General.Map.Map))) return;
+			bool changed = GeneratedTexturesBookkeeping.SetUsers(manifest, OpenMapUser, GeneratedTexturesBookkeeping.UsedNames(General.Map.Map));
+			List<string> lit = manifest.Entries.Where(e => e.Light != null).Select(e => e.Name).ToList();
+			if(lit.Count > 0)
+				changed |= GeneratedTexturesBookkeeping.UpdateLightRecords(manifest, OpenMapUser,
+					LightBakeGeometry.Shown(General.Map.Map, lit, General.Map.Config.SkyFlatName));
+			if(!changed) return;
 			string error;
 			if(!WritePack(pack, manifest, null, out error))
 			{

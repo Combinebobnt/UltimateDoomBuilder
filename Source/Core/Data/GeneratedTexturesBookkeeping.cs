@@ -62,6 +62,30 @@ namespace CodeImp.DoomBuilder.Data
 			return changed;
 		}
 
+		// Drops user's light records whose surface no longer shows the entry. A record whose geometry matches no shown
+		// surface stays while an unmatched surface of its kind does: it may be that surface, edited. Returns true on a change.
+		internal static bool UpdateLightRecords(GeneratedManifest manifest, GeneratedUser user, IDictionary<string, List<LightBakeShown>> shown)
+		{
+			bool changed = false;
+			foreach(GeneratedEntry entry in manifest.Entries.Where(e => e.Light != null))
+			{
+				List<LightBakeRecord> mine = entry.Light.Records.Where(r => r.User.Equals(user)).ToList();
+				if(mine.Count == 0) continue;
+				List<LightBakeShown> surfaces;
+				List<LightBakeShown> unmatched = shown.TryGetValue(entry.Name, out surfaces) ? new List<LightBakeShown>(surfaces) : new List<LightBakeShown>();
+				List<LightBakeRecord> orphans = new List<LightBakeRecord>();
+				foreach(LightBakeRecord record in mine)
+				{
+					int i = unmatched.FindIndex(s => s.Surface == record.Surface && s.Geometry == record.Geometry);
+					if(i >= 0) unmatched.RemoveAt(i);
+					else orphans.Add(record);
+				}
+				foreach(LightBakeRecord record in orphans)
+					if(!unmatched.Any(s => s.Surface == record.Surface)) changed |= entry.Light.Records.Remove(record);
+			}
+			return changed;
+		}
+
 		#endregion
 
 		#region ================== Remove Unused

@@ -88,6 +88,9 @@ namespace CodeImp.DoomBuilder.Data
 
 		internal const string DEFAULT_SUFFIX = "_udbgen.wad";
 		internal const int MAX_COUNTER = 36 * 36 - 1;
+		internal const string LIGHT_TEXTURE_PREFIX = "LB", LIGHT_PATCH_PREFIX = "LP";
+		internal const int LIGHT_COUNTER_DIGITS = 6;
+		internal const int MAX_LIGHT_COUNTER = int.MaxValue - 1; // below 36^6, so 6 digits always fit
 		private const string DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 		private const string NAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-[]";
 		private static readonly string[] FLAT_MARKERS = { "FF_START", "FF_END" };
@@ -302,6 +305,28 @@ namespace CodeImp.DoomBuilder.Data
 			return null;
 		}
 
+		// LBxxxxxx and LPxxxxxx with the same base-36 counter, both free; the counter to continue from, or -1 when none is left.
+		// Callers allocating several pairs pass the returned counter back so each search starts where the last ended.
+		internal int AllocateLightNames(int start, Func<string, bool> takenelsewhere, out string texture, out string patch)
+		{
+			for(int i = Math.Max(1, start); i <= MAX_LIGHT_COUNTER; i++)
+			{
+				texture = LIGHT_TEXTURE_PREFIX + LightCounter(i);
+				patch = LIGHT_PATCH_PREFIX + LightCounter(i);
+				if(IsNameFree(texture, null, takenelsewhere) && IsNameFree(patch, null, takenelsewhere)) return i + 1;
+			}
+			texture = patch = null;
+			return -1;
+		}
+
+		internal static string LightCounter(int value)
+		{
+			if(value < 0 || value > MAX_LIGHT_COUNTER) throw new ArgumentOutOfRangeException("value");
+			char[] digits = new char[LIGHT_COUNTER_DIGITS];
+			for(int i = digits.Length - 1; i >= 0; i--, value /= 36) digits[i] = DIGITS[value % 36];
+			return new string(digits);
+		}
+
 		// Why a typed name can't hold this recipe, or null when it can
 		internal string NameRefusal(string name, GeneratedRecipe recipe, Func<string, bool> takenelsewhere)
 		{
@@ -335,6 +360,7 @@ namespace CodeImp.DoomBuilder.Data
 				GeneratedEntry old = Manifest.Find(name);
 				if(old == null || old.Kind != GeneratedEntryKind.Composite || old.Definition != previousDefinition)
 					return name + " was removed or changed since it was opened. Reopen the composite before editing it.";
+				if(old.Light != null) return name + " is a light-baked texture. Bake or restore it instead of editing it.";
 				if(old.Recipe.Format != format) return "Open the composite in its original output format before editing it.";
 			}
 			if(format != GeneratedOutputFormat.ZDoom && lumpnames.Contains(GeneratedManifest.TEXTURES))

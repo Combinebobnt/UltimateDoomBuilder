@@ -117,8 +117,10 @@ namespace CodeImp.DoomBuilder.Windows
 				GeneratedEntry entry = status.Entry;
 				ListViewItem item = new ListViewItem(entry.Name) { Tag = entry };
 				item.SubItems.Add(GeneratedFormats.Name(entry.Kind));
-				item.SubItems.Add(entry.Recipe.SourceName);
+				item.SubItems.Add(entry.Light != null ? entry.Light.Base : entry.Recipe.SourceName);
 				item.SubItems.Add(entry.IsClassicComposite ? "Flattened " + (entry.IsClassicWall ? "wall" : "flat") + " (" + GeneratedFormats.Name(entry.Recipe.Format) + ")"
+					: entry.Light != null ? "Light baked (" + entry.Light.Records.Count + " surfaces)"
+					: entry.Kind == GeneratedEntryKind.LightPatch ? "Light patch"
 					: entry.Kind == GeneratedEntryKind.Composite ? "Layered TEXTURES definition" : GeneratedTexturesBookkeeping.DescribeRecipe(entry.Recipe));
 				item.SubItems.Add(DescribeState(status));
 				item.SubItems.Add(DescribeUse(status, openmap));
