@@ -24,6 +24,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private readonly ComboBox iface;
 		private readonly TextBox includedir;
 		private readonly Label targets;
+		private readonly TableLayoutPanel layout;
 		private string resultkey;
 
 		#endregion
@@ -59,7 +60,7 @@ namespace CodeImp.DoomBuilder.Windows
 			ClientSize = new Size(560, 250);
 			MinimumSize = new Size(480, 280);
 
-			TableLayoutPanel layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(8), ColumnCount = 3, RowCount = 8 };
+			layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(8), ColumnCount = 3, RowCount = 8 };
 			layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 			layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 			layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -98,7 +99,9 @@ namespace CodeImp.DoomBuilder.Windows
 			layout.Controls.Add(hint, 0, 5);
 			layout.SetColumnSpan(hint, 3);
 
-			targets = new Label { ForeColor = SystemColors.GrayText, AutoSize = true, MaximumSize = new Size(540, 0), Margin = new Padding(3, 6, 3, 3) };
+			// Fixed four-line height: two long paths wrap, and a label that grew while typing pushed OK and Cancel out of view
+			targets = new Label { ForeColor = SystemColors.GrayText, AutoSize = false, Dock = DockStyle.Fill, Margin = new Padding(3, 6, 3, 3) };
+			targets.Height = targets.Font.Height * 4 + 4;
 			layout.Controls.Add(targets, 0, 6);
 			layout.SetColumnSpan(targets, 3);
 
@@ -151,6 +154,20 @@ namespace CodeImp.DoomBuilder.Windows
 			string slug = editslug ?? UserCompilers.MakeSlug(name.Text);
 			targets.Text = slug == null ? "Files: (enter a name)"
 				: "Files: " + UserCompilers.CompilerFile(General.UserCompilersPath, slug) + "\n       " + UserCompilers.ScriptFile(General.UserScriptsPath, slug);
+		}
+
+		// Grow the window to the layout's height once shown, so OK and Cancel stay visible with large fonts
+		private void FitHeight()
+		{
+			if(layout == null) return;
+			int need = layout.GetPreferredSize(new Size(layout.ClientSize.Width, 0)).Height;
+			if(need > ClientSize.Height) ClientSize = new Size(ClientSize.Width, need);
+		}
+
+		protected override void OnShown(EventArgs e)
+		{
+			base.OnShown(e);
+			FitHeight();
 		}
 
 		private UserCompilerSpec MakeSpec()

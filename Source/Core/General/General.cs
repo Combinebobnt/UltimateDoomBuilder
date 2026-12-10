@@ -564,20 +564,20 @@ namespace CodeImp.DoomBuilder
 		// Parses a script configuration file; a user one is overlaid on its bundled base. Logs and returns null on failure.
 		internal static ScriptConfiguration MakeScriptConfiguration(string filepath, bool user)
 		{
-			// Try loading the configuration
-			Configuration cfg = new Configuration(filepath, true);
-
-			// Check for erors
-			if(cfg.ErrorResult)
-			{
-				// Error in configuration
-				errorlogger.Add(ErrorType.Error, "Unable to load the script configuration file \"" + Path.GetFileName(filepath) + "\". " +
-												"Error in file \"" + cfg.ErrorFile + "\" near line " + cfg.ErrorLine + ": " + cfg.ErrorDescription);
-				return null;
-			}
-
 			try
 			{
+				// Try loading the configuration
+				Configuration cfg = new Configuration(filepath, true);
+
+				// Check for erors
+				if(cfg.ErrorResult)
+				{
+					// Error in configuration
+					errorlogger.Add(ErrorType.Error, "Unable to load the script configuration file \"" + Path.GetFileName(filepath) + "\". " +
+													"Error in file \"" + cfg.ErrorFile + "\" near line " + cfg.ErrorLine + ": " + cfg.ErrorDescription);
+					return null;
+				}
+
 				if(user) cfg = UserCompilers.ResolveBasedOn(cfg, scriptspath);
 
 				// Make script configuration

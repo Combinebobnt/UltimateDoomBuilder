@@ -164,19 +164,39 @@ namespace CodeImp.DoomBuilder.Config
 			return merged;
 		}
 
-		// The base compiler's headers plus every file under includedir as a '/'-separated relative path
+		// The base compiler's headers plus every file under includedir as a relative path, in both '/' and the
+		// platform separator form (the include pre-parse looks paths up with the platform separator)
 		internal static HashSet<string> BuildHeaderSet(IEnumerable<string> basefiles, string includedir)
 		{
 			HashSet<string> result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 			if(basefiles != null)
-				foreach(string f in basefiles) result.Add(f.Replace('\\', '/'));
+				foreach(string f in basefiles) AddHeader(result, f);
 			if(!string.IsNullOrEmpty(includedir) && Directory.Exists(includedir))
 			{
 				string root = Path.GetFullPath(includedir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-				foreach(string file in Directory.GetFiles(root, "*", SearchOption.AllDirectories))
-					result.Add(Path.GetFullPath(file).Substring(root.Length + 1).Replace('\\', '/'));
+				Stack<string> dirs = new Stack<string>();
+				dirs.Push(root);
+				while(dirs.Count > 0)
+				{
+					string dir = dirs.Pop();
+					try
+					{
+						foreach(string file in Directory.GetFiles(dir)) AddHeader(result, Path.GetFullPath(file).Substring(root.Length + 1));
+						foreach(string sub in Directory.GetDirectories(dir)) dirs.Push(sub);
+					}
+					catch(Exception e) when(e is UnauthorizedAccessException || e is IOException)
+					{
+						// An unreadable subfolder only loses its own headers
+					}
+				}
 			}
 			return result;
+		}
+
+		private static void AddHeader(HashSet<string> set, string path)
+		{
+			set.Add(path.Replace('\\', '/'));
+			set.Add(path.Replace('\\', '/').Replace('/', Path.DirectorySeparatorChar));
 		}
 
 		// Writes through a temp file in the same folder, so the live file is never truncated in place
@@ -313,7 +333,8 @@ namespace CodeImp.DoomBuilder.Config
 			string key = ScriptKey(slug);
 			CompilerInfo oldinfo = General.Compilers.Find(c => c.Name == CompilerName(slug));
 			ScriptConfiguration oldscfg;
-			if(oldinfo == null || !General.ScriptConfigs.TryGetValue(key, out oldscfg)) return "The compiler \"" + spec.Name + "\" is no longer loaded.";
+			if(oldinfo == null || !General.ScriptConfigs.TryGetValue(key, out oldscfg))
+				return "The compiler \"" + spec.Name + "\" is no longer loaded (its base script configuration may be gone). Remove it and add it again.";
 			string error = ValidateLoaded(spec, slug, true);
 			if(error != null) return error;
 
@@ -365,15 +386,23 @@ namespace CodeImp.DoomBuilder.Config
 				if(!cfg.ErrorResult) basekey = cfg.ReadSetting(KEY_BASEDON, "");
 			}
 
+			// The script cfg goes first: without it a leftover compiler cfg is harmless
 			try
 			{
-				string compilerfile = CompilerFile(General.UserCompilersPath, slug);
-				if(File.Exists(compilerfile)) File.Delete(compilerfile);
 				if(File.Exists(scriptfile)) File.Delete(scriptfile);
 			}
 			catch(Exception e)
 			{
 				return "Unable to delete the compiler files: " + e.Message;
+			}
+			string compilerfile = CompilerFile(General.UserCompilersPath, slug);
+			try
+			{
+				if(File.Exists(compilerfile)) File.Delete(compilerfile);
+			}
+			catch(Exception e)
+			{
+				General.ErrorLogger.Add(ErrorType.Warning, "Unable to delete user compiler file \"" + compilerfile + "\": " + e.Message);
 			}
 
 			if(scfg != null)

@@ -576,16 +576,17 @@ namespace CodeImp.DoomBuilder.Controls
 			}
 		}
 
-		// Moves every tab using oldconfig to newconfig and rebuilds the config list (user compiler edit or removal)
+		// Moves every tab using oldconfig to newconfig (user compiler edit or removal)
 		internal void ReplaceScriptConfig(ScriptConfiguration oldconfig, ScriptConfiguration newconfig)
 		{
+			bool active = false;
 			foreach(ScriptDocumentTab t in tabs.TabPages)
 			{
-				if(t.Config == oldconfig) t.ChangeScriptConfig(newconfig);
+				if(t.Config != oldconfig) continue;
+				t.ChangeScriptConfig(newconfig);
+				active |= (t == ActiveTab);
 			}
-			scriptconfigs = new List<ScriptConfiguration>(General.ScriptConfigs.Values);
-			scriptconfigs.Add(new ScriptConfiguration());
-			scriptconfigs.Sort();
+			if(active) UpdateInterface(false);
 		}
 
 		// This clears all error marks and hides the errors list

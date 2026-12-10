@@ -150,8 +150,9 @@ namespace Builder.Tests
 			File.WriteAllText(Path.Combine(inc, "ZCOMMON.ACS"), "");
 
 			HashSet<string> set = UserCompilers.BuildHeaderSet(new[] { "zcommon.acs", "zcommon.h.bcs" }, inc);
-			Assert.Equal(4, set.Count);
+			Assert.Equal(Path.DirectorySeparatorChar == '/' ? 4 : 5, set.Count);
 			Assert.Contains("sub/x.acs", set);
+			Assert.Contains("sub" + Path.DirectorySeparatorChar + "x.acs", set);
 			Assert.Contains("mylib.acs", set);
 			Assert.Contains("zcommon.h.bcs", set);
 			Assert.Contains("ZCommon.acs", set);

@@ -197,9 +197,9 @@ namespace CodeImp.DoomBuilder.Windows
 			compilerdefault.Text = row != null ? row.Info.DefaultProgramFile : "";
 			compileroverride.Text = row != null ? row.Override : "";
 			compilerupdating = false;
-			bool user = row != null && row.Info.IsUser;
-			compileroverride.Enabled = compilerbrowse.Enabled = compilerreset.Enabled = (row != null && !user);
-			compileredit.Enabled = compilerremove.Enabled = (row != null && UserCompilers.SlugOf(row.Info) != null);
+			bool editable = row != null && UserCompilers.SlugOf(row.Info) != null;
+			compileroverride.Enabled = compilerbrowse.Enabled = compilerreset.Enabled = (row != null && !editable);
+			compileredit.Enabled = compilerremove.Enabled = editable;
 			compilerusedby.Text = row != null ? UsedBy(row.Info) : "";
 		}
 
