@@ -85,18 +85,6 @@ namespace CodeImp.DoomBuilder.Data
 		{
 			if(argb == null || width < 1 || height < 1 || argb.Length != (long)width * height) throw new ArgumentException("The pixels don't match the size.");
 		}
-
-		internal static int[] Pixels(Bitmap bitmap)
-		{
-			int[] pixels = new int[bitmap.Width * bitmap.Height];
-			BitmapData data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-			try
-			{
-				for(int y = 0; y < bitmap.Height; y++) Marshal.Copy(data.Scan0 + y * data.Stride, pixels, y * bitmap.Width, bitmap.Width);
-			}
-			finally { bitmap.UnlockBits(data); }
-			return pixels;
-		}
 	}
 
 	// Geometry hashes find a baked surface again after indexes renumber. Mapping is kept apart, in the record.
@@ -227,14 +215,14 @@ namespace CodeImp.DoomBuilder.Data
 				if(bitmap == null) return f;
 				f.Width = bitmap.Width;
 				f.Height = bitmap.Height;
-				f.Pixels = LightBakeComposite.Pixels(bitmap);
+				f.Pixels = AlignedFlatBaker.ToArgb(bitmap);
 			}
 			using(Bitmap layer = LayerBitmap(data, name, mixtexturesflats))
 			{
 				if(layer == null) return f;
 				f.LayerWidth = layer.Width;
 				f.LayerHeight = layer.Height;
-				f.LayerPixels = LightBakeComposite.Pixels(layer);
+				f.LayerPixels = AlignedFlatBaker.ToArgb(layer);
 			}
 			return f;
 		}
@@ -267,6 +255,7 @@ namespace CodeImp.DoomBuilder.Data
 					}
 				}
 			}
+			if(!mixtexturesflats) return null;
 			ImageData texture = data.GetTextureImage(name);
 			return texture == null || texture is UnknownImage ? null : texture.LocalGetBitmapOrNull(false);
 		}

@@ -94,7 +94,7 @@ namespace CodeImp.DoomBuilder.Windows
 			{
 				if(pack == null || !pack.IsWritable || list.SelectedItems.Count == 0) return null;
 				GeneratedEntry entry = (GeneratedEntry)list.SelectedItems[0].Tag;
-				return entry.Definition != null ? entry : null;
+				return entry.Definition != null && entry.Light == null ? entry : null;
 			}
 		}
 

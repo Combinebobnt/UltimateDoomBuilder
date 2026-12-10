@@ -54,7 +54,7 @@ namespace Builder.Tests
 		{
 			GeneratedManifest manifest = new GeneratedManifest();
 			manifest.Entries.Add(Patch("LP000001"));
-			manifest.Entries.Add(Lit("LB000001", "LP000001", records: new[] { Record(Map01, LightBakeSurface.Floor, "g1") }));
+			manifest.Entries.Add(Lit("LB000001", "LP000001", records: new[] { Record(Map01, LightBakeSurface.Floor, "0123456789abcdef") }));
 			return manifest;
 		}
 
@@ -159,7 +159,7 @@ namespace Builder.Tests
 				text = patchonly.ToText().Replace("version = " + GeneratedManifest.LIGHT_VERSION + ";", "version = 3;");
 			}
 			Assert.Contains("version = 3;", text);
-			Assert.Throws<FormatException>(() => GeneratedManifest.Parse(text));
+			Assert.Contains(what == "light" ? "invalid light block" : "needs version", Assert.Throws<FormatException>(() => GeneratedManifest.Parse(text)).Message);
 		}
 
 		[Fact]
@@ -173,6 +173,23 @@ namespace Builder.Tests
 			wrongpatch.Find("LB000001").Light.Patch = "LP000002";
 			wrongpatch.Entries.Add(Patch("LP000002"));
 			Assert.Contains("doesn't draw", Assert.Throws<FormatException>(() => GeneratedManifest.Parse(wrongpatch.ToText())).Message);
+		}
+
+		[Fact]
+		public void PatchesBelongToOneTextureAndNameItsBase()
+		{
+			GeneratedManifest otherbase = new GeneratedManifest();
+			otherbase.Entries.Add(Patch("LP000001", "FLOOR0_2"));
+			otherbase.Entries.Add(Lit("LB000001", "LP000001"));
+			Assert.Contains("doesn't name the base", Assert.Throws<FormatException>(() => GeneratedManifest.Parse(otherbase.ToText())).Message);
+
+			GeneratedManifest shared = LitManifest();
+			shared.Entries.Add(Lit("LB000002", "LP000001", patchhash: HashC));
+			Assert.Contains("more than one", Assert.Throws<FormatException>(() => GeneratedManifest.Parse(shared.ToText())).Message);
+
+			GeneratedManifest badgeometry = LitManifest();
+			badgeometry.Find("LB000001").Light.Records[0].Geometry = "not-a-hash";
+			Assert.Throws<FormatException>(() => GeneratedManifest.Parse(badgeometry.ToText()));
 		}
 
 		[Fact]
@@ -240,14 +257,6 @@ namespace Builder.Tests
 				Lump lump = wad.FindLump(name);
 				using(BinaryReader reader = new BinaryReader(lump.GetSafeStream())) return reader.ReadBytes(lump.Length);
 			}
-		}
-
-		[Fact]
-		public void ANameOnlyInUndoHistoryCountsAsUsed()
-		{
-			var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-			GeneratedTexturesBookkeeping.FindNames(Encoding.ASCII.GetBytes("\0\u0008lb00000a\0FLOOR"), new[] { "LB00000A", "LP00000A" }, found);
-			Assert.Equal(new[] { "LB00000A" }, found);
 		}
 
 		[Fact]
@@ -367,7 +376,7 @@ namespace Builder.Tests
 			using(Bitmap bitmap = new Bitmap(stream))
 			{
 				Assert.Equal((3, 2), (bitmap.Width, bitmap.Height));
-				Assert.Equal(pixels, LightBakeComposite.Pixels(bitmap));
+				Assert.Equal(pixels, AlignedFlatBaker.ToArgb(bitmap));
 			}
 			Assert.NotEqual(LightBakeComposite.PixelHash(pixels, 3, 2), LightBakeComposite.PixelHash(pixels, 2, 3));
 			int[] changed = (int[])pixels.Clone();

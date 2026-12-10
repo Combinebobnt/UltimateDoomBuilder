@@ -391,6 +391,11 @@ namespace CodeImp.DoomBuilder.Data
 				GeneratedEntry patch = manifest.Find(entry.Light.Patch);
 				if(patch == null || patch.Kind != GeneratedEntryKind.LightPatch)
 					throw new FormatException("Light-baked texture " + entry.Name + " has no light patch entry " + entry.Light.Patch + ".");
+				// Remove Unused keeps a generated base alive through the patch's recipe
+				if(!string.Equals(patch.Recipe.SourceName, entry.Light.Base, StringComparison.OrdinalIgnoreCase) || patch.Recipe.SourceKind != entry.Light.BaseKind)
+					throw new FormatException("Light patch " + patch.Name + " doesn't name the base of " + entry.Name + ".");
+				if(manifest.Entries.Any(e => e != entry && e.Light != null && string.Equals(e.Light.Patch, entry.Light.Patch, StringComparison.OrdinalIgnoreCase)))
+					throw new FormatException("Light patch " + patch.Name + " belongs to more than one texture.");
 			}
 			if(manifest.HasLight && manifest.Entries.Any(e => e.IsClassicComposite))
 				throw new FormatException("Light-baked textures and classic composites can't share a pack.");
@@ -404,7 +409,10 @@ namespace CodeImp.DoomBuilder.Data
 			return manifest;
 		}
 
-		private static bool IsHash(string value) { return value.Length == 64 && value.All(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')); }
+		private static bool IsGeometryHash(string value) { return value.Length == 16 && IsHex(value); }
+		private static bool IsHex(string value) { return value.All(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')); }
+
+		private static bool IsHash(string value) { return value.Length == 64 && IsHex(value); }
 
 		// Markers and the manifest's own lump can never be entries: dropping one would break the pack
 		internal static bool IsReservedName(string name)
@@ -482,7 +490,7 @@ namespace CodeImp.DoomBuilder.Data
 			{
 				IDictionary r = item.Value as IDictionary;
 				LightBakeSurface surface;
-				if(r == null || !GeneratedFormats.TryParseSurface(Text(r, "surface"), out surface) || Text(r, "file").Length == 0)
+				if(r == null || !GeneratedFormats.TryParseSurface(Text(r, "surface"), out surface) || Text(r, "file").Length == 0 || !IsGeometryHash(Text(r, "geometry")))
 					throw new FormatException("Light-baked texture " + name + " has an invalid surface record.");
 				LightBakeRecord record = new LightBakeRecord
 				{
