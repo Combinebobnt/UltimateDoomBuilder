@@ -40,6 +40,28 @@ compilers
 }
 </pre>
   </p>
+  <h2>User compilers:</h2>
+  <p>Script compilers added with Preferences &gt; Compilers &gt; Add... are stored in the settings folder rather than the program folder: the compiler configuration in "UserCompilers" and a script configuration in "UserScripting". Both are loaded after the bundled ones, and a name that is already loaded is skipped with an error. Besides "interface" and "program", the compiler block has "basecompiler", the bundled compiler whose required files are skipped when looking up includes, and "includedir", whose files are skipped too. The script configuration has a "basedon" setting naming a bundled script configuration file: that file is loaded and the other settings in the user file replace its values.</p>
+  <p><strong>Example:</strong>
+  <pre>
+// UserCompilers/stock_bcc.cfg
+compilers
+{
+	user-stock_bcc
+	{
+		interface = "ZtBccCompiler";
+		program = "/usr/bin/bcc-stock";
+		basecompiler = "zt-bcc";
+		includedir = "";
+	}
+}
+
+// UserScripting/user_stock_bcc.cfg
+basedon = "zt_bcs.cfg";
+compiler = "user-stock_bcc";
+description = "Stock BCC";
+</pre>
+  </p>
   <h2>Nodebuilder configurations:</h2>
   Typical nodebuilder configuration consists from two blocks:
   </p>

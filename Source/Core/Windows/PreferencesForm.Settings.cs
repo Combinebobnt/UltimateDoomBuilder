@@ -31,6 +31,9 @@ namespace CodeImp.DoomBuilder.Windows
 		private TextBox compileroverride;
 		private Button compilerbrowse;
 		private Button compilerreset;
+		private Button compileradd;
+		private Button compileredit;
+		private Button compilerremove;
 		private Label compilerusedby;
 		private readonly List<CompilerRow> compilerrows = new List<CompilerRow>();
 		private bool compilerupdating;
@@ -47,13 +50,19 @@ namespace CodeImp.DoomBuilder.Windows
 			compilerlist.HideSelection = false;
 			compilerlist.MultiSelect = false;
 			compilerlist.Location = new Point(8, 8);
-			compilerlist.Size = new Size(664, 330);
+			compilerlist.Size = new Size(574, 330);
 			compilerlist.Columns.Add("Name", 95);
 			compilerlist.Columns.Add("Kind", 80);
-			compilerlist.Columns.Add("Program", 280);
+			compilerlist.Columns.Add("Program", 200);
 			compilerlist.Columns.Add("Status", 55);
-			compilerlist.Columns.Add("Defined in", 150);
+			compilerlist.Columns.Add("Defined in", 140);
 			compilerlist.SelectedIndexChanged += compilerlist_SelectedIndexChanged;
+			compileradd = new Button { Text = "Add...", Location = new Point(588, 8), Size = new Size(84, 24), UseVisualStyleBackColor = true };
+			compileradd.Click += compileradd_Click;
+			compileredit = new Button { Text = "Edit...", Location = new Point(588, 38), Size = new Size(84, 24), UseVisualStyleBackColor = true };
+			compileredit.Click += compileredit_Click;
+			compilerremove = new Button { Text = "Remove", Location = new Point(588, 68), Size = new Size(84, 24), UseVisualStyleBackColor = true };
+			compilerremove.Click += compilerremove_Click;
 
 			Label defaultlabel = new Label { Text = "Default program:", AutoSize = true, Location = new Point(8, 351) };
 			compilerdefault = new TextBox { ReadOnly = true, Location = new Point(110, 348), Size = new Size(562, 20) };
@@ -69,31 +78,82 @@ namespace CodeImp.DoomBuilder.Windows
 			Label note = new Label
 			{
 				Text = "An override is the absolute path of the program to run instead of the one the compiler configuration names.\n"
-					+ "Leave it empty to use the default. Changes apply to the next compile.",
+					+ "Leave it empty to use the default. Changes apply to the next compile.\n"
+					+ "Add, Edit and Remove change compilers in your settings folder right away; Cancel doesn't undo them.",
 				ForeColor = SystemColors.GrayText,
 				Location = new Point(8, 455),
-				Size = new Size(664, 40)
+				Size = new Size(664, 54)
 			};
 			toolTip1.SetToolTip(compileroverride, "Absolute path to an existing program; empty = the configuration's default");
+			toolTip1.SetToolTip(compileradd, "Add a script compiler program, stored in your settings folder");
+			toolTip1.SetToolTip(compileredit, "Edit a compiler added with Add...");
+			toolTip1.SetToolTip(compilerremove, "Delete a compiler added with Add...");
 
-			tabcompilers.Controls.AddRange(new Control[] { compilerlist, defaultlabel, compilerdefault, overridelabel, compileroverride,
-				compilerbrowse, compilerreset, usedbylabel, compilerusedby, note });
+			tabcompilers.Controls.AddRange(new Control[] { compilerlist, compileradd, compileredit, compilerremove, defaultlabel, compilerdefault,
+				overridelabel, compileroverride, compilerbrowse, compilerreset, usedbylabel, compilerusedby, note });
 			tabs.TabPages.Insert(tabs.TabPages.IndexOf(tabscripteditor) + 1, tabcompilers);
 
+			FillCompilerRows(null);
+		}
+
+		// Rebuilds the rows from General.Compilers, keeping pending override text and selecting a compiler by name
+		private void FillCompilerRows(string select)
+		{
+			Dictionary<string, CompilerRow> previous = new Dictionary<string, CompilerRow>(StringComparer.Ordinal);
+			foreach(CompilerRow old in compilerrows) previous[old.Info.Name] = old;
+			compilerrows.Clear();
+
 			compilerlist.BeginUpdate();
+			compilerlist.Items.Clear();
 			foreach(CompilerInfo info in General.Compilers)
 			{
 				string current;
 				General.Settings.CompilerPrograms.TryGetValue(info.Name, out current);
 				CompilerRow row = new CompilerRow { Info = info, Original = current ?? "", Override = current ?? "" };
+				CompilerRow old;
+				if(previous.TryGetValue(info.Name, out old) && old.Info == info) { row.Original = old.Original; row.Override = old.Override; }
 				row.Item = new ListViewItem(new[] { info.Name, IsNodebuilder(info) ? "Nodebuilder" : "Script", "", "", DefinedIn(info) });
 				row.Item.Tag = row;
 				compilerrows.Add(row);
 				compilerlist.Items.Add(row.Item);
 				UpdateCompilerRow(row);
+				if(info.Name == select) row.Item.Selected = true;
 			}
 			compilerlist.EndUpdate();
+			if(compilerlist.SelectedItems.Count > 0) compilerlist.SelectedItems[0].EnsureVisible();
 			UpdateCompilerEditor();
+		}
+
+		private void compileradd_Click(object sender, EventArgs e)
+		{
+			using(UserCompilerForm form = new UserCompilerForm())
+			{
+				if(form.ShowDialog(this) != DialogResult.OK) return;
+				ScriptConfiguration scfg;
+				General.ScriptConfigs.TryGetValue(form.ResultKey, out scfg);
+				FillCompilerRows(scfg != null && scfg.Compiler != null ? scfg.Compiler.Name : null);
+			}
+		}
+
+		private void compileredit_Click(object sender, EventArgs e)
+		{
+			CompilerRow row = SelectedCompilerRow();
+			if(row == null || UserCompilers.SlugOf(row.Info) == null) return;
+			using(UserCompilerForm form = new UserCompilerForm(row.Info))
+			{
+				if(form.ShowDialog(this) == DialogResult.OK) FillCompilerRows(row.Info.Name);
+			}
+		}
+
+		private void compilerremove_Click(object sender, EventArgs e)
+		{
+			CompilerRow row = SelectedCompilerRow();
+			string slug = row != null ? UserCompilers.SlugOf(row.Info) : null;
+			if(slug == null) return;
+			if(General.ShowWarningMessage("Delete the compiler files for " + row.Info.Name + "?", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+			string error = UserCompilers.Remove(slug);
+			if(error != null) General.ShowErrorMessage(error, MessageBoxButtons.OK);
+			else FillCompilerRows(null);
 		}
 
 		private static bool IsNodebuilder(CompilerInfo info)
@@ -137,7 +197,9 @@ namespace CodeImp.DoomBuilder.Windows
 			compilerdefault.Text = row != null ? row.Info.DefaultProgramFile : "";
 			compileroverride.Text = row != null ? row.Override : "";
 			compilerupdating = false;
-			compileroverride.Enabled = compilerbrowse.Enabled = compilerreset.Enabled = (row != null);
+			bool user = row != null && row.Info.IsUser;
+			compileroverride.Enabled = compilerbrowse.Enabled = compilerreset.Enabled = (row != null && !user);
+			compileredit.Enabled = compilerremove.Enabled = (row != null && UserCompilers.SlugOf(row.Info) != null);
 			compilerusedby.Text = row != null ? UsedBy(row.Info) : "";
 		}
 

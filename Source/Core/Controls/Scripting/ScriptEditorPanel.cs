@@ -576,6 +576,18 @@ namespace CodeImp.DoomBuilder.Controls
 			}
 		}
 
+		// Moves every tab using oldconfig to newconfig and rebuilds the config list (user compiler edit or removal)
+		internal void ReplaceScriptConfig(ScriptConfiguration oldconfig, ScriptConfiguration newconfig)
+		{
+			foreach(ScriptDocumentTab t in tabs.TabPages)
+			{
+				if(t.Config == oldconfig) t.ChangeScriptConfig(newconfig);
+			}
+			scriptconfigs = new List<ScriptConfiguration>(General.ScriptConfigs.Values);
+			scriptconfigs.Add(new ScriptConfiguration());
+			scriptconfigs.Sort();
+		}
+
 		// This clears all error marks and hides the errors list
 		public void ClearErrors()
 		{

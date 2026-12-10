@@ -58,6 +58,7 @@ namespace CodeImp.DoomBuilder.Windows
 			// Initialize
 			InitializeComponent();
 			scriptcompilertooltip = new ToolTip(components);
+			AddScriptCompilerButton();
 			if(UITiming.Enabled) UITiming.Mark(this, "initialize-component");
 			warningresize = new ResourceWarningResize(this, tabs, configdata, apply);
 			General.ApplyMonoListViewFix(listtextures);
@@ -374,6 +375,36 @@ namespace CodeImp.DoomBuilder.Windows
 			scriptcompilertooltip.SetToolTip(defaultscriptcompiler, scriptbuild
 				? "Script compiler preselected in Map Options for new maps of this game.\nMaps whose Map Options were already confirmed keep the compiler stored in them."
 				: "This game configuration has no compiled script lump.");
+		}
+
+		// "Add..." right of the default script compiler combo; enabled with the combo
+		private void AddScriptCompilerButton()
+		{
+			defaultscriptcompiler.Width -= 62;
+			Button add = new Button
+			{
+				Text = "Add...",
+				Location = new Point(defaultscriptcompiler.Right + 4, defaultscriptcompiler.Top - 1),
+				Size = new Size(58, defaultscriptcompiler.Height + 2),
+				UseVisualStyleBackColor = true,
+				TabIndex = defaultscriptcompiler.TabIndex,
+				Enabled = defaultscriptcompiler.Enabled
+			};
+			defaultscriptcompiler.Parent.Controls.Add(add);
+			defaultscriptcompiler.EnabledChanged += delegate { add.Enabled = defaultscriptcompiler.Enabled; };
+			add.Click += delegate
+			{
+				if(configinfo == null) return;
+				using(UserCompilerForm form = new UserCompilerForm())
+				{
+					if(form.ShowDialog(this) != DialogResult.OK || form.ResultKey == null) return;
+					configinfo.ScriptCompilerOverride = form.ResultKey;
+					configinfo.Changed = true;
+					preventchanges = true;
+					FillDefaultScriptCompiler();
+					preventchanges = false;
+				}
+			};
 		}
 
 		private void defaultscriptcompiler_SelectedIndexChanged(object sender, EventArgs e)

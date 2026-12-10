@@ -342,6 +342,7 @@
     <Compile Include="Actions\ActionManager.cs" />
     <Compile Include="Actions\ActionInvokedArgs.cs" />
     <Compile Include="Config\CompilerInfo.cs" />
+    <Compile Include="Config\UserCompilers.cs" />
     <Compile Include="Config\ConfigurationInfo.cs" />
     <Compile Include="Controls\PairedFloatControl.cs">
       <SubType>UserControl</SubType>
@@ -583,6 +584,9 @@
       <SubType>Component</SubType>
     </Compile>
     <Compile Include="Windows\PreferencesForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Windows\UserCompilerForm.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Windows\PreferencesForm.Settings.cs">

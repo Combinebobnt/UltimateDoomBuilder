@@ -216,6 +216,8 @@ namespace CodeImp.DoomBuilder
 		private const string COMPILERS_DIR = "Compilers";
 		private const string PLUGINS_DIR = "Plugins";
 		private const string SCRIPTS_DIR = "Scripting";
+		private const string USER_COMPILERS_DIR = "UserCompilers";
+		private const string USER_SCRIPTS_DIR = "UserScripting";
 		private const string SCREENSHOTS_DIR = "Screenshots"; //mxd
 		private const string SNIPPETS_DIR = "Snippets"; //mxd
 		private const string MAP_RESTORE_DIR = "Restore"; //mxd
@@ -237,6 +239,8 @@ namespace CodeImp.DoomBuilder
 		private static string configspath;
 		private static string compilerspath;
 		private static string scriptspath;
+		private static string usercompilerspath;
+		private static string userscriptspath;
 		private static string snippetspath; //mxd
 		private static string screenshotspath; //mxd
 		private static string pluginspath;
@@ -314,6 +318,9 @@ namespace CodeImp.DoomBuilder
 		internal static string MapRestorePath { get { return restorepath; } } //mxd
 		internal static string LogFile { get { return logfile; } } //mxd
 		public static string CompilersPath { get { return compilerspath; } }
+		internal static string ScriptsPath { get { return scriptspath; } }
+		internal static string UserCompilersPath { get { return usercompilerspath; } }
+		internal static string UserScriptsPath { get { return userscriptspath; } }
 		public static string PluginsPath { get { return pluginspath; } }
 		public static string SpritesPath { get { return spritespath; } }
 		internal static string TexturesPath { get { return texturespath; } } //mxd
@@ -523,49 +530,88 @@ namespace CodeImp.DoomBuilder
 			scriptconfigs = new Dictionary<string, ScriptConfiguration>(StringComparer.Ordinal);
 			compiledscriptconfigs = new Dictionary<string, ScriptConfiguration>(StringComparer.Ordinal); //mxd
 			
-			// Go for all cfg files in the scripts directory
-			string[] filenames = Directory.GetFiles(scriptspath, "*.cfg", SearchOption.TopDirectoryOnly);
-			foreach(string filepath in filenames)
+			// Go for all cfg files in the scripts directory, then the user-added ones
+			foreach(string filepath in Directory.GetFiles(scriptspath, "*.cfg", SearchOption.TopDirectoryOnly))
+				LoadScriptConfigFile(filepath, false);
+			if(Directory.Exists(userscriptspath))
+				foreach(string filepath in Directory.GetFiles(userscriptspath, "*.cfg", SearchOption.TopDirectoryOnly))
+					LoadScriptConfigFile(filepath, true);
+		}
+
+		// This loads one script configuration file and registers it under its lowercased file name
+		private static void LoadScriptConfigFile(string filepath, bool user)
+		{
+			string key = Path.GetFileName(filepath).ToLowerInvariant();
+			try
 			{
-				try
+				if(user && scriptconfigs.ContainsKey(key))
 				{
-					// Try loading the configuration
-					Configuration cfg = new Configuration(filepath, true);
-
-					// Check for erors
-					if(cfg.ErrorResult)
-					{
-						// Error in configuration
-						errorlogger.Add(ErrorType.Error, "Unable to load the script configuration file \"" + Path.GetFileName(filepath) + "\". " +
-														"Error in file \"" + cfg.ErrorFile + "\" near line " + cfg.ErrorLine + ": " + cfg.ErrorDescription);
-					}
-					else
-					{
-						try
-						{
-							// Make script configuration
-							ScriptConfiguration scfg = new ScriptConfiguration(cfg);
-							string filename = Path.GetFileName(filepath);
-							scriptconfigs.Add(filename.ToLowerInvariant(), scfg);
-
-							//mxd. Store acc compilers in a separate dictionary
-							if(scfg.ScriptType == ScriptType.ACS)
-								compiledscriptconfigs.Add(filename.ToLowerInvariant(), scfg);
-						}
-						catch(Exception e)
-						{
-							// Unable to load configuration
-							errorlogger.Add(ErrorType.Error, "Unable to load the script configuration \"" + Path.GetFileName(filepath) + "\". Error: " + e.Message);
-						}
-					}
+					errorlogger.Add(ErrorType.Error, "User script configuration \"" + Path.GetFileName(filepath) + "\" is skipped: a script configuration with that name is already loaded.");
+					return;
 				}
-				catch(Exception e)
-				{
-					// Unable to load configuration
-					errorlogger.Add(ErrorType.Error, "Unable to load the script configuration file \"" + Path.GetFileName(filepath) + "\". Error: " + e.Message);
-					General.WriteLogLine(e.StackTrace);
-				}
+
+				ScriptConfiguration scfg = MakeScriptConfiguration(filepath, user);
+				if(scfg != null) RegisterScriptConfig(key, scfg);
 			}
+			catch(Exception e)
+			{
+				// Unable to load configuration
+				errorlogger.Add(ErrorType.Error, "Unable to load the script configuration file \"" + Path.GetFileName(filepath) + "\". Error: " + e.Message);
+				General.WriteLogLine(e.StackTrace);
+			}
+		}
+
+		// Parses a script configuration file; a user one is overlaid on its bundled base. Logs and returns null on failure.
+		internal static ScriptConfiguration MakeScriptConfiguration(string filepath, bool user)
+		{
+			// Try loading the configuration
+			Configuration cfg = new Configuration(filepath, true);
+
+			// Check for erors
+			if(cfg.ErrorResult)
+			{
+				// Error in configuration
+				errorlogger.Add(ErrorType.Error, "Unable to load the script configuration file \"" + Path.GetFileName(filepath) + "\". " +
+												"Error in file \"" + cfg.ErrorFile + "\" near line " + cfg.ErrorLine + ": " + cfg.ErrorDescription);
+				return null;
+			}
+
+			try
+			{
+				if(user) cfg = UserCompilers.ResolveBasedOn(cfg, scriptspath);
+
+				// Make script configuration
+				return new ScriptConfiguration(cfg);
+			}
+			catch(Exception e)
+			{
+				// Unable to load configuration
+				errorlogger.Add(ErrorType.Error, "Unable to load the script configuration \"" + Path.GetFileName(filepath) + "\". Error: " + e.Message);
+				return null;
+			}
+		}
+
+		internal static void RegisterScriptConfig(string key, ScriptConfiguration scfg)
+		{
+			scriptconfigs.Add(key, scfg);
+
+			//mxd. Store acc compilers in a separate dictionary
+			if(scfg.ScriptType == ScriptType.ACS)
+				compiledscriptconfigs.Add(key, scfg);
+		}
+
+		internal static void UnregisterScriptConfig(string key)
+		{
+			scriptconfigs.Remove(key);
+			compiledscriptconfigs.Remove(key);
+		}
+
+		// Swaps the entry in place under the same key; a replacement that isn't ACS leaves the compiled list
+		internal static void ReplaceScriptConfig(string key, ScriptConfiguration scfg)
+		{
+			scriptconfigs[key] = scfg;
+			if(scfg.ScriptType == ScriptType.ACS) compiledscriptconfigs[key] = scfg;
+			else compiledscriptconfigs.Remove(key);
 		}
 
 		// This loads all compiler configurations
@@ -579,53 +625,76 @@ namespace CodeImp.DoomBuilder
 			// Make array
 			compilers = new List<CompilerInfo>();
 
-			// Go for all cfg files in the compilers directory
-			string[] filenames = Directory.GetFiles(compilerspath, "*.cfg", SearchOption.AllDirectories);
-			foreach(string filepath in filenames)
-			{
-				try
-				{
-					// Try loading the configuration
-					Configuration cfg = new Configuration(filepath, true);
+			// Go for all cfg files in the compilers directory, then the user-added ones
+			foreach(string filepath in Directory.GetFiles(compilerspath, "*.cfg", SearchOption.AllDirectories))
+				LoadCompilerFile(filepath, addedcompilers, false);
+			if(Directory.Exists(usercompilerspath))
+				foreach(string filepath in Directory.GetFiles(usercompilerspath, "*.cfg", SearchOption.TopDirectoryOnly))
+					LoadCompilerFile(filepath, addedcompilers, true);
+		}
 
-					// Check for erors
-					if(cfg.ErrorResult)
-					{
-						// Error in configuration
-						errorlogger.Add(ErrorType.Error, "Unable to load the compiler configuration file \"" + Path.GetFileName(filepath) + "\". " +
-														 "Error in file \"" + cfg.ErrorFile + "\" near line " + cfg.ErrorLine + ": " + cfg.ErrorDescription);
-					}
-					else
-					{
-						// Get structures
-						IDictionary compilerslist = cfg.ReadSetting("compilers", new Hashtable());
-						foreach(DictionaryEntry de in compilerslist)
-						{
-							// Check if this is a structure
-							if(de.Value is IDictionary)
-							{
-								// Make compiler info
-								CompilerInfo info = new CompilerInfo(Path.GetFileName(filepath), de.Key.ToString(), Path.GetDirectoryName(filepath), cfg);
-								if(!addedcompilers.ContainsKey(info.Name))
-								{
-									compilers.Add(info);
-									addedcompilers.Add(info.Name, info);
-								}
-								else
-								{
-									errorlogger.Add(ErrorType.Error, "Compiler \"" + info.Name + "\" is defined more than once. The first definition in " + addedcompilers[info.Name].FileName + " will be used.");
-								}
-							}
-						}
-					}
-				}
-				catch(Exception e)
+		// This loads every compiler in one file into compilers; the first definition of a name wins
+		private static void LoadCompilerFile(string filepath, Dictionary<string, CompilerInfo> added, bool user)
+		{
+			foreach(CompilerInfo info in MakeCompilerInfos(filepath, user ? added : null))
+			{
+				if(!added.ContainsKey(info.Name))
 				{
-					// Unable to load configuration
-					errorlogger.Add(ErrorType.Error, "Unable to load the compiler configuration file \"" + Path.GetFileName(filepath) + "\". " + e.GetType().Name + ": " + e.Message);
-					General.WriteLogLine(e.StackTrace);
+					compilers.Add(info);
+					added.Add(info.Name, info);
+				}
+				else
+				{
+					errorlogger.Add(ErrorType.Error, "Compiler \"" + info.Name + "\" is defined more than once. The first definition in " + added[info.Name].FileName + " will be used.");
 				}
 			}
+		}
+
+		// Parses every compiler in a file; a non-null loaded lookup makes them user compilers. Logs and returns none on failure.
+		internal static List<CompilerInfo> MakeCompilerInfos(string filepath, IDictionary<string, CompilerInfo> loaded)
+		{
+			List<CompilerInfo> result = new List<CompilerInfo>();
+			try
+			{
+				// Try loading the configuration
+				Configuration cfg = new Configuration(filepath, true);
+
+				// Check for erors
+				if(cfg.ErrorResult)
+				{
+					// Error in configuration
+					errorlogger.Add(ErrorType.Error, "Unable to load the compiler configuration file \"" + Path.GetFileName(filepath) + "\". " +
+													 "Error in file \"" + cfg.ErrorFile + "\" near line " + cfg.ErrorLine + ": " + cfg.ErrorDescription);
+					return result;
+				}
+
+				// Get structures
+				IDictionary compilerslist = cfg.ReadSetting("compilers", new Hashtable());
+				foreach(DictionaryEntry de in compilerslist)
+				{
+					// Check if this is a structure
+					if(de.Value is IDictionary)
+						result.Add(new CompilerInfo(Path.GetFileName(filepath), de.Key.ToString(), Path.GetDirectoryName(filepath), cfg, loaded));
+				}
+			}
+			catch(Exception e)
+			{
+				// Unable to load configuration
+				errorlogger.Add(ErrorType.Error, "Unable to load the compiler configuration file \"" + Path.GetFileName(filepath) + "\". " + e.GetType().Name + ": " + e.Message);
+				General.WriteLogLine(e.StackTrace);
+			}
+			return result;
+		}
+
+		internal static void RegisterCompiler(CompilerInfo info) { compilers.Add(info); }
+		internal static void UnregisterCompiler(CompilerInfo info) { compilers.Remove(info); }
+
+		// Swaps the entry at the same list index
+		internal static void ReplaceCompiler(CompilerInfo old, CompilerInfo info)
+		{
+			int index = compilers.IndexOf(old);
+			if(index < 0) compilers.Add(info);
+			else compilers[index] = info;
 		}
 		
 		// This returns a nodebuilder by name
@@ -729,6 +798,8 @@ namespace CodeImp.DoomBuilder
 			compilerspath = Path.Combine(apppath, COMPILERS_DIR);
 			pluginspath = Path.Combine(apppath, PLUGINS_DIR);
 			scriptspath = Path.Combine(apppath, SCRIPTS_DIR);
+			usercompilerspath = Path.Combine(settingspath, USER_COMPILERS_DIR);
+			userscriptspath = Path.Combine(settingspath, USER_SCRIPTS_DIR);
 			snippetspath = Path.Combine(apppath, SNIPPETS_DIR); //mxd
 			screenshotspath = Path.Combine(string.IsNullOrEmpty(Environment.GetEnvironmentVariable("APPDIR")) ? apppath : settingspath,
 				SCREENSHOTS_DIR).Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);

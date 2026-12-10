@@ -70,6 +70,7 @@ namespace CodeImp.DoomBuilder.Windows
 			{
 				scriptcompiler.Items.Add(group.Value);
 			}
+			AddScriptCompilerButton();
 
 			//mxd. Go for all enabled configurations
 			for(int i = 0; i < General.Configs.Count; i++)
@@ -132,6 +133,33 @@ namespace CodeImp.DoomBuilder.Windows
 			datalocations.EditResourceLocationList(options.Resources);
 
 			//reloadresourceprecmd.Text = options.ReloadResourcePreCommand;
+		}
+
+		// "Add..." right of the script compiler combo; enabled with the combo
+		private void AddScriptCompilerButton()
+		{
+			scriptcompiler.Width -= 62;
+			Button add = new Button
+			{
+				Text = "Add...",
+				Location = new System.Drawing.Point(scriptcompiler.Right + 4, scriptcompiler.Top - 1),
+				Size = new System.Drawing.Size(58, scriptcompiler.Height + 2),
+				UseVisualStyleBackColor = true,
+				TabIndex = scriptcompiler.TabIndex,
+				Enabled = scriptcompiler.Enabled
+			};
+			scriptcompiler.Parent.Controls.Add(add);
+			scriptcompiler.EnabledChanged += delegate { add.Enabled = scriptcompiler.Enabled; };
+			add.Click += delegate
+			{
+				using(UserCompilerForm form = new UserCompilerForm())
+				{
+					ScriptConfiguration scfg;
+					if(form.ShowDialog(this) != DialogResult.OK || !General.CompiledScriptConfigs.TryGetValue(form.ResultKey, out scfg)) return;
+					if(!scriptcompiler.Items.Contains(scfg)) scriptcompiler.Items.Add(scfg);
+					scriptcompiler.SelectedItem = scfg;
+				}
+			};
 		}
 
 		private GameConfiguration GetGameConfiguration()

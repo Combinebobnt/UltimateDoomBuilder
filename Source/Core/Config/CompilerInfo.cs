@@ -40,7 +40,10 @@ namespace CodeImp.DoomBuilder.Config
 		private readonly string programinterface;
 		private readonly string path;
 		private readonly HashSet<string> files;
-		
+		private readonly bool isuser;
+		private readonly string basecompiler;
+		private readonly string includedir;
+
 		#endregion
 		
 		#region ================== Properties
@@ -52,13 +55,19 @@ namespace CodeImp.DoomBuilder.Config
 		public string DefaultProgramFile { get { return programfile; } }
 		public string ProgramInterface { get { return programinterface; } }
 		public HashSet<string> Files { get { return files; } }
-		
+		internal bool IsUser { get { return isuser; } }
+		internal string BaseCompiler { get { return basecompiler; } }
+		internal string IncludeDir { get { return includedir; } }
+
 		#endregion
 		
 		#region ================== Constructor / Disposer
 		
 		// Constructor
-		internal CompilerInfo(string filename, string name, string path, Configuration cfg)
+		internal CompilerInfo(string filename, string name, string path, Configuration cfg) : this(filename, name, path, cfg, null) { }
+
+		// A non-null loaded lookup marks a user compiler, whose header skip set is built from its base and include dir
+		internal CompilerInfo(string filename, string name, string path, Configuration cfg, IDictionary<string, CompilerInfo> loaded)
 		{
 			General.WriteLogLine("Registered compiler configuration \"" + name + "\" from \"" + filename + "\"");
 			
@@ -71,12 +80,20 @@ namespace CodeImp.DoomBuilder.Config
 			// Read program file and interface
 			this.programfile = cfg.ReadSetting("compilers." + name + ".program", "");
 			this.programinterface = cfg.ReadSetting("compilers." + name + ".interface", "");
-			
+			this.isuser = (loaded != null);
+			if(isuser)
+			{
+				this.basecompiler = cfg.ReadSetting("compilers." + name + "." + UserCompilers.KEY_BASECOMPILER, "");
+				this.includedir = cfg.ReadSetting("compilers." + name + "." + UserCompilers.KEY_INCLUDEDIR, "");
+			}
+
 			// Make list of files required
 			IDictionary cfgfiles = cfg.ReadSetting("compilers." + name, new Hashtable());
 			foreach(DictionaryEntry de in cfgfiles)
 			{
-				if(de.Key.ToString() != "interface" && de.Key.ToString() != "program")
+				string key = de.Key.ToString();
+				if(isuser && (key == UserCompilers.KEY_BASECOMPILER || key == UserCompilers.KEY_INCLUDEDIR)) continue;
+				if(key != "interface" && key != "program")
 				{
                     //mxd
                     string include = de.Value.ToString().Replace('\\', '/');
@@ -85,6 +102,16 @@ namespace CodeImp.DoomBuilder.Config
 					else
 						files.Add(include);
 				}
+			}
+
+			if(isuser)
+			{
+				CompilerInfo baseinfo = null;
+				if(!string.IsNullOrEmpty(basecompiler) && !loaded.TryGetValue(basecompiler, out baseinfo))
+					General.ErrorLogger.Add(ErrorType.Warning, "Base compiler \"" + basecompiler + "\" of user compiler \"" + name + "\" is not loaded; its header files are not skipped");
+				if(!string.IsNullOrEmpty(includedir) && !System.IO.Directory.Exists(includedir))
+					General.ErrorLogger.Add(ErrorType.Warning, "Include directory \"" + includedir + "\" of user compiler \"" + name + "\" does not exist");
+				files.UnionWith(UserCompilers.BuildHeaderSet(baseinfo != null ? baseinfo.Files : null, includedir));
 			}
 		}
 		
