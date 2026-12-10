@@ -645,8 +645,9 @@ namespace CodeImp.DoomBuilder.Controls
 		private void ScrollByAmount(int value)
 		{
 			jumpitem = null;
-			int newvalue = Math.Max(0, scrollbar.Value + value);
-			scrollbar.Value = Math.Min(newvalue, Math.Max(0, scrollbar.Maximum - ClientRectangle.Height));
+			// long sum: End/Home pass +-int.MaxValue, which overflows int once Value > 0
+			long newvalue = Math.Max(0L, (long)scrollbar.Value + value);
+			scrollbar.Value = (int)Math.Min(newvalue, Math.Max(0, scrollbar.Maximum - ClientRectangle.Height));
 		}
 
 		protected override void OnMouseWheel(MouseEventArgs e)

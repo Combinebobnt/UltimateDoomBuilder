@@ -323,6 +323,24 @@ namespace Builder.Tests
 		}
 
 		[Theory]
+		[InlineData(0)]
+		[InlineData(180)]
+		[InlineData(1990)]
+		public void EndAndHomeReachTheListEndsFromAnyScrollPosition(int start)
+		{
+			var panel = Empty<ImageSelectorPanel>();
+			var scroll = Empty<VScrollBar>();
+			scroll.Maximum = 2000;
+			scroll.Value = start;
+			SetPanel(panel, "scrollbar", scroll);
+			MethodInfo keydown = typeof(ImageSelectorPanel).GetMethod("OnKeyDown", BindingFlags.NonPublic | BindingFlags.Instance);
+			keydown.Invoke(panel, new object[] { new KeyEventArgs(Keys.End) });
+			Assert.Equal(scroll.Maximum - panel.ClientRectangle.Height, scroll.Value);
+			keydown.Invoke(panel, new object[] { new KeyEventArgs(Keys.Home) });
+			Assert.Equal(0, scroll.Value);
+		}
+
+		[Theory]
 		[InlineData(true)]
 		[InlineData(false)]
 		public void MissingAnchorGroupOrItemKeepsNumericScrollInsteadOfAnotherGroupOccurrence(bool groupremoved)
