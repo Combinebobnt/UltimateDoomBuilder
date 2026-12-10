@@ -209,6 +209,18 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void WriteValueSkipsHalfUnitsThatRoundBackToTheStart()
+		{
+			int v;
+			Assert.False(TerrainSculpt.WriteValue(64.0, 63.5, out v));
+			Assert.False(TerrainSculpt.WriteValue(-10.0, -9.5, out v));
+			Assert.True(TerrainSculpt.WriteValue(64.0, 63.4, out v));
+			Assert.Equal(63, v);
+			Assert.True(TerrainSculpt.WriteValue(-10.0, -10.5, out v));
+			Assert.Equal(-11, v);
+		}
+
+		[Fact]
 		public void InverseSwapsRaiseAndLowerOnly()
 		{
 			Assert.Equal(SculptMode.Lower, TerrainSculpt.Inverse(SculptMode.Raise));

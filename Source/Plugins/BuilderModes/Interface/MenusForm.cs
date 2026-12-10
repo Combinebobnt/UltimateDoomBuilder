@@ -408,7 +408,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			ToolStripMenuItem sculptlower = ActionItem("Lower", "visualsculptlower");
 			ToolStripMenuItem sculptsmooth = ActionItem("Smooth", "visualsculptsmooth");
 			ToolStripMenuItem sculptflatten = ActionItem("Flatten", "visualsculptflatten");
-			ToolStripMenuItem sculpt = Submenu("Sculpt &Terrain",
+			ToolStripMenuItem sculpt = Submenu("Sculpt Te&rrain",
 				sculpton,
 				new ToolStripSeparator(),
 				sculptraise, sculptlower, sculptsmooth, sculptflatten,

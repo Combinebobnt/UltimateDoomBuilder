@@ -123,6 +123,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private SculptRecorder recorder;
 		private bool haveundo;
 		private int ticket;
+		private int pressticket; // the newest undo level before the first write
 		private string halted;
 		private HashSet<int> touched;
 		private HashSet<int> keptedges;
@@ -205,25 +206,19 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				s.Mode = inverse;
 			}
 
-			terrain = TerrainMap.Build(General.Map.Map);
-			if(terrain.Count == 0)
+			if(!BuildTerrain())
 			{
 				General.Interface.DisplayStatus(StatusType.Warning, "No triangular sectors to sculpt.");
-				terrain = null;
 				return;
 			}
-
-			source.Begin(terrain.Vertices);
-			ThingVertexHeightSource ts = source as ThingVertexHeightSource;
-			if(ts != null) ts.NewThings.Clear();
 
 			stroking = true;
 			secondary = rmb;
 			strokesettings = s;
-			planelocked = false;
 			recorder = new SculptRecorder();
 			haveundo = false;
 			ticket = 0;
+			pressticket = CurrentTicket();
 			halted = null;
 			touched = new HashSet<int>();
 			keptedges = new HashSet<int>();
@@ -232,20 +227,56 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Interface.DisplayStatus(StatusType.Action, "Sculpting: " + s.Mode + ", radius " + s.Radius + ".");
 		}
 
+		// The terrain graph and the source's thing lookup, from the map as it is now; unlocks the plane
+		private bool BuildTerrain()
+		{
+			terrain = TerrainMap.Build(General.Map.Map);
+			planelocked = false;
+			if(terrain.Count == 0)
+			{
+				terrain = null;
+				return false;
+			}
+			source.Begin(terrain.Vertices);
+			ThingVertexHeightSource ts = source as ThingVertexHeightSource;
+			if(ts != null) ts.NewThings.Clear();
+			return true;
+		}
+
+		private static int CurrentTicket()
+		{
+			UndoSnapshot next = General.Map.UndoRedo.NextUndo;
+			return next != null ? next.TicketID : 0;
+		}
+
 		// One brush step of dtseconds; the host check calls it directly with a fixed dt
 		internal void ApplyTick(double dtseconds)
 		{
 			if(!stroking || halted != null) return;
 
-			// Another action made an undo level mid-stroke: writing on would land in it
-			if(haveundo && ticket > 0)
+			if(haveundo)
 			{
-				UndoSnapshot next = General.Map.UndoRedo.NextUndo;
-				if(next == null || next.TicketID != ticket)
+				// Another action made an undo level mid-stroke: writing on would land in it
+				if(ticket > 0 && CurrentTicket() != ticket)
 				{
 					Halt("Sculpt stroke stopped: another edit was made. Release and press again to go on.");
 					return;
 				}
+			}
+			else if(CurrentTicket() != pressticket)
+			{
+				// An edit with its own undo level before the first write may have changed the geometry: start over from it
+				pressticket = CurrentTicket();
+				if(!BuildTerrain())
+				{
+					Halt("Sculpt stroke stopped: no triangular sectors left to sculpt.");
+					return;
+				}
+			}
+			else if(planelocked)
+			{
+				// An edit merged into an older undo level moves heights without a new level: follow it
+				RereadHeights();
 			}
 
 			// The mode is fixed per stroke; brush size and speed follow the menu mid-stroke
@@ -271,15 +302,24 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			List<int> wrote = new List<int>();
 			double lowest = double.PositiveInfinity;
+			int madebefore = things != null ? things.NewThings.Count : 0;
 			foreach(int i in changed)
 			{
 				int value;
 				if(written[i]) value = (int)Math.Round(acc[i], MidpointRounding.AwayFromZero);
 				else if(!TerrainSculpt.WriteValue(start[i], acc[i], out value)) continue;
+				if(things != null) value = ThingVertexHeightSource.Clamp(value);
 
 				Vertex v = terrain.Vertices[i];
 				double current = source.Get(v, ceiling);
 				if(!double.IsNaN(current) && current == value) continue;
+
+				// Checked before the first undo level, so a full map never leaves an empty one
+				if(!source.CanSet(v, ceiling))
+				{
+					Halt("Sculpt stroke stopped: the map can't hold more things.");
+					break;
+				}
 
 				if(!haveundo)
 				{
@@ -288,14 +328,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					haveundo = true;
 				}
 
-				ThingVertexHeightSource ts = source as ThingVertexHeightSource;
-				int made = ts != null ? ts.NewThings.Count : 0;
+				int made = things != null ? things.NewThings.Count : 0;
 				if(!source.Set(v, ceiling, value, recorder))
 				{
 					Halt("Sculpt stroke stopped: the map can't hold more things.");
 					break;
 				}
-				if(ts != null && ts.NewThings.Count > made) HookNewThing(ts.NewThings[ts.NewThings.Count - 1], i);
+				if(things != null && things.NewThings.Count > made) HookNewThing(things.NewThings[things.NewThings.Count - 1], i);
 
 				written[i] = true;
 				touched.Add(i);
@@ -304,6 +343,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				minwritten = Math.Min(minwritten, value);
 				maxwritten = Math.Max(maxwritten, value);
 			}
+
+			// Visual mode's culling asks the things filter about every thing in the blockmap, new ones included
+			if(things != null && things.NewThings.Count > madebefore) General.Map.ThingsFilter.Update();
 
 			if(wrote.Count > 0) Refresh(wrote, lowest);
 		}
@@ -363,12 +405,31 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			written = new bool[n];
 			for(int i = 0; i < n; i++)
 			{
-				Vertex v = terrain.Vertices[i];
-				double h = source.Get(v, ceil);
-				start[i] = acc[i] = double.IsNaN(h) ? VertexHeights.DefaultHeight(v, ceil) : h;
-				double other = source.Get(v, !ceil);
-				bound[i] = double.IsNaN(other) ? VertexHeights.DefaultHeight(v, !ceil) : other;
+				start[i] = acc[i] = Height(terrain.Vertices[i], ceil);
+				bound[i] = Height(terrain.Vertices[i], !ceil);
 			}
+		}
+
+		// Before the first write: heights another edit changed move the stroke's start, keeping what it gathered
+		private void RereadHeights()
+		{
+			for(int i = 0; i < terrain.Count; i++)
+			{
+				double h = Height(terrain.Vertices[i], ceiling);
+				if(h != start[i])
+				{
+					acc[i] += h - start[i];
+					start[i] = h;
+				}
+				bound[i] = Height(terrain.Vertices[i], !ceiling);
+			}
+		}
+
+		// The height a vertex shows on a plane: its own, else the adjacent sectors'
+		private double Height(Vertex v, bool ceil)
+		{
+			double h = source.Get(v, ceil);
+			return double.IsNaN(h) ? VertexHeights.DefaultHeight(v, ceil) : h;
 		}
 
 		private void CountKeptEdges(Vector2D c)

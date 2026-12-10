@@ -209,7 +209,7 @@
 		Picking a mode in the submenu also turns the brush on. Larger Brush and Smaller Brush multiply or divide the radius by 1.25. Brush Settings... sets the mode, the radius (8 to 4096 map units), the speed (1 to 1024 units per second at the brush centre), the falloff (Smooth, Linear or Constant: how the effect fades toward the ring) and <i>Keep edges fixed</i>, on by default, which leaves the corners on the terrain's outer edge where they are so no step opens against the room next to it. These settings are remembered.
 	</p>
 	<p>
-		Heights are whole map units. In UDMF maps the brush writes the vertex floor and ceiling heights (a vertex height thing standing on the same vertex is moved to match). In Hexen-format maps it moves the vertex height things (Vertex slope floor and Vertex slope ceiling) on each corner, adding one where a corner has none. Doom-format maps have neither, so the brush stays off there. A floor corner never rises above its ceiling corner, and a ceiling corner never drops below its floor corner. Each stroke is one undo step, and undo leaves the brush on.
+		Heights are whole map units. In UDMF maps whose game configuration supports vertex heights the brush writes the vertex floor and ceiling heights (a vertex height thing standing on the same vertex is moved to match). Other UDMF maps, and Hexen-format maps, use the vertex height things instead: it moves the vertex height things (Vertex slope floor and Vertex slope ceiling) on each corner, adding one where a corner has none. Doom-format maps have neither, so the brush stays off there. A floor corner never rises above its ceiling corner, and a ceiling corner never drops below its floor corner. Each stroke is one undo step, and undo leaves the brush on.
 	</p>
 	</div>
 </body>

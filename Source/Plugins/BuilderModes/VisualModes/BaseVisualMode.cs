@@ -720,7 +720,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		#region ================== Tool session hooks
 
-		internal void PreActionForTool() { PreActionNoChange(); }
+		// A tool's undo level never takes a later grouped action's changes
+		internal void PreActionForTool() { PreActionNoChange(); lastundogroup = UndoGroup.None; }
 
 		// Rebuilds what a tool marked changed; event lines only when asked (once per stroke, not per tick)
 		internal void UpdateChangedObjectsForTool(bool eventlines) { UpdateChangedObjects(eventlines); }

@@ -143,6 +143,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		// The vertex's own height for the plane, NaN when it has none
 		public abstract double Get(Vertex v, bool ceiling);
 
+		// Whether Set can write this vertex now (a new thing needs room under the map's thing limit)
+		public virtual bool CanSet(Vertex v, bool ceiling) { return true; }
+
 		// Writes a height; false when the source can't (the thing limit)
 		public abstract bool Set(Vertex v, bool ceiling, int value, SculptRecorder rec);
 
@@ -205,9 +208,19 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			return (things != null && things.Count > 0) ? things[0].Position.z : double.NaN;
 		}
 
+		// Thing heights are 16-bit in Hexen-format maps
+		public static int Clamp(int value) { return Math.Max(short.MinValue, Math.Min(short.MaxValue, value)); }
+
+		public override bool CanSet(Vertex v, bool ceiling)
+		{
+			List<Thing> things = ThingsAt(v, ceiling);
+			if(things != null && things.Count > 0) return true;
+			return Supports(ceiling) && General.Map.Map.Things.Count < General.Map.FormatInterface.MaxThings;
+		}
+
 		public override bool Set(Vertex v, bool ceiling, int value, SculptRecorder rec)
 		{
-			value = Math.Max(short.MinValue, Math.Min(short.MaxValue, value));
+			value = Clamp(value);
 			List<Thing> things = ThingsAt(v, ceiling);
 			if(things != null && things.Count > 0)
 			{

@@ -159,11 +159,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			return changed;
 		}
 
-		// Whether an accumulated height has moved far enough from the stroke start to write, and the integer to write
+		// Whether an accumulated height has moved far enough from the stroke start to write, and the integer to write.
+		// Half a unit away can still round back to the start (64 -> 63.5 gives 64), which isn't a write.
 		public static bool WriteValue(double start, double acc, out int value)
 		{
 			value = (int)Math.Round(acc, MidpointRounding.AwayFromZero);
-			return !double.IsNaN(acc) && Math.Abs(acc - start) >= 0.5;
+			return !double.IsNaN(acc) && Math.Abs(acc - start) >= 0.5 && value != start;
 		}
 
 		private static double Toward(double from, double to, double step)
