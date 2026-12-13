@@ -56,6 +56,7 @@ namespace CodeImp.DoomBuilder.Macros
 			// Map and session lifecycle
 			"builder_newmap", "builder_openmap", "builder_openmapincurrentwad", "builder_closemap",
 			"builder_savemap", "builder_savemapas", "builder_savemapinto", "builder_mapoptions",
+			"builder_copymapfilepath", "builder_openmapfolder",
 			"builder_convertmapformat", "builder_testmap", "builder_testmapfromview", "builder_reloadresources",
 			"builder_gzreloadmodeldef", "builder_gzreloadgldefs",
 

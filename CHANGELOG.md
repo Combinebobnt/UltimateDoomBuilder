@@ -75,6 +75,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 ### Files, resources and game configurations
 
 - **Maps inside PK3 and ZIP archives:** a map inside a PK3 or ZIP opens from the Open Map dialog, the command line or drag-and-drop, and Save writes it back into its archive entry after checking the entry was not changed meanwhile, keeping a backup of the entry. The archive shows in the window title, recent files and export folders.
+- **Map file path:** File > Copy Map File Path puts the full path of the open map's WAD (or its PK3) on the clipboard, and File > Open Containing Folder opens its folder in the file manager. Both are off until a new map is saved.
 - **Map save safety:** maps are saved to a sibling file and swapped in, backups are written atomically, read-only targets are reported, and UDMF text round-trips as Latin-1.
 - **Script compilation:** ACS recompiles on Save Map after a script editor save, a failed compile warns and keeps the map marked unsaved, and BCS compiles with the system zt-bcc.
 - **Parsers:** DECORATE `Goto` and state-end fixes, UTF-8 BOMs, correct line numbers on LF files, TEXTURES numeric `Blend` under Zandronum configs, and SNDINFO/TERRAIN conditional blocks. A thing a DEHACKED patch moves to another editor number shows as that thing there, and Map Statistics no longer counts the number it left as it.

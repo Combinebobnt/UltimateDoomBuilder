@@ -1,6 +1,10 @@
 #region ================== Namespaces
 
 using System;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using CodeImp.DoomBuilder.Actions;
 using CodeImp.DoomBuilder.Controls;
@@ -31,6 +35,8 @@ namespace CodeImp.DoomBuilder.Windows
 		private ToolStripMenuItem itemtestmapfromview;
 		private ToolStripMenuItem itemlogtoggle;
 		private ToolStripMenuItem itemlogmark;
+		private ToolStripMenuItem itemcopymappath;
+		private ToolStripMenuItem itemopenmapfolder;
 
 		// Enabled only while the current mode binds their action
 		private ToolStripMenuItem[] modeboundactionitems;
@@ -84,9 +90,16 @@ namespace CodeImp.DoomBuilder.Windows
 			tools.Insert(tools.IndexOf(itemtestoptions) + 1, itemlogtoggle);
 			tools.Insert(tools.IndexOf(itemlogtoggle) + 1, itemlogmark);
 
+			itemcopymappath = ActionItem("Copy Map File &Path", "builder_copymapfilepath");
+			itemopenmapfolder = ActionItem("Open Containing &Folder", "builder_openmapfolder");
+			ToolStripItemCollection file = menufile.DropDownItems;
+			file.Insert(file.IndexOf(itemsavemapinto) + 1, itemcopymappath);
+			file.Insert(file.IndexOf(itemcopymappath) + 1, itemopenmapfolder);
+
 			modeboundactionitems = new[] { itemdeleteitem, itemdissolveitem, itemclearselection, itemsmartgridtransform,
 				itemzoomin, itemzoomout, itemtogglehighlight };
 
+			menufile.DropDownOpening += actionmenus_DropDownOpening;
 			menuedit.DropDownOpening += actionmenus_DropDownOpening;
 			menuview.DropDownOpening += actionmenus_DropDownOpening;
 			menutools.DropDownOpening += actionmenus_DropDownOpening;
@@ -157,6 +170,51 @@ namespace CodeImp.DoomBuilder.Windows
 
 		#endregion
 
+		#region ================== Map file
+
+		// The WAD, or the PK3 for a map inside one; null while no map is open or it was never saved
+		private static string MapFilePath()
+		{
+			string path = (General.Map != null) ? General.Map.SourcePathName : null;
+			return string.IsNullOrEmpty(path) ? null : path;
+		}
+
+		[BeginAction("copymapfilepath")]
+		internal void CopyMapFilePath()
+		{
+			string path = MapFilePath();
+			if(path == null) { DisplayStatus(StatusType.Warning, "The map isn't saved to a file yet."); return; }
+			try
+			{
+				Clipboard.SetText(path);
+				DisplayStatus(StatusType.Info, "Copied " + path);
+			}
+			catch(ExternalException e)
+			{
+				DisplayStatus(StatusType.Warning, "Could not copy to the clipboard: " + e.Message);
+			}
+		}
+
+		[BeginAction("openmapfolder")]
+		internal void OpenMapFolder()
+		{
+			string path = MapFilePath();
+			if(path == null) { DisplayStatus(StatusType.Warning, "The map isn't saved to a file yet."); return; }
+			try
+			{
+				if(Environment.OSVersion.Platform == PlatformID.Unix)
+					Process.Start(new ProcessStartInfo("xdg-open", "\"" + Path.GetDirectoryName(path).Replace("\"", "\\\"") + "\"") { UseShellExecute = false });
+				else
+					Process.Start("explorer.exe", "/select,\"" + path + "\"");
+			}
+			catch(Exception e) when(e is Win32Exception || e is InvalidOperationException || e is FileNotFoundException)
+			{
+				DisplayStatus(StatusType.Warning, "The folder couldn't be opened: " + e.Message);
+			}
+		}
+
+		#endregion
+
 		#region ================== Events
 
 		private void actionmenus_DropDownOpening(object sender, EventArgs e)
@@ -184,6 +242,12 @@ namespace CodeImp.DoomBuilder.Windows
 			itemtestmapfromview.Enabled = (mode is VisualMode);
 			itemlogtoggle.Checked = InteractionLog.Enabled;
 			itemlogmark.Visible = InteractionLog.Enabled;
+
+			bool hasfile = (MapFilePath() != null);
+			itemcopymappath.Visible = maploaded;
+			itemopenmapfolder.Visible = maploaded;
+			itemcopymappath.Enabled = hasfile;
+			itemopenmapfolder.Enabled = hasfile;
 		}
 
 		#endregion
