@@ -6,6 +6,7 @@ using CodeImp.DoomBuilder;
 using CodeImp.DoomBuilder.Config;
 using CodeImp.DoomBuilder.Data;
 using CodeImp.DoomBuilder.IO;
+using CodeImp.DoomBuilder.Rendering;
 using CodeImp.DoomBuilder.ZDoom;
 
 namespace Builder.Tests
@@ -35,10 +36,10 @@ namespace Builder.Tests
 			}
 		}
 
-		private void ConfigureLayers(bool zandronum)
+		private void ConfigureLayers(bool zandronum, bool mix = false)
 		{
 			var config = new Configuration();
-			Assert.True(config.InputConfiguration("basegame = \"doom\"; engine = \"" + (zandronum ? "zandronum" : "gzdoom") + "\"; longtexturenames = true; formatinterface = \"DoomMapSetIO\"; mixtexturesflats = false; zandronumtextureblend = " + (zandronum ? "true" : "false") + ";"));
+			Assert.True(config.InputConfiguration("basegame = \"doom\"; engine = \"" + (zandronum ? "zandronum" : "gzdoom") + "\"; longtexturenames = true; formatinterface = \"DoomMapSetIO\"; mixtexturesflats = " + (mix ? "true" : "false") + "; zandronumtextureblend = " + (zandronum ? "true" : "false") + ";"));
 			Set(General.Map, "config", new GameConfiguration(config));
 		}
 
@@ -267,6 +268,26 @@ namespace Builder.Tests
 			}
 		}
 
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void AGraphicLayerFallsBackToMapTexturesAndFlatsOnlyWhenTheyMix(bool mix)
+		{
+			ConfigureLayers(false, mix);
+			var data = Load(Archive(Grays("patches/BASE.png"), Grays("flats/FL.png"), Text("TEXTURES", "Texture \"WT\", 4, 1 { Patch \"BASE\", 0, 0 }\n"
+				+ "Texture \"GV\", 4, 1 { Patch \"BASE\", 0, 0 { Blend \"#000000\" } Graphic \"WT\", 0, 0 { Style Add } }\n"
+				+ "Texture \"GF\", 4, 1 { Patch \"BASE\", 0, 0 { Blend \"#000000\" } Graphic \"FL\", 0, 0 { Style Add } }\n")));
+			foreach(var (name, layer) in new[] { ("GV", "WT"), ("GF", "FL") })
+			{
+				using(Bitmap v = Build(data.GetTextureImage(name), out var messages))
+				{
+					AssertRgb(v, BaseGrays.Select(g => mix ? new[] { g, g, g } : new[] { 0, 0, 0 }).ToArray());
+					if(mix) Assert.Empty(messages);
+					else Assert.True(Assert.Single(messages).DroppedLayer && messages[0].Text.Contains("\"" + layer + "\""), Texts(messages));
+				}
+			}
+		}
+
 		[Fact]
 		public void TransformLayerMatchesTheBitmapFlipThenRotate()
 		{
@@ -288,6 +309,47 @@ namespace Builder.Tests
 					}
 				}
 			}
+		}
+	}
+
+	// CompositeLayer and ApplyBlend against values worked out by hand from the zdoom-agent-docs
+	// textures/concepts/patch-blocks.md tables (Blend, Compositing arithmetic)
+	public class LayerArithmeticTests
+	{
+		private static int Argb(int a, int r, int g, int b) => (a << 24) | (r << 16) | (g << 8) | b;
+
+		// Canvas (200; 100, 240, 30) everywhere. Layer at x = -1: its first pixel is clipped, then alpha 0, 128, 255
+		// of (220, 50, 130). Alpha 0.5. Expected: canvas pixels 1 and 2 (pixel 0 and 3 stay the canvas).
+		[Theory]
+		[InlineData(TexturePathRenderStyle.COPY, 128, 220, 50, 130, 255, 220, 50, 130)]
+		[InlineData(TexturePathRenderStyle.BLEND, 128, 160, 145, 80, 255, 160, 145, 80)]
+		[InlineData(TexturePathRenderStyle.ADD, 128, 210, 255, 95, 255, 210, 255, 95)]
+		[InlineData(TexturePathRenderStyle.SUBTRACT, 128, 0, 215, 0, 255, 0, 215, 0)]
+		[InlineData(TexturePathRenderStyle.REVERSE_SUBTRACT, 128, 10, 0, 35, 255, 10, 0, 35)]
+		[InlineData(TexturePathRenderStyle.MODULATE, 128, 86, 47, 15, 255, 86, 47, 15)]
+		[InlineData(TexturePathRenderStyle.COPY_ALPHA, 128, 160, 144, 80, 255, 220, 50, 130)]
+		[InlineData(TexturePathRenderStyle.COPY_NEW_ALPHA, 64, 220, 50, 130, 127, 220, 50, 130)]
+		[InlineData(TexturePathRenderStyle.OVERLAY, 200, 160, 144, 80, 255, 220, 50, 130)]
+		public void EveryStyleMatchesTheEngineOperators(TexturePathRenderStyle style, int a1, int r1, int g1, int b1, int a2, int r2, int g2, int b2)
+		{
+			int d = Argb(200, 100, 240, 30);
+			int[] canvas = { d, d, d, d };
+			int[] layer = { Argb(255, 1, 2, 3), Argb(0, 220, 50, 130), Argb(128, 220, 50, 130), Argb(255, 220, 50, 130) };
+			TEXTURESImage.CompositeLayer(canvas, 4, 1, layer, 4, 1, -1, 0, style, 32768);
+			Assert.Equal(new[] { d, Argb(a1, r1, g1, b1), Argb(a2, r2, g2, b2), d }, canvas);
+		}
+
+		[Fact]
+		public void BlendMultipliesAndMixesInSixteenSixteenKeepingAlpha()
+		{
+			// Multiply by (200, 100, 51): 130 * 51 / 255 is exactly 26, the 16.16 factor gives 25
+			int[] pixels = { Argb(128, 220, 50, 130) };
+			TEXTURESImage.ApplyBlend(pixels, TexturePathBlendStyle.BLEND, new PixelColor(255, 200, 100, 51));
+			Assert.Equal(Argb(128, 172, 19, 25), pixels[0]);
+			// Mix toward (200, 100, 51) with stored amount 128: F = 32896
+			pixels[0] = Argb(128, 220, 50, 130);
+			TEXTURESImage.ApplyBlend(pixels, TexturePathBlendStyle.TINT, new PixelColor(128, 200, 100, 51));
+			Assert.Equal(Argb(128, 209, 75, 90), pixels[0]);
 		}
 	}
 
@@ -386,6 +448,41 @@ namespace Builder.Tests
 			Assert.Equal(new[] { 5, 6 }, a.Pixels);
 			Assert.Equal(new[] { 5, 6 }, b.Pixels);
 			Assert.NotSame(a.Pixels, b.Pixels);
+		}
+
+		// Thread 1 builds "a" and needs "b" while thread 2 builds "b" and needs "a": whichever asks second must build
+		// its key itself instead of waiting, and an uncacheable build is never stored
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void BuildersNeedingEachOthersKeysBothFinish(bool cacheable)
+		{
+			var cache = new LayerSourceCache();
+			int builds = 0;
+			var started = new CountdownEvent(2);
+			LayerSourceBuilder Leaf(int value) => (out bool c) => { c = cacheable; Interlocked.Increment(ref builds); return Pixels(value); };
+			LayerSourceBuilder Outer(int value, string other, int othervalue, Action<LayerSource> inner) => (out bool c) =>
+			{
+				c = cacheable;
+				Interlocked.Increment(ref builds);
+				started.Signal();
+				started.Wait(10000); // an Assert here would throw on a worker thread
+				inner(cache.GetOrBuild(other, Leaf(othervalue)));
+				return Pixels(value);
+			};
+			LayerSource a = null, b = null, aInner = null, bInner = null;
+			var t1 = new Thread(() => a = cache.GetOrBuild("a", Outer(1, "b", 2, s => aInner = s))) { IsBackground = true };
+			var t2 = new Thread(() => b = cache.GetOrBuild("b", Outer(2, "a", 1, s => bInner = s))) { IsBackground = true };
+			t1.Start();
+			t2.Start();
+			Assert.True(t1.Join(10000) && t2.Join(10000), "the builders deadlocked");
+			Assert.Equal(new[] { 1 }, a.Pixels);
+			Assert.Equal(new[] { 2 }, b.Pixels);
+			Assert.Equal(new[] { 2 }, aInner.Pixels);
+			Assert.Equal(new[] { 1 }, bInner.Pixels);
+			// Two outer builds, plus the second asker's own build; uncached, the waiter also builds after its wait
+			Assert.Equal(cacheable ? 3 : 4, builds);
+			Assert.Equal(cacheable ? 2 : 0, cache.Count);
 		}
 
 		[Fact]
