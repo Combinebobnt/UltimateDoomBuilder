@@ -65,7 +65,8 @@ uniforms
 	// Skewing
 	vec2 skew; // the x component is used to negate the texture offset for the skew computation. There must be a better way
 
-	// Visual mode grid: transform (origin x, y, cos, sin of the un-rotation), params (1 / size x, fine cells per major x, 1 / size y, fine cells per major y)
+	// Visual mode grid: transform (origin x, y, cos, sin of the un-rotation), params (1 / size x, fine cells per major x, 1 / size y, fine cells per major y).
+	// A negative params.z is the polar grid: (1 / ring spacing, rings per major ring, -spoke count, spokes per major spoke), origin at its centre
 	vec4 gridtransform;
 	vec4 gridparams;
 	vec4 gridmajorcolor;
@@ -446,6 +447,43 @@ functions
 		float a = top.a + bottom.a * (1.0 - top.a);
 		return vec4(a > 0.0 ? (top.rgb * top.a + bottom.rgb * bottom.a * (1.0 - top.a)) / a : vec3(0.0), a);
 	}
+
+	// Polar cell coordinates: x counts rings out from the centre, y counts spokes from the first one; mirrored by VisualGrid.GridCoord
+	vec2 polarCoord(vec2 p)
+	{
+		vec2 d = p - gridtransform.xy;
+		vec2 r = vec2(gridtransform.z * d.x - gridtransform.w * d.y, gridtransform.w * d.x + gridtransform.z * d.y);
+		return vec2(length(d) * gridparams.x, atan(r.y, r.x) * -gridparams.z / 6.2831853);
+	}
+
+	// Rings and spokes with their own widths (fwidth of atan spikes along its seam), each set fading by its own width; on picks the sets
+	vec4 polarLines(vec2 g, vec2 w, vec3 corecolor, float corealpha, vec2 on)
+	{
+		w = max(w, vec2(1e-6));
+		vec2 d = abs(fract(g - 0.5) - 0.5) / w;
+		vec2 fade = vec2(smoothstep(4.0, 8.0, 1.0 / w.x), smoothstep(4.0, 8.0, 1.0 / w.y)) * on;
+		float ca = max(clamp(1.0 - d.x, 0.0, 1.0) * fade.x, clamp(1.0 - d.y, 0.0, 1.0) * fade.y) * corealpha;
+		float ha = max(clamp(2.0 - d.x, 0.0, 1.0) * fade.x, clamp(2.0 - d.y, 0.0, 1.0) * fade.y) * 0.3;
+		float a = ca + ha * (1.0 - ca);
+		return vec4(a > 0.0 ? corecolor * ca / a : vec3(0.0), a);
+	}
+
+	vec4 polarGrid(vec2 p)
+	{
+		vec2 g = polarCoord(p);
+		float spokes = -gridparams.z;
+		float foot = max(fwidth(p.x), fwidth(p.y));
+		vec2 w = vec2(fwidth(g.x), spokes / (6.2831853 * max(length(p - gridtransform.xy), 1e-6)) * foot);
+		vec4 grid = polarLines(g, w, vec3(1.0), 0.45, vec2(1.0));
+		vec2 m = gridparams.yw;
+		if (m.x > 0.0 || m.y > 0.0)
+		{
+			vec2 on = vec2(m.x > 0.0 ? 1.0 : 0.0, m.y > 0.0 ? 1.0 : 0.0);
+			vec2 ms = max(m, vec2(1.0));
+			grid = gridOver(polarLines(g / ms, w / ms, gridmajorcolor.rgb, 0.7, on), grid);
+		}
+		return grid;
+	}
 }
 
 shader world3d_main
@@ -512,9 +550,17 @@ shader world3d_grid extends world3d_main
 {
 	fragment
 	{
-		vec2 g = gridCoord(v2f.PosW.xy);
-		vec4 grid = gridLines(g, vec3(1.0), 0.45);
-		if (gridparams.y > 0.0) grid = gridOver(gridLines(g / gridparams.yw, gridmajorcolor.rgb, 0.7), grid);
+		vec4 grid;
+		if (gridparams.z < 0.0)
+		{
+			grid = polarGrid(v2f.PosW.xy);
+		}
+		else
+		{
+			vec2 g = gridCoord(v2f.PosW.xy);
+			grid = gridLines(g, vec3(1.0), 0.45);
+			if (gridparams.y > 0.0) grid = gridOver(gridLines(g / gridparams.yw, gridmajorcolor.rgb, 0.7), grid);
+		}
 		if (grid.a <= 0.0) discard;
 		out.FragColor = grid;
 	}

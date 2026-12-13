@@ -96,6 +96,45 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void PolarGridCoordOfSnappedPointIsIntegral()
+		{
+			Random rnd = new Random(360);
+			foreach(int spokes in new[] { 16, 7, 360 })
+			foreach(double rot in Rotations)
+			{
+				PolarGrid pg = new PolarGrid(new Vector2D(100.5, -37.25), 32, spokes, rot, 3);
+				VisualGrid.PolarUniforms(pg, out Vector4f transform, out Vector4f gridparams);
+				Assert.True(gridparams.Z < 0, "polar flag");
+				for(int i = 0; i < 100; i++)
+				{
+					Vector2D v = pg.Center + new Vector2D((rnd.NextDouble() * 2 - 1) * 3000, (rnd.NextDouble() * 2 - 1) * 3000);
+					Vector2D sv = pg.Snap(v);
+					double r = (sv - pg.Center).GetLength();
+					if(r < 1) continue;
+					Vector2D g = VisualGrid.GridCoord(sv, transform, gridparams);
+					string at = " spokes " + spokes + " rot " + rot + " v " + v + " g " + g;
+					Assert.True(OffLine(g.x) < 2e-3, "on a ring:" + at);
+
+					// Spoke coordinate error in map units along the ring, within the 0.001 rounding and float precision
+					double arc = OffLine(g.y) * pg.SpokeAngle * r;
+					Assert.True(arc < 0.01, "on a spoke:" + at + " arc " + arc);
+				}
+			}
+		}
+
+		[Fact]
+		public void PolarMajors()
+		{
+			VisualGrid.PolarUniforms(new PolarGrid(new Vector2D(0, 0), 16, 16, 0, 3), out Vector4f t, out Vector4f p);
+			Assert.Equal(4.0f, p.Y);
+			Assert.Equal(-16f, p.Z);
+			Assert.Equal(4.0f, p.W);
+			VisualGrid.PolarUniforms(new PolarGrid(new Vector2D(0, 0), 64, 7, 0, 3), out t, out p);
+			Assert.Equal(0f, p.Y);
+			Assert.Equal(0f, p.W);
+		}
+
+		[Fact]
 		public void MajorRatiosPerAxis()
 		{
 			double mx, my;

@@ -2101,7 +2101,10 @@ namespace CodeImp.DoomBuilder.Rendering
 
 			Vector4f transform, gridparams;
 			Editing.GridSetup grid = General.Map.Grid;
-			VisualGrid.Uniforms(grid.GridSizeF, grid.GridSizeYF, grid.GridRotate, grid.GridOriginX, grid.GridOriginY, out transform, out gridparams);
+			if(grid.PolarActive)
+				VisualGrid.PolarUniforms(grid.GetPolarGrid(), out transform, out gridparams);
+			else
+				VisualGrid.Uniforms(grid.GridSizeF, grid.GridSizeYF, grid.GridRotate, grid.GridOriginX, grid.GridOriginY, out transform, out gridparams);
 			graphics.SetUniform(UniformName.gridtransform, transform);
 			graphics.SetUniform(UniformName.gridparams, gridparams);
 			PixelColor major = General.Colors.Grid64;

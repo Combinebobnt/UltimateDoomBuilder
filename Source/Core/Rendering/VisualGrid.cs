@@ -63,6 +63,15 @@ namespace CodeImp.DoomBuilder.Rendering
 			gridparams = new Vector4f((float)(1.0 / sizex), (float)majorx, (float)(1.0 / sizey), (float)majory);
 		}
 
+		// Polar grid around pg's centre: gridparams (1 / ring spacing, ring major ratio, -spokes, spokes per major spoke);
+		// the negative third value marks the polar grid for the shader
+		public static void PolarUniforms(PolarGrid pg, out Vector4f transform, out Vector4f gridparams)
+		{
+			transform = new Vector4f((float)pg.Center.x, (float)pg.Center.y, (float)Math.Cos(-pg.Rotation), (float)Math.Sin(-pg.Rotation));
+			double spokemajor = (pg.Spokes % 4 == 0 ? pg.Spokes / 4 : 0);
+			gridparams = new Vector4f((float)(1.0 / pg.Ring), (float)MajorRatio(pg.Ring), -pg.Spokes, (float)spokemajor);
+		}
+
 		private static Vector4f Transform(double rotate, double ox, double oy)
 		{
 			double cos = 1.0, sin = 0.0;
@@ -80,13 +89,16 @@ namespace CodeImp.DoomBuilder.Rendering
 			return Editing.GridSetup.IsTransformed(rotate, ox, oy);
 		}
 
-		// Mirror of gridCoord() in world3d.shader: grid cell coordinates of a world point
+		// Mirror of gridCoord() and polarCoord() in world3d.shader: grid cell coordinates of a world point
+		// (for the polar grid: rings from the centre and spokes from the first spoke)
 		public static Vector2D GridCoord(Vector2D p, Vector4f transform, Vector4f gridparams)
 		{
 			double dx = p.x - transform.X;
 			double dy = p.y - transform.Y;
 			double rx = transform.Z * dx - transform.W * dy;
 			double ry = transform.W * dx + transform.Z * dy;
+			if(gridparams.Z < 0)
+				return new Vector2D(Math.Sqrt(dx * dx + dy * dy) * gridparams.X, Math.Atan2(ry, rx) * -gridparams.Z / (Math.PI * 2));
 			return new Vector2D(rx * gridparams.X, ry * gridparams.Z);
 		}
 	}
