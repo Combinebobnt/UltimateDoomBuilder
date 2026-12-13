@@ -348,6 +348,14 @@ namespace Builder.Tests
 			Assert.Empty(failures);
 		}
 
+		[Fact]
+		public void AnAlignedRefreshNeverTakesLightEntries()
+		{
+			GeneratedEntry lit = Entry("LB000001", 0, GeneratedOutputFormat.ZDoom, OpenMap), flat = Entry("FLOOR_01", 8, GeneratedOutputFormat.ZDoom, OpenMap);
+			lit.Light = new GeneratedLight { Base = "FLOOR0_1", BaseKind = GeneratedEntryKind.Flat };
+			Assert.Equal(new[] { flat }, GeneratedTerrain.UsedBy(new[] { lit, flat }, OpenMap));
+		}
+
 		// After a refresh no entry may stay stale for terrain, or Regenerate Stale would never settle
 		[Fact]
 		public void AStalenessCheckAfterARefreshIsCurrent()

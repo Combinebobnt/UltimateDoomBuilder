@@ -847,10 +847,16 @@ namespace Builder.Tests
 			var bake = TerrainRooms(r, manifest);
 			GeneratedUser user = new GeneratedUser("/maps/m.wad", "MAP01");
 			HashSet<int> onlyB = new HashSet<int> { r.B.Index };
+			// An aligned copy of the open map's carries terrain too: the light bake neither counts nor refreshes it
+			GeneratedEntry aligned = new GeneratedEntry { Name = "FLOOR_01", Kind = GeneratedEntryKind.Flat, PaletteHash = "pal", SourceHash = "src",
+				Recipe = GeneratedRecipe.ForFlat("FLOOR", GeneratedEntryKind.Flat, FlatOrientation.Identity, 8, 0, 64, 64, GeneratedOutputFormat.ZDoom), Terrain = "Lava" };
+			aligned.AddUser(user);
+			manifest.Entries.Add(aligned);
 
 			// The floor's entry carries its terrain; the wall's base is a texture, so its entry carries nothing
 			r.Rules.FloorTerrain = Wet;
 			LightBakeWrite first = bake(user, null);
+			Assert.Equal("Lava", aligned.Terrain);
 			string afloor = r.A.FloorTexture, wall = r.South.Front.MiddleTexture;
 			Assert.StartsWith("LB", afloor);
 			Assert.StartsWith("LB", wall);

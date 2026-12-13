@@ -368,7 +368,8 @@ namespace CodeImp.DoomBuilder.Data
 		internal string SourceHash = string.Empty;
 		// Only on a ZDoom composite made by Bake Light into Textures
 		internal GeneratedLight Light;
-		// The base flat's TERRAIN floor mapping, carried onto a light-baked flat; empty when none
+		// The base flat's TERRAIN mapping on a light-baked or aligned ZDoom flat; empty when none. Stored in the
+		// light block for a light entry, at entry level (version 7) for an aligned flat.
 		internal string Terrain = string.Empty;
 		internal readonly List<GeneratedUser> Users = new List<GeneratedUser>();
 

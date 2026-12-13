@@ -546,10 +546,12 @@ namespace CodeImp.DoomBuilder.Data
 				return GeneratedEntryState.NotChecked;
 			}
 			FlatSource source = LoadSource(entry.Recipe.SourceName, out string error);
-			string terrainbase = GeneratedTerrain.Base(entry);
+			// Only the open map's entries are checked for terrain, so others never log a bad mapping
+			bool uses = entry.Users.Contains(OpenMapUser);
+			string terrainbase = uses ? GeneratedTerrain.Base(entry) : null;
 			string terrain = terrainbase == null ? null : GeneratedTerrain.For(General.Map.Data.FloorTerrain, terrainbase, GeneratedEntryKind.Flat);
 			GeneratedEntryState state = GeneratedTexturesBookkeeping.Staleness(entry, source == null ? null : source.Hash, source != null && source.Indices != null, context.PaletteHash, out reason,
-				terrain, entry.Users.Contains(OpenMapUser), context.TerrainBlocked, context.TerrainLoaded);
+				terrain, uses, context.TerrainBlocked, context.TerrainLoaded);
 			if(source == null && error != null) reason = error;
 			return state;
 		}

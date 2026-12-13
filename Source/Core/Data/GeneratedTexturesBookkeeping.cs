@@ -80,9 +80,8 @@ namespace CodeImp.DoomBuilder.Data
 			return entries.Where(e => e != null && e.Light == null && e.Users.Contains(user)).ToList();
 		}
 
-		// Sets the terrain of each candidate whose base is loaded: a map opened without its mod mustn't clear terrain.
-		// Callers pass only entries the open map's bake made or uses, so other maps' entries in a shared pack keep theirs.
-		// made: names new in this bake, which don't count as updated or cleared.
+		// Sets each candidate's terrain when its base is loaded; callers pass only the open map's entries.
+		// made: names new in this bake, not counted as updated or cleared.
 		internal static GeneratedTerrainRefresh Refresh(GeneratedManifest manifest, GeneratedPack pack, IEnumerable<GeneratedEntry> candidates,
 			ICollection<string> made, Func<string, string> floorterrain, Func<string, bool> baseloaded, bool terrainloaded)
 		{
@@ -317,9 +316,8 @@ namespace CodeImp.DoomBuilder.Data
 
 		#region ================== Stale
 
-		// sourcehash is the source's current hash, or null when it isn't loaded. rawsource: the source is a raw
-		// Doom flat, whose indices are copied, so only a quantized bake depends on the palette. terrain: the
-		// source's current TERRAIN mapping (GeneratedTerrain.For), or null when not checked.
+		// sourcehash: the source's hash, null when not loaded; rawsource: copied Doom indices, so only a quantized
+		// bake needs the palette. terrain: the source's TERRAIN mapping (GeneratedTerrain.For), null when unchecked.
 		internal static GeneratedEntryState Staleness(GeneratedEntry entry, string sourcehash, bool rawsource, string palettehash, out string reason,
 			string terrain = null, bool openmapuses = false, bool terrainblocked = false, bool terrainloaded = true)
 		{
