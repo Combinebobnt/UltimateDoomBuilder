@@ -34,6 +34,11 @@ namespace CodeImp.DoomBuilder.Windows
 			this.gridsize = new CodeImp.DoomBuilder.Controls.ButtonsNumericTextbox();
 			this.gridsizey = new CodeImp.DoomBuilder.Controls.ButtonsNumericTextbox();
 			this.gridsizeydiff = new System.Windows.Forms.CheckBox();
+			this.polargroup = new System.Windows.Forms.GroupBox();
+			this.polar = new System.Windows.Forms.CheckBox();
+			this.polarspokeslabel = new System.Windows.Forms.Label();
+			this.polarspokes = new CodeImp.DoomBuilder.Controls.ButtonsNumericTextbox();
+			this.polarnote = new System.Windows.Forms.Label();
 			this.backscaley = new CodeImp.DoomBuilder.Controls.ButtonsNumericTextbox();
 			this.backscalex = new CodeImp.DoomBuilder.Controls.ButtonsNumericTextbox();
 			this.backoffsety = new CodeImp.DoomBuilder.Controls.ButtonsNumericTextbox();
@@ -53,6 +58,7 @@ namespace CodeImp.DoomBuilder.Windows
 			groupBox2 = new System.Windows.Forms.GroupBox();
 			groupBox1.SuspendLayout();
 			groupBox2.SuspendLayout();
+			this.polargroup.SuspendLayout();
 			((System.ComponentModel.ISupportInitialize)(this.backgroundimage)).BeginInit();
 			this.SuspendLayout();
 			// 
@@ -127,6 +133,67 @@ namespace CodeImp.DoomBuilder.Windows
 			label1.Size = new System.Drawing.Size(110, 13);
 			label1.TabIndex = 0;
 			label1.Text = "Grid size in mappixels:";
+			//
+			// polargroup
+			//
+			this.polargroup.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left)
+            | System.Windows.Forms.AnchorStyles.Right)));
+			this.polargroup.Controls.Add(this.polar);
+			this.polargroup.Controls.Add(this.polarspokeslabel);
+			this.polargroup.Controls.Add(this.polarspokes);
+			this.polargroup.Controls.Add(this.polarnote);
+			this.polargroup.Location = new System.Drawing.Point(12, 119);
+			this.polargroup.Name = "polargroup";
+			this.polargroup.Size = new System.Drawing.Size(293, 116);
+			this.polargroup.TabIndex = 1;
+			this.polargroup.TabStop = false;
+			this.polargroup.Text = " Polar grid ";
+			//
+			// polar
+			//
+			this.polar.AutoSize = true;
+			this.polar.Location = new System.Drawing.Point(12, 24);
+			this.polar.Name = "polar";
+			this.polar.Size = new System.Drawing.Size(207, 17);
+			this.polar.TabIndex = 0;
+			this.polar.Text = "Rings and spokes around the 2D cursor";
+			this.polar.UseVisualStyleBackColor = true;
+			this.polar.CheckedChanged += new System.EventHandler(this.polar_CheckedChanged);
+			//
+			// polarspokeslabel
+			//
+			this.polarspokeslabel.AutoSize = true;
+			this.polarspokeslabel.Location = new System.Drawing.Point(30, 54);
+			this.polarspokeslabel.Name = "polarspokeslabel";
+			this.polarspokeslabel.Size = new System.Drawing.Size(44, 13);
+			this.polarspokeslabel.TabIndex = 1;
+			this.polarspokeslabel.Text = "Spokes:";
+			//
+			// polarspokes
+			//
+			this.polarspokes.AllowDecimal = false;
+			this.polarspokes.AllowExpressions = false;
+			this.polarspokes.AllowNegative = false;
+			this.polarspokes.AllowRelative = false;
+			this.polarspokes.ButtonStep = 1;
+			this.polarspokes.ButtonStepBig = 10F;
+			this.polarspokes.ButtonStepFloat = 1F;
+			this.polarspokes.ButtonStepSmall = 1F;
+			this.polarspokes.ButtonStepsUseModifierKeys = false;
+			this.polarspokes.ButtonStepsWrapAround = false;
+			this.polarspokes.Location = new System.Drawing.Point(160, 49);
+			this.polarspokes.Name = "polarspokes";
+			this.polarspokes.Size = new System.Drawing.Size(75, 24);
+			this.polarspokes.StepValues = null;
+			this.polarspokes.TabIndex = 2;
+			//
+			// polarnote
+			//
+			this.polarnote.Location = new System.Drawing.Point(12, 80);
+			this.polarnote.Name = "polarnote";
+			this.polarnote.Size = new System.Drawing.Size(270, 28);
+			this.polarnote.TabIndex = 3;
+			this.polarnote.Text = "Rings are one grid size apart; the first spoke follows the grid rotation.";
 			// 
 			// groupBox2
 			// 
@@ -143,10 +210,10 @@ namespace CodeImp.DoomBuilder.Windows
 			groupBox2.Controls.Add(this.selectflat);
 			groupBox2.Controls.Add(this.selecttexture);
 			groupBox2.Controls.Add(this.backgroundimage);
-			groupBox2.Location = new System.Drawing.Point(12, 119);
+			groupBox2.Location = new System.Drawing.Point(12, 241);
 			groupBox2.Name = "groupBox2";
 			groupBox2.Size = new System.Drawing.Size(293, 261);
-			groupBox2.TabIndex = 1;
+			groupBox2.TabIndex = 2;
 			groupBox2.TabStop = false;
 			groupBox2.Text = " Background ";
 			// 
@@ -311,10 +378,10 @@ namespace CodeImp.DoomBuilder.Windows
 			// 
 			this.cancel.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
 			this.cancel.DialogResult = System.Windows.Forms.DialogResult.Cancel;
-			this.cancel.Location = new System.Drawing.Point(193, 389);
+			this.cancel.Location = new System.Drawing.Point(193, 511);
 			this.cancel.Name = "cancel";
 			this.cancel.Size = new System.Drawing.Size(112, 25);
-			this.cancel.TabIndex = 3;
+			this.cancel.TabIndex = 4;
 			this.cancel.Text = "Cancel";
 			this.cancel.UseVisualStyleBackColor = true;
 			this.cancel.Click += new System.EventHandler(this.cancel_Click);
@@ -322,10 +389,10 @@ namespace CodeImp.DoomBuilder.Windows
 			// apply
 			// 
 			this.apply.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
-			this.apply.Location = new System.Drawing.Point(75, 389);
+			this.apply.Location = new System.Drawing.Point(75, 511);
 			this.apply.Name = "apply";
 			this.apply.Size = new System.Drawing.Size(112, 25);
-			this.apply.TabIndex = 2;
+			this.apply.TabIndex = 3;
 			this.apply.Text = "OK";
 			this.apply.UseVisualStyleBackColor = true;
 			this.apply.Click += new System.EventHandler(this.apply_Click);
@@ -342,10 +409,11 @@ namespace CodeImp.DoomBuilder.Windows
 			this.AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
 			this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
 			this.CancelButton = this.cancel;
-			this.ClientSize = new System.Drawing.Size(317, 422);
+			this.ClientSize = new System.Drawing.Size(317, 544);
 			this.Controls.Add(this.cancel);
 			this.Controls.Add(this.apply);
 			this.Controls.Add(groupBox2);
+			this.Controls.Add(this.polargroup);
 			this.Controls.Add(groupBox1);
 			this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog;
 			this.MaximizeBox = false;
@@ -361,6 +429,8 @@ namespace CodeImp.DoomBuilder.Windows
 			groupBox1.PerformLayout();
 			groupBox2.ResumeLayout(false);
 			groupBox2.PerformLayout();
+			this.polargroup.ResumeLayout(false);
+			this.polargroup.PerformLayout();
 			((System.ComponentModel.ISupportInitialize)(this.backgroundimage)).EndInit();
 			this.ResumeLayout(false);
 
@@ -379,6 +449,11 @@ namespace CodeImp.DoomBuilder.Windows
 		private CodeImp.DoomBuilder.Controls.ButtonsNumericTextbox gridsize;
 		private CodeImp.DoomBuilder.Controls.ButtonsNumericTextbox gridsizey;
 		private System.Windows.Forms.CheckBox gridsizeydiff;
+		private System.Windows.Forms.GroupBox polargroup;
+		private System.Windows.Forms.CheckBox polar;
+		private System.Windows.Forms.Label polarspokeslabel;
+		private CodeImp.DoomBuilder.Controls.ButtonsNumericTextbox polarspokes;
+		private System.Windows.Forms.Label polarnote;
 		private CodeImp.DoomBuilder.Controls.ButtonsNumericTextbox backscaley;
 		private CodeImp.DoomBuilder.Controls.ButtonsNumericTextbox backscalex;
 		private CodeImp.DoomBuilder.Controls.ButtonsNumericTextbox backoffsety;

@@ -43,6 +43,11 @@ namespace CodeImp.DoomBuilder.Windows
 			gridsize.Text = General.Map.Grid.GridSizeF.ToString();
 			gridsizey.Text = General.Map.Grid.GridSizeYF.ToString();
 			gridsizeydiff.Checked = !General.Map.Grid.IsSquare;
+
+			// Polar grid
+			polar.Checked = General.Map.Grid.Polar;
+			polarspokes.Text = General.Map.Grid.PolarSpokes.ToString();
+			polarspokes.Enabled = polar.Checked;
 			
 			// Background image?
 			if((General.Map.Grid.Background != null) &&
@@ -73,6 +78,12 @@ namespace CodeImp.DoomBuilder.Windows
 		private void gridsizeydiff_CheckedChanged(object sender, EventArgs e)
 		{
 			gridsizey.Enabled = gridsizeydiff.Checked;
+		}
+
+		// Polar grid toggled
+		private void polar_CheckedChanged(object sender, EventArgs e)
+		{
+			polarspokes.Enabled = polar.Checked;
 		}
 
 		// Show Background changed
@@ -156,6 +167,12 @@ namespace CodeImp.DoomBuilder.Windows
 				//Apply grid size
 				General.Map.Grid.SetGridSizes(newgridsize, newgridsizey);
 			}
+
+			General.Map.Grid.SetPolarSpokes(polarspokes.GetResult(General.Map.Grid.PolarSpokes));
+			bool turnedon = (polar.Checked && !General.Map.Grid.Polar);
+			General.Map.Grid.SetPolar(polar.Checked);
+			if(turnedon && !General.Map.Grid.PolarActive)
+				General.Interface.DisplayStatus(StatusType.Warning, "Polar grid is on. It appears once the 2D cursor is placed (Edit > 2D Cursor).");
 			
 			// Apply
 			General.Map.Grid.SetBackgroundView(backoffsetx.GetResult(General.Map.Grid.BackgroundX),

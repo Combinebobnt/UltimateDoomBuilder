@@ -1126,6 +1126,7 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			// Update grid label
 			gridlabel.Text = (grid == null ? "--" : grid.LabelText());
+			itempolargrid.Checked = (grid != null && grid.Polar);
 
 			// Longer forms ("64 x 32 mp", "32 mp, 16 spokes") widen the label, never below its designed width
 			if(gridlabelwidth == 0) gridlabelwidth = gridlabel.Width;
@@ -3517,6 +3518,20 @@ namespace CodeImp.DoomBuilder.Windows
 			General.Map.Grid.SetGridRotation(0.0f);
 			General.Map.Grid.SetGridOrigin(0, 0);
 			General.Map.CRenderer2D.GridVisibilityChanged();
+			General.Interface.RedrawDisplay();
+		}
+
+		[BeginAction("togglepolargrid")]
+		protected void TogglePolarGrid()
+		{
+			if(General.Map == null) return;
+
+			GridSetup grid = General.Map.Grid;
+			grid.SetPolar(!grid.Polar);
+			if(grid.Polar && !grid.PolarActive)
+				General.Interface.DisplayStatus(StatusType.Warning, "Polar grid is on. It appears once the 2D cursor is placed (Edit > 2D Cursor).");
+			else
+				General.Interface.DisplayStatus(StatusType.Action, "Polar grid is " + (grid.Polar ? "ON" : "OFF"));
 			General.Interface.RedrawDisplay();
 		}
 

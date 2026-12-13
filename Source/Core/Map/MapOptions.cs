@@ -605,6 +605,7 @@ namespace CodeImp.DoomBuilder.Map
 		internal void ApplyCursor2DSettings()
 		{
 			General.Map.Cursor2D.ReadFromConfig(mapconfig, "cursor2d");
+			General.MainWindow.UpdateGrid(General.Map.Grid);
 		}
 
 		// This loads the rulers; a map that never saved any reads as none

@@ -150,6 +150,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			//mxd. Get drag offset
 			dragstartoffset = General.Map.Grid.SnappedToGrid(dragitem.Position) - dragitemposition;
 
+			// A polar grid doesn't repeat under a shift, so snap to grid increment snaps to the grid itself
+			if(General.Map.Grid.PolarActive) dragstartoffset = new Vector2D();
+
 			// Keep view information
 			lastoffsetx = renderer.OffsetX;
 			lastoffsety = renderer.OffsetY;

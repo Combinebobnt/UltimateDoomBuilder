@@ -1002,7 +1002,12 @@ namespace CodeImp.DoomBuilder.Rendering
 					double majorx = Math.Max(64, grid.GridSizeF);
 					double majory = Math.Max(64, grid.GridSizeYF);
 
-					if (transformed)
+					if(grid.PolarActive)
+					{
+						// Rings and spokes around the 2D cursor
+						RenderPolarGrid(grid.GetPolarGrid(), gridplotter);
+					}
+					else if (transformed)
 					{
 						// Render normal grid
 						RenderGridTransformed(grid.GridSizeF, grid.GridSizeYF, grid.GridRotate,
@@ -1179,6 +1184,107 @@ namespace CodeImp.DoomBuilder.Rendering
 
 				num++;
 			}
+		}
+
+		// Most ring chords drawn per redraw
+		private const int POLAR_MAX_CHORDS = 20000;
+
+		// Rings and spokes around the polar grid's centre, only over the part of the map in view
+		private void RenderPolarGrid(PolarGrid pg, Plotter gridplotter)
+		{
+			const uint mask = 0x55555555;
+			if(pg.Ring <= 0 || double.IsInfinity(pg.Ring)) return;
+
+			// The view in map coordinates, clipped to the map format's bounds
+			Vector2D lt = DisplayToMap(new Vector2D(0, 0));
+			Vector2D rb = DisplayToMap(new Vector2D(windowsize.Width, windowsize.Height));
+			double left = Math.Max(Math.Min(lt.x, rb.x), General.Map.Config.LeftBoundary);
+			double right = Math.Min(Math.Max(lt.x, rb.x), General.Map.Config.RightBoundary);
+			double bottom = Math.Max(Math.Min(lt.y, rb.y), General.Map.Config.BottomBoundary);
+			double top = Math.Min(Math.Max(lt.y, rb.y), General.Map.Config.TopBoundary);
+			if(right <= left || top <= bottom) return;
+
+			double rmin, rmax, amin, amax;
+			pg.VisibleRange(new RectangleF((float)left, (float)bottom, (float)(right - left), (float)(top - bottom)), out rmin, out rmax, out amin, out amax);
+			double span = amax - amin;
+
+			// Screen rectangle to clip to: the map bounds inside the window
+			Vector2D tlb = new Vector2D(General.Map.Config.LeftBoundary, General.Map.Config.TopBoundary).GetTransformed(translatex, translatey, scale, -scale);
+			Vector2D rbb = new Vector2D(General.Map.Config.RightBoundary, General.Map.Config.BottomBoundary).GetTransformed(translatex, translatey, scale, -scale);
+			RectangleF bounds = new RectangleF((float)tlb.x, (float)tlb.y, (float)(rbb.x - tlb.x), (float)(rbb.y - tlb.y));
+			bounds.Intersect(new RectangleF(0, 0, windowsize.Width, windowsize.Height));
+
+			PixelColor normal = General.Colors.Grid;
+			PixelColor major = General.Colors.Grid64;
+
+			// Rings: drawn spacing doubled while under 6 pixels; chords about 8 pixels, longer when there would be too many
+			double ring = pg.Ring;
+			while(ring * scale <= 6f) ring *= 2;
+			int k0 = Math.Max(1, (int)Math.Ceiling(rmin / ring));
+			int k1 = (int)Math.Min(Math.Floor(rmax / ring), k0 + 100000);
+			double totalpx = 0;
+			for(int k = k0; k <= k1; k++) totalpx += k * ring * scale * span;
+			double chordpx = Math.Max(8.0, totalpx / POLAR_MAX_CHORDS);
+			int minchords = Math.Max(1, (int)Math.Ceiling(12 * span / Angle2D.PI2));
+			bool majorrings = ring < 64;
+
+			for(int pass = 0; pass < 2; pass++)
+			{
+				for(int k = k0; k <= k1; k++)
+				{
+					double r = k * ring;
+					bool ismajor = majorrings && Math.Abs(r / 64 - Math.Round(r / 64)) < 1e-9;
+					if(ismajor != (pass == 1)) continue;
+
+					int n = Math.Max(minchords, (int)Math.Ceiling(r * scale * span / chordpx));
+					Vector2D prev = PolarPoint(pg.Center, r, amin);
+					for(int i = 1; i <= n; i++)
+					{
+						Vector2D next = PolarPoint(pg.Center, r, amin + span * i / n);
+						DrawClipped(prev, next, bounds, ismajor ? major : normal, mask, gridplotter);
+						prev = next;
+					}
+				}
+			}
+
+			// Spokes: every second one skipped while neighbours are under 6 pixels apart at the outer radius
+			double step = pg.SpokeAngle;
+			int stride = 1;
+			while(stride < pg.Spokes && rmax * scale * step * stride < 6) stride *= 2;
+			int quarter = (pg.Spokes % 4 == 0 ? pg.Spokes / 4 : 0);
+			for(int pass = 0; pass < 2; pass++)
+			{
+				for(int i = 0; i < pg.Spokes; i++)
+				{
+					bool ismajor = (quarter > 0 && i % quarter == 0);
+					if(ismajor != (pass == 1)) continue;
+					if(!ismajor && i % stride != 0) continue;
+
+					double a = pg.Rotation + i * step;
+					if(span < Angle2D.PI2)
+					{
+						double rel = (a - amin) % Angle2D.PI2;
+						if(rel < 0) rel += Angle2D.PI2;
+						if(rel > span) continue;
+					}
+					DrawClipped(PolarPoint(pg.Center, rmin, a), PolarPoint(pg.Center, rmax, a), bounds, ismajor ? major : normal, mask, gridplotter);
+				}
+			}
+		}
+
+		private static Vector2D PolarPoint(Vector2D centre, double r, double a)
+		{
+			return new Vector2D(centre.x + Math.Cos(a) * r, centre.y + Math.Sin(a) * r);
+		}
+
+		// Draws a map-space segment, clipped to a screen rectangle
+		private void DrawClipped(Vector2D v1, Vector2D v2, RectangleF bounds, PixelColor c, uint mask, Plotter gridplotter)
+		{
+			Line2D line = new Line2D(v1, v2).GetTransformed(translatex, translatey, scale, -scale);
+			bool intersects;
+			line = Line2D.ClipToRectangle(line, bounds, out intersects);
+			if(!intersects) return;
+			gridplotter.DrawLineSolid((int)line.v1.x, (int)Math.Round(line.v1.y + 0.499999), (int)line.v2.x, (int)Math.Round(line.v2.y + 0.499999), ref c, mask);
 		}
 
 		// This renders the grid

@@ -129,6 +129,29 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void PolarKeysReadWithDefaults()
+		{
+			Configuration cfg = new Configuration(true);
+			Assert.False(GridSetup.ReadPolar(cfg, "grid"));
+			Assert.Equal(16, GridSetup.ReadPolarSpokes(cfg, "grid"));
+
+			cfg.WriteSetting("grid.polar", true);
+			cfg.WriteSetting("grid.polarspokes", 24);
+			Assert.True(GridSetup.ReadPolar(cfg, "grid"));
+			Assert.Equal(24, GridSetup.ReadPolarSpokes(cfg, "grid"));
+
+			cfg.WriteSetting("grid.polarspokes", 1);
+			Assert.Equal(2, GridSetup.ReadPolarSpokes(cfg, "grid"));
+			cfg.WriteSetting("grid.polarspokes", 5000);
+			Assert.Equal(360, GridSetup.ReadPolarSpokes(cfg, "grid"));
+
+			cfg.WriteSetting("grid.polar", "sideways");
+			cfg.WriteSetting("grid.polarspokes", "many");
+			Assert.False(GridSetup.ReadPolar(cfg, "grid"));
+			Assert.Equal(16, GridSetup.ReadPolarSpokes(cfg, "grid"));
+		}
+
+		[Fact]
 		public void ConstrainedLengthStepPerDirection()
 		{
 			Assert.Equal(64.0, GridSetup.ConstrainedLengthStep(new Vector2D(1, 0), 64, 32));

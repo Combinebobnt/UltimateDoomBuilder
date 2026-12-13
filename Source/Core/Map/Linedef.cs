@@ -1010,6 +1010,9 @@ namespace CodeImp.DoomBuilder.Map
 			Vector2D v1 = start.Position;
 			Vector2D v2 = end.Position;
 
+			// Polar grid: ring and spoke crossings, with no increment offset
+			if(General.Map.Grid.PolarActive) return General.Map.Grid.GetPolarGrid().LineIntersections(v1, v2);
+
 			bool transformed = Math.Abs(gridrotation) > 1e-4 || Math.Abs(gridoriginx) > 1e-4 || Math.Abs(gridoriginy) > 1e-4;
 			if (transformed)
 			{

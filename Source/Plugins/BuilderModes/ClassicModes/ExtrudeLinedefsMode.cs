@@ -237,7 +237,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			Vector2D labelpos;
 			if(free)
 			{
-				freeoffset = (snaptogrid ? General.Map.Grid.SnappedToGrid(mousemappos) - General.Map.Grid.SnappedToGrid(anchor)
+				// A polar grid doesn't repeat under a shift, so the anchor itself goes to a crossing
+				Vector2D snappedanchor = (General.Map.Grid.PolarActive ? anchor : General.Map.Grid.SnappedToGrid(anchor));
+				freeoffset = (snaptogrid ? General.Map.Grid.SnappedToGrid(mousemappos) - snappedanchor
 										 : new Vector2D(Math.Round(mousemappos.x - anchor.x), Math.Round(mousemappos.y - anchor.y)));
 
 				// The field shows the offset's distance along the anchor line, so Flip, the arrows and typing start there

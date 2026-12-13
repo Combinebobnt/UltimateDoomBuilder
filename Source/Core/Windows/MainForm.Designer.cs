@@ -326,6 +326,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.itemaligngridtolinedef = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemsetgridorigintovertex = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemresetgrid = new System.Windows.Forms.ToolStripMenuItem();
+			this.itempolargrid = new System.Windows.Forms.ToolStripMenuItem();
 			this.item2dcursor = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemplace2dcursorbyclick = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemplace2dcursoratselection = new System.Windows.Forms.ToolStripMenuItem();
@@ -613,6 +614,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.itemaligngridtolinedef,
 			this.itemsetgridorigintovertex,
 			this.itemresetgrid,
+			this.itempolargrid,
 			this.itemgridsetup,
 			this.item2dcursor,
 			this.toolStripSeparator5,
@@ -1165,6 +1167,14 @@ namespace CodeImp.DoomBuilder.Windows
 			this.itemresetgrid.Tag = "builder_resetgrid";
 			this.itemresetgrid.Text = "Reset Grid Transform";
 			this.itemresetgrid.Click += new System.EventHandler(this.InvokeTaggedAction);
+			//
+			// itempolargrid
+			//
+			this.itempolargrid.Name = "itempolargrid";
+			this.itempolargrid.Size = new System.Drawing.Size(215, 22);
+			this.itempolargrid.Tag = "builder_togglepolargrid";
+			this.itempolargrid.Text = "Polar Grid Around 2D Cursor";
+			this.itempolargrid.Click += new System.EventHandler(this.InvokeTaggedAction);
 
 			// 
 			// toolStripSeparator4
@@ -3613,6 +3623,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private ToolStripMenuItem itemaligngridtolinedef;
 		private ToolStripMenuItem itemsetgridorigintovertex;
 		private ToolStripMenuItem itemresetgrid;
+		private ToolStripMenuItem itempolargrid;
 		private ToolStripMenuItem item2dcursor;
 		private ToolStripMenuItem itemplace2dcursorbyclick;
 		private ToolStripMenuItem itemplace2dcursoratselection;

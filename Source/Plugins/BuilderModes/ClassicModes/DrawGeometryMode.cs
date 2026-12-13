@@ -648,7 +648,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					if(dist > 0)
 					{
 						Vector2D dir = delta / dist;
-						double step = GridSetup.ConstrainedLengthStep(dir, General.Map.Grid.GridSizeF, General.Map.Grid.GridSizeYF);
+						GridSetup grid = General.Map.Grid;
+						double step = (grid.PolarActive ? grid.GridSizeF : GridSetup.ConstrainedLengthStep(dir, grid.GridSizeF, grid.GridSizeYF));
 						p.pos = GridSetup.StepAlong(prev, dir, dist, step, General.Map.FormatInterface.VertexDecimals);
 					}
 					else

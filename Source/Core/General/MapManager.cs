@@ -243,6 +243,7 @@ namespace CodeImp.DoomBuilder
 			grid = new GridSetup();
 			cursor2d = new Cursor2D();
 			cursor2d.Changed += OnCursor2DChanged;
+			grid.SetCursor(cursor2d);
 			rulers = new Rulers();
 			rulers.Changed += OnRulersChanged;
 			bookmarks = new ViewBookmarks();
@@ -3285,6 +3286,8 @@ namespace CodeImp.DoomBuilder
 
 		private void OnCursor2DChanged(object sender, EventArgs e)
 		{
+			// Placing or clearing the cursor turns a polar grid on or off
+			General.MainWindow.UpdateGrid(grid);
 			General.Interface.RedrawDisplay();
 		}
 
@@ -3329,7 +3332,8 @@ namespace CodeImp.DoomBuilder
 				nearest = map.NearestVertexSquareRange(pos, 10.0 / renderer2d.Scale);
 
 			if(nearest != null) return nearest.Position;
-			if(General.Interface.SnapToGrid) return grid.SnappedToGrid(pos);
+			// The normal grid even while the polar grid is active, so the polar centre can move to any grid point
+			if(General.Interface.SnapToGrid) return grid.SnappedToRectGrid(pos);
 			return pos;
 		}
 

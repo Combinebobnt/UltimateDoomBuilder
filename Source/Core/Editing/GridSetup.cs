@@ -36,6 +36,9 @@ namespace CodeImp.DoomBuilder.Editing
 		private const float DEFAULT_GRID_SIZE = 32f;
 		internal const float MINIMUM_GRID_SIZE_UDMF = 0.125f; //mxd
 		internal const float MINIMUM_GRID_SIZE = 1.0f; //mxd
+		internal const int DEFAULT_POLAR_SPOKES = 16;
+		internal const int MIN_POLAR_SPOKES = 2;
+		internal const int MAX_POLAR_SPOKES = 360;
 
 		public const int SOURCE_TEXTURES = 0;
 		public const int SOURCE_FLATS = 1;
@@ -57,6 +60,11 @@ namespace CodeImp.DoomBuilder.Editing
 		private int version;
 		private static int versioncounter;
 
+		// Polar grid: rings one grid size apart and spokes around the 2D cursor
+		private bool polar;
+		private int polarspokes = DEFAULT_POLAR_SPOKES;
+		private Cursor2D cursor;
+
 		// Background
 		private string background = "";
 		private int backsource;
@@ -76,7 +84,10 @@ namespace CodeImp.DoomBuilder.Editing
 		public int GridSizeY { get { return (int)Math.Max(1, Math.Round(gridsizeyf)); } }
 		public double GridSizeYF { get { return gridsizeyf; } }
 		public bool IsSquare { get { return gridsizeyf == gridsizef; } }
-		public bool IsUniform { get { return IsSquare; } }
+		public bool IsUniform { get { return IsSquare && !PolarActive; } }
+		public bool Polar { get { return polar; } }
+		public bool PolarActive { get { return polar && cursor != null && cursor.IsSet; } }
+		public int PolarSpokes { get { return polarspokes; } }
 		public int Version { get { return version; } }
 		public double GridRotate { get { return gridrotate; }}
 		public double GridOriginX { get { return gridoriginx; }}
@@ -147,6 +158,8 @@ namespace CodeImp.DoomBuilder.Editing
 			cfg.WriteSetting(path + ".backscaley", (int)(backscaley * 100.0f));
 			cfg.WriteSetting(path + ".gridsize", gridsizef);
 			WriteSizeY(cfg, path, gridsizef, gridyratio);
+			cfg.WriteSetting(path + ".polar", polar);
+			cfg.WriteSetting(path + ".polarspokes", polarspokes);
 			cfg.WriteSetting(path + ".gridrotate", gridrotate);
 			cfg.WriteSetting(path + ".gridoriginx", gridoriginx);
 			cfg.WriteSetting(path + ".gridoriginy", gridoriginy);
@@ -167,6 +180,8 @@ namespace CodeImp.DoomBuilder.Editing
 			gridoriginy = cfg.ReadSetting(path + ".gridoriginy", 0);
 			gridrotate = cfg.ReadSetting(path + ".gridrotate", 0.0f);
 			gridyratio = ReadSizeRatio(cfg, path);
+			polar = ReadPolar(cfg, path);
+			polarspokes = ReadPolarSpokes(cfg, path);
 
 			// Setup
 			SetGridSize(gridsizef);
@@ -204,10 +219,62 @@ namespace CodeImp.DoomBuilder.Editing
 			return (ratio == 1.0 ? sizex : Math.Max(min, Math.Round(sizex * ratio, 6)));
 		}
 
-		// Status bar text: "32 mp", "64 x 32 mp"
+		// Status bar text: "32 mp", "64 x 32 mp", "32 mp, 16 spokes"
 		internal string LabelText()
 		{
-			return LabelText(gridsizef, gridsizeyf, 0);
+			return LabelText(gridsizef, gridsizeyf, PolarActive ? polarspokes : 0);
+		}
+
+		// The 2D cursor the polar grid is centred on
+		internal void SetCursor(Cursor2D cursor2d)
+		{
+			cursor = cursor2d;
+			Touch();
+		}
+
+		// Turns the polar grid on or off
+		internal void SetPolar(bool on)
+		{
+			polar = on;
+			Touch();
+			General.MainWindow.UpdateGrid(this);
+		}
+
+		// Sets the polar spoke count
+		internal void SetPolarSpokes(int spokes)
+		{
+			polarspokes = ClampSpokes(spokes);
+			Touch();
+			General.MainWindow.UpdateGrid(this);
+		}
+
+		internal static int ClampSpokes(int spokes)
+		{
+			return Math.Max(MIN_POLAR_SPOKES, Math.Min(MAX_POLAR_SPOKES, spokes));
+		}
+
+		// The polar grid around the 2D cursor; only meaningful while PolarActive
+		internal PolarGrid GetPolarGrid()
+		{
+			int decimals = (General.Map != null && General.Map.FormatInterface != null ? General.Map.FormatInterface.VertexDecimals : 3);
+			return new PolarGrid(cursor.Position, gridsizef, polarspokes, gridrotate, decimals);
+		}
+
+		// Reads the polar toggle; off when missing or not a boolean
+		internal static bool ReadPolar(Configuration cfg, string path)
+		{
+			try { return cfg.ReadSetting(path + ".polar", false); }
+			catch(FormatException) { return false; }
+			catch(InvalidCastException) { return false; }
+		}
+
+		// Reads the spoke count clamped to 2..360; the default when missing or not a number
+		internal static int ReadPolarSpokes(Configuration cfg, string path)
+		{
+			try { return ClampSpokes(cfg.ReadSetting(path + ".polarspokes", DEFAULT_POLAR_SPOKES)); }
+			catch(FormatException) { return DEFAULT_POLAR_SPOKES; }
+			catch(InvalidCastException) { return DEFAULT_POLAR_SPOKES; }
+			catch(OverflowException) { return DEFAULT_POLAR_SPOKES; }
 		}
 
 		// Status bar text for the given sizes; spokes above 0 adds the polar spoke count
@@ -346,9 +413,10 @@ namespace CodeImp.DoomBuilder.Editing
 			return Math.Round((offset + (gridsizeyf * 0.5f)) * gridsizeyfinv) * gridsizeyf;
 		}
 		
-		// This snaps to the nearest grid coordinate
+		// This snaps to the nearest grid coordinate: a ring and spoke crossing while the polar grid is active
 		public Vector2D SnappedToGrid(Vector2D v)
 		{
+			if(PolarActive) return ClampToBoundary(GetPolarGrid().Snap(v));
 			return SnappedToRectGrid(v);
 		}
 
