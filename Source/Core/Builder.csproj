@@ -413,6 +413,7 @@
     <Compile Include="Geometry\Triangulation.cs" />
     <Compile Include="Geometry\EarClipVertex.cs" />
     <Compile Include="Geometry\Line2D.cs" />
+    <Compile Include="Geometry\PolarGrid.cs" />
     <Compile Include="Geometry\EarClipPolygon.cs" />
     <Compile Include="Geometry\SidedefAngleSorter.cs" />
     <Compile Include="Geometry\SidedefsTracePath.cs" />
