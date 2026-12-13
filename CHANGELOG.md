@@ -56,7 +56,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 
 ### Lightmaps
 
-- **Baked lightmaps:** in the UZDoom UDMF configurations, Tools > Bake Lightmaps runs ZDRay with sun, sky, bounce, ambient occlusion and quality settings, keeps the bake through edits that don't affect it, and previews it in Visual mode. Supports surface lights and EMITDEFS glowing textures.
+- **Baked lightmaps:** in the UZDoom UDMF configurations, Tools > Bake Lightmaps runs ZDRay with sun, sky, bounce, ambient occlusion and quality settings, keeps the bake through edits that don't affect it, and previews it in Visual mode. Surface lights and EMITDEFS glowing textures need a ZDRay build that supports them.
 
 ### Interface
 
@@ -65,7 +65,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 - **Movable toolbars:** the toolbar splits into strips that dock along any window edge, with lock and reset.
 - **Mode option strips:** a mode's options strip wraps under the menu in a narrow window instead of vanishing, keeping Apply and Cancel visible.
 - **Key bindings:** a primary and an alternate shortcut per action, Reset and Reset All to defaults, Undo for key edits, and changed bindings shown in bold.
-- **Help panel modifier reminders:** holding Ctrl, Alt or Shift shows what that chord does in the current mode.
+- **Help panel modifier reminders:** holding Ctrl, Alt or Shift shows what that chord does in the current mode (`hintsmodifieroverlay = false;` in `UDBuilder.cfg` turns it off).
 - **More settings in Preferences:** a Compilers tab, a 2D View tab (line thickness, vertex scale, label fonts and colours) and controls for options that were config-file only.
 - **Add script compilers without editing files:** Preferences > Compilers adds, edits and removes compilers, stored in your settings folder.
 - **Dark interface theme:** Dark, Graphite and Slate themes, or System to follow the desktop (Preferences > Interface), on Linux and Windows 10 1809 or later.
@@ -86,7 +86,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 - **Linux build and launch:** `make linux` builds everything, and `builder.sh` runs it.
 - **Linux node builder:** the bundled zdbsp runs on glibc 2.34.
 - **Native file dialogs:** GTK file pickers through `zenity` when installed.
-- **Help on Linux:** F1 and the Help menu open the HTML manual in the browser, including from the AppImage.
+- **Help on Linux:** F1 and the Help menu open the HTML manual in the browser, served locally from the AppImage (`UDB_HELP_SERVER=1` or `0` forces that). `MONO_HELP_VIEWER` keeps a CHM viewer.
 - **Mono UI fixes:** many fixes to buttons, panels, dialogs, checkboxes and doubled 2D-mode actions under Mono.
 - **Script editor on Linux:** Find and Replace, error jumps, undo, selection and scrolling work.
 - **Responsiveness on Mono:** no UI deadlocks, faster Map Analysis on large maps, and no busy CPU core from a warning beep without an audio device.
@@ -96,8 +96,8 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 
 ### Builds and diagnostics
 
-- **Fork builds:** CI builds and tests Windows x64 and x86 on every push. Releases (`R<upstream>-fork.<commits>`) ship Windows zips and a Linux AppImage, and check this fork's releases for updates.
-- **Diagnostics:** `UDB_*` environment variables log window geometry, dialog timing, side panel state, interaction timing and GL errors.
+- **Fork builds:** every push builds Windows x64 and x86 and runs the x64 tests. Releases (`R<upstream>-fork.<commits>`) ship Windows zips and a Linux AppImage, and check this fork's releases for updates.
+- **Diagnostics:** `UDB_GEOMETRY_LOG=1` logs texture browser window geometry, `UDB_UI_TIMING=1` dialog-open phases, `UDB_DOCKER_TRACE=1` side panel state, `UDB_INTERACTION_LOG=1` interaction timings (also Tools > Perf Trace), and `UDB_GL_CHECK_DRAWS=1` GL errors after every draw.
 
 ## Experimental
 
