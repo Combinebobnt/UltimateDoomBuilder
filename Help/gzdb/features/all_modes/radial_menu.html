@@ -45,7 +45,7 @@
 		The name of the ring is shown in its centre. A slice whose action does nothing in the current mode is left out, so one ring can hold Visual mode actions and classic mode actions side by side, and each mode shows the ones that work there. The remaining slices share the ring evenly; slice 1 is at the top and the others follow clockwise.
 	</p>
 	<p>
-		The editor comes with slices for every ring: texture alignment and wall tools for walls, height, slope and brightness tools for floors and ceilings, rotation and alignment for things, and undo, redo and a few general tools when nothing is targeted.
+		The editor comes with slices for every ring: texture alignment and wall tools for walls, height, slope and brightness tools for floors and ceilings, rotation and alignment for things, and undo, redo and a few general tools when nothing is targeted. Among them are the two pickers described under Picker slices, "Align Mode" on the Floor / ceiling ring (Floor Align mode, shown in classic modes on UDMF maps) and "2D Pivot" on the Nothing targeted ring (Edit Selection mode's "Around 2D cursor" switch).
 	</p>
 
 	<h2>Picking a slice</h2>
@@ -62,6 +62,21 @@
 	<p>
 		A macro being recorded gets the picked action, not the menu itself.
 	</p>
+
+	<h2>Picker slices</h2>
+	<p>
+		Two actions open a second ring of choices in place of the first, picked in the same ways. Escape closes it and changes nothing. Both are in the rings the editor comes with, can be bound to a key or mouse button of their own in Preferences -&gt; Controls, and are in the menus; opened from a menu, the ring appears in the middle of the map view. Neither is recorded in a macro.
+	</p>
+	<ul>
+		<li><b>Thing Type Palette</b> ("Type..." on the Thing ring, "Thing..." on the Floor / ceiling and Nothing targeted rings; <b>Things -&gt; Thing Type Palette...</b> in Things mode and <b>Visual -&gt; Things -&gt; Thing Type Palette...</b>). The ring lists up to 9 thing types: the ones used most recently in this map, newest first, then the types the map holds the most of. The recent types are saved with the map. A type joins them when you pick it here, choose it in the Edit Thing window or browse for it in Place Things mode. The last slice, <b>Browse...</b>, opens the thing browser. A map with no things and no recent types goes straight to the browser.
+			<ul>
+				<li>With things selected, or pointing at a thing, the pick changes their type in one undo step. In Visual mode a thing you aim at is changed even while walls or floors are selected.</li>
+				<li>With no thing targeted, the pick inserts a new thing of that type at the pointer in Things mode, or where you aim in Visual mode. The Edit Thing window does not open for it.</li>
+				<li>The picked type also becomes the type the next inserted thing gets.</li>
+			</ul>
+		</li>
+		<li><b>Insert Recent Prefab</b> ("Prefabs..." on the Nothing targeted ring; <b>Prefabs -&gt; Insert Recent Prefab...</b>). The ring lists the last 9 prefab files you inserted or saved, newest first, by file name (with the folder name where two share a name), then <b>Browse...</b> for any other file. A pick starts the paste at the pointer, as Insert Prefab File does. The list is shared by all maps and kept when the editor closes, so <b>Insert Previous Prefab</b>, which inserts the newest file in it, also works after a restart. A file that no longer exists is taken off the list when you pick it.</li>
+	</ul>
 
 	<h2>Setting up the rings</h2>
 	<p>
