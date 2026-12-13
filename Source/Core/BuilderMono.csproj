@@ -334,6 +334,7 @@
     <Compile Include="Actions\ActionDelegate.cs" />
     <Compile Include="Actions\Action.cs" />
     <Compile Include="Actions\ActionManager.cs" />
+    <Compile Include="Actions\KeyBindingEdits.cs" />
     <Compile Include="Actions\ActionInvokedArgs.cs" />
     <Compile Include="Config\CompilerInfo.cs" />
     <Compile Include="Config\UserCompilers.cs" />

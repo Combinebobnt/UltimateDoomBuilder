@@ -312,6 +312,7 @@ namespace CodeImp.DoomBuilder
 			}
 		}
 		public static string AppPath { get { return apppath; } }
+		internal static string DefaultSettingsFile { get { return Path.Combine(apppath, DEFAULT_SETTINGS_FILE); } }
 		public static string TempPath { get { return temppath; } }
 		public static string ConfigsPath { get { return configspath; } }
 		internal static string SettingsPath { get { return settingspath; } } //mxd

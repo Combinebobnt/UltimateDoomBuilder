@@ -25,6 +25,7 @@ using CodeImp.DoomBuilder.Actions;
 using System.Globalization;
 using System.IO;
 using CodeImp.DoomBuilder.Rendering;
+using CodeImp.DoomBuilder.IO;
 using Action = CodeImp.DoomBuilder.Actions.Action;
 
 #endregion
@@ -48,6 +49,9 @@ namespace CodeImp.DoomBuilder.Windows
 		private bool allowapplycontrol;
 		private readonly List<ListViewItem> allactionitems; //mxd
 		private readonly List<int> allactionitemsgroups; //mxd
+		private readonly KeyBindingEdits keyedits = new KeyBindingEdits();
+		private readonly Dictionary<string, ListViewItem> actionitemsbyname = new Dictionary<string, ListViewItem>();
+		private Font nondefaultkeyfont;
 
 		private bool reloadresources;
 		private static string[] fontnames;
@@ -230,6 +234,14 @@ namespace CodeImp.DoomBuilder.Windows
 			allactionitems = new List<ListViewItem>(); //mxd
 			allactionitemsgroups = new List<int>(); //mxd
 
+			Configuration shippedkeys = null;
+			if(File.Exists(General.DefaultSettingsFile))
+			{
+				shippedkeys = new Configuration(General.DefaultSettingsFile, true);
+				if(shippedkeys.ErrorResult) shippedkeys = null;
+			}
+			Dictionary<string, int[]> defaultkeys = ActionManager.GetShippedKeys(shippedkeys, actions);
+
 			listactions.BeginUpdate(); //mxd
 			foreach(Action a in actions)
 			{
@@ -252,7 +264,14 @@ namespace CodeImp.DoomBuilder.Windows
 				}
 
 				allactionitems.Add(item); //mxd
+				actionitemsbyname[a.Name] = item;
+				int[] defaults = defaultkeys[a.Name];
+				keyedits.Add(a.Name, a.ShortcutKey, a.AlternateShortcutKey, defaults[0], defaults[1], a.ShortcutMask);
 			}
+			nondefaultkeyfont = new Font(listactions.Font, FontStyle.Bold);
+			this.FormClosed += delegate { nondefaultkeyfont.Dispose(); };
+			foreach(ListViewItem item in allactionitems) RefreshActionItem(item);
+			UpdateKeyEditButtons();
 			listactions.EndUpdate(); //mxd
 			if(UITiming.Enabled) UITiming.Mark(this, "actions");
 
@@ -912,7 +931,8 @@ namespace CodeImp.DoomBuilder.Windows
 				
 				// Show actions with same key
 				UpdateKeyUsedActions();
-				
+				UpdateKeyEditButtons();
+
 				// Focus to the input box
 				actionkey.Focus();
 
@@ -940,6 +960,7 @@ namespace CodeImp.DoomBuilder.Windows
 			
 			// Show actions with same key
 			UpdateKeyUsedActions();
+			UpdateKeyEditButtons();
 		}
 
 		// Mouse released
@@ -964,9 +985,12 @@ namespace CodeImp.DoomBuilder.Windows
 			if(!allowapplycontrol || listactions.SelectedItems.Count == 0) return;
 			allowapplycontrol = false;
 			int slot = sender == alternateactionkey ? 2 : 1;
-			ClearDuplicateKey(slot);
+			ListViewItem item = listactions.SelectedItems[0];
+			keyedits.EndTyping(item.Name, slot);
+			RefreshActionItem(item);
 			ShowActionKey(3 - slot);
 			UpdateKeyUsedActions();
+			UpdateKeyEditButtons();
 			allowapplycontrol = true;
 		}
 
@@ -1000,27 +1024,79 @@ namespace CodeImp.DoomBuilder.Windows
 			if(!allowapplycontrol || listactions.SelectedItems.Count == 0) return;
 			allowapplycontrol = false;
 			ListViewItem item = listactions.SelectedItems[0];
-			Action action = General.Actions[item.Name];
-			key &= action.ShortcutMask;
-			item.SubItems[slot].Tag = key;
-			item.SubItems[slot].Text = Action.GetShortcutKeyDesc(key);
-			if(clearduplicate) ClearDuplicateKey(slot);
+			// Typed keys clear a duplicate on Leave; that also ends their undo step.
+			keyedits.SetKey(item.Name, slot, key, !clearduplicate);
+			RefreshActionItem(item);
 			ShowActionKey(1);
 			ShowActionKey(2);
 			UpdateKeyUsedActions();
+			UpdateKeyEditButtons();
 			(slot == 1 ? actionkey : alternateactionkey).Focus();
 			allowapplycontrol = true;
 		}
 
-		private void ClearDuplicateKey(int slot)
+		private void RefreshActionItem(ListViewItem item)
 		{
-			ListViewItem item = listactions.SelectedItems[0];
-			int otherslot = 3 - slot;
-			if(Action.SlotsUseKey((int)item.SubItems[otherslot].Tag, 0,
-				(int)item.SubItems[slot].Tag, General.Actions[item.Name].ShortcutMask))
+			for(int slot = 1; slot <= 2; slot++)
 			{
-				item.SubItems[otherslot].Tag = 0;
-				item.SubItems[otherslot].Text = "";
+				int key = keyedits.GetKey(item.Name, slot);
+				item.SubItems[slot].Tag = key;
+				item.SubItems[slot].Text = Action.GetShortcutKeyDesc(key);
+			}
+			Font font = keyedits.IsDefault(item.Name) ? listactions.Font : nondefaultkeyfont;
+			if(item.Font != font) item.Font = font;
+		}
+
+		private void UpdateKeyEditButtons()
+		{
+			actioncontrolreset.Enabled = listactions.SelectedItems.Count > 0 && !keyedits.IsDefault(listactions.SelectedItems[0].Name);
+			resetallkeys.Enabled = keyedits.NonDefaultCount > 0;
+			undokeys.Enabled = keyedits.CanUndo;
+		}
+
+		// Refreshes the list and the selected action's panel after edits that touched these actions.
+		private void RefreshAfterKeyEdits(List<string> names)
+		{
+			allowapplycontrol = false;
+			listactions.BeginUpdate();
+			foreach(string name in names) RefreshActionItem(actionitemsbyname[name]);
+			listactions.EndUpdate();
+			if(listactions.SelectedItems.Count > 0)
+			{
+				ShowActionKey(1);
+				ShowActionKey(2);
+			}
+			UpdateKeyUsedActions();
+			UpdateKeyEditButtons();
+			allowapplycontrol = true;
+		}
+
+		private void actioncontrolreset_Click(object sender, EventArgs e)
+		{
+			if(!allowapplycontrol || listactions.SelectedItems.Count == 0) return;
+			string name = listactions.SelectedItems[0].Name;
+			if(keyedits.Reset(name)) RefreshAfterKeyEdits(new List<string> { name });
+		}
+
+		private void resetallkeys_Click(object sender, EventArgs e)
+		{
+			int count = keyedits.NonDefaultCount;
+			if(count == 0) return;
+			string message = "Reset " + count + (count == 1 ? " action's keys" : " actions' keys")
+				+ " to their defaults? Undo or Cancel can revert this.";
+			if(General.ShowWarningMessage(message, MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+			RefreshAfterKeyEdits(keyedits.ResetAll());
+		}
+
+		private void undokeys_Click(object sender, EventArgs e)
+		{
+			List<string> names = keyedits.Undo();
+			RefreshAfterKeyEdits(names);
+			if(names.Count == 1 && actionitemsbyname[names[0]].ListView != null)
+			{
+				ListViewItem item = actionitemsbyname[names[0]];
+				item.Selected = true;
+				item.EnsureVisible();
 			}
 		}
 

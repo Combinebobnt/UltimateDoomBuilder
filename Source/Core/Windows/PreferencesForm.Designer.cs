@@ -128,6 +128,9 @@ namespace CodeImp.DoomBuilder.Windows
 			this.label4 = new System.Windows.Forms.Label();
 			this.tabkeys = new System.Windows.Forms.TabPage();
 			this.bClearActionFilter = new System.Windows.Forms.Button();
+			this.resetallkeys = new System.Windows.Forms.Button();
+			this.undokeys = new System.Windows.Forms.Button();
+			this.actioncontrolreset = new System.Windows.Forms.Button();
 			this.tbFilterActions = new System.Windows.Forms.TextBox();
 			this.label24 = new System.Windows.Forms.Label();
 			this.listactions = new System.Windows.Forms.ListView();
@@ -1362,6 +1365,8 @@ namespace CodeImp.DoomBuilder.Windows
 			// tabkeys
 			// 
 			this.tabkeys.Controls.Add(this.bClearActionFilter);
+			this.tabkeys.Controls.Add(this.resetallkeys);
+			this.tabkeys.Controls.Add(this.undokeys);
 			this.tabkeys.Controls.Add(this.tbFilterActions);
 			this.tabkeys.Controls.Add(this.label24);
 			this.tabkeys.Controls.Add(this.listactions);
@@ -1385,7 +1390,32 @@ namespace CodeImp.DoomBuilder.Windows
 			this.bClearActionFilter.TabStop = false;
 			this.bClearActionFilter.UseVisualStyleBackColor = true;
 			this.bClearActionFilter.Click += new System.EventHandler(this.bClearActionFilter_Click);
-			// 
+			//
+			// resetallkeys
+			//
+			this.resetallkeys.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
+			this.resetallkeys.Location = new System.Drawing.Point(11, 495);
+			this.resetallkeys.Name = "resetallkeys";
+			this.resetallkeys.Size = new System.Drawing.Size(110, 25);
+			this.resetallkeys.TabIndex = 13;
+			this.resetallkeys.TabStop = false;
+			this.resetallkeys.Text = "Reset All Keys...";
+			this.resetallkeys.UseVisualStyleBackColor = true;
+			this.resetallkeys.Click += new System.EventHandler(this.resetallkeys_Click);
+			//
+			// undokeys
+			//
+			this.undokeys.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
+			this.undokeys.Enabled = false;
+			this.undokeys.Location = new System.Drawing.Point(127, 495);
+			this.undokeys.Name = "undokeys";
+			this.undokeys.Size = new System.Drawing.Size(75, 25);
+			this.undokeys.TabIndex = 14;
+			this.undokeys.TabStop = false;
+			this.undokeys.Text = "Undo";
+			this.undokeys.UseVisualStyleBackColor = true;
+			this.undokeys.Click += new System.EventHandler(this.undokeys_Click);
+			//
 			// tbFilterActions
 			// 
 			this.tbFilterActions.Location = new System.Drawing.Point(55, 13);
@@ -1420,7 +1450,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.listactions.Margin = new System.Windows.Forms.Padding(8, 9, 8, 9);
 			this.listactions.MultiSelect = false;
 			this.listactions.Name = "listactions";
-			this.listactions.Size = new System.Drawing.Size(370, 477);
+			this.listactions.Size = new System.Drawing.Size(370, 447);
 			this.listactions.Sorting = System.Windows.Forms.SortOrder.Ascending;
 			this.listactions.TabIndex = 0;
 			this.listactions.TabStop = false;
@@ -1457,6 +1487,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.actioncontrolpanel.Controls.Add(label7);
 			this.actioncontrolpanel.Controls.Add(this.actiontitle);
 			this.actioncontrolpanel.Controls.Add(this.actioncontrolclear);
+			this.actioncontrolpanel.Controls.Add(this.actioncontrolreset);
 			this.actioncontrolpanel.Controls.Add(this.actionkey);
 			this.actioncontrolpanel.Controls.Add(label5);
 			this.actioncontrolpanel.Controls.Add(alternatekeylabel);
@@ -1552,7 +1583,18 @@ namespace CodeImp.DoomBuilder.Windows
 			this.actioncontrolclear.TabStop = false;
 			this.actioncontrolclear.UseVisualStyleBackColor = true;
 			this.actioncontrolclear.Click += new System.EventHandler(this.actioncontrolclear_Click);
-			// 
+			//
+			// actioncontrolreset
+			//
+			this.actioncontrolreset.Location = new System.Drawing.Point(223, 137);
+			this.actioncontrolreset.Name = "actioncontrolreset";
+			this.actioncontrolreset.Size = new System.Drawing.Size(50, 25);
+			this.actioncontrolreset.TabIndex = 17;
+			this.actioncontrolreset.TabStop = false;
+			this.actioncontrolreset.Text = "Reset";
+			this.actioncontrolreset.UseVisualStyleBackColor = true;
+			this.actioncontrolreset.Click += new System.EventHandler(this.actioncontrolreset_Click);
+			//
 			// actionkey
 			// 
 			this.actionkey.ImeMode = System.Windows.Forms.ImeMode.Off;
@@ -3072,6 +3114,9 @@ namespace CodeImp.DoomBuilder.Windows
 		private CodeImp.DoomBuilder.Controls.ColorControl colorInfo;
 		private System.Windows.Forms.CheckBox cbOldHighlightMode;
 		private System.Windows.Forms.Button bClearActionFilter;
+		private System.Windows.Forms.Button resetallkeys;
+		private System.Windows.Forms.Button undokeys;
+		private System.Windows.Forms.Button actioncontrolreset;
 		private System.Windows.Forms.TextBox tbFilterActions;
 		private System.Windows.Forms.Label label24;
 		private CodeImp.DoomBuilder.Controls.ColorControl color3dFloors;
