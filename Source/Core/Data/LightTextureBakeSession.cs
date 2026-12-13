@@ -19,7 +19,10 @@ namespace CodeImp.DoomBuilder.Data
 		internal bool SelectionOnly;
 		internal LightBakeRenderer Renderer = LightBakeRenderer.ZandronumGl;
 		internal bool BakeLightSpecials, BakeGlowingPlanes, BakeStretchedShaders;
+		internal bool FillUnlit = true;
 
+		// The fill is for the OpenGL curve only
+		internal bool FillsUnlit { get { return FillUnlit && Renderer == LightBakeRenderer.ZandronumGl; } }
 		internal LightCurve Curve { get { return Renderer == LightBakeRenderer.ZandronumSoftware ? LightCurves.ZandronumSoftware : LightCurves.ZandronumGl; } }
 		internal string CurveName { get { return Renderer == LightBakeRenderer.ZandronumSoftware ? "zandronum-software" : "zandronum-gl"; } }
 	}
@@ -87,17 +90,51 @@ namespace CodeImp.DoomBuilder.Data
 		}
 
 		// Rasterizes every group that isn't refused; progress gets the groups done so far. Safe off the UI thread.
+		// With FillUnlit, a second pass fills unlit groups whose sector holds baked light or shares a line with one that does.
 		internal static void Bake(LightTextureBakePlan plan, LightCurve target, CancellationToken cancel, Action<int> progress)
 		{
-			List<KeyValuePair<LightBakeGroup, LightBakeOutcome>> baked = new List<KeyValuePair<LightBakeGroup, LightBakeOutcome>>(plan.Groups.Count);
-			for(int i = 0; i < plan.Groups.Count; i++)
+			int count = plan.Groups.Count, done = 0;
+			LightBakeOutcome[] outcomes = new LightBakeOutcome[count];
+			for(int i = 0; i < count; i++)
 			{
 				cancel.ThrowIfCancellationRequested();
 				LightBakeGroup g = plan.Groups[i];
-				baked.Add(new KeyValuePair<LightBakeGroup, LightBakeOutcome>(g, g.Refusal == null ? LightTexturePlanner.Bake(g, plan.Source, target, cancel) : null));
-				if(progress != null) progress(i + 1);
+				if(g.Unlit) continue;
+				if(g.Refusal == null) outcomes[i] = LightTexturePlanner.Bake(g, plan.Source, target, cancel);
+				if(progress != null) progress(++done);
 			}
-			plan.Baked = baked;
+			if(plan.Rules != null && plan.Rules.FillUnlit)
+			{
+				HashSet<int> near = NearLight(plan.Planned, Enumerable.Range(0, count)
+					.Where(i => outcomes[i] != null && outcomes[i].Level >= 0).Select(i => plan.Groups[i].Sector.Index));
+				for(int i = 0; i < count; i++)
+				{
+					cancel.ThrowIfCancellationRequested();
+					LightBakeGroup g = plan.Groups[i];
+					bool fill = g.Refusal == null && near.Contains(g.Sector.Index);
+					if(g.Unlit)
+					{
+						if(g.Refusal == null) outcomes[i] = fill ? LightTexturePlanner.Fill(g, target) : new LightBakeOutcome(-1, null, 0);
+						if(progress != null) progress(++done);
+					}
+					else if(fill && outcomes[i].Level < 0) outcomes[i] = LightTexturePlanner.Fill(g, target);
+				}
+			}
+			plan.Baked = Enumerable.Range(0, count).Select(i => new KeyValuePair<LightBakeGroup, LightBakeOutcome>(plan.Groups[i], outcomes[i])).ToList();
+		}
+
+		// The lit sectors and every sector sharing a linedef with one, by index
+		internal static HashSet<int> NearLight(MapSet map, IEnumerable<int> lit)
+		{
+			HashSet<int> litset = new HashSet<int>(lit), near = new HashSet<int>(litset);
+			foreach(Linedef l in map.Linedefs)
+			{
+				if(l.Front == null || l.Back == null) continue;
+				int a = l.Front.Sector.Index, b = l.Back.Sector.Index;
+				if(litset.Contains(a)) near.Add(b);
+				if(litset.Contains(b)) near.Add(a);
+			}
+			return near;
 		}
 
 		// Bake sources the bake clears the skill flags of, so they never spawn in game
@@ -111,6 +148,14 @@ namespace CodeImp.DoomBuilder.Data
 		// patches: the light patches this write adds, which the pack supplies itself.
 		internal static string DependencyRefusal(LightBakeWrite write, Func<string, ICollection<string>, string> check)
 		{
+			string failed;
+			return DependencyRefusal(write, check, out failed);
+		}
+
+		// failedbase: the base whose texture failed the check, null when none did
+		internal static string DependencyRefusal(LightBakeWrite write, Func<string, ICollection<string>, string> check, out string failedbase)
+		{
+			failedbase = null;
 			HashSet<string> patches = new HashSet<string>(write.Lumps.Select(l => l.Name), StringComparer.OrdinalIgnoreCase);
 			HashSet<string> bases = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 			foreach(string name in write.NewTextures)
@@ -118,17 +163,40 @@ namespace CodeImp.DoomBuilder.Data
 				GeneratedEntry entry = write.Manifest.Find(name);
 				if(entry == null || entry.Light == null || !bases.Add(entry.Light.Base)) continue;
 				string refusal = check(name, patches);
-				if(refusal != null) return refusal;
+				if(refusal != null) { failedbase = entry.Light.Base; return refusal; }
 			}
 			return null;
+		}
+
+		// Prepares the write from a fresh parse of manifesttext and checks its dependencies. A failing base that only
+		// fills use leaves those groups untouched (level -1, edited in baked) and prepares again; one a lit group uses
+		// fails the write with its refusal, as before fills. check gets the write's manifest.
+		internal static LightBakeWrite PrepareChecked(string manifesttext, IList<KeyValuePair<LightBakeGroup, LightBakeOutcome>> baked,
+			Func<GeneratedManifest, LightBakeWrite> prepare, Func<GeneratedManifest, string, ICollection<string>, string> check, out string refusal)
+		{
+			while(true)
+			{
+				LightBakeWrite write = prepare(GeneratedManifest.Parse(manifesttext));
+				string failed;
+				refusal = DependencyRefusal(write, (name, patches) => check(write.Manifest, name, patches), out failed);
+				if(refusal == null) return write;
+				Func<KeyValuePair<LightBakeGroup, LightBakeOutcome>, bool> uses = kv => kv.Value != null && kv.Value.Level >= 0
+					&& kv.Key.Parts.Any(p => string.Equals(p.Base.Name, failed, StringComparison.OrdinalIgnoreCase));
+				if(failed == null || baked.Any(kv => uses(kv) && !kv.Value.Fill) || !baked.Any(uses)) return write;
+				for(int i = 0; i < baked.Count; i++)
+					if(uses(baked[i])) baked[i] = new KeyValuePair<LightBakeGroup, LightBakeOutcome>(baked[i].Key, new LightBakeOutcome(-1, null, 0));
+			}
 		}
 
 		// The summary shown before anything is written
 		internal static string Summary(LightBakeWrite write, int sources)
 		{
-			int planes = write.Edits.Count(e => e.Sidedef == null), sidedefs = write.Edits.Count - planes;
+			List<LightBakeEdit> lit = write.Edits.Where(e => !e.Fill).ToList();
+			int planes = lit.Count(e => e.Sidedef == null), sidedefs = lit.Count - planes;
 			StringBuilder sb = new StringBuilder();
-			sb.AppendLine("Baked: " + planes + " plane(s), " + sidedefs + " sidedef(s), " + write.Edits.Sum(e => e.Names.Count) + " surface(s).");
+			sb.AppendLine("Baked: " + planes + " plane(s), " + sidedefs + " sidedef(s), " + lit.Sum(e => e.Names.Count) + " surface(s).");
+			if(write.FilledPlanes + write.FilledSidedefs > 0)
+				sb.AppendLine("Unlit surfaces baked at their own level: " + write.FilledPlanes + " plane(s), " + write.FilledSidedefs + " sidedef(s).");
 			sb.AppendLine("New textures: " + write.NewTextures.Count + ", light patches " + Windows.LightmapBakeForm.FormatBytes(write.LumpBytes)
 				+ ", estimated texture memory " + Windows.LightmapBakeForm.FormatBytes(write.TextureBytes) + ".");
 			if(write.Unlit > 0) sb.AppendLine("Left as they are, no baked light: " + write.Unlit + ".");

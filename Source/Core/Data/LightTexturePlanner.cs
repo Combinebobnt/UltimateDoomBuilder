@@ -67,6 +67,8 @@ namespace CodeImp.DoomBuilder.Data
 		internal readonly bool Ceiling;
 		internal readonly List<LightBakePart> Parts = new List<LightBakePart>();
 		internal string Refusal { get; set; }
+		// The bake has no lightmap for it: its parts are base-size, with no triangles, for a fill
+		internal bool Unlit { get; set; }
 
 		internal LightBakeGroup(Sector sector, bool ceiling) { Sector = sector; Ceiling = ceiling; }
 		internal LightBakeGroup(Sidedef sidedef) { Sidedef = sidedef; Sector = sidedef.Sector; }
@@ -74,12 +76,13 @@ namespace CodeImp.DoomBuilder.Data
 		internal long RasterBytes { get { return Parts.Sum(p => p.RasterBytes); } }
 	}
 
-	// Level -1: untouched. A null patch: the base suffices at Level.
+	// Level -1: untouched. A null patch: the base suffices at Level. A fill's patches are base-size and uniform.
 	internal sealed class LightBakeOutcome
 	{
 		internal readonly int Level, Clipped;
 		internal readonly int[][] Patches;
-		internal LightBakeOutcome(int level, int[][] patches, int clipped) { Level = level; Patches = patches; Clipped = clipped; }
+		internal readonly bool Fill;
+		internal LightBakeOutcome(int level, int[][] patches, int clipped, bool fill = false) { Level = level; Patches = patches; Clipped = clipped; Fill = fill; }
 	}
 
 	internal sealed class LightBakeMapRules
@@ -90,6 +93,8 @@ namespace CodeImp.DoomBuilder.Data
 		internal int HorizWallShade = -16, VertWallShade = 16;
 		internal LightCurve Source = LightCurves.UZDoomGl;
 		internal bool BakeLightSpecials, BakeGlowingPlanes, BakeStretchedShaders;
+		// Plans drawn surfaces the bake didn't light as Unlit groups, which the session fills near lit ones
+		internal bool FillUnlit;
 		internal Func<int, int, bool> SectorTagArgument = (action, arg) => false;
 		// GLDEFS gives the sector's floor or ceiling flat a glow
 		internal Func<Sector, bool, bool> GldefsGlow = (s, ceiling) => false;
@@ -316,12 +321,12 @@ namespace CodeImp.DoomBuilder.Data
 			LightBakeMapRules rules, Dictionary<Sector, SectorRefusal> refusals)
 		{
 			LightmapFlat flat = source.GetFlat(s.Index, ceiling);
-			if(flat == null) return null;
 			bool lit = false;
-			for(int i = 2; i < flat.Lightmap.Length && !lit; i += 9) lit = (int)flat.Lightmap[i] - 1 >= 0;
+			for(int i = 2; flat != null && i < flat.Lightmap.Length && !lit; i += 9) lit = (int)flat.Lightmap[i] - 1 >= 0;
 			string texture = ceiling ? s.CeilTexture : s.FloorTexture;
-			if(!lit || string.IsNullOrEmpty(texture) || texture == "-") return null; // unlit or undrawn, as for walls
-			LightBakeGroup group = new LightBakeGroup(s, ceiling);
+			if(string.IsNullOrEmpty(texture) || texture == "-") return null; // undrawn, as for walls
+			if(!lit && !rules.FillUnlit) return null;
+			LightBakeGroup group = new LightBakeGroup(s, ceiling) { Unlit = !lit };
 			SectorRefusal refusal;
 			refusals.TryGetValue(s, out refusal);
 			if(refusal != null) group.Refusal = refusal.Sector ?? (ceiling ? refusal.Ceiling : refusal.Floor);
@@ -330,6 +335,11 @@ namespace CodeImp.DoomBuilder.Data
 			string why;
 			LightBakeBase basetex = resolve(texture, true, out why);
 			if(basetex == null) { group.Refusal = why; return group; }
+			if(group.Unlit)
+			{
+				AddFillPart(group, ceiling ? LightBakeSurface.Ceiling : LightBakeSurface.Floor, basetex, PlaneLevel(s, ceiling), rules);
+				return group;
+			}
 
 			string suffix = ceiling ? "ceiling" : "floor";
 			Vector2D pan = new Vector2D(Number(s.Fields, "xpanning" + suffix, 0), Number(s.Fields, "ypanning" + suffix, 0));
@@ -390,7 +400,7 @@ namespace CodeImp.DoomBuilder.Data
 						lowerunpegged ? (bothsky ? bc : c) : bf, false));
 			}
 
-			// Visible parts first: a sidedef with nothing drawn, or nothing the bake lit, is left out rather than refused.
+			// Visible parts first: a sidedef with nothing drawn, or nothing the bake lit unless fills are on, is left out rather than refused.
 			spans.RemoveAll(s => s.Z1 <= s.Z0 || s.Texture == "-" || string.IsNullOrEmpty(s.Texture));
 			bool masked = back != null && sd.MiddleTexture != "-" && !string.IsNullOrEmpty(sd.MiddleTexture);
 			bool anylit = false;
@@ -408,7 +418,8 @@ namespace CodeImp.DoomBuilder.Data
 				int layer;
 				anylit = source.GetWallCorners(sd.Index, LightmapWallPart.Middle, out layer) != null && layer >= 0;
 			}
-			if(!anylit) return null;
+			if(!anylit && (!rules.FillUnlit || spans.Count == 0)) return null;
+			group.Unlit = !anylit;
 
 			SectorRefusal fr, br = null;
 			string siderefusal;
@@ -431,6 +442,11 @@ namespace CodeImp.DoomBuilder.Data
 				string why;
 				LightBakeBase basetex = resolve(span.Texture, false, out why);
 				if(basetex == null) { group.Refusal = why; break; }
+				if(group.Unlit)
+				{
+					AddFillPart(group, span.Surface, basetex, WallLevel(sd, span.Surface, rules), rules);
+					continue;
+				}
 
 				bool lit = span.Lit;
 				WallLightmap lightmap = span.Lightmap;
@@ -483,6 +499,12 @@ namespace CodeImp.DoomBuilder.Data
 			if(group.RasterBytes + part.RasterBytes > GroupBudget) { group.Refusal = OverBudget; return false; }
 			group.Parts.Add(part);
 			return true;
+		}
+
+		// A fill is one base tile, so AddPart's size, tile, budget and stretch checks can't fail it
+		private static void AddFillPart(LightBakeGroup group, LightBakeSurface surface, LightBakeBase basetex, int level, LightBakeMapRules rules)
+		{
+			group.Parts.Add(new LightBakePart(surface, basetex, basetex.Width, basetex.Height, level, rules.Source.At(level), new LightTextureTriangle[0]));
 		}
 
 		internal static bool Stretches(LightBakeBase basetex, int width, int height)
@@ -609,6 +631,16 @@ namespace CodeImp.DoomBuilder.Data
 				rasters[i] = null;
 			}
 			return new LightBakeOutcome(level, patches, clipped);
+		}
+
+		// An unlit group at its ambient alone, as a baked neighbour's zero-light texels: one uniform base-size patch per part
+		internal static LightBakeOutcome Fill(LightBakeGroup group, LightCurve target)
+		{
+			if(group.Refusal != null) throw new InvalidOperationException("A refused group can't bake.");
+			if(group.Parts.Count == 0) return new LightBakeOutcome(-1, null, 0);
+			int level = target.LevelFor(group.Parts.Max(p => (double)p.Ambient));
+			int[][] patches = group.Parts.Select(p => LightTextureBaker.UniformPatch(p.Base.Width, p.Base.Height, p.Ambient, target, level)).ToArray();
+			return new LightBakeOutcome(level, patches, 0, true);
 		}
 	}
 

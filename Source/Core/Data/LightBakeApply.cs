@@ -216,6 +216,8 @@ namespace CodeImp.DoomBuilder.Data
 		internal bool Ceiling;
 		internal Sidedef Sidedef;
 		internal int Level;
+		// An unlit surface filled at its own level
+		internal bool Fill;
 		internal readonly Dictionary<LightBakeSurface, string> Names = new Dictionary<LightBakeSurface, string>();
 	}
 
@@ -227,8 +229,9 @@ namespace CodeImp.DoomBuilder.Data
 		internal readonly List<LightBakeEdit> Edits = new List<LightBakeEdit>();
 		internal readonly List<string> NewTextures = new List<string>();
 		internal readonly SortedDictionary<string, int> Refused = new SortedDictionary<string, int>(StringComparer.Ordinal);
-		// Groups the bake didn't light, and groups whose light clipped at the brightest level
+		// Groups the bake didn't light and didn't fill, and groups whose light clipped at the brightest level
 		internal int Unlit, Clipped;
+		internal int FilledPlanes, FilledSidedefs;
 		internal long LumpBytes, TextureBytes;
 		// Planes and sidedefs left as they are because their group was refused
 		internal readonly HashSet<KeyValuePair<Sector, bool>> KeptPlanes = new HashSet<KeyValuePair<Sector, bool>>();
@@ -259,6 +262,8 @@ namespace CodeImp.DoomBuilder.Data
 				LightBakeGroup group = item.Key;
 				Sector realsector = map.GetSectorByIndex(group.Sector.Index);
 				Sidedef realside = group.Sidedef != null ? map.GetSidedefByIndex(sides[group.Sidedef.Index]) : null;
+				// A refused unlit surface stays native, as one the planner left out: counted, never kept on an earlier bake
+				if(group.Refusal != null && group.Unlit) { write.Unlit++; continue; }
 				if(group.Refusal != null)
 				{
 					write.Refused[group.Refusal] = (write.Refused.TryGetValue(group.Refusal, out int n) ? n : 0) + 1;
@@ -270,14 +275,18 @@ namespace CodeImp.DoomBuilder.Data
 				LightBakeOutcome outcome = item.Value;
 				if(outcome == null || outcome.Level < 0) { write.Unlit++; continue; }
 				if(outcome.Clipped > 0) write.Clipped++;
+				if(outcome.Fill && realside != null) write.FilledSidedefs++;
+				else if(outcome.Fill) write.FilledPlanes++;
 
-				LightBakeEdit edit = new LightBakeEdit { Sector = realsector, Ceiling = group.Ceiling, Sidedef = realside, Level = outcome.Level };
+				LightBakeEdit edit = new LightBakeEdit { Sector = realsector, Ceiling = group.Ceiling, Sidedef = realside, Level = outcome.Level, Fill = outcome.Fill };
 				for(int i = 0; i < group.Parts.Count; i++)
 				{
 					LightBakePart part = group.Parts[i];
 					bool flat = realside == null;
-					int[] pixels = outcome.Patches[i] ?? Uniform(part.Width * part.Height, -1);
-					string hash = LightBakeComposite.PixelHash(pixels, part.Width, part.Height);
+					// A fill is one base tile whatever the part's size, so the surface keeps its mapping
+					int width = outcome.Fill ? part.Base.Width : part.Width, height = outcome.Fill ? part.Base.Height : part.Height;
+					int[] pixels = outcome.Patches[i] ?? Uniform(width * height, -1);
+					string hash = LightBakeComposite.PixelHash(pixels, width, height);
 					GeneratedEntryKind basekind = flat ? GeneratedEntryKind.Flat : GeneratedEntryKind.Texture;
 					GeneratedEntry entry = manifest.FindLight(part.Base.Name, basekind, hash);
 					if(entry == null)
@@ -285,18 +294,18 @@ namespace CodeImp.DoomBuilder.Data
 						string texture, patch;
 						counter = pack.AllocateLightNames(counter, takenelsewhere, out texture, out patch);
 						if(counter < 0) throw new InvalidOperationException("Every light-baked texture name is taken.");
-						byte[] png = LightBakeComposite.PatchPng(pixels, part.Width, part.Height);
+						byte[] png = LightBakeComposite.PatchPng(pixels, width, height);
 						manifest.Entries.Add(new GeneratedEntry { Name = patch, Kind = GeneratedEntryKind.LightPatch,
 							Recipe = GeneratedRecipe.Stored(part.Base.Name, basekind, FlatOrientation.Identity, 0, 0, GeneratedOutputFormat.ZDoom) });
 						entry = new GeneratedEntry { Name = texture, Kind = GeneratedEntryKind.Composite,
 							Recipe = GeneratedRecipe.Stored(texture, GeneratedEntryKind.Composite, FlatOrientation.Identity, 0, 0, GeneratedOutputFormat.ZDoom) };
-						entry.Definition = LightBakeComposite.Definition(texture, part.Base, flat, part.Width, part.Height, patch);
+						entry.Definition = LightBakeComposite.Definition(texture, part.Base, flat, width, height, patch);
 						entry.Light = new GeneratedLight { Base = part.Base.Name, BaseKind = basekind, Patch = patch, PatchHash = hash };
 						manifest.Entries.Add(entry);
 						write.Lumps.Add(new GeneratedLump(patch, GeneratedNamespace.Patches, png));
 						write.NewTextures.Add(texture);
 						write.LumpBytes += png.Length;
-						write.TextureBytes += (long)part.Width * part.Height * 4;
+						write.TextureBytes += (long)width * height * 4;
 					}
 					// A reused entry takes this bake's base and bake id, or base staleness would never clear
 					entry.Light.BaseHash = part.Base.Hash;
@@ -306,7 +315,7 @@ namespace CodeImp.DoomBuilder.Data
 					entry.Light.ShaderSpace = part.Base.ShaderSpace;
 					entry.Light.ShaderSpeed = part.Base.ShaderSpeed;
 					if(part.Base.Shader != null) write.ShaderTextures.Add(entry.Name);
-					if(LightTexturePlanner.Stretches(part.Base, part.Width, part.Height)) write.StretchedTextures.Add(entry.Name);
+					if(LightTexturePlanner.Stretches(part.Base, width, height)) write.StretchedTextures.Add(entry.Name);
 					entry.AddUser(user);
 
 					LightBakeRecord record = new LightBakeRecord { User = user, Surface = part.Surface, Sources = sources ?? string.Empty };

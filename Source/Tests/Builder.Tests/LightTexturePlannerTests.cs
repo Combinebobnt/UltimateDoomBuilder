@@ -9,7 +9,7 @@ using System.Reflection;
 namespace Builder.Tests
 {
 	[Collection("GeneralStatics")]
-	public class LightTexturePlannerTests : IDisposable
+	public partial class LightTexturePlannerTests : IDisposable
 	{
 		private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.NonPublic;
 		private static readonly LightCurve Linear = new LightCurve(Enumerable.Range(0, 256).Select(i => (byte)i).ToArray());

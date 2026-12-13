@@ -151,6 +151,18 @@ namespace CodeImp.DoomBuilder.Data
 			return pixels;
 		}
 
+		// The ambient alone at level over width x height, as Modulation writes a zero-light texel; null when white
+		internal static int[] UniformPatch(int width, int height, float ambient, LightCurve curve, int level)
+		{
+			if(level < 0 || level > 255) throw new ArgumentOutOfRangeException("level");
+			int channel = Channel(ambient, curve.At(level));
+			if(channel == 255) return null;
+			int[] pixels = new int[width * height];
+			int argb = unchecked((int)0xff000000) | channel * 0x010101;
+			for(int i = 0; i < pixels.Length; i++) pixels[i] = argb;
+			return pixels;
+		}
+
 		private static int Channel(double target, float ceiling)
 		{
 			if(ceiling == 0) return 255;
