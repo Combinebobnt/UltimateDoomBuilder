@@ -1,5 +1,8 @@
 using CodeImp.DoomBuilder.Config;
+using CodeImp.DoomBuilder.Controls;
 using CodeImp.DoomBuilder.IO;
+using CodeImp.DoomBuilder.Map;
+using CodeImp.DoomBuilder.Types;
 using CodeImp.DoomBuilder.Rendering;
 using CodeImp.DoomBuilder.Windows;
 
@@ -51,6 +54,24 @@ namespace Builder.Tests
 			both.WriteSetting("rendercomments", false);
 			both.WriteSetting("commentdisplay", (int)CommentDisplay.Icons);
 			Assert.Equal(CommentDisplay.Icons, ProgramConfiguration.ReadCommentDisplay(both));
+		}
+
+		[Theory]
+		[InlineData("[i]item closet")] // the old TrimStart showed "tem closet" and wrote "[i]tem closet"
+		[InlineData("[!]![x] fix")]
+		[InlineData("plain [i] text")]
+		public void CommentEditor_OkWithoutEditing_KeepsTheComment(string comment)
+		{
+			UniFields fields = new UniFields();
+			fields.Add("comment", new UniValue(UniversalType.String, comment));
+			using(CommentEditor editor = new CommentEditor())
+			{
+				editor.SetValues(fields, true);
+				editor.FinishSetup();
+				UniFields result = new UniFields();
+				editor.Apply(result);
+				Assert.Equal(comment, result.GetValue("comment", string.Empty));
+			}
 		}
 
 		[Fact]

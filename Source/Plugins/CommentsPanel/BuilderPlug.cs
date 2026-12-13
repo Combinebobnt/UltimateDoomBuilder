@@ -67,13 +67,11 @@ namespace CodeImp.DoomBuilder.CommentsPanel
 		public override void OnMapOpenEnd()
 		{
 			// Every map format has comments (binary formats keep them in the .dbs)
-			{
-				dockerpanel = new CommentsDocker();
-				commentsdocker = new Docker("commentsdockerpanel", "Comments", dockerpanel);
-				General.Interface.AddDocker(commentsdocker);
-				dockerpanel.Setup();
-				dockerpanel.UpdateListSoon();
-			}
+			dockerpanel = new CommentsDocker();
+			commentsdocker = new Docker("commentsdockerpanel", "Comments", dockerpanel);
+			General.Interface.AddDocker(commentsdocker);
+			dockerpanel.Setup();
+			dockerpanel.UpdateListSoon();
 		}
 
 		// Occurs before the map is closed

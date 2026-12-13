@@ -955,12 +955,16 @@ namespace CodeImp.DoomBuilder
 		}
 
 		//mxd
-		private static void ReportDetachedComments(int count)
+		private void ReportDetachedComments(int count)
 		{
+			LoadWarning = null;
 			if(count == 0) return;
 			General.WriteLogLine(count + " stored comments found no map element.");
-			General.Interface.DisplayStatus(StatusType.Warning, count + (count == 1 ? " comment" : " comments") + " lost their map element. See the Comments panel.");
+			LoadWarning = count + (count == 1 ? " comment" : " comments") + " lost their map element. See the Comments panel.";
 		}
+
+		// A warning from the last open or map switch, shown once loading is done (an earlier status line would be overwritten)
+		internal string LoadWarning { get; private set; }
 
 		private bool CreateMapSet(MapSet newmap, string filepathname, MapOptions options, out bool maprestored)
 		{
@@ -4629,6 +4633,13 @@ namespace CodeImp.DoomBuilder
 				}
 			}
 			finally { InteractionLog.EndSuppressTex(); }
+
+			// A binary format stores whole coordinates; snap now so the .dbs comment fingerprints match the saved map
+			if(oldiotype != io.GetType() && !(io is UniversalMapSetIO))
+			{
+				map.SnapAllToAccuracy();
+				map.Update();
+			}
 
 			map.UpdateCustomLinedefColors();
 

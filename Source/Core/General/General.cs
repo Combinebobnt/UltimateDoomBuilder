@@ -936,7 +936,7 @@ namespace CodeImp.DoomBuilder
 				
 				// All done
 				General.WriteLogLine("Startup done");
-				mainwindow.DisplayReady();
+				DisplayReadyAfterLoad();
 				ShowSettingsImportResult(settings.ImportResult);
 				
 				// Show any errors if preferred
@@ -1570,7 +1570,7 @@ namespace CodeImp.DoomBuilder
 			} 
 			else 
 			{
-				mainwindow.DisplayReady();
+				DisplayReadyAfterLoad();
 			}
 
 			Cursor.Current = Cursors.Default;
@@ -1716,11 +1716,18 @@ namespace CodeImp.DoomBuilder
 				if(!delaymainwindow && settings.ShowErrorsWindow) mainwindow.ShowErrors();
 			}
 			else
-				mainwindow.DisplayReady();
+				DisplayReadyAfterLoad();
 			
 			Cursor.Current = Cursors.Default;
 		}
 		
+		// Ready, or the warning the map load left for the status bar
+		private static void DisplayReadyAfterLoad()
+		{
+			if(map != null && map.LoadWarning != null) mainwindow.DisplayStatus(StatusType.Warning, map.LoadWarning);
+			else mainwindow.DisplayReady();
+		}
+
 		// This saves the current map
 		// Returns tre when saved, false when cancelled or failed
 		[BeginAction("savemap")]

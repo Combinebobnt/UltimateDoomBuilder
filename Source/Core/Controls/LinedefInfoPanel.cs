@@ -44,7 +44,7 @@ namespace CodeImp.DoomBuilder.Controls
 		{
 			// Initialize
 			InitializeComponent();
-			commentinfo = new InfoPanelComment(this);
+			commentinfo = new InfoPanelComment(this, flowLayoutPanel1);
 			CodeImp.DoomBuilder.General.ApplyMonoListViewFix(flags);
 
 			// Hide stuff when in Doom format

@@ -33,7 +33,7 @@ namespace CodeImp.DoomBuilder.Controls
 		{
 			// Initialize
 			InitializeComponent();
-			commentinfo = new InfoPanelComment(this);
+			commentinfo = new InfoPanelComment(this, this);
 		}
 
 		// This shows the info

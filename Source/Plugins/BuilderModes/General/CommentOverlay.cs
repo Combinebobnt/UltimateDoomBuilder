@@ -18,7 +18,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		#region ================== Constants
 
 		public const float TEXT_MIN_SCALE = 0.5f; // below this view scale only the icons draw
-		public const int TEXT_MAX_LENGTH = 40;
 		private const byte DIMMED_ALPHA = 128; // icons and labels of the other element kinds
 
 		#endregion
@@ -32,12 +31,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		#endregion
 
 		#region ================== Methods
-
-		public static string LabelText(string comment)
-		{
-			int type;
-			return CommentType.FirstLine(CommentType.Split(comment, out type), TEXT_MAX_LENGTH);
-		}
 
 		// The full comment of the highlighted element, beside the mouse
 		public static void ShowTooltip(MapElement highlighted, Vector2D mousepos)
@@ -157,7 +150,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				labels.Add(e, label);
 			}
 
-			label.Text = LabelText(comment);
+			label.Text = CommentType.LabelText(comment);
 			label.Color = active ? PixelColor.FromColor(Color.White) : PixelColor.FromColor(Color.White).WithAlpha(DIMMED_ALPHA);
 			label.BackColor = General.Colors.LabelBack(active ? (byte)192 : DIMMED_ALPHA);
 			Vector2D location = new Vector2D(icon.Right + 3 / renderer.Scale, icon.Y + icon.Height / 2);

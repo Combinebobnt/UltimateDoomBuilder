@@ -79,12 +79,9 @@ namespace CodeImp.DoomBuilder.Controls
 				textbox.ForeColor = SystemColors.InactiveCaptionText;
 				radioButton1.Checked = true;
 			}
-			else if(textbox.Text.Length > 2)
+			else
 			{
-				string type = textbox.Text.Substring(0, 3);
-				int index = Array.IndexOf(CommentType.Types, type);
-				commenttype = (index > 0 ? index : 0);
-				if(commenttype > 0) textbox.Text = textbox.Text.TrimStart(type.ToCharArray());
+				textbox.Text = CommentType.Split(textbox.Text, out commenttype);
 
 				// Isn't there a better way to do this?..
 				switch(commenttype)

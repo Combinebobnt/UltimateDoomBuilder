@@ -55,6 +55,15 @@
 			return comment;
 		}
 
+		public const int LABEL_MAX_LENGTH = 40;
+
+		/// <summary>The short form shown on the map and in the info panels: the first line without the type prefix, cut to LABEL_MAX_LENGTH.</summary>
+		public static string LabelText(string comment)
+		{
+			int type;
+			return FirstLine(Split(comment, out type), LABEL_MAX_LENGTH);
+		}
+
 		/// <summary>The first non-blank line of the text, cut to max characters with an ellipsis.</summary>
 		public static string FirstLine(string text, int max)
 		{
