@@ -102,8 +102,8 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 			removeactions = new ToolStripButton("Remove Actions") { DisplayStyle = ToolStripItemDisplayStyle.Text, CheckOnClick = true, ToolTipText = "Clear line and thing actions on the copies" };
 			separator3 = new ToolStripSeparator();
 
-			apply = new ToolStripButton("Apply", Properties.Resources.Check) { DisplayStyle = ToolStripItemDisplayStyle.Image, ImageTransparentColor = Color.Magenta, ToolTipText = "Add the copies", Margin = new Padding(6, 1, 0, 2) };
-			cancel = new ToolStripButton("Cancel", Properties.Resources.Close) { DisplayStyle = ToolStripItemDisplayStyle.Image, ImageTransparentColor = Color.Magenta, ToolTipText = "Leave without adding copies" };
+			apply = new ToolStripButton("Apply", Properties.Resources.Check) { DisplayStyle = ToolStripItemDisplayStyle.Image, ImageTransparentColor = Color.Magenta, ToolTipText = "Add the copies", Margin = new Padding(6, 1, 0, 2), Overflow = ToolStripItemOverflow.Never };
+			cancel = new ToolStripButton("Cancel", Properties.Resources.Close) { DisplayStyle = ToolStripItemDisplayStyle.Image, ImageTransparentColor = Color.Magenta, ToolTipText = "Leave without adding copies", Overflow = ToolStripItemOverflow.Never };
 			apply.Click += delegate { General.Editing.AcceptMode(); };
 			cancel.Click += delegate { General.Editing.CancelMode(); };
 

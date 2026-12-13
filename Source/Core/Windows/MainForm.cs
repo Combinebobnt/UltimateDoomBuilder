@@ -142,6 +142,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private bool toolbarContextMenuShiftPressed; //mxd
 		private ToolbarDock toolbardock;
 		private ToolbarDragController toolbardrag;
+		private MenuRowFit menurowfit;
 		
 		// Statusbar
 		private StatusInfo status;
@@ -500,6 +501,7 @@ namespace CodeImp.DoomBuilder.Windows
 			toolbardock.AddStrip("macros", null, "Macros", buttonmacrorecord, buttonmacrorun);
 			toolbardock.AddStrip(ToolbarLayoutModel.MODES, modestoolbar, "Editing Modes");
 			toolbardock.Install(display, dockersspace, flowLayoutPanel, panelinfo);
+			menurowfit = new MenuRowFit(flowLayoutPanel, modecontrolsloolbar);
 			toolbardock.EdgesResized += delegate { PlaceDockers(); };
 			toolbardrag = new ToolbarDragController(this, toolbardock);
 			toolbardock.SetAllowed(ToolbarLayoutModel.MODES, false);
@@ -2289,6 +2291,7 @@ namespace CodeImp.DoomBuilder.Windows
 			}
 			modecontrolsloolbar.ResumeLayout(true);
 			toolbardock.EndUpdate();
+			menurowfit.Fit();
 		}
 
 		// This adds a button to the toolbar
@@ -2315,7 +2318,7 @@ namespace CodeImp.DoomBuilder.Windows
 			switch(section)
 			{
 				case ToolbarSection.Modes: modestoolbar.Items.Add(button); break; //mxd
-				case ToolbarSection.Custom: modecontrolsloolbar.Items.Add(button); modecontrolsloolbar.Visible = true; break; //mxd
+				case ToolbarSection.Custom: modecontrolsloolbar.Items.Add(button); modecontrolsloolbar.Visible = true; menurowfit.Fit(); break; //mxd
 				default:
 					ToolStripItem anchor;
 					ToolStrip strip = SectionStrip(section, out anchor);
@@ -2388,6 +2391,7 @@ namespace CodeImp.DoomBuilder.Windows
 					case ToolbarSection.Custom:
 						modecontrolsloolbar.Items.Remove(button);
 						modecontrolsloolbar.Visible = (modecontrolsloolbar.Items.Count > 0);
+						menurowfit.Fit();
 						break;
 					default:
 						ToolStrip strip = toolbardock.StripOf(button);
@@ -2539,6 +2543,7 @@ namespace CodeImp.DoomBuilder.Windows
 			toolbardock.SetAllowed(ToolbarLayoutModel.MODES, maploaded);
 			panelinfo.Visible = maploaded;
 			modecontrolsloolbar.Visible = (maploaded && modecontrolsloolbar.Items.Count > 0);
+			menurowfit.Fit();
 
 			// Update plugin buttons
 			foreach(PluginToolbarButton p in pluginbuttons)
