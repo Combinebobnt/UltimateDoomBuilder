@@ -81,6 +81,8 @@ namespace CodeImp.DoomBuilder.Config
 				new RadialSlice("buildermodes_makedoor", "Door"),
 				new RadialSlice("buildermodes_joinsectors", "Join"),
 				new RadialSlice("buildermodes_gradientfloors", "Floor Gradient"),
+				new RadialSlice("buildermodes_thingtypepalette", "Thing..."),
+				new RadialSlice("buildermodes_flooralignmode", "Align Mode"),
 			} },
 			{ RadialTargetKind.Thing, new[] {
 				new RadialSlice("buildermodes_rotateclockwise", "Rotate CW"),
@@ -92,6 +94,7 @@ namespace CodeImp.DoomBuilder.Config
 				new RadialSlice("buildermodes_lookthroughthing", "Look Through"),
 				new RadialSlice("buildermodes_copyproperties", "Copy Props"),
 				new RadialSlice("buildermodes_pasteproperties", "Paste Props"),
+				new RadialSlice("buildermodes_thingtypepalette", "Type..."),
 			} },
 			{ RadialTargetKind.None, new[] {
 				new RadialSlice("builder_undo", "Undo"),
@@ -101,6 +104,9 @@ namespace CodeImp.DoomBuilder.Config
 				new RadialSlice("builder_testmapfromview", "Test Here"),
 				new RadialSlice("builder_gztogglelights", "Lights"),
 				new RadialSlice("builder_opencommandpalette", "Commands"),
+				new RadialSlice("buildermodes_thingtypepalette", "Thing..."),
+				new RadialSlice("builder_insertrecentprefab", "Prefabs..."),
+				new RadialSlice("buildermodes_toggle2dcursorpivot", "2D Pivot"),
 			} },
 		};
 
