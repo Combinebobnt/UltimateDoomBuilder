@@ -112,7 +112,7 @@
 		<li><i>Baked: N plane(s), N sidedef(s), N surface(s).</i> A sidedef can have up to three surfaces (upper, middle, lower).</li>
 		<li><i>New textures: N, light patches &lt;size&gt;, estimated texture memory &lt;size&gt;.</i></li>
 		<li><i>Unlit surfaces baked at their own level: N plane(s), M sidedef(s).</i> Surfaces no light reached that <b>Bake unlit surfaces too</b> darkened to match their baked neighbours.</li>
-		<li><i>Left as they are, no baked light: N.</i> Surfaces in scope that no light reached and that weren't baked as unlit surfaces (the option is off, no baked light is in or beside their sector, or they were refused).</li>
+		<li><i>Left as they are, no baked light: N.</i> Surfaces in scope that no light reached and that weren't baked as unlit surfaces (no baked light is in or beside their sector, or they were refused). With <b>Bake unlit surfaces too</b> off, only those the light map covers count here, so the line may be missing.</li>
 		<li><i>Light brighter than the engine can show, clipped: N.</i></li>
 		<li><i>Refused, left as they are:</i> followed by a count per reason (table below).</li>
 		<li><i>Light bake sources that spawn in game, skill flags cleared: N.</i> How many sources Apply will clear.</li>
