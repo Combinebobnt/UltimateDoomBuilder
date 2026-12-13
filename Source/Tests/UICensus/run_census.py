@@ -24,7 +24,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 WINDOWS = os.name == "nt"
-FULL = "main,docker,linedef,preferences,find-replace,browse-textures,browse-flats,map-analysis,game-configs,textbox-menu"
+FULL = "main,docker,linedef,preferences,preferences-radial,find-replace,browse-textures,browse-flats,map-analysis,game-configs,textbox-menu"
 SHORT = "main,docker,linedef,preferences"
 PERSONALIZE = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
 

@@ -56,16 +56,27 @@ namespace CodeImp.DoomBuilder.Controls
 			return new PointF(centre.X + (float)(Math.Sin(rad) * radius), centre.Y - (float)(Math.Cos(rad) * radius));
 		}
 
-		// Box the slice's label is fitted into, centred at the ring's mid radius
-		public static RectangleF LabelBox(PointF centre, int index, int count, int innerradius, int outerradius)
+		// Where a slice's number sits: just outside the hole, on the wedge's centre line
+		public static PointF NumberAnchor(PointF centre, int index, int count, int innerradius, float numberheight)
 		{
-			float depth = outerradius - innerradius;
-			float mid = (innerradius + outerradius) / 2f;
+			return PointAt(centre, innerradius + numberheight, count == 1 ? 0f : SliceCentreAngle(index, count));
+		}
+
+		// Box the slice's label is fitted into, in the band outside the numbers; its shape turns with the
+		// wedge, wide at 12 and 6 o'clock and tall at 3 and 9
+		public static RectangleF LabelBox(PointF centre, int index, int count, int innerradius, int outerradius, float numberheight)
+		{
+			float bandinner = innerradius + numberheight * 2f;
+			float depth = Math.Max(1f, outerradius - bandinner);
+			float mid = (bandinner + outerradius) / 2f;
 			float sweep = SliceSweep(count);
-			float chord = sweep >= 180f ? depth * 1.6f : (float)(2 * mid * Math.Sin(sweep * Math.PI / 360.0)) * 0.85f;
-			float width = Math.Min(chord, depth * 1.6f);
-			float height = depth * 0.8f;
-			PointF anchor = count == 1 ? new PointF(centre.X, centre.Y - mid) : PointAt(centre, mid, SliceCentreAngle(index, count));
+			float chord = sweep >= 180f ? depth * 1.6f : Math.Min(depth * 1.6f, (float)(2 * mid * Math.Sin(sweep * Math.PI / 360.0)));
+			float angle = count == 1 ? 0f : SliceCentreAngle(index, count);
+			double rad = angle * Math.PI / 180.0;
+			float c = (float)Math.Abs(Math.Cos(rad)), s = (float)Math.Abs(Math.Sin(rad));
+			float width = (chord * c + depth * s) * 0.85f;
+			float height = (depth * c + chord * s) * 0.85f;
+			PointF anchor = PointAt(centre, mid, angle);
 			return new RectangleF(anchor.X - width / 2, anchor.Y - height / 2, width, height);
 		}
 
@@ -133,17 +144,21 @@ namespace CodeImp.DoomBuilder.Controls
 				using(StringFormat format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter })
 				using(Font numberfont = new Font(font.FontFamily, MIN_FONT_SIZE, FontStyle.Regular))
 				{
+					float numberheight = numberfont.GetHeight(g);
 					for(int i = 0; i < count; i++)
 					{
-						RectangleF box = LabelBox(centre, i, count, innerradius, outerradius);
 						using(SolidBrush brush = new SolidBrush(i == hover ? hovertext : text))
 						{
-							float numberheight = numberfont.GetHeight(g);
-							RectangleF numberbox = new RectangleF(box.X, box.Y, box.Width, numberheight);
-							RectangleF labelbox = new RectangleF(box.X, box.Y + numberheight, box.Width, box.Height - numberheight);
-							if(i < 10) g.DrawString(((i + 1) % 10).ToString(), numberfont, brush, numberbox, format);
-							using(Font labelfont = FitFont(g, labels[i] ?? string.Empty, font, labelbox.Size))
-								g.DrawString(labels[i] ?? string.Empty, labelfont, brush, labelbox, format);
+							if(i < 10)
+							{
+								PointF at = NumberAnchor(centre, i, count, innerradius, numberheight);
+								RectangleF numberbox = new RectangleF(at.X - numberheight, at.Y - numberheight / 2, numberheight * 2, numberheight);
+								g.DrawString(((i + 1) % 10).ToString(), numberfont, brush, numberbox, format);
+							}
+							RectangleF labelbox = LabelBox(centre, i, count, innerradius, outerradius, numberheight);
+							string label = labels[i] ?? string.Empty;
+							using(Font labelfont = FitFont(g, label, font, labelbox.Size))
+								g.DrawString(label, labelfont, brush, labelbox, format);
 						}
 					}
 
@@ -160,15 +175,19 @@ namespace CodeImp.DoomBuilder.Controls
 			finally { g.SmoothingMode = oldsmoothing; }
 		}
 
-		// The base font, shrunk in 0.5 pt steps down to 7 pt until the wrapped text fits
+		// The base font, shrunk in 0.5 pt steps down to 7 pt until the wrapped text and its widest word fit
 		private static Font FitFont(Graphics g, string text, Font basefont, SizeF box)
 		{
+			string[] words = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
 			float size = basefont.SizeInPoints;
 			while(true)
 			{
 				Font f = new Font(basefont.FontFamily, size, basefont.Style);
 				SizeF needed = g.MeasureString(text, f, (int)Math.Max(1, box.Width));
-				if((needed.Height <= box.Height && needed.Width <= box.Width) || size <= MIN_FONT_SIZE) return f;
+				bool fits = needed.Height <= box.Height && needed.Width <= box.Width;
+				foreach(string word in words)
+					if(fits && g.MeasureString(word, f).Width > box.Width) fits = false;
+				if(fits || size <= MIN_FONT_SIZE) return f;
 				f.Dispose();
 				size = Math.Max(MIN_FONT_SIZE, size - 0.5f);
 			}

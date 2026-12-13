@@ -1,0 +1,87 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en">
+<head>
+
+	<title>Radial menu</title>
+
+	<meta http-equiv="content-type" content="text/html; charset=iso-8859-1" />
+	<link rel="stylesheet" type="text/css" href="../../../default.css" media="screen" title="Default" />
+</head>
+<body>
+
+	<object type="application/x-oleobject" classid="clsid:1e2a7bd0-dab9-11d0-b93a-00c04fc99f9e">
+	<param name="keyword" value="Radial menu">
+	<param name="keyword" value="Pie menu">
+	<param name="keyword" value="Quick actions">
+	</object>
+
+	<div id="gz_title"><h1>Radial menu</h1></div>
+
+	<div id="contents">
+	<p>
+		<b>Menu path:</b> Tools -&gt; Radial Menu...<br>
+		<b>Action:</b> "Radial Menu" (Tools category), default key <b>`</b> (backtick, the key left of 1). You can bind it to another key or a mouse button in Preferences -&gt; Controls.<br>
+		<b>Settings:</b> Tools -&gt; Preferences -&gt; Radial Menu<br>
+		<br>
+		The radial menu is a ring of actions that opens where you are working. Click a slice, or press its number, to run that action on what you were pointing at. Which actions the ring holds is up to you.
+	</p>
+
+	<h2>Opening it</h2>
+	<p>
+		Press the "Radial Menu" key. In Visual mode with mouse look the ring opens centred on the crosshair; otherwise it opens centred on the mouse pointer, and the pointer jumps to the middle of the ring. <b>Tools -&gt; Radial Menu...</b> opens it in the middle of the map view. The menu works in every mode, Visual and classic.
+	</p>
+
+	<h2>The four rings</h2>
+	<p>
+		There is one ring for each kind of target, and the menu opens the ring for what is highlighted when you press the key (the selection does not decide it):
+	</p>
+	<ul>
+		<li><b>Wall:</b> a highlighted wall in Visual mode, or a highlighted linedef in classic modes.</li>
+		<li><b>Floor / ceiling:</b> a highlighted floor or ceiling in Visual mode, or a highlighted sector in classic modes.</li>
+		<li><b>Thing:</b> a highlighted thing.</li>
+		<li><b>Nothing targeted:</b> anything else, for example nothing highlighted, or a vertex.</li>
+	</ul>
+	<p>
+		The name of the ring is shown in its centre. A slice whose action does nothing in the current mode is left out, so one ring can hold Visual mode actions and classic mode actions side by side, and each mode shows the ones that work there. The remaining slices share the ring evenly; slice 1 is at the top and the others follow clockwise.
+	</p>
+	<p>
+		The editor comes with slices for every ring: texture alignment and wall tools for walls, height, slope and brightness tools for floors and ceilings, rotation and alignment for things, and undo, redo and a few general tools when nothing is targeted.
+	</p>
+
+	<h2>Picking a slice</h2>
+	<ul>
+		<li><b>Click</b> a slice. The slice in the direction of the pointer from the centre is highlighted, so a click just past the ring's edge, in the menu's corners, still picks it.</li>
+		<li>Press <b>1</b> to <b>9</b> to pick slices 1 to 9, and <b>0</b> for slice 10. Each slice shows its number.</li>
+		<li><b>Enter</b> picks the highlighted slice.</li>
+		<li><b>Escape</b>, a click in the centre, a click outside the menu or switching to another window closes it without running anything.</li>
+	</ul>
+	<p>
+		The picked action runs as if you had pressed its own key while pointing at the same thing, and is undone the same way. When you bind the menu to a mouse button, releasing that button does not pick or close anything; click to pick. If what you were pointing at is no longer there when the action would run, nothing runs and the status bar says <i>Radial menu: the target changed, nothing was run.</i>
+	</p>
+	<p>
+		A macro being recorded gets the picked action, not the menu itself.
+	</p>
+
+	<h2>Setting up the rings</h2>
+	<p>
+		Open <b>Tools -&gt; Preferences</b> and the <b>Radial Menu</b> tab:
+	</p>
+	<ul>
+		<li><b>Ring</b> chooses which of the four rings you are editing. The list below it shows its slices with their numbers, labels and actions, and the preview under it shows the ring with every slice, including ones a mode would leave out.</li>
+		<li>The list on the right holds every action you can add, grouped by category like the Controls tab. Type in <b>Search</b> to filter it by title: "op ma" finds "Open Map", matching the start of each word. Press <b>Enter</b> in the search box to add the first match, or double-click an action or select it and click <b>Add to ring</b>. Actions that only work while held down, such as camera movement or selecting with the mouse, are not listed. An action can be in several rings.</li>
+		<li>A ring holds at most 12 slices. <b>Up</b> and <b>Down</b> move the selected slice, <b>Remove</b> takes it out.</li>
+		<li><b>Label</b> is the short text shown on the slice. Leave it empty to show the action's title.</li>
+		<li><b>Reset ring</b> puts back the slices the editor comes with.</li>
+	</ul>
+	<p>
+		Click <b>OK</b> to keep the changes. Only rings you changed are saved; a ring you never changed follows the editor's own slices, also when a later version changes them. If an action in a ring is missing, for example because its plugin is not loaded, the slice is kept and shown as <i>(missing)</i> in Preferences, and the menu leaves it out.
+	</p>
+
+	<h2>Status bar messages</h2>
+	<ul>
+		<li><i>Radial menu: nothing in the ... ring works in this mode (Preferences &gt; Radial Menu).</i> Every slice of that ring was left out in this mode. Add actions that work here to the ring.</li>
+		<li><i>Radial menu: the target changed, nothing was run.</i> What you were pointing at changed while the menu was open.</li>
+	</ul>
+	</div>
+</body>
+</html>

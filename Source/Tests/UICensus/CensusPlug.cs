@@ -21,7 +21,7 @@ namespace UICensus
 	public class CensusPlug : Plug
 	{
 		private const BindingFlags ANY = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
-		private const string DEFAULT_STATES = "main,docker,linedef,preferences,find-replace,browse-textures,browse-flats,map-analysis,game-configs,textbox-menu";
+		private const string DEFAULT_STATES = "main,docker,linedef,preferences,preferences-radial,find-replace,browse-textures,browse-flats,map-analysis,game-configs,textbox-menu";
 		private const double STATE_TIMEOUT = 25;
 		private const double RUN_TIMEOUT = 150;
 
@@ -232,6 +232,7 @@ namespace UICensus
 				case "docker": return DockerState();
 				case "linedef": return DialogState("linedef", f => f.GetType().Name.Contains("LinedefEdit"), () => General.Interface.ShowEditLinedefs(new List<Linedef> { FirstLinedef() }), null);
 				case "preferences": return DialogState("preferences", f => f.GetType().Name == "PreferencesForm", () => General.Actions.InvokeAction("builder_preferences"), f => SelectTab(f, "tabs", "tabinterface"));
+				case "preferences-radial": return DialogState("preferences-radial", f => f.GetType().Name == "PreferencesForm", () => General.Actions.InvokeAction("builder_preferences"), f => SelectTab(f, "tabs", "tabradialmenu"));
 				case "game-configs": return DialogState("game-configs", f => f.GetType().Name == "ConfigForm", () => General.Actions.InvokeAction("builder_configuration"), f => SelectTab(f, "tabs", "tabnodebuilder"));
 				case "find-replace": return FindReplaceState();
 				case "browse-textures": return BrowserState("browse-textures", false);

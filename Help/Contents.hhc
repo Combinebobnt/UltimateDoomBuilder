@@ -339,6 +339,10 @@
 					<param name="Name" value="Texture palette and recent textures">
 					<param name="Local" value="gzdb\features\all_modes\texture_palette.html">
 					</OBJECT>
+				<LI> <OBJECT type="text/sitemap">
+					<param name="Name" value="Radial menu">
+					<param name="Local" value="gzdb\features\all_modes\radial_menu.html">
+					</OBJECT>
 			</UL>
 			<LI> <OBJECT type="text/sitemap">
 				<param name="Name" value="New features in Classic modes">

@@ -85,7 +85,8 @@ var contents = [
 				{ name: "Color Picker plugin", src: "gzdb/features/all_modes/colorpicker.html" },
 				{ name: "Tag Explorer plugin", src: "gzdb/features/all_modes/tagexplorer.html" },
 				{ name: "Image Browser", src: "gzdb/features/all_modes/texture_browser.html" },
-				{ name: "Texture palette and recent textures", src: "gzdb/features/all_modes/texture_palette.html" }
+				{ name: "Texture palette and recent textures", src: "gzdb/features/all_modes/texture_palette.html" },
+				{ name: "Radial menu", src: "gzdb/features/all_modes/radial_menu.html" }
 			]},
 			{ name: "New features in Classic modes", src: "gzdb/features/features.html#classic", items: [
 				{ name: "Draw Settings Panel", src: "gzdb/features/classic_modes/drawsettingspanel.html" },
