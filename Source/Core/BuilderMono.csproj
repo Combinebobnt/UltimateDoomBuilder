@@ -772,6 +772,7 @@
     <Compile Include="Data\DataLocation.cs" />
     <Compile Include="Data\MaterialEditing.cs" />
     <Compile Include="Data\GeneratedManifest.cs" />
+    <Compile Include="Data\LayerSourceCache.cs" />
     <Compile Include="Data\ClassicComposite.cs" />
     <Compile Include="Data\GeneratedPack.cs" />
     <Compile Include="Data\FlatBaker.cs" />

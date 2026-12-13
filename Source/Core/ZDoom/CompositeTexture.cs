@@ -113,7 +113,7 @@ namespace CodeImp.DoomBuilder.ZDoom
 					if(layer.BlendStyle == TexturePathBlendStyle.TINT)
 					{
 						if(layer.TintAmount == 0 || layer.TintAmount == 255) throw new InvalidOperationException("Tint amount must be between 1 and 254.");
-						text.Append(", ").Append(Number(layer.TintAmount / 255f));
+						text.Append(", ").Append(TintNumber(layer.TintAmount));
 					}
 					text.Append('\n');
 				}
@@ -126,6 +126,17 @@ namespace CodeImp.DoomBuilder.ZDoom
 		{
 			if(float.IsNaN(value) || float.IsInfinity(value)) throw new InvalidOperationException("A texture property is not a finite number.");
 			return value.ToString("R", CultureInfo.InvariantCulture);
+		}
+
+		// The shortest decimal the engines read back as this 0-255 amount: they store int(value * 255) from a double
+		private static string TintNumber(int amount)
+		{
+			for(int digits = 3; digits <= 17; digits++)
+			{
+				string text = (amount / 255.0).ToString("G" + digits, CultureInfo.InvariantCulture);
+				if((int)(double.Parse(text, CultureInfo.InvariantCulture) * 255) == amount) return text;
+			}
+			return ((amount + 0.5) / 255.0).ToString("R", CultureInfo.InvariantCulture);
 		}
 
 		internal bool HasPortableScales { get { return FitsFixedScale(XScale) && FitsFixedScale(YScale); } }
@@ -182,6 +193,7 @@ namespace CodeImp.DoomBuilder.ZDoom
 			};
 			foreach(PatchStructure patch in source.Patches)
 			{
+				if(patch.Kind != TextureLayerKind.Patch) continue; // Listed in SkippedKeywords
 				var layer = new CompositeLayer
 				{
 					Name = patch.Name.Replace(Path.DirectorySeparatorChar, '/'), X = patch.OffsetX, Y = patch.OffsetY,
@@ -366,7 +378,7 @@ namespace CodeImp.DoomBuilder.ZDoom
 			using(var image = definition.MakeImage())
 			{
 				if(flatten) image.FlatteningSources = Layers.Where(l => !l.Hidden).Select(l => l.Source).ToArray();
-				if(!strict) return image.LocalGetBitmapOrNull(false) ?? throw new InvalidOperationException("Unable to render the composite. Check that the layer images exist.");
+				if(!strict) return image.LocalGetBitmapOrNull(false, true) ?? throw new InvalidOperationException("Unable to render the composite. Check that the layer images exist.");
 				return image.LocalGetBitmapStrict(out string error) ?? throw new InvalidOperationException(error);
 			}
 		}

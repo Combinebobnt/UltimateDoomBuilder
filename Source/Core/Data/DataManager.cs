@@ -82,6 +82,9 @@ namespace CodeImp.DoomBuilder.Data
 		private Dictionary<long, long> flatnamesfulltoshort; //mxd
 		private List<string> flatnames;
 		private Dictionary<long, ImageData> sprites;
+		private Dictionary<string, ImageData> graphicdefinitions; // TEXTURES graphic definitions: layer sources only
+		private Dictionary<string, ImageData> spritedefinitions; // TEXTURES sprite definitions, for Sprite layers
+		private LayerSourceCache layersources;
 		private List<MatchingTextureSet> texturesets;
 		private List<ResourceTextureSet> resourcetextures;
 		private AllTextureSet alltextures;
@@ -204,6 +207,7 @@ namespace CodeImp.DoomBuilder.Data
 
 		//mxd
 		internal IEnumerable<DataReader> Containers { get { return containers; } }
+		internal LayerSourceCache LayerSources { get { return layersources; } }
 
 		public Playpal Palette { get { return palette; } }
 		public ColorMap MainColorMap { get { return mainColormap; } }		
@@ -779,6 +783,7 @@ namespace CodeImp.DoomBuilder.Data
 			foreach(KeyValuePair<long, ImageData> i in textures) i.Value.Dispose();
 			foreach(KeyValuePair<long, ImageData> i in flats) i.Value.Dispose();
 			foreach(KeyValuePair<long, ImageData> i in sprites) i.Value.Dispose();
+			ClearLayerDefinitions();
 			foreach(ImageData image in animationimages.Values) image.Dispose();
 			animationimages.Clear();
 			animationkeys.Clear();
@@ -1192,6 +1197,10 @@ namespace CodeImp.DoomBuilder.Data
 		{
 			PatchNames pnames = new PatchNames();
 			int counter = 0;
+			ClearLayerDefinitions();
+			graphicdefinitions = new Dictionary<string, ImageData>(StringComparer.OrdinalIgnoreCase);
+			spritedefinitions = new Dictionary<string, ImageData>(StringComparer.OrdinalIgnoreCase);
+			layersources = new LayerSourceCache();
 
 			// Go for all opened containers
 			foreach(DataReader dr in containers)
@@ -1206,6 +1215,16 @@ namespace CodeImp.DoomBuilder.Data
 				// Load textures
 				IEnumerable<ImageData> images = dr.LoadTextures(pnames, cachedparsers);
 				RecordAnimationImages(dr.AnimationTextures, dr, images);
+				if(dr.GraphicDefinitions != null)
+					foreach(ImageData definition in dr.GraphicDefinitions)
+					{
+						// Later containers and lumps win; a replaced definition is never used again
+						var registry = definition.TextureNamespace == TextureNamespace.SPRITE ? spritedefinitions : graphicdefinitions;
+						string key = LayerDefinitionKey(((TEXTURESImage)definition).DefinitionName);
+						ImageData replaced;
+						if(registry.TryGetValue(key, out replaced)) replaced.Dispose();
+						registry[key] = definition;
+					}
 				if(images != null)
 				{
 					// Go for all textures
@@ -1233,6 +1252,31 @@ namespace CodeImp.DoomBuilder.Data
 			
 			// Output info
 			return counter;
+		}
+		
+		private void ClearLayerDefinitions()
+		{
+			foreach(var registry in new[] { graphicdefinitions, spritedefinitions })
+			{
+				if(registry == null) continue;
+				foreach(ImageData image in registry.Values) image.Dispose();
+				registry.Clear();
+			}
+			layersources?.Clear();
+		}
+
+		private static string LayerDefinitionKey(string name) { return name.Replace('\\', '/'); }
+
+		// A TEXTURES graphic or sprite definition for a composite layer: the preferred kind first, then the other
+		internal ImageData GetLayerDefinition(string name, TextureNamespace preferred)
+		{
+			if(graphicdefinitions == null || string.IsNullOrEmpty(name)) return null;
+			string key = LayerDefinitionKey(name);
+			ImageData image;
+			var first = preferred == TextureNamespace.SPRITE ? spritedefinitions : graphicdefinitions;
+			var second = preferred == TextureNamespace.SPRITE ? graphicdefinitions : spritedefinitions;
+			if(first.TryGetValue(key, out image) || second.TryGetValue(key, out image)) return image;
+			return null;
 		}
 		
 		// This returns a specific patch stream

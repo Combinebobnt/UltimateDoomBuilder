@@ -180,10 +180,17 @@ namespace CodeImp.DoomBuilder.ZDoom
 
 					case "graphic":
 					case "sprite":
-						// An unsupported layer can have its own braced properties.
+					{
+						// Drawn like Patch layers; the composite editor still lists them as dropped.
 						RecordSkippedKeyword(skippedkeywords, token);
-						parser.SkipArguments();
+						TextureLayerKind kind = token == "graphic" ? TextureLayerKind.Graphic : TextureLayerKind.Sprite;
+						if(kind == TextureLayerKind.Sprite && parser.ZandronumTextureBlend)
+							parser.LogWarning("Sprite layers are UZDoom-only; Zandronum refuses this TEXTURES lump");
+						PatchStructure layer = new PatchStructure(parser, skippedkeywords, kind);
+						if(parser.HasError) return;
+						patches.Add(layer);
 						break;
+					}
 					case "{": parser.SkipUnknownBlock(); break;
 					default: RecordSkippedKeyword(skippedkeywords, token); break;
 

@@ -305,9 +305,33 @@ namespace CodeImp.DoomBuilder.Data
 		// As LocalGetBitmap, but null when the image doesn't load, for callers that must not use the placeholder
 		internal Bitmap LocalGetBitmapOrNull(bool withcolorcorrection)
 		{
+			return LocalGetBitmapOrNull(withcolorcorrection, false);
+		}
+
+		// refuseDroppedLayers: also null when a non-optional composite drew without one of its layers
+		internal Bitmap LocalGetBitmapOrNull(bool withcolorcorrection, bool refuseDroppedLayers)
+		{
 			LocalLoadResult result = LocalLoadImage();
-			if (result.messages.Any(x => x.Type == ErrorType.Error)) return null;
+			if (result.messages.Any(x => x.Type == ErrorType.Error || (refuseDroppedLayers && x.DroppedLayer)))
+			{
+				result.bitmap?.Dispose();
+				return null;
+			}
 			ConvertImageFormat(result, withcolorcorrection);
+			return result.bitmap;
+		}
+
+		// A layer source for a composite: uncorrected, null on an error or no image (never the placeholder), messages kept
+		internal Bitmap LocalGetLayerBitmap(List<LogMessage> messages)
+		{
+			LocalLoadResult result = LocalLoadImage();
+			messages.AddRange(result.messages);
+			if (result.bitmap == null || result.messages.Any(x => x.Type == ErrorType.Error))
+			{
+				result.bitmap?.Dispose();
+				return null;
+			}
+			ConvertImageFormat(result, false);
 			return result.bitmap;
 		}
 
@@ -471,11 +495,14 @@ namespace CodeImp.DoomBuilder.Data
 
         protected abstract LocalLoadResult LocalLoadImage();
 		
-        protected class LogMessage
+        protected internal class LogMessage
         {
             public LogMessage(ErrorType type, string text) { Type = type; Text = text; }
+            public LogMessage(ErrorType type, string text, bool droppedlayer) { Type = type; Text = text; DroppedLayer = droppedlayer; }
             public ErrorType Type { get; set; }
             public string Text { get; set; }
+            // A composite drew without one of its layers (see LocalGetBitmapOrNull's refuseDroppedLayers)
+            public bool DroppedLayer { get; set; }
         }
 
         void ConvertImageFormat(LocalLoadResult loadResult, bool withcolorcorrection)

@@ -44,6 +44,13 @@ namespace CodeImp.DoomBuilder.Data
 		TINT
 	}
 	
+	public enum TextureLayerKind
+	{
+		Patch,
+		Graphic,
+		Sprite
+	}
+
 	internal struct TexturePatch
 	{
 		public readonly string LumpName;
@@ -58,6 +65,9 @@ namespace CodeImp.DoomBuilder.Data
 		public readonly TexturePathRenderStyle RenderStyle;
 		public readonly TexturePathBlendStyle BlendStyle; //mxd
 		public readonly bool Skip; //mxd
+		public readonly TextureLayerKind Kind;
+		public readonly int AlphaFixed; // 16.16, rounded or truncated as the target engine converts it
+		public readonly bool ZandronumRefused; // a Sprite layer under a Zandronum config: not drawn
 		
 		// Constructor for simple patches
 		public TexturePatch(string lumpname, int x, int y)
@@ -75,6 +85,9 @@ namespace CodeImp.DoomBuilder.Data
 			this.BlendStyle = TexturePathBlendStyle.NONE;//mxd
 			this.HasLongName = false; //mxd
 			this.Skip = false; //mxd
+			this.Kind = TextureLayerKind.Patch;
+			this.AlphaFixed = 65536;
+			this.ZandronumRefused = false;
 		}
 
 		//mxd. Constructor for hires patches
@@ -93,23 +106,9 @@ namespace CodeImp.DoomBuilder.Data
 			this.BlendStyle = patch.BlendStyle;
 			this.HasLongName = (Path.GetFileNameWithoutExtension(this.LumpName) != this.LumpName);
 			this.Skip = patch.Skip;
-
-			//mxd. Check data so we don't perform unneeded operations later on
-			if(this.Alpha == 1.0f) 
-			{
-				switch(this.RenderStyle)
-				{
-					case TexturePathRenderStyle.BLEND:
-					case TexturePathRenderStyle.COPY_ALPHA:
-					case TexturePathRenderStyle.COPY_NEW_ALPHA:
-					case TexturePathRenderStyle.OVERLAY:
-						this.RenderStyle = TexturePathRenderStyle.COPY;
-						break;
-				}
-			}
-
-			//mxd. and get rid of render styles we don't support
-			if(this.RenderStyle == TexturePathRenderStyle.OVERLAY) this.RenderStyle = TexturePathRenderStyle.COPY;
+			this.Kind = patch.Kind;
+			this.AlphaFixed = patch.AlphaFixed;
+			this.ZandronumRefused = patch.ZandronumRefused;
 		}
 	}
 }

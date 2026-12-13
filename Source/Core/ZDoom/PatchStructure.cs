@@ -51,6 +51,9 @@ namespace CodeImp.DoomBuilder.ZDoom
 		private readonly TexturePathBlendStyle blendstyle; //mxd
 		private static readonly string[] renderStyles = { "copy", "translucent", "add", "subtract", "reversesubtract", "modulate", "copyalpha", "copynewalpha", "overlay" }; //mxd
 		private readonly bool skip; //mxd
+		private readonly TextureLayerKind kind;
+		private readonly int alphafixed;
+		private readonly bool zandronumrefused;
 
 		#endregion
 
@@ -67,16 +70,22 @@ namespace CodeImp.DoomBuilder.ZDoom
 		public TexturePathBlendStyle BlendStyle { get { return blendstyle; } }
 		public PixelColor BlendColor { get { return blendcolor; } }//mxd
 		public bool Skip { get { return skip; } } //mxd
+		public TextureLayerKind Kind { get { return kind; } }
+		public int AlphaFixed { get { return alphafixed; } }
+		public bool ZandronumRefused { get { return zandronumrefused; } }
 
 		#endregion
 
 		#region ================== Constructor / Disposer
 
 		// Constructor
-		internal PatchStructure(TexturesParser parser, List<string> skippedkeywords = null)
+		internal PatchStructure(TexturesParser parser, List<string> skippedkeywords = null, TextureLayerKind kind = TextureLayerKind.Patch)
 		{
 			// Initialize
+			this.kind = kind;
+			zandronumrefused = kind == TextureLayerKind.Sprite && parser.ZandronumTextureBlend;
 			alpha = 1.0f;
+			alphafixed = 65536;
 			renderstyle = TexturePathRenderStyle.COPY;//mxd
 			blendstyle = TexturePathBlendStyle.NONE; //mxd
 			
@@ -143,8 +152,12 @@ namespace CodeImp.DoomBuilder.ZDoom
 						break;
 
 					case "alpha":
-						if(!ReadTokenFloat(parser, token, out alpha)) return;
-						alpha = General.Clamp(alpha, 0.0f, 1.0f);
+						double alphavalue;
+						if(!ReadTokenDouble(parser, token, out alphavalue)) return;
+						alphavalue = Math.Max(0.0, Math.Min(1.0, alphavalue));
+						alpha = (float)alphavalue;
+						// Zandronum rounds to 16.16 (FLOAT2FIXED), UZDoom truncates
+						alphafixed = parser.ZandronumTextureBlend ? (int)Math.Round(alphavalue * 65536.0) : (int)(alphavalue * 65536.0);
 						break;
 
 					case "rotate":
@@ -202,12 +215,12 @@ namespace CodeImp.DoomBuilder.ZDoom
 						}
 
 						// Alpha block?
-						float blendalpha = -1f;
+						double blendalpha = -1.0;
 						parser.SkipWhitespace(false);
 						if(parser.NextTokenIs(",", false))
 						{
 							parser.SkipWhitespace(false);
-							if(!ReadTokenFloat(parser, token, out blendalpha))
+							if(!ReadTokenDouble(parser, token, out blendalpha))
 							{
 								parser.ReportError("Unsupported patch blend alpha value");
 								return;
@@ -261,8 +274,8 @@ namespace CodeImp.DoomBuilder.ZDoom
 
 		#region ================== Methods
 
-		// This reads the next token and sets a floating point value, returns false when failed
-		private static bool ReadTokenFloat(TexturesParser parser, string propertyname, out float value)
+		// Doubles, as the engines read them, so 16.16 and 0-255 conversions round like theirs
+		private static bool ReadTokenDouble(TexturesParser parser, string propertyname, out double value)
 		{
 			// Next token is the property value to set
 			parser.SkipWhitespace(true);
@@ -270,7 +283,7 @@ namespace CodeImp.DoomBuilder.ZDoom
 			if(!string.IsNullOrEmpty(strvalue))
 			{
 				// Try parsing as value
-				if(!float.TryParse(strvalue, NumberStyles.Float, CultureInfo.InvariantCulture, out value))
+				if(!double.TryParse(strvalue, NumberStyles.Float, CultureInfo.InvariantCulture, out value) || double.IsNaN(value))
 				{
 					parser.ReportError("Expected numeric value for property \"" + propertyname + "\"");
 					return false;

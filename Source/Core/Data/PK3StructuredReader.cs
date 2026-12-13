@@ -204,6 +204,7 @@ namespace CodeImp.DoomBuilder.Data
 			if(issuspended) throw new Exception("Data reader is suspended");
 
 			AnimationTextures = new List<ImageData>();
+			GraphicDefinitions = new List<ImageData>();
 			Dictionary<long, ImageData> images = new Dictionary<long, ImageData>();
 			IEnumerable<ImageData> collection;
 			
@@ -214,6 +215,7 @@ namespace CodeImp.DoomBuilder.Data
 				collection = wads[i].LoadTextures((wadpnames != null && wadpnames.Length > 0) ? wadpnames : pnames, cachedparsers); //mxd
 				AddImagesToList(images, collection);
 				AnimationTextures.InsertRange(0, wads[i].AnimationTextures);
+				GraphicDefinitions.InsertRange(0, wads[i].GraphicDefinitions);
 			}
 			
 			// Should we load the images in this directory as textures?
@@ -262,12 +264,14 @@ namespace CodeImp.DoomBuilder.Data
 
 					foreach (TextureStructure t in cachedparsers[fullpath].WallTextures)
 						imgset.Add(t.MakeImage());
+
+					WADReader.AddGraphicDefinitions(cachedparsers[fullpath], GraphicDefinitions);
 				}
 				else
 				{
 					MemoryStream filedata = LoadFile(texturesfile);
 					TextResourceData data = new TextResourceData(this, filedata, texturesfile, true); //mxd
-					cachedparsers.Add(fullpath, WADReader.LoadTEXTURESTextures(data, ref imgset)); //mxd
+					cachedparsers.Add(fullpath, WADReader.LoadTEXTURESTextures(data, ref imgset, GraphicDefinitions)); //mxd
 					filedata.Dispose();
 				}
 			}

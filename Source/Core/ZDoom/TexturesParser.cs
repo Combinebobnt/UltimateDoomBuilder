@@ -43,6 +43,7 @@ namespace CodeImp.DoomBuilder.ZDoom
 		private readonly Dictionary<string, TextureStructure> walltextures;
 		private readonly Dictionary<string, TextureStructure> flats;
 		private readonly Dictionary<string, TextureStructure> sprites;
+		private readonly Dictionary<string, TextureStructure> graphics;
 		private readonly char[] pathtrimchars = {'_', '.', ' ', '-'}; //mxd
 
 		#endregion
@@ -55,6 +56,7 @@ namespace CodeImp.DoomBuilder.ZDoom
 		public IEnumerable<TextureStructure> WallTextures { get { return walltextures.Values; } }
 		public IEnumerable<TextureStructure> Flats { get { return flats.Values; } }
 		public IEnumerable<TextureStructure> Sprites { get { return sprites.Values; } }
+		public IEnumerable<TextureStructure> Graphics { get { return graphics.Values; } }
 		public bool ZandronumTextureBlend { get; set; }
 		internal ScriptResource DefinitionSource { get; private set; }
 		internal bool ReportSkippedKeywords { get; set; }
@@ -75,6 +77,7 @@ namespace CodeImp.DoomBuilder.ZDoom
 			walltextures = new Dictionary<string, TextureStructure>(StringComparer.Ordinal);
 			flats = new Dictionary<string, TextureStructure>(StringComparer.Ordinal);
 			sprites = new Dictionary<string, TextureStructure>(StringComparer.Ordinal);
+			graphics = new Dictionary<string, TextureStructure>(StringComparer.Ordinal);
 			if(General.Map != null && General.Map.Config != null) ZandronumTextureBlend = General.Map.Config.ZandronumTextureBlend;
 		}
 		
@@ -221,6 +224,22 @@ namespace CodeImp.DoomBuilder.ZDoom
 							// Add the flat
 							if(!flats.ContainsKey(tx.Name) /*|| (flats[tx.Name].TypeName != "texture") */)
 								flats[tx.Name] = tx;
+						}
+						break;
+
+						case "graphic":
+						{
+							// Layer sources only: never map textures, so no name-length limit (the engines have none)
+							TextureStructure tx = new TextureStructure(this, TextureNamespace.GRAPHIC, virtualpath);
+							if(this.HasError) return false;
+
+							if(string.IsNullOrEmpty(tx.Name))
+							{
+								ReportError("Can't load an unnamed graphic. Please consider giving names to your resources");
+								return false;
+							}
+
+							graphics[tx.Name] = tx;
 						}
 						break;
 

@@ -437,6 +437,7 @@ namespace CodeImp.DoomBuilder.Data
 			if(issuspended) throw new Exception("Data reader is suspended");
 
 			List<ImageData> images = new List<ImageData>();
+			List<ImageData> graphics = new List<ImageData>();
 			float defaultscale = General.Map.Config.DefaultTextureScale; //mxd
 
 			// Load two sets of textures, if available
@@ -486,11 +487,13 @@ namespace CodeImp.DoomBuilder.Data
 
 					foreach (TextureStructure t in cachedparsers[fullpath].WallTextures)
 						images.Add(t.MakeImage());
+
+					AddGraphicDefinitions(cachedparsers[fullpath], graphics);
 				}
 				else
 				{
                     Stream filedata = file.Lumps[lumpindex].GetSafeStream();
-                    cachedparsers.Add(fullpath, LoadTEXTURESTextures(new TextResourceData(this, filedata, "TEXTURES", lumpindex, true), ref images)); //mxd
+                    cachedparsers.Add(fullpath, LoadTEXTURESTextures(new TextResourceData(this, filedata, "TEXTURES", lumpindex, true), ref images, graphics)); //mxd
 					filedata.Dispose();
 				}
 
@@ -503,6 +506,7 @@ namespace CodeImp.DoomBuilder.Data
 
 			// Return result
 			AnimationTextures = images;
+			GraphicDefinitions = graphics;
 			foreach(ImageData image in images)
 			{
 				image.AnimationSource = this;
@@ -540,7 +544,7 @@ namespace CodeImp.DoomBuilder.Data
 		}
 
 		// This loads the texture definitions from a TEXTURES lump
-		public static TexturesParser LoadTEXTURESTextures(TextResourceData data, ref List<ImageData> images)
+		public static TexturesParser LoadTEXTURESTextures(TextResourceData data, ref List<ImageData> images, List<ImageData> graphics)
 		{
 			// Parse the data
 			TexturesParser parser = new TexturesParser();
@@ -555,6 +559,8 @@ namespace CodeImp.DoomBuilder.Data
 			foreach (TextureStructure t in parser.WallTextures)
 				images.Add(t.MakeImage());
 
+			AddGraphicDefinitions(parser, graphics);
+
 			//mxd. Add to text resources collection
 			if(!General.Map.Data.ScriptResources.ContainsKey(parser.ScriptType))
 				General.Map.Data.ScriptResources[parser.ScriptType] = new HashSet<ScriptResource>();
@@ -563,6 +569,13 @@ namespace CodeImp.DoomBuilder.Data
 				General.Map.Data.ScriptResources[parser.ScriptType].Add(group.Value);
 
 			return parser; //mxd
+		}
+		
+		// Layer-source definitions: top-level graphics, and sprites for Sprite layers
+		internal static void AddGraphicDefinitions(TexturesParser parser, List<ImageData> graphics)
+		{
+			foreach(TextureStructure t in parser.Graphics) graphics.Add(t.MakeImage());
+			foreach(TextureStructure t in parser.Sprites) graphics.Add(t.MakeImage());
 		}
 		
 		// This loads a set of textures

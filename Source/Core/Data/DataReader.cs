@@ -275,6 +275,8 @@ namespace CodeImp.DoomBuilder.Data
 		public virtual Stream GetSwitchesData() { return null; }
 		internal List<ImageData> AnimationTextures { get; set; }
 		internal List<ImageData> AnimationFlats { get; set; }
+		// TEXTURES graphic and sprite definitions, layer sources only; later entries win
+		internal List<ImageData> GraphicDefinitions { get; set; }
 
 		//mxd. When implemented, this returns the list of voxel model names
 		public abstract HashSet<string> GetVoxelNames();

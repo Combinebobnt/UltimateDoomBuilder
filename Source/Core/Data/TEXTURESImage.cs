@@ -21,6 +21,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Runtime.InteropServices;
 using CodeImp.DoomBuilder.ZDoom;
 using System.Linq;
 using CodeImp.DoomBuilder.Data.Scripting;
@@ -36,7 +37,8 @@ namespace CodeImp.DoomBuilder.Data
 		WALLTEXTURE,
 		FLAT,
 		SPRITE,
-		PATCH
+		PATCH,
+		GRAPHIC
 	}
 
 	internal sealed unsafe class TEXTURESImage : ImageData
@@ -49,7 +51,11 @@ namespace CodeImp.DoomBuilder.Data
 		internal ScriptResource DefinitionSource { get; set; }
 		internal string DefinitionName { get; private set; }
 		internal CompositeLayerSource[] FlatteningSources { get; set; }
-		[ThreadStatic] private static HashSet<ImageData> loadinglayers;
+
+		// Composites being built on this thread, innermost last; cycle members get an error when their build ends
+		[ThreadStatic] private static List<TEXTURESImage> loadingstack;
+		[ThreadStatic] private static Dictionary<TEXTURESImage, string> cyclemembers;
+		[ThreadStatic] private static int cyclerejections;
 
 		#endregion
 
@@ -114,50 +120,49 @@ namespace CodeImp.DoomBuilder.Data
 			if(patch.LumpName == Name) hasPatchWithSameName = true; //mxd
 		}
 		
+		// The texture and flat twins of one TEXTURES definition are the same image
+		private bool SameDefinition(TEXTURESImage other)
+		{
+			if(ReferenceEquals(this, other)) return true;
+			return DefinitionSource != null && ReferenceEquals(DefinitionSource, other.DefinitionSource)
+				&& texturenamespace == other.texturenamespace && string.Equals(DefinitionName, other.DefinitionName, StringComparison.Ordinal);
+		}
+
 		// This loads the image
 		protected override LocalLoadResult LocalLoadImage()
 		{
 			// Checks
 			if(width == 0 || height == 0) return new LocalLoadResult(null);
 
-			Graphics g = null;
-
-            Bitmap bitmap = null;
-            List<LogMessage> messages = new List<LogMessage>();
-
-			// Create texture bitmap
-			try
-			{
-				if(bitmap != null) bitmap.Dispose();
-				bitmap = new Bitmap(width, height, PixelFormat.Format32bppArgb);
-				BitmapData bitmapdata = bitmap.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
-				PixelColor* pixels = (PixelColor*)bitmapdata.Scan0.ToPointer();
-				General.ZeroPixels(pixels, width * height);
-				bitmap.UnlockBits(bitmapdata);
-				g = Graphics.FromImage(bitmap);
-			}
-			catch(Exception e)
-			{
-				// Unable to make bitmap
-				messages.Add(new LogMessage(ErrorType.Error, "Unable to load texture image \"" + this.Name + "\". " + e.GetType().Name + ": " + e.Message));
-			}
-
-			int missingpatches = 0; //mxd
+			List<LogMessage> messages = new List<LogMessage>();
 			if(patches.Count == 0) //mxd
 			{
 				//mxd. Empty image will suffice here, I suppose...
-				if(nulltexture)
-				{
-					g?.Dispose();
-                    return new LocalLoadResult(bitmap, messages);
-				}
+				if(nulltexture) return new LocalLoadResult(MakeBitmap(new int[width * height], messages), messages);
 
-                // No patches!
-                messages.Add(new LogMessage(ErrorType.Error, "No patches are defined for texture \"" + this.Name + "\""));
+				// No patches!
+				messages.Add(new LogMessage(ErrorType.Error, "No patches are defined for texture \"" + this.Name + "\""));
+				return new LocalLoadResult(null, messages);
 			}
-			else if(!messages.Any(x => x.Type == ErrorType.Error))
+
+			if(loadingstack == null)
 			{
-				// Go for all patches
+				loadingstack = new List<TEXTURESImage>();
+				cyclemembers = new Dictionary<TEXTURESImage, string>();
+			}
+
+			int[] canvas;
+			try { canvas = new int[checked(width * height)]; }
+			catch(Exception e) when(e is OverflowException || e is OutOfMemoryException)
+			{
+				messages.Add(new LogMessage(ErrorType.Error, "Unable to load texture image \"" + this.Name + "\". " + e.GetType().Name + ": " + e.Message));
+				return new LocalLoadResult(null, messages);
+			}
+
+			int missingpatches = 0; //mxd
+			loadingstack.Add(this);
+			try
+			{
 				for(int index = 0; index < patches.Count; index++)
 				{
 					TexturePatch p = patches[index];
@@ -165,279 +170,391 @@ namespace CodeImp.DoomBuilder.Data
 					//mxd. Some patches (like "TNT1A0") should be skipped
 					if(p.Skip && source != CompositeLayerSource.Wall && source != CompositeLayerSource.Flat) continue;
 						
-					// Get the patch data stream
-					string patchlocation = string.Empty; //mxd
-					bool imageOnly = source == CompositeLayerSource.Wall || source == CompositeLayerSource.Flat;
-					Stream patchdata = imageOnly ? null : General.Map.Data.GetPatchData(p.LumpName, p.HasLongName, ref patchlocation);
-					if(patchdata != null)
-					{
-						// Copy patch data to memory
-						byte[] membytes = new byte[(int)patchdata.Length];
+					// Its parse-time warning already said Zandronum refuses the lump
+					if(p.ZandronumRefused) { missingpatches++; continue; }
 
-						lock(patchdata) //mxd
-						{
-							patchdata.Seek(0, SeekOrigin.Begin);
-							patchdata.Read(membytes, 0, (int)patchdata.Length);
-						}
+					LayerSource layer = ResolveLayer(p, source, messages);
+					if(layer == null) { missingpatches++; continue; }
 							
-						MemoryStream mem = new MemoryStream(membytes);
-						mem.Seek(0, SeekOrigin.Begin);
+					int lw = layer.Width, lh = layer.Height;
+					int[] pixels = TransformLayer(layer.Pixels, ref lw, ref lh, p.FlipX, p.FlipY, p.Rotate);
+					ApplyBlend(pixels, p.BlendStyle, p.BlendColor);
+					CompositeLayer(canvas, width, height, pixels, lw, lh, p.X, p.Y, p.RenderStyle, p.AlphaFixed);
+				}
+			}
+			finally
+			{
+				loadingstack.RemoveAt(loadingstack.Count - 1);
+			}
 
-						Bitmap patchbmp = ImageDataFormat.TryLoadImage(mem, ImageDataFormat.DOOMPICTURE, General.Map.Data.Palette);
-						if(patchbmp == null)
-						{
-							//mxd. Probably that's a flat?..
-							if(source == CompositeLayerSource.Automatic && (General.Map.Config.MixTexturesFlats || FlatteningSources != null))
-							{
-								patchbmp = ImageDataFormat.TryLoadImage(mem, ImageDataFormat.DOOMFLAT, General.Map.Data.Palette);
-							}
+			string through;
+			if(cyclemembers.TryGetValue(this, out through))
+			{
+				cyclemembers.Remove(this);
+				messages.Add(new LogMessage(ErrorType.Error, "Texture \"" + Name + "\" is part of a circular layer reference through \"" + through + "\""));
+			}
+			if(loadingstack.Count == 0) cyclemembers.Clear();
 
-							if(patchbmp == null) 
-							{
-								// Data is in an unknown format!
-								if(!nulltexture) messages.Add(new LogMessage(optional ? ErrorType.Warning : ErrorType.Error, "Patch lump \"" + Path.Combine(patchlocation, p.LumpName) + "\" data format could not be read, while loading texture \"" + this.Name + "\""));
-								missingpatches++; //mxd
-							}
-						}
+			// Without a layer there is nothing the engines would draw either
+			if(!nulltexture && missingpatches >= patches.Count && !messages.Any(x => x.Type == ErrorType.Error))
+			{
+				if(!optional) messages.Add(new LogMessage(ErrorType.Error, "No layer of texture \"" + Name + "\" could be loaded"));
+			}
 
-						if(patchbmp != null) 
-						{
-							//mxd. Apply transformations from TexturePatch 
-							patchbmp = TransformPatch(bitmap, p, patchbmp);
+			if(!nulltexture && messages.Any(x => x.Type == ErrorType.Error)) return new LocalLoadResult(null, messages);
+			return new LocalLoadResult(MakeBitmap(canvas, messages), messages);
+		}
 
-							// Draw the patch on the texture image
-							Rectangle tgtrect = new Rectangle(p.X, p.Y, patchbmp.Size.Width, patchbmp.Size.Height);
-							g.DrawImageUnscaledAndClipped(patchbmp, tgtrect);
-							patchbmp.Dispose();
-						}
+		private Bitmap MakeBitmap(int[] canvas, List<LogMessage> messages)
+		{
+			try { return PixelsToBitmap(canvas, width, height); }
+			catch(Exception e)
+			{
+				// Unable to make bitmap
+				messages.Add(new LogMessage(ErrorType.Error, "Unable to load texture image \"" + this.Name + "\". " + e.GetType().Name + ": " + e.Message));
+				return null;
+			}
+		}
 
-						// Done
-						mem.Dispose();
-						patchdata.Dispose();
-					}
-					else
-					{
-						//mxd. ZDoom can use any known graphic as patch
-						if(source != CompositeLayerSource.Patch && (General.Map.Config.MixTexturesFlats || FlatteningSources != null))
-						{
-							ImageData img = source == CompositeLayerSource.Flat ? General.Map.Data.GetFlatImage(p.LumpName) : General.Map.Data.GetTextureImage(p.LumpName);
-							if((img == null || img is UnknownImage) && source == CompositeLayerSource.Automatic && FlatteningSources != null)
-								img = General.Map.Data.GetFlatImage(p.LumpName);
-							if(img != null && !(img is UnknownImage) && img != this)
-							{
-								// Decode fresh uncorrected pixels; never transform a cached bitmap or correct either image twice.
-								Bitmap bmp = LoadLayerBitmap(img);
-								if(bmp == null)
-								{
-									missingpatches++;
-									if(!nulltexture) messages.Add(new LogMessage(optional ? ErrorType.Warning : ErrorType.Error, "Cannot load layer \"" + p.LumpName + "\" in texture \"" + Name + "\""));
-									continue;
-								}
-								Bitmap patchbmp = TransformPatch(bitmap, p, bmp);
+		#endregion
 
-								// Draw the patch on the texture image
-								Rectangle tgtrect = new Rectangle(p.X, p.Y, patchbmp.Size.Width, patchbmp.Size.Height);
-								g.DrawImageUnscaledAndClipped(patchbmp, tgtrect);
-								patchbmp.Dispose();
+		#region ================== Layer lookup
 
-								continue;
-							}
-						}
+		// The layer's pixels (caller-owned) or null; a layer that can't be drawn is left out with a warning
+		private LayerSource ResolveLayer(TexturePatch p, CompositeLayerSource source, List<LogMessage> messages)
+		{
+			DataManager data = General.Map.Data;
+			bool mix = General.Map.Config.MixTexturesFlats;
+			LayerSource layer = null;
+			bool found;
 							
-						// Missing a patch lump!
-						if(!nulltexture) messages.Add(new LogMessage(optional ? ErrorType.Warning : ErrorType.Error, "Missing patch lump \"" + p.LumpName + "\" while loading texture \"" + this.Name + "\""));
-						missingpatches++; //mxd
-					}
+			if(FlatteningSources != null)
+			{
+				// The editor's own layer sources pick the lookup
+				bool imageonly = source == CompositeLayerSource.Wall || source == CompositeLayerSource.Flat;
+				found = !imageonly && TryLump(p, source, messages, out layer);
+				if(!found && source != CompositeLayerSource.Patch)
+				{
+					ImageData img = source == CompositeLayerSource.Flat ? data.GetFlatImage(p.LumpName) : data.GetTextureImage(p.LumpName);
+					if((img == null || img is UnknownImage) && source == CompositeLayerSource.Automatic) img = data.GetFlatImage(p.LumpName);
+					found = TryImage(img, p, messages, out layer);
+				}
+			}
+			else
+			{
+				switch(p.Kind)
+				{
+					case TextureLayerKind.Graphic:
+						found = TryImage(data.GetLayerDefinition(p.LumpName, TextureNamespace.GRAPHIC), p, messages, out layer)
+							|| TryLump(p, source, messages, out layer)
+							|| (mix && TryImage(data.GetTextureImage(p.LumpName), p, messages, out layer))
+							|| (mix && TryImage(data.GetFlatImage(p.LumpName), p, messages, out layer));
+						break;
+
+					case TextureLayerKind.Sprite:
+						found = TryImage(data.GetLayerDefinition(p.LumpName, TextureNamespace.SPRITE), p, messages, out layer)
+							|| TrySpriteLump(p, messages, out layer)
+							|| TryLump(p, source, messages, out layer)
+							|| (mix && TryImage(data.GetTextureImage(p.LumpName), p, messages, out layer))
+							|| (mix && TryImage(data.GetFlatImage(p.LumpName), p, messages, out layer));
+						break;
+
+					default:
+						// Lump first approximates the engines' preference for a wall patch
+						found = TryLump(p, source, messages, out layer)
+							|| (mix && TryImage(data.GetTextureImage(p.LumpName), p, messages, out layer))
+							|| TryImage(data.GetLayerDefinition(p.LumpName, TextureNamespace.GRAPHIC), p, messages, out layer)
+							|| (mix && TryImage(data.GetFlatImage(p.LumpName), p, messages, out layer));
+						break;
 				}
 			}
 				
-			g?.Dispose();
-			// Dispose bitmap if load failed
-			if(!nulltexture && (bitmap != null) && (messages.Any(x => x.Type == ErrorType.Error) || missingpatches >= patches.Count)) //mxd. We can still display texture if at least one of the patches was loaded
-			{
-				bitmap.Dispose();
-				bitmap = null;
-			}
-
-            return new LocalLoadResult(bitmap, messages);
-        }
-
-		private static Bitmap LoadLayerBitmap(ImageData image)
-		{
-			// Named textures can reference other textures. A cycle must fail without overflowing the loader thread.
-			if(loadinglayers == null) loadinglayers = new HashSet<ImageData>();
-			if(!loadinglayers.Add(image)) return null;
-			try { return image.LocalGetBitmapOrNull(false); }
-			finally { loadinglayers.Remove(image); }
+			if(!found) DropLayer(messages, "Missing patch lump \"" + p.LumpName + "\" while loading texture \"" + Name + "\"");
+			return layer;
 		}
 
-        //mxd
-        private Bitmap TransformPatch(Bitmap bitmap, TexturePatch p, Bitmap patchbmp)
+		private void DropLayer(List<LogMessage> messages, string text)
 		{
-			//mxd. Flip
-			if(p.FlipX || p.FlipY)
-			{
-				RotateFlipType flip;
-				if(p.FlipX && !p.FlipY) flip = RotateFlipType.RotateNoneFlipX;
-				else if(!p.FlipX && p.FlipY) flip = RotateFlipType.RotateNoneFlipY;
-				else flip = RotateFlipType.RotateNoneFlipXY;
-				patchbmp.RotateFlip(flip);
-			}
+			if(nulltexture) return;
+			messages.Add(new LogMessage(ErrorType.Warning, text + "; the layer is left out", !optional));
+		}
 
-			//mxd. Then rotate. I do it this way because RotateFlip function rotates THEN flips, and GZDoom does it the other way around.
-			if(p.Rotate != 0)
-			{
-				RotateFlipType rotate;
-				switch(p.Rotate)
-				{
-					case 90:  rotate = RotateFlipType.Rotate90FlipNone; break;
-					case 180: rotate = RotateFlipType.Rotate180FlipNone; break;
-					default:  rotate = RotateFlipType.Rotate270FlipNone; break;
-				}
-				patchbmp.RotateFlip(rotate);
-			}
+		private static LayerSource Cached(object key, LayerSourceBuilder build)
+		{
+			LayerSourceCache cache = General.Map.Data.LayerSources;
+			if(cache != null) return cache.GetOrBuild(key, build);
+			bool cacheable;
+			return build(out cacheable);
+		}
 
-			// Adjust patch alpha, apply tint or blend
-			if(p.BlendStyle != TexturePathBlendStyle.NONE || p.RenderStyle != TexturePathRenderStyle.COPY)
+		// False when no such lump exists, so the next lookup runs
+		private bool TryLump(TexturePatch p, CompositeLayerSource source, List<LogMessage> messages, out LayerSource layer)
+		{
+			layer = null;
+			bool flatfallback = source == CompositeLayerSource.Automatic && (General.Map.Config.MixTexturesFlats || FlatteningSources != null);
+			// A name resolves to the same lump for the whole load, so the key needs no location
+			string key = "lump:" + (p.HasLongName ? "L:" : "S:") + (flatfallback ? "F:" : "P:") + p.LumpName;
+			LayerSource result = Cached(key, (out bool cacheable) =>
 			{
-				BitmapData bmpdata = null;
-
+				cacheable = true;
+				string location = string.Empty;
+				Stream patchdata = General.Map.Data.GetPatchData(p.LumpName, p.HasLongName, ref location);
+				if(patchdata == null) return new LayerSource(0, 0, null, null, null, false);
 				try
 				{
-					bmpdata = patchbmp.LockBits(new Rectangle(0, 0, patchbmp.Size.Width, patchbmp.Size.Height), ImageLockMode.ReadWrite, PixelFormat.Format32bppArgb);
+					Bitmap bmp = DecodeLump(patchdata, flatfallback);
+					return bmp == null ? new LayerSource(0, 0, null, null, location, true) : BitmapToLayer(bmp, null, location);
 				}
-				catch(Exception e)
+				finally { patchdata.Dispose(); }
+			});
+			if(!result.Exists) return false;
+			if(result.Pixels == null)
+			{
+				//mxd. Data is in an unknown format!
+				DropLayer(messages, "Patch lump \"" + Path.Combine(result.Location, p.LumpName) + "\" data format could not be read, while loading texture \"" + this.Name + "\"");
+				return true;
+			}
+			layer = result;
+			return true;
+		}
+
+		private bool TrySpriteLump(TexturePatch p, List<LogMessage> messages, out LayerSource layer)
+		{
+			layer = null;
+			LayerSource result = Cached("sprite:" + p.LumpName, (out bool cacheable) =>
+			{
+				cacheable = true;
+				string location = string.Empty;
+				Stream spritedata = General.Map.Data.GetSpriteData(p.LumpName, ref location);
+				if(spritedata == null) return new LayerSource(0, 0, null, null, null, false);
+				try
 				{
-					General.ErrorLogger.Add(ErrorType.Error, "Cannot lock image \"" + p.LumpName + "\" for alpha adjustment. " + e.GetType().Name + ": " + e.Message);
+					Bitmap bmp = DecodeLump(spritedata, false);
+					return bmp == null ? new LayerSource(0, 0, null, null, location, true) : BitmapToLayer(bmp, null, location);
 				}
+				finally { spritedata.Dispose(); }
+			});
+			if(!result.Exists) return false;
+			if(result.Pixels == null)
+			{
+				DropLayer(messages, "Sprite lump \"" + Path.Combine(result.Location, p.LumpName) + "\" data format could not be read, while loading texture \"" + this.Name + "\"");
+				return true;
+			}
+			layer = result;
+			return true;
+		}
 
-				if(bmpdata != null)
-				{
-					PixelColor* pixels = (PixelColor*)(bmpdata.Scan0.ToPointer());
-					int numpixels = bmpdata.Width * bmpdata.Height;
-					int patchalpha = (int)Math.Round(General.Clamp(p.Alpha, 0f, 1f) * 255); //convert alpha to [0-255] range
-
-					//mxd. Blend/Tint support
-					if(p.BlendStyle == TexturePathBlendStyle.BLEND)
-					{
-						for(PixelColor* cp = pixels + numpixels - 1; cp >= pixels; cp--)
-						{
-							cp->r = (byte)((cp->r * p.BlendColor.r) * PixelColor.BYTE_TO_FLOAT);
-							cp->g = (byte)((cp->g * p.BlendColor.g) * PixelColor.BYTE_TO_FLOAT);
-							cp->b = (byte)((cp->b * p.BlendColor.b) * PixelColor.BYTE_TO_FLOAT);
-						}
-					}
-					else if(p.BlendStyle == TexturePathBlendStyle.TINT)
-					{
-						float tintammount = p.BlendColor.a * PixelColor.BYTE_TO_FLOAT;// -0.1f;
-
-						if(tintammount > 0)
-						{
-							float br = p.BlendColor.r * PixelColor.BYTE_TO_FLOAT * tintammount;
-							float bg = p.BlendColor.g * PixelColor.BYTE_TO_FLOAT * tintammount;
-							float bb = p.BlendColor.b * PixelColor.BYTE_TO_FLOAT * tintammount;
-							float invtintammount = 1.0f - tintammount;
-
-							for(PixelColor* cp = pixels + numpixels - 1; cp >= pixels; cp--)
-							{
-								cp->r = (byte)(((cp->r * PixelColor.BYTE_TO_FLOAT) * invtintammount + br) * 255.0f);
-								cp->g = (byte)(((cp->g * PixelColor.BYTE_TO_FLOAT) * invtintammount + bg) * 255.0f);
-								cp->b = (byte)(((cp->b * PixelColor.BYTE_TO_FLOAT) * invtintammount + bb) * 255.0f);
-							}
-						}
-					}
-
-					//mxd. Apply RenderStyle
-					if(p.RenderStyle == TexturePathRenderStyle.BLEND)
-					{
-						for(PixelColor* cp = pixels + numpixels - 1; cp >= pixels; cp--)
-							cp->a = (byte)((cp->a * patchalpha) * PixelColor.BYTE_TO_FLOAT);
-					}
-					//mxd. We need a copy of underlying part of texture for these styles
-					else if(p.RenderStyle != TexturePathRenderStyle.COPY)
-					{
-						// Copy portion of texture
-						int lockWidth = (p.X + patchbmp.Size.Width > bitmap.Width) ? bitmap.Width - p.X : patchbmp.Size.Width;
-						int lockHeight = (p.Y + patchbmp.Size.Height > bitmap.Height) ? bitmap.Height - p.Y : patchbmp.Size.Height;
-
-						Bitmap source = new Bitmap(patchbmp.Size.Width, patchbmp.Size.Height);
-						using(Graphics sg = Graphics.FromImage(source))
-							sg.DrawImageUnscaled(bitmap, new Rectangle(-p.X, -p.Y, lockWidth, lockHeight));
-
-						// Lock texture
-						BitmapData texturebmpdata = null;
-
-						try
-						{
-							texturebmpdata = source.LockBits(new Rectangle(0, 0, source.Width, source.Height), ImageLockMode.ReadWrite, PixelFormat.Format32bppArgb);
-						}
-						catch(Exception e)
-						{
-							General.ErrorLogger.Add(ErrorType.Error, "Cannot lock texture \"" + this.Name + "\" to apply render style. " + e.GetType().Name + ": " + e.Message);
-						}
-
-						if(texturebmpdata != null)
-						{
-							PixelColor* texturepixels = (PixelColor*)(texturebmpdata.Scan0.ToPointer());
-							PixelColor* tcp = texturepixels + numpixels - 1;
-
-							switch(p.RenderStyle)
-							{
-								case TexturePathRenderStyle.ADD:
-									for(PixelColor* cp = pixels + numpixels - 1; cp >= pixels; cp--)
-									{
-										cp->r = (byte)Math.Min(255, cp->r + tcp->r);
-										cp->g = (byte)Math.Min(255, cp->g + tcp->g);
-										cp->b = (byte)Math.Min(255, cp->b + tcp->b);
-										cp->a = (byte)((cp->a * patchalpha) * PixelColor.BYTE_TO_FLOAT);
-										tcp--;
-									}
-									break;
-
-								case TexturePathRenderStyle.SUBTRACT:
-									for(PixelColor* cp = pixels + numpixels - 1; cp >= pixels; cp--)
-									{
-										cp->r = (byte)Math.Max(0, tcp->r - cp->r);
-										cp->g = (byte)Math.Max(0, tcp->g - cp->g);
-										cp->b = (byte)Math.Max(0, tcp->b - cp->b);
-										cp->a = (byte)((cp->a * patchalpha) * PixelColor.BYTE_TO_FLOAT);
-										tcp--;
-									}
-									break;
-
-								case TexturePathRenderStyle.REVERSE_SUBTRACT:
-									for(PixelColor* cp = pixels + numpixels - 1; cp >= pixels; cp--)
-									{
-										cp->r = (byte)Math.Max(0, cp->r - tcp->r);
-										cp->g = (byte)Math.Max(0, cp->g - tcp->g);
-										cp->b = (byte)Math.Max(0, cp->b - tcp->b);
-										cp->a = (byte)((cp->a * patchalpha) * PixelColor.BYTE_TO_FLOAT);
-										tcp--;
-									}
-									break;
-
-								case TexturePathRenderStyle.MODULATE:
-									for(PixelColor* cp = pixels + numpixels - 1; cp >= pixels; cp--)
-									{
-										cp->r = (byte)((cp->r * tcp->r) * PixelColor.BYTE_TO_FLOAT);
-										cp->g = (byte)((cp->g * tcp->g) * PixelColor.BYTE_TO_FLOAT);
-										cp->b = (byte)((cp->b * tcp->b) * PixelColor.BYTE_TO_FLOAT);
-										tcp--;
-									}
-									break;
-
-							}
-
-							source.UnlockBits(texturebmpdata);
-						}
-						source.Dispose();
-					}
-
-					patchbmp.UnlockBits(bmpdata);
-				}
+		private static Bitmap DecodeLump(Stream lumpdata, bool flatfallback)
+		{
+			// Copy patch data to memory
+			byte[] membytes = new byte[(int)lumpdata.Length];
+			lock(lumpdata) //mxd
+			{
+				lumpdata.Seek(0, SeekOrigin.Begin);
+				lumpdata.Read(membytes, 0, (int)lumpdata.Length);
 			}
 
-			return patchbmp;
+			using(MemoryStream mem = new MemoryStream(membytes))
+			{
+				Bitmap bmp = ImageDataFormat.TryLoadImage(mem, ImageDataFormat.DOOMPICTURE, General.Map.Data.Palette);
+				//mxd. Probably that's a flat?..
+				if(bmp == null && flatfallback) bmp = ImageDataFormat.TryLoadImage(mem, ImageDataFormat.DOOMFLAT, General.Map.Data.Palette);
+				return bmp;
+			}
+		}
+
+		// False when there is no usable image, so the next lookup runs
+		private bool TryImage(ImageData img, TexturePatch p, List<LogMessage> messages, out LayerSource layer)
+		{
+			layer = null;
+			if(img == null || img is UnknownImage) return false;
+			TEXTURESImage defined = img as TEXTURESImage;
+			if(defined != null && SameDefinition(defined)) return false;
+
+			// A definition already being built further out on this thread closes a cycle
+			int at = defined == null ? -1 : loadingstack.FindIndex(x => x.SameDefinition(defined));
+			if(at >= 0)
+			{
+				for(int i = at; i < loadingstack.Count; i++) cyclemembers[loadingstack[i]] = defined.Name;
+				cyclerejections++;
+				DropLayer(messages, "Cannot load layer \"" + p.LumpName + "\" in texture \"" + Name + "\": circular layer reference");
+				return true;
+			}
+
+			int rejections = cyclerejections;
+			LayerSource result = Cached(img, (out bool cacheable) =>
+			{
+				// Decode fresh uncorrected pixels; never transform a cached bitmap or correct either image twice.
+				var loadmessages = new List<LogMessage>();
+				Bitmap bmp = img.LocalGetLayerBitmap(loadmessages);
+				// A result shaped by a cycle depends on where the load started, so it is never shared
+				cacheable = cyclerejections == rejections;
+				return bmp == null ? new LayerSource(0, 0, null, loadmessages, null, true) : BitmapToLayer(bmp, loadmessages, null);
+			});
+
+			// The source's own messages travel with it, whether it was built now or earlier
+			if(!nulltexture)
+				foreach(LogMessage m in result.Messages)
+					messages.Add(new LogMessage(m.Type == ErrorType.Error ? ErrorType.Warning : m.Type, "Layer \"" + p.LumpName + "\" of texture \"" + Name + "\": " + m.Text, m.DroppedLayer));
+
+			if(result.Pixels == null)
+			{
+				DropLayer(messages, "Cannot load layer \"" + p.LumpName + "\" in texture \"" + Name + "\"");
+				return true;
+			}
+			layer = result;
+			return true;
+		}
+
+		#endregion
+
+		#region ================== Pixels
+
+		private static LayerSource BitmapToLayer(Bitmap bmp, List<LogMessage> messages, string location)
+		{
+			try { return new LayerSource(bmp.Width, bmp.Height, BitmapToPixels(bmp), messages, location, true); }
+			finally { bmp.Dispose(); }
+		}
+
+		// ARGB, row-major, as Format32bppArgb stores it
+		internal static int[] BitmapToPixels(Bitmap bmp)
+		{
+			int w = bmp.Width, h = bmp.Height;
+			int[] pixels = new int[w * h];
+			BitmapData data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+			try
+			{
+				for(int y = 0; y < h; y++) Marshal.Copy(IntPtr.Add(data.Scan0, y * data.Stride), pixels, y * w, w);
+			}
+			finally { bmp.UnlockBits(data); }
+			return pixels;
+		}
+
+		internal static Bitmap PixelsToBitmap(int[] pixels, int w, int h)
+		{
+			Bitmap bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+			BitmapData data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+			try
+			{
+				for(int y = 0; y < h; y++) Marshal.Copy(pixels, y * w, IntPtr.Add(data.Scan0, y * data.Stride), w);
+			}
+			finally { bmp.UnlockBits(data); }
+			return bmp;
+		}
+
+		//mxd. Flip, then rotate clockwise: RotateFlip rotates THEN flips, and GZDoom does it the other way around.
+		internal static int[] TransformLayer(int[] src, ref int w, ref int h, bool flipx, bool flipy, int rotate)
+		{
+			if(flipx || flipy)
+			{
+				int[] flipped = new int[src.Length];
+				for(int y = 0; y < h; y++)
+				{
+					int sy = flipy ? h - 1 - y : y;
+					for(int x = 0; x < w; x++) flipped[y * w + x] = src[sy * w + (flipx ? w - 1 - x : x)];
+				}
+				src = flipped;
+			}
+
+			if(rotate == 90 || rotate == 180 || rotate == 270)
+			{
+				int[] rotated = new int[src.Length];
+				int nw = rotate == 180 ? w : h, nh = rotate == 180 ? h : w;
+				for(int dy = 0; dy < nh; dy++)
+					for(int dx = 0; dx < nw; dx++)
+					{
+						int sx, sy;
+						if(rotate == 90) { sx = dy; sy = h - 1 - dx; }
+						else if(rotate == 180) { sx = w - 1 - dx; sy = h - 1 - dy; }
+						else { sx = w - 1 - dy; sy = dx; }
+						rotated[dy * nw + dx] = src[sy * w + sx];
+					}
+				src = rotated;
+				w = nw;
+				h = nh;
+			}
+			return src;
+		}
+
+		// Blend in 16.16 as both engines' truecolor compositor does; alpha is kept
+		internal static void ApplyBlend(int[] pixels, TexturePathBlendStyle style, PixelColor color)
+		{
+			if(style == TexturePathBlendStyle.BLEND)
+			{
+				int mr = color.r * 65536 / 255, mg = color.g * 65536 / 255, mb = color.b * 65536 / 255;
+				for(int i = 0; i < pixels.Length; i++)
+				{
+					int c = pixels[i];
+					int r = ((c >> 16) & 255) * mr >> 16, g = ((c >> 8) & 255) * mg >> 16, b = (c & 255) * mb >> 16;
+					pixels[i] = (c & unchecked((int)0xFF000000)) | (r << 16) | (g << 8) | b;
+				}
+			}
+			else if(style == TexturePathBlendStyle.TINT)
+			{
+				// color.a is the stored 1..254 of 255
+				int f = color.a * 65536 / 255, inv = 65536 - f;
+				int tr = color.r * f, tg = color.g * f, tb = color.b * f;
+				for(int i = 0; i < pixels.Length; i++)
+				{
+					int c = pixels[i];
+					int r = (((c >> 16) & 255) * inv + tr) >> 16, g = (((c >> 8) & 255) * inv + tg) >> 16, b = ((c & 255) * inv + tb) >> 16;
+					pixels[i] = (c & unchecked((int)0xFF000000)) | (r << 16) | (g << 8) | b;
+				}
+			}
+		}
+
+		// One layer onto the canvas with the engines' per-style operators (zdoom-agent-docs textures/concepts/patch-blocks.md).
+		// A layer pixel with alpha 0 is skipped; any other writes the operator's colour.
+		internal static void CompositeLayer(int[] canvas, int cw, int ch, int[] src, int sw, int sh, int px, int py, TexturePathRenderStyle style, int a)
+		{
+			int x0 = Math.Max(px, 0), y0 = Math.Max(py, 0);
+			int x1 = Math.Min(px + sw, cw), y1 = Math.Min(py + sh, ch);
+			for(int y = y0; y < y1; y++)
+			{
+				int srow = (y - py) * sw - px, drow = y * cw;
+				for(int x = x0; x < x1; x++)
+				{
+					int s = src[srow + x];
+					int pa = (s >> 24) & 255;
+					if(pa == 0) continue;
+					int d = canvas[drow + x];
+					int sr = (s >> 16) & 255, sg = (s >> 8) & 255, sb = s & 255;
+					int dr = (d >> 16) & 255, dg = (d >> 8) & 255, db = d & 255, da = (d >> 24) & 255;
+					int r, g, b, outa = pa;
+					switch(style)
+					{
+						case TexturePathRenderStyle.BLEND: // Translucent
+							r = (dr * (65536 - a) + sr * a) >> 16; g = (dg * (65536 - a) + sg * a) >> 16; b = (db * (65536 - a) + sb * a) >> 16;
+							break;
+						case TexturePathRenderStyle.ADD:
+							r = Math.Min((dr * 65536 + sr * a) >> 16, 255); g = Math.Min((dg * 65536 + sg * a) >> 16, 255); b = Math.Min((db * 65536 + sb * a) >> 16, 255);
+							break;
+						case TexturePathRenderStyle.SUBTRACT:
+							r = Math.Max((dr * 65536 - sr * a) >> 16, 0); g = Math.Max((dg * 65536 - sg * a) >> 16, 0); b = Math.Max((db * 65536 - sb * a) >> 16, 0);
+							break;
+						case TexturePathRenderStyle.REVERSE_SUBTRACT:
+							r = Math.Max((sr * a - dr * 65536) >> 16, 0); g = Math.Max((sg * a - dg * 65536) >> 16, 0); b = Math.Max((sb * a - db * 65536) >> 16, 0);
+							break;
+						case TexturePathRenderStyle.MODULATE:
+							r = sr * dr / 255; g = sg * dg / 255; b = sb * db / 255;
+							break;
+						case TexturePathRenderStyle.COPY_ALPHA:
+							r = (sr * pa + dr * (255 - pa)) / 255; g = (sg * pa + dg * (255 - pa)) / 255; b = (sb * pa + db * (255 - pa)) / 255;
+							break;
+						case TexturePathRenderStyle.COPY_NEW_ALPHA:
+							r = sr; g = sg; b = sb; outa = (pa * a) >> 16;
+							break;
+						case TexturePathRenderStyle.OVERLAY:
+							r = (sr * pa + dr * (255 - pa)) / 255; g = (sg * pa + dg * (255 - pa)) / 255; b = (sb * pa + db * (255 - pa)) / 255;
+							outa = Math.Max(pa, da);
+							break;
+						default: // Copy
+							r = sr; g = sg; b = sb;
+							break;
+					}
+					canvas[drow + x] = (outa << 24) | (r << 16) | (g << 8) | b;
+				}
+			}
 		}
 
 		#endregion
