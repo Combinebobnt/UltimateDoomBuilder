@@ -114,8 +114,6 @@ namespace CodeImp.DoomBuilder.Controls
 			return null;
 		}
 
-		internal bool IsShown(VisualGadget gadget) { return gadget != null && gadgets.Contains(gadget); }
-
 		// The top gadget at the point, or null
 		internal VisualGadget At(Point p)
 		{
@@ -126,6 +124,8 @@ namespace CodeImp.DoomBuilder.Controls
 
 		internal void OnDisplayResize(Size size)
 		{
+			// A minimised window's empty view would push every gadget to the corner
+			if(size.Width <= 0 || size.Height <= 0) return;
 			displaysize = size;
 			foreach(VisualGadget gadget in gadgets) gadget.OnDisplayResize(size);
 		}
@@ -170,13 +170,19 @@ namespace CodeImp.DoomBuilder.Controls
 			return false;
 		}
 
-		// pointerinside: the pointer is still over the view (a popup covered it) rather than gone from it
-		internal void MouseLeave(bool pointerinside)
+		// A move the mode got while no gadget routes the mouse
+		internal void NoteModePoint(Point p) { ModePoint = p; }
+
+		// The mode aims at the crosshair again (an unlock)
+		internal void ForgetModePoint() { ModePoint = null; }
+
+		// pointer: where the pointer is, null once it is off the view. A popup over a gadget covers the view without the
+		// pointer leaving it, and the mode's point is kept for the return
+		internal void MouseLeave(Point? pointer)
 		{
-			bool wasover = hovered != null;
 			if(hovered != null) hovered.OnMouseLeave();
 			hovered = null;
-			if(!wasover || !pointerinside) ModePoint = null;
+			if(!pointer.HasValue || At(pointer.Value) == null) ModePoint = null;
 		}
 
 		internal bool MouseDown(MouseButtons button, Point p)

@@ -107,17 +107,45 @@ namespace Builder.Tests
 			host.Show(a);
 			host.MouseMove(Off, MouseButtons.None);
 			host.MouseMove(On, MouseButtons.None);
-			host.MouseLeave(true);
+			host.MouseLeave(On);
 			Assert.Equal(Off, host.ModePoint);
 			Assert.Null(host.Hovered);
 
 			host.MouseMove(On, MouseButtons.None);
-			host.MouseLeave(false);
+			host.MouseLeave(null);
 			Assert.Null(host.ModePoint);
 
 			host.MouseMove(Off, MouseButtons.None);
-			host.MouseLeave(true);
+			host.MouseLeave(Off);
 			Assert.Null(host.ModePoint);
+
+			// A ring just opened under a still pointer was never hovered: the popup's leave still keeps the point
+			host.NoteModePoint(Off);
+			host.MouseLeave(On);
+			Assert.Equal(Off, host.ModePoint);
+		}
+
+		// A point left from before the ring closed would aim a later slice at an old surface
+		[Fact]
+		public void ModePointFollowsTheModeWhileNoGadgetIsUp()
+		{
+			VisualGadgetHost host = Host();
+			Stub a = new Stub(new Rectangle(0, 0, 100, 100));
+			host.Show(a);
+			host.MouseMove(Off, MouseButtons.None);
+			host.MouseMove(On, MouseButtons.None);
+			host.Hide(a);
+			host.NoteModePoint(new Point(300, 320));
+			host.Show(a);
+			Assert.Equal(new Point(300, 320), host.ModePoint);
+			host.ForgetModePoint();
+			Assert.Null(host.ModePoint);
+
+			// A minimised window's empty view moves nothing
+			host.OnDisplayResize(new Size(640, 480));
+			a.Bounds = new Rectangle(500, 300, 100, 100);
+			host.OnDisplayResize(Size.Empty);
+			Assert.Equal(new Rectangle(500, 300, 100, 100), a.Bounds);
 		}
 
 		// A texture left to the finalizer is deleted with no GL context; a forgotten owner swallows the view's next release
@@ -191,13 +219,7 @@ namespace Builder.Tests
 
 		private static readonly Point Centre = new Point(500, 400);
 
-		private static Point SlicePoint(int index, double radius = 120) { return At(Centre, radius, index * 90.0); }
-
-		private static Point At(Point centre, double radius, double angle)
-		{
-			double rad = angle * Math.PI / 180.0;
-			return new Point(centre.X + (int)Math.Round(Math.Sin(rad) * radius), centre.Y - (int)Math.Round(Math.Cos(rad) * radius));
-		}
+		private static Point SlicePoint(int index, double radius = 120) { return RadialMenuTests.At(Centre, radius, index * 90.0); }
 
 		[Fact]
 		public void RingHitsInsideItsCircleAndPicksByDirection()
@@ -385,13 +407,20 @@ namespace Builder.Tests
 		[Fact]
 		public void OnlyARealReleasePicks()
 		{
-			MethodInfo release = typeof(MainForm).GetMethod("ReleaseAllKeys", Methods);
-			var calls = TexturePaletteTests.Calls(release);
-			Assert.True(Offset(calls, "set_ReleasingAllKeys") < calls.First(call => call.Value.Name == "ReleaseAllKeys").Key);
-			Assert.Contains(calls, call => call.Value.Name == "set_ReleasingAllKeys" && InFinally(release, call.Key));
+			foreach(string name in new[] { "ReleaseAllKeys", "UpdateModifiersForcedEnd" })
+			{
+				MethodInfo forced = typeof(MainForm).GetMethod(name, Methods);
+				var calls = TexturePaletteTests.Calls(forced);
+				string inner = name == "ReleaseAllKeys" ? "ReleaseAllKeys" : "UpdateModifiers";
+				Assert.True(Offset(calls, "set_ForcedEndDepth") < calls.First(call => call.Value.Name == inner).Key, name);
+				Assert.Contains(calls, call => call.Value.Name == "set_ForcedEndDepth" && InFinally(forced, call.Key));
+			}
+			// A modifier change ends a held key's action without its release: every such call goes through the wrapper
+			foreach(MethodInfo m in typeof(MainForm).GetMethods(Methods).Where(m => m.Name != "UpdateModifiersForcedEnd" && m.GetMethodBody() != null && m.DeclaringType == typeof(MainForm)))
+				Assert.DoesNotContain(TexturePaletteTests.Calls(m), call => call.Value.Name == "UpdateModifiers" && call.Value.DeclaringType == typeof(CodeImp.DoomBuilder.Actions.ActionManager));
 
 			var pick = CallsOf(typeof(MainForm), "PinnedReleasePick");
-			Assert.True(Offset(pick, "get_ReleasingAllKeys") < Offset(pick, "TakeReleaseSlice"));
+			Assert.True(Offset(pick, "get_InForcedEnd") < Offset(pick, "TakeReleaseSlice"));
 			Assert.True(Offset(pick, "get_InRadialPick") < Offset(pick, "TakeReleaseSlice"));
 			Assert.True(Offset(pick, "get_RadialMenuReleasePick") < Offset(pick, "TakeReleaseSlice"));
 			Assert.Contains(CallsOf(typeof(MainForm), "EndRadialMenu"), call => call.Value.Name == "PinnedReleasePick");
@@ -413,7 +442,9 @@ namespace Builder.Tests
 			Type[] nested = typeof(MainForm).GetNestedTypes(BindingFlags.NonPublic);
 			IEnumerable<MethodInfo> lambdas = typeof(MainForm).GetMethods(Methods).Concat(nested.SelectMany(t => t.GetMethods(Methods)))
 				.Where(m => m.Name.Contains("RunPinnedPick") && m != run && m.GetMethodBody() != null);
-			Assert.Contains(lambdas, m => TexturePaletteTests.Calls(m).Any(call => call.Value.Name == "RunRadialPick"));
+			MethodInfo posted = lambdas.First(m => TexturePaletteTests.Calls(m).Any(call => call.Value.Name == "RunRadialPick"));
+			// A throwing pick must still give mouse look back after a held Z
+			Assert.True(InFinally(posted, Offset(TexturePaletteTests.Calls(posted), "InvokeAction")));
 
 			var open = CallsOf(typeof(MainForm), "OpenRadialMenu");
 			Assert.True(Offset(open, "get_RadialMenuPinned") < Offset(open, "TogglePinnedRing"));
@@ -432,6 +463,8 @@ namespace Builder.Tests
 			Assert.True(Offset(onunlock, "CurrentHasTrigger") < Offset(onunlock, "OpenRadialMenu"));
 			Assert.Contains(onunlock, call => call.Value.Name == "OpenRingAfterDropdown");
 			Assert.Contains(CallsOf(typeof(MainForm), "OnVisualCursorUnlockChanged"), call => call.Value.Name == "HideAll");
+			Assert.Contains(CallsOf(typeof(MainForm), "OnVisualCursorUnlockChanged"), call => call.Value.Name == "ForgetModePoint");
+			Assert.Contains(CallsOf(typeof(MainForm), "RouteGadgetMove"), call => call.Value.Name == "NoteModePoint");
 			Assert.Contains(CallsOf(typeof(VisualMode), "OnDisengage"), call => call.Value.Name == "HideAll");
 			var close = CallsOf(typeof(General), "CloseMap");
 			Assert.True(Offset(close, "HideAll") < close.First(call => call.Value.Name == "Dispose" && call.Value.DeclaringType == typeof(MapManager)).Key);

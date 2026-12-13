@@ -157,7 +157,7 @@ namespace Builder.Tests
 			}
 		}
 
-		private static Point At(Point centre, double radius, double angle)
+		internal static Point At(Point centre, double radius, double angle)
 		{
 			double rad = angle * Math.PI / 180.0;
 			return new Point(centre.X + (int)Math.Round(Math.Sin(rad) * radius), centre.Y - (int)Math.Round(Math.Cos(rad) * radius));

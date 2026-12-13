@@ -1642,8 +1642,8 @@ namespace CodeImp.DoomBuilder.Windows
 		// This releases all keys
 		internal void ReleaseAllKeys()
 		{
-			// The held actions end here with their keys still down: those ends must not pick
-			ReleasingAllKeys = true;
+			// The held actions end here with their keys still down: those ends must not pick (counted: an end may open a popup that releases again)
+			ForcedEndDepth++;
 			try
 			{
 				General.Actions.ReleaseAllKeys();
@@ -1653,7 +1653,7 @@ namespace CodeImp.DoomBuilder.Windows
 				ctrl = false;
 				alt = false;
 			}
-			finally { ReleasingAllKeys = false; }
+			finally { ForcedEndDepth--; }
 		}
 		
 		// When the mouse wheel is changed
@@ -1753,7 +1753,7 @@ namespace CodeImp.DoomBuilder.Windows
 			if((e.KeyData != Keys.None) && ((ActiveControl == null) || (ActiveControl == display)))
 			{
 				// Invoke any actions associated with this key
-				General.Actions.UpdateModifiers(mod);
+				UpdateModifiersForcedEnd(mod);
 				e.Handled = General.Actions.KeyPressed((int)e.KeyData);
 				
 				// Invoke on editing mode
@@ -1822,7 +1822,7 @@ namespace CodeImp.DoomBuilder.Windows
 			if((ActiveControl == null) || (ActiveControl == display))
 			{
 				// Invoke any actions associated with this key
-				General.Actions.UpdateModifiers(mod);
+				UpdateModifiersForcedEnd(mod);
 				e.Handled = General.Actions.KeyReleased((int)e.KeyData);
 				
 				// Invoke on editing mode

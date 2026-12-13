@@ -46,10 +46,7 @@ namespace CodeImp.DoomBuilder.Controls
 
 		internal RadialTargetKind Kind { get { return kind; } }
 		internal IList<RadialSlice> Slices { get { return slices; } }
-		internal int HoverIndex { get { return hover; } }
 		internal Point Centre { get { return new Point(Bounds.X + Bounds.Width / 2, Bounds.Y + Bounds.Height / 2); } }
-		internal int InnerRadius { get { return innerradius; } }
-		internal int OuterRadius { get { return outerradius; } }
 
 		#endregion
 

@@ -18,8 +18,8 @@ namespace CodeImp.DoomBuilder.Windows
 		#region ================== Visual mode gadgets
 
 		private readonly VisualGadgetHost visualgadgets = new VisualGadgetHost();
-		// Set while ReleaseAllKeys ends the held actions: those ends are not real releases and never pick
-		private bool ReleasingAllKeys { get; set; }
+		// Above zero while held actions end without their key's release (ReleaseAllKeys, a modifier change): those ends never pick
+		private int ForcedEndDepth { get; set; }
 		// The Radial Menu key press that opened or moved the pinned ring, for its release pick
 		private bool pinnedmenupress;
 		private readonly Stopwatch pinnedmenuheld = new Stopwatch();
@@ -32,14 +32,30 @@ namespace CodeImp.DoomBuilder.Windows
 
 		private bool RouteGadgetUp(MouseEventArgs e) { return GadgetRouting && visualgadgets.MouseUp(e.Button, e.Location); }
 
-		private bool RouteGadgetMove(MouseEventArgs e) { return GadgetRouting && visualgadgets.MouseMove(e.Location, e.Button); }
+		private bool InForcedEnd { get { return ForcedEndDepth > 0; } }
+
+		private void UpdateModifiersForcedEnd(int mod)
+		{
+			ForcedEndDepth++;
+			try { General.Actions.UpdateModifiers(mod); }
+			finally { ForcedEndDepth--; }
+		}
+
+		private bool RouteGadgetMove(MouseEventArgs e)
+		{
+			if(GadgetRouting) return visualgadgets.MouseMove(e.Location, e.Button);
+			// Every point the mode gets is remembered, so a ring opened later replays the point its target came from
+			if(General.Map != null && General.Editing.Mode is VisualMode) visualgadgets.NoteModePoint(e.Location);
+			return false;
+		}
 
 		private bool RouteGadgetClick(MouseEventArgs e) { return GadgetRouting && visualgadgets.SwallowClick(e.Button); }
 
 		private void RouteGadgetLeave()
 		{
-			if(!GadgetRouting) return;
-			visualgadgets.MouseLeave(display.ClientRectangle.Contains(display.PointToClient(Cursor.Position)));
+			if(General.Map == null || !(General.Editing.Mode is VisualMode)) return;
+			Point pointer = display.PointToClient(Cursor.Position);
+			visualgadgets.MouseLeave(display.ClientRectangle.Contains(pointer) ? pointer : (Point?)null);
 		}
 
 		// The mode's point when the pointer is on a gadget and the mode had one before it got there
@@ -52,7 +68,9 @@ namespace CodeImp.DoomBuilder.Windows
 		// Called by Visual mode after the cursor was unlocked or relocked
 		internal void OnVisualCursorUnlockChanged(bool unlocked)
 		{
-			if(!unlocked) visualgadgets.HideAll();
+			// An unlock aims at the crosshair until the pointer moves
+			if(unlocked) visualgadgets.ForgetModePoint();
+			else visualgadgets.HideAll();
 		}
 
 		// Called by Visual mode right after an unlock: with the setting on, the ring opens too
@@ -121,8 +139,8 @@ namespace CodeImp.DoomBuilder.Windows
 			{
 				BeginInvoke((MethodInvoker)(() =>
 				{
-					RunRadialPick(action, highlighted, false);
-					if(relockafter && VisualCursorFree) General.Actions.InvokeAction("builder_unlockcursor");
+					try { RunRadialPick(action, highlighted, false); }
+					finally { if(relockafter && VisualCursorFree) General.Actions.InvokeAction("builder_unlockcursor"); }
 				}));
 			}
 			catch
@@ -133,10 +151,10 @@ namespace CodeImp.DoomBuilder.Windows
 		}
 
 		// A held key let go over a pinned slice: true when that slice was posted to run.
-		// Only a real release picks: never one ReleaseAllKeys forced, nor during a radial pick
+		// Only a real release picks: never a forced end (ReleaseAllKeys, a modifier change), nor during a radial pick
 		internal bool PinnedReleasePick(bool relockafter)
 		{
-			if(ReleasingAllKeys || InRadialPick || !General.Settings.RadialMenuReleasePick) return false;
+			if(InForcedEnd || InRadialPick || !General.Settings.RadialMenuReleasePick) return false;
 			PinnedRadialRing ring = visualgadgets.Find<PinnedRadialRing>();
 			if(ring == null || !VisualCursorFree) return false;
 			string action = ring.TakeReleaseSlice();
