@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Text;
 using System.Windows.Forms;
 using CodeImp.DoomBuilder.Actions;
 using CodeImp.DoomBuilder.Config;
@@ -22,6 +23,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		Brush,
 		Line,
 		Shape,
+		Fill,
 	}
 
 	public enum PlaceThingsAngle
@@ -50,6 +52,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private const int BRUSH_OUTLINE_SEGMENTS = 64;
 		private const int MAX_BRUSH_THINGS = 4096;
 		private const int MAX_SHAPE_THINGS = 2048;
+		private const int MAX_FILL_THINGS = 4096;
 		private const int MAX_REFUSED_CROSSES = 256;
 
 		#endregion
@@ -117,6 +120,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private string shapestatus;
 		private string shapekey;
 		private PlacementBatch brushbatch;
+
+		// The Fill preview, in the Line and Shape pool: its area, things and the options it was laid out with
+		private List<Sector> fillarea = new List<Sector>();
+		private HashSet<Sector> fillset = new HashSet<Sector>();
+		private FlatVertex[] fillgeometry;
+		private string fillareakey;
+		private int fillcount;
+		private bool fillcapped;
+		private string fillstatus;
+		private string fillkey;
+		private bool fillhold; // After a fill, no new preview over it until something changes
+		private string fillholdarea;
 
 		#endregion
 
@@ -191,6 +206,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			EndBrush(false);
 			EndShape(true);
 			RebuildTypes();
+			for(int i = 0; i < shapepooltypes.Count; i++) shapepooltypes[i] = -1;
+			fillkey = null;
 			panel.TypeText = TypeTitle(template.Type);
 			RefreshPreview();
 		}
@@ -449,7 +466,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		}
 
 		// After a batch: one filter update, the placed things become the selection, and the status line counts
-		private void FinishBatch(List<Thing> placed, int refused)
+		private void FinishBatch(List<Thing> placed, int refused, string extra = null)
 		{
 			lastbatch = placed;
 			General.Map.ThingsFilter.Update();
@@ -465,6 +482,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			string status = "Placed " + placed.Count + (placed.Count == 1 ? " thing" : " things");
 			if(refused > 0) status += ", refused " + refused;
+			if(extra != null) status += extra;
 			if(hidden > 0) status += " (" + hidden + " hidden by the things filter)";
 			Report(StatusType.Action, status + ".");
 			General.Interface.RedrawDisplay();
@@ -503,15 +521,22 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		// The brush's cells for the current options; snapped cells sit on grid points, free ones are jittered
 		private BrushCells MakeBrushCells(bool snap)
 		{
-			double diameter = maxsize * 2;
-			double spacing = ToolSpacing();
-			double jitter = 0;
-			if(snap) spacing = BrushCells.GridSpacing(spacing, General.Map.Grid.GridSizeF);
-			else jitter = BrushCells.Jitter(spacing, diameter);
-
-			Vector2D origin = new Vector2D(General.Map.Grid.GridOriginX, General.Map.Grid.GridOriginY);
-			return new BrushCells(spacing, origin, General.Map.Grid.GridRotate, panel.Density / 100.0, jitter, rng);
+			double jitter;
+			double spacing = LatticeSpacing(snap, out jitter);
+			return new BrushCells(spacing, GridOrigin, General.Map.Grid.GridRotate, panel.Density / 100.0, jitter, rng);
 		}
+
+		// The brush and fill lattice's spacing, and how far a thing may move off its cell centre
+		private double LatticeSpacing(bool snap, out double jitter)
+		{
+			double spacing = ToolSpacing();
+			jitter = 0;
+			if(snap) spacing = BrushCells.GridSpacing(spacing, General.Map.Grid.GridSizeF);
+			else jitter = BrushCells.Jitter(spacing, maxsize * 2);
+			return spacing;
+		}
+
+		private static Vector2D GridOrigin { get { return new Vector2D(General.Map.Grid.GridOriginX, General.Map.Grid.GridOriginY); } }
 
 		private void StartBrush()
 		{
@@ -795,6 +820,200 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		#endregion
 
+		#region ================== Fill
+
+		// The selected sectors, else the one under the cursor
+		private List<Sector> FillArea()
+		{
+			List<Sector> area = new List<Sector>(General.Map.Map.GetSelectedSectors(true));
+			if(area.Count > 0 || !mouseinside || blockmap == null) return area;
+
+			BlockEntry be = blockmap.GetBlockAt(mousemappos);
+			if(be != null)
+				foreach(Sector s in be.Sectors)
+					if(s.Intersect(mousemappos)) { area.Add(s); break; }
+			return area;
+		}
+
+		private static string AreaKey(List<Sector> area)
+		{
+			StringBuilder sb = new StringBuilder();
+			foreach(Sector s in area) sb.Append(s.Index).Append(',');
+			return sb.ToString();
+		}
+
+		private bool InFillArea(Vector2D p)
+		{
+			BlockEntry be = blockmap.GetBlockAt(p);
+			if(be == null) return false;
+			foreach(Sector s in be.Sectors)
+				if(fillset.Contains(s) && s.Intersect(p)) return true;
+			return false;
+		}
+
+		private void SetFillArea(List<Sector> area, string key)
+		{
+			if(key == fillareakey) return;
+			fillareakey = key;
+			fillarea = area;
+			fillset = new HashSet<Sector>(area);
+			int count = 0;
+			foreach(Sector s in area) count += s.FlatVertices.Length;
+			fillgeometry = new FlatVertex[count];
+			count = 0;
+			foreach(Sector s in area)
+			{
+				s.FlatVertices.CopyTo(fillgeometry, count);
+				count += s.FlatVertices.Length;
+			}
+		}
+
+		private void ShowFillStatus()
+		{
+			if(!statusheld) General.Interface.DisplayStatus(fillcapped ? StatusType.Warning : StatusType.Info, fillstatus);
+		}
+
+		// Lays the fill out over its area and checks every thing, unless nothing it depends on changed
+		private void UpdateFill()
+		{
+			List<Sector> area = FillArea();
+			string areakey = AreaKey(area);
+			SetFillArea(area, areakey);
+
+			// Right after a fill a new layout would only show red over the things just placed
+			if(fillhold && areakey == fillholdarea)
+			{
+				fillcount = 0;
+				return;
+			}
+			fillhold = false;
+
+			bool snap = SnapOn;
+			double jitter;
+			double spacing = LatticeSpacing(snap, out jitter);
+			string cursor = General.Map.Cursor2D.IsSet ? General.Map.Cursor2D.Position.ToString() : "-";
+			string key = areakey + "|" + spacing + "|" + jitter + "|" + panel.Density + "|" + panel.FillMargin + "|" + panel.Seed + "|" +
+				GridOrigin + "|" + General.Map.Grid.GridRotate + "|" + panel.AngleMode + "|" + previewangle + "|" + cursor + "|" +
+				panel.FreePlacement + "|" + blockmapversion;
+			if(key == fillkey)
+			{
+				ShowFillStatus();
+				return;
+			}
+			fillkey = key;
+			statusheld = false;
+			fillcount = 0;
+			fillcapped = false;
+			shaperefusals.Clear();
+
+			if(area.Count == 0)
+			{
+				fillstatus = "Fill: select sectors, or point at one.";
+				ShowFillStatus();
+				return;
+			}
+
+			System.Drawing.RectangleF bounds = area[0].BBox;
+			foreach(Sector s in area) bounds = System.Drawing.RectangleF.Union(bounds, s.BBox);
+			Vector2D centre = new Vector2D(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
+
+			// The outline: lines with the area on one side only
+			List<Line2D> outline = new List<Line2D>();
+			if(panel.FillMargin > 0)
+			{
+				foreach(Sector s in area)
+					foreach(Sidedef sd in s.Sidedefs)
+						if(sd.Other == null || !fillset.Contains(sd.Other.Sector)) outline.Add(sd.Line.Line);
+			}
+
+			bool toomany;
+			List<FillCell> cells = PlacementFill.Layout(bounds, InFillArea, outline, spacing, GridOrigin, General.Map.Grid.GridRotate,
+				panel.Density / 100.0, jitter, panel.FillMargin, panel.Seed, MAX_FILL_THINGS, out toomany);
+			if(toomany || cells.Count > MAX_FILL_THINGS)
+			{
+				fillcapped = true;
+				fillstatus = "Fill: over " + MAX_FILL_THINGS + " things, so clicking places nothing (raise the spacing, lower the density or select less).";
+				ShowFillStatus();
+				return;
+			}
+
+			bool doomangles = General.Map.Config.DoomThingRotationAngles;
+			PlacementBatch batch = new PlacementBatch(maxsize);
+			int refused = 0;
+			for(int i = 0; i < cells.Count; i++)
+			{
+				Vector2D pos = RoundToFormat(cells[i].Position);
+				Thing t = PoolThing(i, PlacementFill.TypeIndex(cells[i].TypeRoll, typetemplates.Count));
+				t.Move(pos);
+				t.Rotate(AngleFor(panel.AngleMode, pos, centre, PlacementAngles.Random(new Random(cells[i].AngleSeed), doomangles)));
+
+				StuckHit hit;
+				PlacementRefusal refusal = ThingPlacementCheck.CheckPlacement(t, blockmap, rules, out hit);
+				if(refusal == PlacementRefusal.None && batch.FindOverlap(t, rules) != null) refusal = PlacementRefusal.Batch;
+				if(Allowed(refusal)) batch.Add(t);
+				else refused++;
+				shaperefusals.Add(refusal);
+			}
+			fillcount = cells.Count;
+			fillstatus = "Fill: " + (fillcount - refused) + " to place, " + refused + " refused, seed " + panel.Seed + ".";
+			ShowFillStatus();
+		}
+
+		// Places the previewed fill as one undo step, then rolls a new seed
+		private void CommitFill()
+		{
+			fillhold = false;
+			fillkey = null;
+			statusheld = false;
+			UpdateFill();
+
+			if(fillarea.Count == 0) { Report(StatusType.Warning, "Fill: select sectors, or point at one."); return; }
+			if(fillcapped) { Report(StatusType.Warning, "Fill placed nothing: it has over " + MAX_FILL_THINGS + " things."); return; }
+			if(!InFillArea(mousemappos)) { Report(StatusType.Warning, "Fill: click inside the fill area to fill it."); return; }
+
+			int refused = 0;
+			for(int i = 0; i < fillcount; i++) if(!Allowed(shaperefusals[i])) refused++;
+			if(refused == fillcount)
+			{
+				Report(StatusType.Warning, "Fill placed nothing" + (refused > 0 ? ": refused " + refused + "." : ": no cell fell inside the area."));
+				return;
+			}
+
+			General.Map.UndoRedo.CreateUndo("Fill sectors with things");
+			List<Thing> placed = new List<Thing>();
+			for(int i = 0; i < fillcount; i++)
+			{
+				if(!Allowed(shaperefusals[i])) continue;
+				Thing t = CreateFromTemplate(shapepool[i].Position, shapepool[i].AngleDoom, shapepooltypes[i]);
+				if(t == null) break;
+				placed.Add(t);
+			}
+
+			int seed = panel.Seed;
+			NewSeed();
+			fillcount = 0;
+			fillhold = true;
+			fillholdarea = fillareakey;
+			if(placed.Count == 0) General.Map.UndoRedo.WithdrawUndo();
+			else FinishBatch(placed, refused, ", seed " + seed);
+			General.Interface.RedrawDisplay();
+		}
+
+		private void NewSeed()
+		{
+			panel.Seed = rng.Next(int.MaxValue);
+		}
+
+		private void Reroll()
+		{
+			NewSeed();
+			fillhold = false;
+			statusheld = false;
+			RefreshPreview();
+		}
+
+		#endregion
+
 		#region ================== Drags
 
 		private bool Dragging { get { return brushing || shaping; } }
@@ -811,10 +1030,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		private void RefreshPreview()
 		{
-			// A Line or Shape drag shows all its things instead of the one under the cursor
+			// A Line or Shape drag, and Fill, show all their things instead of the one under the cursor
 			if(shaping)
 			{
 				UpdateShape();
+				previewvisible = false;
+				UpdateOverlay();
+				return;
+			}
+
+			if(panel != null && panel.Tool == PlaceThingsTool.Fill && !picking)
+			{
+				UpdateFill();
 				previewvisible = false;
 				UpdateOverlay();
 				return;
@@ -892,15 +1119,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(shaping)
 			{
 				RenderShapeGuide();
-				List<Thing> accepted = new List<Thing>();
-				List<Thing> refused = new List<Thing>();
-				for(int i = 0; i < shapecount; i++)
-				{
-					if(shaperefusals[i] == PlacementRefusal.None) accepted.Add(shapepool[i]);
-					else refused.Add(shapepool[i]);
-				}
-				if(accepted.Count > 0) renderer.RenderThingSet(accepted, alpha * 0.5f);
-				if(refused.Count > 0) RenderRefused(refused, alpha);
+				RenderPool(shapecount, alpha);
+			}
+
+			if(FillActive)
+			{
+				if(fillgeometry != null && fillgeometry.Length > 0) renderer.RenderHighlight(fillgeometry, General.Colors.Selection.WithAlpha(64).ToInt());
+				RenderPool(fillcount, alpha);
 			}
 
 			if(previewvisible && !picking)
@@ -912,6 +1137,22 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			renderer.Finish();
 			renderer.Present();
+		}
+
+		private bool FillActive { get { return panel != null && panel.Tool == PlaceThingsTool.Fill && !picking; } }
+
+		// The pool's first count things, as ghosts, the refused ones red
+		private void RenderPool(int count, float alpha)
+		{
+			List<Thing> accepted = new List<Thing>();
+			List<Thing> refused = new List<Thing>();
+			for(int i = 0; i < count; i++)
+			{
+				if(shaperefusals[i] == PlacementRefusal.None) accepted.Add(shapepool[i]);
+				else refused.Add(shapepool[i]);
+			}
+			if(accepted.Count > 0) renderer.RenderThingSet(accepted, alpha * 0.5f);
+			if(refused.Count > 0) RenderRefused(refused, alpha);
 		}
 
 		// Refused things draw their box and circle in red, with a red cross over the sprite (which draws white).
@@ -970,6 +1211,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			int shape = General.Settings.ReadPluginSetting(SETTINGS + "shape", 0);
 			if(Enum.IsDefined(typeof(PlacementShape), shape)) panel.Shape = (PlacementShape)shape;
 			panel.Filled = General.Settings.ReadPluginSetting(SETTINGS + "filled", false);
+			panel.FillMargin = General.Settings.ReadPluginSetting(SETTINGS + "fillmargin", 0);
+			int seed = General.Settings.ReadPluginSetting(SETTINGS + "fillseed", -1);
+			if(seed >= 0) panel.Seed = seed;
+			else NewSeed();
 
 			panel.OnToolChanged += ToolChanged;
 			panel.OnValueChanged += ValueChanged;
@@ -981,6 +1226,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			panel.OnMixAddFromMap += MixAddFromMapClicked;
 			panel.OnMixRemove += MixRemoveClicked;
 			panel.OnMixClear += MixClearClicked;
+			panel.OnReroll += delegate { Reroll(); };
 			panel.Register();
 			LoadMix();
 		}
@@ -995,6 +1241,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Settings.WritePluginSetting(SETTINGS + "density", panel.Density);
 			General.Settings.WritePluginSetting(SETTINGS + "shape", (int)panel.Shape);
 			General.Settings.WritePluginSetting(SETTINGS + "filled", panel.Filled);
+			General.Settings.WritePluginSetting(SETTINGS + "fillmargin", panel.FillMargin);
+			General.Settings.WritePluginSetting(SETTINGS + "fillseed", panel.Seed);
 			panel.Unregister();
 			panel.Dispose();
 			panel = null;
@@ -1004,11 +1252,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		{
 			EndBrush(false);
 			EndShape(true);
+			fillhold = false;
+			fillkey = null;
 			RefreshPreview();
 		}
 
 		private void ValueChanged(object sender, EventArgs e)
 		{
+			fillhold = false;
 			if(panel.AngleMode == PlaceThingsAngle.Face2DCursor || panel.AngleMode == PlaceThingsAngle.Away2DCursor)
 			{
 				if(!General.Map.Cursor2D.IsSet)
@@ -1081,6 +1332,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			foreach(Thing t in shapepool) if(t != null && !t.IsDisposed) t.Dispose();
 			shapepool.Clear();
 			shapepooltypes.Clear();
+			fillcount = 0;
+			fillkey = fillareakey = null;
+			fillgeometry = null;
 			foreach(Thing t in typetemplates) if(t != template && !t.IsDisposed) t.Dispose();
 			typetemplates.Clear();
 			if(blockmap != null) blockmap.Dispose();
@@ -1169,6 +1423,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		private void MapChanged()
 		{
+			fillhold = false;
+			fillareakey = null; // Sector geometry may have changed under the same indices
 			highlighted = null;
 			General.Interface.HideInfo();
 			BuildBlockmap();
@@ -1222,6 +1478,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			if(panel.Tool == PlaceThingsTool.Place) PlaceAtCursor();
 			else if(panel.Tool == PlaceThingsTool.Brush) StartBrush();
+			else if(panel.Tool == PlaceThingsTool.Fill) CommitFill();
 			else StartShape();
 		}
 
@@ -1273,6 +1530,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public void BrushSmaller()
 		{
 			ResizeBrush(false);
+		}
+
+		[BeginAction("placethingsfillreroll")]
+		public void FillReroll()
+		{
+			Reroll();
 		}
 
 		// Turning switches the angle back to the preview's

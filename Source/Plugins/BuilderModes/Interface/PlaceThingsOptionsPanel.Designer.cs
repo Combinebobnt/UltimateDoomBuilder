@@ -33,6 +33,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.toolbrush = new CodeImp.DoomBuilder.Controls.ToolStripActionButton();
 			this.toolline = new CodeImp.DoomBuilder.Controls.ToolStripActionButton();
 			this.toolshape = new CodeImp.DoomBuilder.Controls.ToolStripActionButton();
+			this.toolfill = new CodeImp.DoomBuilder.Controls.ToolStripActionButton();
 			this.toolStripSeparator1 = new System.Windows.Forms.ToolStripSeparator();
 			this.typebutton = new System.Windows.Forms.ToolStripButton();
 			this.pickbutton = new System.Windows.Forms.ToolStripButton();
@@ -54,6 +55,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.shapelabel = new System.Windows.Forms.ToolStripLabel();
 			this.shapekind = new System.Windows.Forms.ToolStripComboBox();
 			this.filled = new System.Windows.Forms.ToolStripButton();
+			this.marginlabel = new System.Windows.Forms.ToolStripLabel();
+			this.margin = new CodeImp.DoomBuilder.Controls.ToolStripNumericUpDown();
+			this.seedlabel = new System.Windows.Forms.ToolStripLabel();
+			this.seed = new CodeImp.DoomBuilder.Controls.ToolStripNumericUpDown();
+			this.reroll = new CodeImp.DoomBuilder.Controls.ToolStripActionButton();
 			this.toolStrip1.SuspendLayout();
 			this.SuspendLayout();
 			//
@@ -64,6 +70,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
             this.toolbrush,
             this.toolline,
             this.toolshape,
+            this.toolfill,
             this.toolStripSeparator1,
             this.typebutton,
             this.pickbutton,
@@ -84,7 +91,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
             this.toolStripSeparator4,
             this.shapelabel,
             this.shapekind,
-            this.filled});
+            this.filled,
+            this.marginlabel,
+            this.margin,
+            this.seedlabel,
+            this.seed,
+            this.reroll});
 			this.toolStrip1.Location = new System.Drawing.Point(0, 0);
 			this.toolStrip1.Name = "toolStrip1";
 			this.toolStrip1.Size = new System.Drawing.Size(1100, 25);
@@ -130,6 +142,16 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.toolshape.Text = "&Shape";
 			this.toolshape.ToolTipText = "Shape: things on the outline of a dragged shape, or filling it";
 			this.toolshape.Click += new System.EventHandler(this.tool_Click);
+			//
+			// toolfill
+			//
+			this.toolfill.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+			this.toolfill.Name = "toolfill";
+			this.toolfill.Size = new System.Drawing.Size(23, 22);
+			this.toolfill.Tag = "placethingstool_fill";
+			this.toolfill.Text = "&Fill";
+			this.toolfill.ToolTipText = "Fill: scatter things over the selected sectors (or the one under the cursor) in one click";
+			this.toolfill.Click += new System.EventHandler(this.tool_Click);
 			//
 			// toolStripSeparator1
 			//
@@ -338,6 +360,78 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.filled.ToolTipText = "Also fill the shape with things, not only its outline";
 			this.filled.CheckedChanged += new System.EventHandler(this.ValueChanged);
 			//
+			// marginlabel
+			//
+			this.marginlabel.Name = "marginlabel";
+			this.marginlabel.Size = new System.Drawing.Size(48, 22);
+			this.marginlabel.Text = "Margin:";
+			//
+			// margin
+			//
+			this.margin.AutoSize = false;
+			this.margin.Margin = new System.Windows.Forms.Padding(3, 0, 6, 0);
+			this.margin.Maximum = new decimal(new int[] {
+            1024,
+            0,
+            0,
+            0});
+			this.margin.Minimum = new decimal(new int[] {
+            0,
+            0,
+            0,
+            0});
+			this.margin.Name = "margin";
+			this.margin.Size = new System.Drawing.Size(55, 20);
+			this.margin.Text = "0";
+			this.margin.ToolTipText = "Least distance in map units from a thing's centre to the fill area's outline; 0 is off";
+			this.margin.Value = new decimal(new int[] {
+            0,
+            0,
+            0,
+            0});
+			this.margin.ValueChanged += new System.EventHandler(this.ValueChanged);
+			//
+			// seedlabel
+			//
+			this.seedlabel.Name = "seedlabel";
+			this.seedlabel.Size = new System.Drawing.Size(35, 22);
+			this.seedlabel.Text = "Seed:";
+			//
+			// seed
+			//
+			this.seed.AutoSize = false;
+			this.seed.Margin = new System.Windows.Forms.Padding(3, 0, 6, 0);
+			this.seed.Maximum = new decimal(new int[] {
+            2147483647,
+            0,
+            0,
+            0});
+			this.seed.Minimum = new decimal(new int[] {
+            0,
+            0,
+            0,
+            0});
+			this.seed.Name = "seed";
+			this.seed.Size = new System.Drawing.Size(85, 20);
+			this.seed.Text = "0";
+			this.seed.ToolTipText = "The fill layout's seed: type the one a fill reported to get its layout back";
+			this.seed.Value = new decimal(new int[] {
+            0,
+            0,
+            0,
+            0});
+			this.seed.ValueChanged += new System.EventHandler(this.ValueChanged);
+			//
+			// reroll
+			//
+			this.reroll.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Text;
+			this.reroll.Name = "reroll";
+			this.reroll.Size = new System.Drawing.Size(45, 22);
+			this.reroll.Tag = "placethingsfillreroll";
+			this.reroll.Text = "&Reroll";
+			this.reroll.ToolTipText = "Roll a new seed: another fill layout";
+			this.reroll.Click += new System.EventHandler(this.reroll_Click);
+			//
 			// PlaceThingsOptionsPanel
 			//
 			this.AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
@@ -380,5 +474,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private System.Windows.Forms.ToolStripLabel shapelabel;
 		private System.Windows.Forms.ToolStripComboBox shapekind;
 		private System.Windows.Forms.ToolStripButton filled;
+		private CodeImp.DoomBuilder.Controls.ToolStripActionButton toolfill;
+		private System.Windows.Forms.ToolStripLabel marginlabel;
+		private CodeImp.DoomBuilder.Controls.ToolStripNumericUpDown margin;
+		private System.Windows.Forms.ToolStripLabel seedlabel;
+		private CodeImp.DoomBuilder.Controls.ToolStripNumericUpDown seed;
+		private CodeImp.DoomBuilder.Controls.ToolStripActionButton reroll;
 	}
 }

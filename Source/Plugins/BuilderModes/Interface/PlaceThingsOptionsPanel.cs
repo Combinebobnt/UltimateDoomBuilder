@@ -17,6 +17,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public event EventHandler OnMixAddFromMap;
 		public event Action<int> OnMixRemove;
 		public event EventHandler OnMixClear;
+		public event EventHandler OnReroll;
 
 		private static readonly string[] ANGLE_MODES = { "Preview", "Random", "Face 2D cursor", "Away from 2D cursor", "Face centre", "Face outward" };
 		private static readonly string[] SHAPES = { "Rectangle", "Ellipse", "Triangle", "Right triangle" };
@@ -36,6 +37,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public int Density { get { return (int)density.Value; } set { blockevents = true; density.Value = Clamp(value, density); blockevents = false; } }
 		public PlacementShape Shape { get { return (PlacementShape)Math.Max(0, shapekind.SelectedIndex); } set { blockevents = true; shapekind.SelectedIndex = (int)value; blockevents = false; } }
 		public bool Filled { get { return filled.Checked; } set { blockevents = true; filled.Checked = value; blockevents = false; } }
+		public int FillMargin { get { return (int)margin.Value; } set { blockevents = true; margin.Value = Clamp(value, margin); blockevents = false; } }
+		public int Seed { get { return (int)seed.Value; } set { blockevents = true; seed.Value = Clamp(value, seed); blockevents = false; } }
 		public int MinBrushRadius { get { return (int)radius.Minimum; } }
 		public int MaxBrushRadius { get { return (int)radius.Maximum; } }
 
@@ -47,10 +50,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			toolbrush.Image = LoadIcon("PlaceThingsBrush.png");
 			toolline.Image = LoadIcon("PlaceThingsLine.png");
 			toolshape.Image = LoadIcon("PlaceThingsShape.png");
+			toolfill.Image = LoadIcon("PlaceThingsFill.png");
 			brushsmaller.Image = BrushIcon(false);
 			brushbigger.Image = BrushIcon(true);
 			freeplacement.Image = FreePlacementIcon();
-			toolbuttons = new[] { toolplace, toolbrush, toolline, toolshape };
+			toolbuttons = new[] { toolplace, toolbrush, toolline, toolshape, toolfill };
 			anglemode.Items.AddRange(ANGLE_MODES);
 			anglemode.SelectedIndex = 0;
 			shapekind.Items.AddRange(SHAPES);
@@ -58,9 +62,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			// Built before the mode sets the type text, so the menu keeps "Type..."
 			Dictionary<ToolStripItem, string> menutitles = new Dictionary<ToolStripItem, string> { { anglemode, "&Angle" }, { shapekind, "Shape &Kind" } };
-			menu = MenusForm.CreatePanelMenu("&Place", toolbuttons, menutitles, toolplace, toolbrush, toolline, toolshape, toolStripSeparator1,
+			menu = MenusForm.CreatePanelMenu("&Place", toolbuttons, menutitles, toolplace, toolbrush, toolline, toolshape, toolfill, toolStripSeparator1,
 											 typebutton, pickbutton, mixbutton, toolStripSeparator2, anglemode, freeplacement,
-											 toolStripSeparator3, brushsmaller, brushbigger, toolStripSeparator4, shapekind, filled);
+											 toolStripSeparator3, brushsmaller, brushbigger, toolStripSeparator4, shapekind, filled, reroll);
 			SetTool(PlaceThingsTool.Place, false);
 			SetMix(null, new List<string>(), null);
 		}
@@ -150,6 +154,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Interface.AddButton(toolbrush);
 			General.Interface.AddButton(toolline);
 			General.Interface.AddButton(toolshape);
+			General.Interface.AddButton(toolfill);
 			General.Interface.AddButton(toolStripSeparator1);
 			General.Interface.AddButton(typebutton);
 			General.Interface.AddButton(pickbutton);
@@ -170,6 +175,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Interface.AddButton(shapelabel);
 			General.Interface.AddButton(shapekind);
 			General.Interface.AddButton(filled);
+			General.Interface.AddButton(marginlabel);
+			General.Interface.AddButton(margin);
+			General.Interface.AddButton(seedlabel);
+			General.Interface.AddButton(seed);
+			General.Interface.AddButton(reroll);
 			General.Interface.EndToolbarUpdate();
 			MenusForm.ShowPanelMenu(menu);
 			HideTrailingSeparator();
@@ -181,6 +191,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			menu.HideDropDown();
 			General.Interface.RemoveMenu(menu);
 			General.Interface.BeginToolbarUpdate();
+			General.Interface.RemoveButton(reroll);
+			General.Interface.RemoveButton(seed);
+			General.Interface.RemoveButton(seedlabel);
+			General.Interface.RemoveButton(margin);
+			General.Interface.RemoveButton(marginlabel);
 			General.Interface.RemoveButton(filled);
 			General.Interface.RemoveButton(shapekind);
 			General.Interface.RemoveButton(shapelabel);
@@ -201,6 +216,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Interface.RemoveButton(pickbutton);
 			General.Interface.RemoveButton(typebutton);
 			General.Interface.RemoveButton(toolStripSeparator1);
+			General.Interface.RemoveButton(toolfill);
 			General.Interface.RemoveButton(toolshape);
 			General.Interface.RemoveButton(toolline);
 			General.Interface.RemoveButton(toolbrush);
@@ -217,9 +233,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			// Options other tools use are hidden, not only disabled: the strip shares the menu bar's row,
 			// which shows no second row, so a strip wider than the window would vanish whole
 			bool brush = (t == PlaceThingsTool.Brush);
-			Show(brush, radiuslabel, radius, brushsmaller, brushbigger, densitylabel, density);
+			Show(brush, radiuslabel, radius, brushsmaller, brushbigger);
+			Show(brush || t == PlaceThingsTool.Fill, densitylabel, density);
 			Show(t != PlaceThingsTool.Place, spacinglabel, spacing);
 			Show(t == PlaceThingsTool.Shape, shapelabel, shapekind, filled);
+			Show(t == PlaceThingsTool.Fill, marginlabel, margin, seedlabel, seed, reroll);
 			HideTrailingSeparator();
 			if(notify && OnToolChanged != null) OnToolChanged(this, EventArgs.Empty);
 		}
@@ -260,6 +278,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private void brushbigger_Click(object sender, EventArgs e)
 		{
 			if(OnBrushBigger != null) OnBrushBigger(this, EventArgs.Empty);
+		}
+
+		private void reroll_Click(object sender, EventArgs e)
+		{
+			Raise(OnReroll);
 		}
 
 		private void ValueChanged(object sender, EventArgs e)

@@ -20,16 +20,16 @@
 
 	<div id="contents">
 	<p>
-		This editing mode places things quickly, with a live preview of every thing before it lands. It has four tools: <b>Place</b> puts one thing down per click, <b>Brush</b> scatters things over an area in one drag (decorations, gore, debris, item clutter), <b>Line</b> places a row of things along a drag (bonus rows, barrels, a firing line of monsters) and <b>Shape</b> places things on the outline of a rectangle, ellipse or triangle, or fills it (monster formations, rings of torches, item fields).<br />
+		This editing mode places things quickly, with a live preview of every thing before it lands. It has five tools: <b>Place</b> puts one thing down per click, <b>Brush</b> scatters things over an area in one drag (decorations, gore, debris, item clutter), <b>Line</b> places a row of things along a drag (bonus rows, barrels, a firing line of monsters) and <b>Shape</b> places things on the outline of a rectangle, ellipse or triangle, or fills it (monster formations, rings of torches, item fields) and <b>Fill</b> scatters things over the selected sectors in one click (forest floors, corpse pits, debris fields).<br />
 		<br />
 		Every click or drag is one undo step, and the things just placed become the selection, so Things mode can then edit them as a group. No edit dialog opens: placing is meant to be repeated quickly. The status bar says how many things landed, how many spots were refused and how many of the new things the active things filter hides.<br />
 		<br />
-		This editing mode is one of the classic (2D) editing modes. You can access it from the Mode menu or its toolbar button, from the <b>Place Things</b> submenu of the Things menu (which enters a chosen tool), or with the Place Things Mode action, which has no default key. Pressing <b>Escape</b> with no drag in progress returns to Things mode.
+		This editing mode is one of the classic (2D) editing modes. You can access it from the Mode menu or its toolbar button, from the <b>Place Things</b> submenu of the Things menu (which enters a chosen tool), from <b>Fill with Things</b> on the Sectors menu (the Fill tool), or with the Place Things Mode action, which has no default key. Pressing <b>Escape</b> with no drag in progress returns to Things mode.
 
 		<h2>Choosing what to place</h2>
 		Things are placed from a <b>template</b>, which starts as the thing type, angle and flags new things get in Things mode. <b>Type...</b> opens the thing type browser and sets the template's type, with that type's default arguments. <b>Pick from Map</b> copies a thing on the map: its type, angle, flags, action, arguments, tag, height and UDMF fields. Click the button and then a thing (or use it with one thing selected), or simply right-click a thing. The toolbar shows the template's type. The template is reset when you open another map or change the game configuration or map format.<br />
 		<br />
-		<b>Mix</b> adds more types to place alongside the template, up to 16. Place takes the template and the mix types in turn, one per click, and the preview shows the type the next click places. Brush, Line and Shape pick one at random for each thing. A mix type gets its own default arguments, not the template's. The Mix dropdown lists the types and has <b>Add Type...</b>, <b>Add from Map</b> (every selected thing's type, or the next thing you click), <b>Remove</b> and <b>Clear</b>. The mix is saved in the program settings and shared by every game configuration; types the current configuration doesn't know are listed as kept for other configurations and are not placed.
+		<b>Mix</b> adds more types to place alongside the template, up to 16. Place takes the template and the mix types in turn, one per click, and the preview shows the type the next click places. Brush, Line, Shape and Fill pick one at random for each thing. A mix type gets its own default arguments, not the template's. The Mix dropdown lists the types and has <b>Add Type...</b>, <b>Add from Map</b> (every selected thing's type, or the next thing you click), <b>Remove</b> and <b>Clear</b>. The mix is saved in the program settings and shared by every game configuration; types the current configuration doesn't know are listed as kept for other configurations and are not placed.
 
 		<h2>Angle</h2>
 		The <b>Angle</b> list sets which way placed things face:
@@ -37,7 +37,7 @@
 			<li><b>Preview</b>: the preview's angle. The Rotate Clockwise and Rotate Counterclockwise actions (<b>Control+Shift+mouse wheel</b> by default) turn the preview before you place it, in 45 degree steps when the game configuration limits thing angles to 45 degrees (for example the vanilla, Boom and MBF21 ones), else 5 degrees, and switch the list back to Preview.</li>
 			<li><b>Random</b>: a random angle per thing, in the same steps.</li>
 			<li><b>Face 2D cursor</b> and <b>Away from 2D cursor</b>: toward or away from the 2D cursor. Without a placed 2D cursor the preview's angle is used and the status bar says so.</li>
-			<li><b>Face centre</b> and <b>Face outward</b>: Shape faces the centre of the dragged box, Line faces to the left of the drag direction (outward faces right), Brush faces the brush centre at the moment of placing, and Place uses the preview's angle.</li>
+			<li><b>Face centre</b> and <b>Face outward</b>: Shape faces the centre of the dragged box, Line faces to the left of the drag direction (outward faces right), Brush faces the brush centre at the moment of placing, Fill faces the centre of the fill area's bounding box, and Place uses the preview's angle.</li>
 		</ul>
 
 		<h2>Blocked spots</h2>
@@ -62,14 +62,21 @@
 		<br />
 		Gaps are never shorter than a thing's size, so a spot that would overlap its neighbour is dropped, and large things get fewer spots around the diagonals of an ellipse or near sharp corners. A drag over 2048 spots shows the first 2048 and places nothing. Right-click or press Escape during a drag to cancel it.
 
+		<h2>Fill</h2>
+		Select sectors in Sectors mode, then choose <b>Fill</b> from the Place Things submenu of the Things menu, <b>Fill with Things</b> from the Sectors menu, or the Fill tool button. With no sector selected, the fill area is the sector under the cursor. The fill area is tinted, and the whole layout shows as a preview, refused spots in red; the status bar counts them and shows the layout's seed. Click inside the fill area to place them all as one undo step.<br />
+		<br />
+		Fill uses the Brush's cells: the same <b>Spacing</b>, <b>Density</b>, grid alignment, grid snapping (things on grid points) and, with snapping off, random movement inside each cell. So a fill and a brush stroke over the same floor land on the same cells, and two fills side by side meet without a seam. <b>Margin</b> (0 to 1024) keeps every thing's centre at least that many map units from the fill area's outline; lines between two sectors of the area don't count, and 0 is off. Walls still refuse a thing that would be stuck in them at any margin.<br />
+		<br />
+		<b>Seed</b> sets the layout: the same seed, area and options always give the same things, and lowering Density, raising Margin or adding a sector only removes or adds things without moving the others. <b>Reroll</b> picks a new seed. After a fill a new seed is picked and no preview shows over the placed things until you change an option, the area or undo; Undo and click again for another layout, or type the seed the status bar reported to get a layout back. A fill of over 4096 things, or over a very large area at a small spacing, shows nothing and places nothing.
+
 		<h2>Toolbar and menu</h2>
-		The toolbar shows only the active tool's options, so they fit beside the menu bar. When the window is too narrow for them (about 1500 pixels for the Brush tool, a little more with a large mix), the whole strip drops out of view, tool buttons included; the <b>Place</b> menu still has every option except the Radius, Spacing and Density number fields. A long type name is shortened on the toolbar, and its tooltip shows it in full. The tool, angle, Free Placement, brush, spacing, density, shape, Filled and mix settings are saved in the program settings.
+		The toolbar shows only the active tool's options, so they fit beside the menu bar. When the window is too narrow for them (about 1500 pixels for the Brush tool, a little more with a large mix), the whole strip drops out of view, tool buttons included; the <b>Place</b> menu still has every option except the Radius, Spacing, Density, Margin and Seed number fields. A long type name is shortened on the toolbar, and its tooltip shows it in full. The tool, angle, Free Placement, brush, spacing, density, shape, Filled, margin, seed and mix settings are saved in the program settings.
 
 		<h2>Default Controls</h2>
 		<table border="0" cellspacing="6" width="90%">
 		<tr>
 			<td width="150" valign="top"><b title="Left Mouse Button">LMB</b></td>
-			<td>Place: places one thing. Brush, Line and Shape: hold and drag to place.</td>
+			<td>Place: places one thing. Brush, Line and Shape: hold and drag to place. Fill: places the previewed fill.</td>
 		</tr>
 		<tr>
 			<td valign="top"><b title="Right Mouse Button">RMB</b></td>

@@ -272,6 +272,7 @@
     <EmbeddedResource Include="Resources\PlaceThingsBrush.png" />
     <EmbeddedResource Include="Resources\PlaceThingsLine.png" />
     <EmbeddedResource Include="Resources\PlaceThingsShape.png" />
+    <EmbeddedResource Include="Resources\PlaceThingsFill.png" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Resources\VerticesMode.png" />

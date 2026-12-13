@@ -769,6 +769,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		[BeginAction("placethingstool_shape")]
 		private void PlaceThingsToolShape() { PlaceThingsMode.StartTool(PlaceThingsTool.Shape); }
 
+		[BeginAction("placethingstool_fill")]
+		private void PlaceThingsToolFill() { PlaceThingsMode.StartTool(PlaceThingsTool.Fill); }
+
 		// Same contexts as the pin buttons: UDMF maps in Vertices, Linedefs and Sectors modes
 		public static bool PinOffsetsAvailable(bool udmf, Type mode)
 		{

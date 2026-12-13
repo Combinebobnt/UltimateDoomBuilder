@@ -282,6 +282,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			sectorsmenu.DropDownItems.Add(new ToolStripSeparator());
 			sectorsmenu.DropDownItems.AddRange(sectoritems);
 			EnableInMode(sectorsmenu, typeof(SectorsMode), sectoritems);
+			// Fills the selected sectors in Place Things mode
+			sectorsmenu.DropDownItems.Add(ActionItem("Fill with &Things", "placethingstool_fill"));
 
 			linedefsmenu.DropDownItems.Insert(linedefsmenu.DropDownItems.IndexOf(splitlinedefsitem) + 1,
 				ActionItem("Split Linedefs in &Middle", "splitlinedefsmiddle"));
@@ -302,7 +304,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				ActionItem("&Place", "placethingstool_place"),
 				ActionItem("&Brush", "placethingstool_brush"),
 				ActionItem("&Line", "placethingstool_line"),
-				ActionItem("&Shape", "placethingstool_shape")));
+				ActionItem("&Shape", "placethingstool_shape"),
+				ActionItem("&Fill", "placethingstool_fill")));
 
 			// Edit Selection mode: on the Edit menu while its rotate button is on the toolbar
 			ToolStripMenuItem pivot = ActionItem("Pivot at 2D Cursor", "toggle2dcursorpivot");
