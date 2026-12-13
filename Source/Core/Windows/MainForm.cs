@@ -228,6 +228,7 @@ namespace CodeImp.DoomBuilder.Windows
 			
 			// Setup controls
 			InitializeComponent();
+			SetupMenuGroups();
 			// StatusStrip defaults to the system renderer, which draws a white top edge
 			if(UITheme.IsThemed) statusbar.RenderMode = ToolStripRenderMode.ManagerRenderMode;
 			processinggate = new ProcessingGate(ApplyProcessing);
@@ -251,6 +252,10 @@ namespace CodeImp.DoomBuilder.Windows
 			SetupActionMenus();
 			SetupBookmarkMenu();
 			SetupToolbarDock();
+
+			// After the handlers above, which add and hide rows when a menu opens
+			foreach(ToolStripItem item in menumain.Items)
+				if(item is ToolStripMenuItem topmenu) MenuOverflowGuard.Attach(topmenu, this);
 
 			pluginbuttons = new List<PluginToolbarButton>();
 			editmodeitems = new List<ToolStripItem>();
@@ -396,6 +401,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 			UpdateEditMenu();
 			UpdatePrefabsMenu();
+			DumpMenuHeights();
 		}
 
 		// This makes a beep sound
@@ -2853,7 +2859,10 @@ namespace CodeImp.DoomBuilder.Windows
 			// Fix tags to full action names
 			ToolStripItem[] items = { menu };
 			RenameTagsToFullActions(items, plugin);
-			
+
+			// The anchors below are looked up by index
+			MenuOverflowGuard.RestoreAll();
+
 			// Insert the menu in the right location
 			switch(section)
 			{
@@ -2881,7 +2890,10 @@ namespace CodeImp.DoomBuilder.Windows
 				case MenuSection.ToolsTesting: menutools.DropDownItems.Add(menu); break;
 				case MenuSection.HelpManual: menuhelp.DropDownItems.Insert(menuhelp.DropDownItems.IndexOf(seperatorhelpmanual), menu); break;
 				case MenuSection.HelpAbout: menuhelp.DropDownItems.Add(menu); break;
-				case MenuSection.Top: menumain.Items.Insert(menumain.Items.IndexOf(menutools), menu); break;
+				case MenuSection.Top:
+					menumain.Items.Insert(menumain.Items.IndexOf(menutools), menu);
+					if(menu is ToolStripMenuItem topmenu) MenuOverflowGuard.Attach(topmenu, this);
+					break;
 			}
 			
 			ApplyShortcutKeys(items);
@@ -2946,6 +2958,7 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			// We actually have no idea in which menu this item is,
 			// so try removing from all menus and the top strip
+			MenuOverflowGuard.RestoreAll();
 			menufile.DropDownItems.Remove(menu);
 			menuedit.DropDownItems.Remove(menu);
 			menumode.DropDownItems.Remove(menu); //mxd

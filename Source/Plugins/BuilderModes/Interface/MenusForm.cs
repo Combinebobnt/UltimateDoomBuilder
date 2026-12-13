@@ -172,10 +172,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			PairWithMenu(buttonMarqueSelectTouching, itemmarqueselecttouching, MenuSection.EditGeometry);
 			PairWithMenu(buttonTextureOffsetLock, itemtextureoffsetlock, MenuSection.EditGeometry);
 			PairWithMenu(buttonTextureOffset3DFloorLock, itemtextureoffset3dfloorlock, MenuSection.EditGeometry);
-			PairWithMenu(buttonflipselectionh, itemflipselectionh, MenuSection.EditGeometry);
-			PairWithMenu(buttonflipselectionv, itemflipselectionv, MenuSection.EditGeometry);
-			PairWithMenu(buttonrotateselection90ccw, itemrotateselection90ccw, MenuSection.EditGeometry);
-			PairWithMenu(buttonrotateselection90cw, itemrotateselection90cw, MenuSection.EditGeometry);
 
 			AddActionMenuItems();
 		}
@@ -312,7 +308,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			// Edit Selection mode: on the Edit menu while its rotate button is on the toolbar
 			ToolStripMenuItem pivot = ActionItem("Pivot at 2D Cursor", "toggle2dcursorpivot");
 			ToolStripMenuItem transform = new ToolStripMenuItem("&Move and Rotate Selection");
+			// The flip and 90 degree buttons share the rotate button's toolbar, so their twins sit here
+			ToolStripItem[] quarterturns = { itemflipselectionh, itemflipselectionv, itemrotateselection90ccw, itemrotateselection90cw };
+			foreach(ToolStripItem item in quarterturns) editmenuitem.DropDownItems.Remove(item);
+			transform.DropDownItems.AddRange(quarterturns);
 			transform.DropDownItems.AddRange(new ToolStripItem[] {
+				new ToolStripSeparator(),
 				ActionItem("Move Up by Grid Size", "moveselectionup"),
 				ActionItem("Move Down by Grid Size", "moveselectiondown"),
 				ActionItem("Move Left by Grid Size", "moveselectionleft"),

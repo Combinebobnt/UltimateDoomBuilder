@@ -60,10 +60,11 @@ namespace CodeImp.DoomBuilder.Windows
 			edit.Insert(edit.IndexOf(itemdeleteitem) + 1, itemdissolveitem);
 
 			itemsmartgridtransform = ActionItem("Smart Grid Transform", "builder_smartgridtransform");
-			edit.Insert(edit.IndexOf(itemresetgrid) + 1, itemsmartgridtransform);
+			ToolStripItemCollection grid = itemgridmenu.DropDownItems;
+			grid.Insert(grid.IndexOf(itemresetgrid) + 1, itemsmartgridtransform);
 
 			itemclearselection = ActionItem("Clear Se&lection", "builder_clearselection");
-			edit.Insert(edit.IndexOf(addToGroup), itemclearselection);
+			edit.Insert(edit.IndexOf(itemselectiongroups), itemclearselection);
 
 			itemzoomin = ActionItem("Zoom &In", "builder_zoomin");
 			itemzoomout = ActionItem("Zoom &Out", "builder_zoomout");
@@ -75,7 +76,7 @@ namespace CodeImp.DoomBuilder.Windows
 			itemenhancedrendering = ActionItem("Enhanced Rendering Effects (Visual mode)", "builder_gztoggleenhancedrendering");
 			ToolStripItemCollection view = menuview.DropDownItems;
 			view.Insert(view.IndexOf(separatorrendering), itemtogglehighlight);
-			view.Insert(view.IndexOf(separatorrendering) + 1, itemenhancedrendering);
+			itemvisualrendering.DropDownItems.Insert(0, itemenhancedrendering);
 
 			itemcommandpalette = ActionItem("Command &Palette...", "builder_opencommandpalette");
 			itemradialmenu = ActionItem("&Radial Menu...", "builder_radialmenu");
