@@ -25,11 +25,31 @@ namespace CodeImp.DoomBuilder.Actions
 				Alternate = alternate;
 				Default = defaultkey == -1 ? -1 : defaultkey & mask;
 				DefaultAlternate = defaultalternate & mask;
-				if(DefaultAlternate == Default) DefaultAlternate = 0;
+				Normalize(ref Default, ref DefaultAlternate);
 				Mask = mask;
 			}
 
-			public bool IsDefault { get { return Primary == Default && Alternate == DefaultAlternate; } }
+			// Compared the way Action.SetShortcutKeys will store the pair.
+			public bool IsDefault
+			{
+				get
+				{
+					int primary = Primary, alternate = Alternate;
+					Normalize(ref primary, ref alternate);
+					return primary == Default && alternate == DefaultAlternate;
+				}
+			}
+		}
+
+		// Same rules as Action.SetShortcutKeys: no alternate equal to the primary, no alternate-only pair.
+		internal static void Normalize(ref int primary, ref int alternate)
+		{
+			if(alternate == primary) alternate = 0;
+			if(primary == 0 && alternate != 0)
+			{
+				primary = alternate;
+				alternate = 0;
+			}
 		}
 
 		#endregion
@@ -76,6 +96,8 @@ namespace CodeImp.DoomBuilder.Actions
 
 		public bool IsDefault(string name) { return bindings[name].IsDefault; }
 
+		public bool IsTyping(string name, int slot) { return typingname == name && typingslot == slot; }
+
 		// Typed keys for the same action and slot merge into one undo step until EndTyping.
 		public bool SetKey(string name, int slot, int key, bool typing)
 		{
@@ -114,26 +136,27 @@ namespace CodeImp.DoomBuilder.Actions
 		// Ends a typing step, first clearing the other slot if it now holds the typed key.
 		public bool EndTyping(string name, int slot)
 		{
-			bool changed;
-			if(typingname == name && typingslot == slot && undo.Count > 0)
-			{
-				changed = ClearDuplicate(undo[undo.Count - 1], name, slot);
-				EndTyping();
-				return changed;
-			}
+			bool wastyping = typingname == name && typingslot == slot;
+			bool changed = EndTyping() != null;
+			if(wastyping) return changed;
 
-			EndTyping();
 			Dictionary<string, int[]> step = new Dictionary<string, int[]>();
-			changed = ClearDuplicate(step, name, slot);
-			if(changed) undo.Add(step);
-			return changed;
+			if(!ClearDuplicate(step, name, slot)) return changed;
+			undo.Add(step);
+			return true;
 		}
 
-		public void EndTyping()
+		// Ends any open typing step the same way; returns the action it changed, if any.
+		public string EndTyping()
 		{
-			if(typingname != null && undo.Count > 0 && IsNoOp(undo[undo.Count - 1]))
-				undo.RemoveAt(undo.Count - 1);
+			if(typingname == null) return null;
+			string name = typingname;
 			typingname = null;
+			if(undo.Count == 0) return null;
+			Dictionary<string, int[]> step = undo[undo.Count - 1];
+			bool changed = ClearDuplicate(step, name, typingslot);
+			if(IsNoOp(step)) undo.RemoveAt(undo.Count - 1);
+			return changed ? name : null;
 		}
 
 		public bool Reset(string name)

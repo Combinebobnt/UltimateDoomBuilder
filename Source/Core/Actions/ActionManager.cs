@@ -484,7 +484,10 @@ namespace CodeImp.DoomBuilder.Actions
             {
                 int primary = -1, alternate = 0;
                 if (shipped != null) ReadKeys(shipped, a.Name, out primary, out alternate);
-                keys[a.Name] = new[] { primary == -1 ? -1 : primary & a.ShortcutMask, alternate & a.ShortcutMask };
+                if (primary != -1) primary &= a.ShortcutMask;
+                alternate &= a.ShortcutMask;
+                KeyBindingEdits.Normalize(ref primary, ref alternate);
+                keys[a.Name] = new[] { primary, alternate };
             }
 
             foreach (Action a in actions)
@@ -498,7 +501,7 @@ namespace CodeImp.DoomBuilder.Actions
                     if (Action.SlotsUseKey(dk[0], dk[1], a.DefaultShortcutKey, a.ShortcutMask)) { used = true; break; }
                 }
                 k[0] = used ? 0 : a.DefaultShortcutKey & a.ShortcutMask;
-                k[1] = 0;
+                KeyBindingEdits.Normalize(ref k[0], ref k[1]);
             }
             return keys;
         }

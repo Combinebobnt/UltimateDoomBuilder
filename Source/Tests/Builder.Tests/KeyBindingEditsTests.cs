@@ -191,12 +191,89 @@ namespace Builder.Tests
 			Assert.Equal(B, edits.GetKey("d", 2));
 		}
 
-		private static UdbAction CreateAction(string name, string options)
+		[Fact]
+		public void PairsThatSaveAsTheDefaultCountAsDefault()
+		{
+			KeyBindingEdits edits = Create();
+			// Typing the primary's key into the alternate clears the primary, leaving (0, A).
+			edits.SetKey("one", 2, A, true);
+			edits.EndTyping("one", 2);
+			Assert.Equal(0, edits.GetKey("one", 1));
+			Assert.Equal(A, edits.GetKey("one", 2));
+			Assert.True(edits.IsDefault("one"));
+		}
+
+		[Fact]
+		public void EndingTypingWithoutLeaveStillClearsTheDuplicate()
+		{
+			KeyBindingEdits edits = Create();
+			edits.SetKey("two", 1, B, true);
+			Assert.True(edits.IsTyping("two", 1));
+			Assert.Equal("two", edits.EndTyping());
+			Assert.Equal(0, edits.GetKey("two", 2));
+			Assert.False(edits.IsTyping("two", 1));
+
+			edits.Undo();
+			Assert.Equal(X, edits.GetKey("two", 1));
+			Assert.Equal(B, edits.GetKey("two", 2));
+		}
+
+		[Fact]
+		public void TypingIntoAnotherActionClosesTheFirstStep()
+		{
+			KeyBindingEdits edits = Create();
+			edits.SetKey("two", 1, B, true);
+			edits.SetKey("one", 1, X, true);
+			Assert.Equal(0, edits.GetKey("two", 2));
+			edits.EndTyping("one", 1);
+			edits.Undo();
+			edits.Undo();
+			Assert.Equal(X, edits.GetKey("two", 1));
+			Assert.Equal(B, edits.GetKey("two", 2));
+		}
+
+		private static UdbAction CreateAction(string name, string options, int key = 0, int altkey = 0)
 		{
 			Configuration cfg = new Configuration();
 			cfg.InputConfiguration(name + " { " + options + " }");
 			Assert.False(cfg.ErrorResult);
-			return new UdbAction(cfg, "builder_" + name, name, 0, 0);
+			return new UdbAction(cfg, "builder_" + name, name, key, altkey);
+		}
+
+		[Fact]
+		public void ShippedKeysMatchWhatStartupBinds()
+		{
+			Configuration shipped = new Configuration();
+			shipped.InputConfiguration("shortcuts { builder_a = 13; builder_b = 0; builder_d = 27; builder_g = 0; builder_h = 40; }"
+				+ " shortcutsalt { builder_c = 30; builder_g = 31; builder_h = 40; }");
+			Assert.False(shipped.ErrorResult);
+			string[][] specs =
+			{
+				new[] { "a", "default = 14;" },
+				new[] { "b", "default = 15;" },
+				new[] { "c", "default = 13;" },
+				new[] { "x", "default = 27;" },
+				new[] { "y", "default = 50;" },
+				new[] { "z", "default = 50;" },
+				new[] { "g", "" },
+				new[] { "h", "" },
+				new[] { "s", "default = 196691; disregardshift = true;" },
+			};
+
+			List<UdbAction> computed = new List<UdbAction>();
+			List<UdbAction> started = new List<UdbAction>();
+			foreach(string[] s in specs)
+			{
+				computed.Add(CreateAction(s[0], s[1]));
+				int key, altkey;
+				ActionManager.ReadKeys(shipped, "builder_" + s[0], out key, out altkey);
+				started.Add(CreateAction(s[0], s[1], key, altkey));
+			}
+			ActionManager.ApplyDefaultShortcutKeys(started);
+
+			Dictionary<string, int[]> keys = ActionManager.GetShippedKeys(shipped, computed);
+			foreach(UdbAction a in started)
+				Assert.Equal(new[] { a.ShortcutKey, a.AlternateShortcutKey }, keys[a.Name]);
 		}
 
 		[Fact]

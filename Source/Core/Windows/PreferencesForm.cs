@@ -902,6 +902,7 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			//mxd. Leave when not allowed to update
 			if(!allowapplycontrol) return;
+			EndKeyTyping();
 
 			// Anything selected?
 			if(listactions.SelectedItems.Count > 0)
@@ -1024,6 +1025,7 @@ namespace CodeImp.DoomBuilder.Windows
 			if(!allowapplycontrol || listactions.SelectedItems.Count == 0) return;
 			allowapplycontrol = false;
 			ListViewItem item = listactions.SelectedItems[0];
+			if(!keyedits.IsTyping(item.Name, slot)) EndKeyTyping();
 			// Typed keys clear a duplicate on Leave; that also ends their undo step.
 			keyedits.SetKey(item.Name, slot, key, !clearduplicate);
 			RefreshActionItem(item);
@@ -1045,6 +1047,13 @@ namespace CodeImp.DoomBuilder.Windows
 			}
 			Font font = keyedits.IsDefault(item.Name) ? listactions.Font : nondefaultkeyfont;
 			if(item.Font != font) item.Font = font;
+		}
+
+		// Closes a typed edit that its key box's Leave didn't close, e.g. when the selection moved first.
+		private void EndKeyTyping()
+		{
+			string name = keyedits.EndTyping();
+			if(name != null) RefreshActionItem(actionitemsbyname[name]);
 		}
 
 		private void UpdateKeyEditButtons()
@@ -1074,12 +1083,14 @@ namespace CodeImp.DoomBuilder.Windows
 		private void actioncontrolreset_Click(object sender, EventArgs e)
 		{
 			if(!allowapplycontrol || listactions.SelectedItems.Count == 0) return;
+			EndKeyTyping();
 			string name = listactions.SelectedItems[0].Name;
 			if(keyedits.Reset(name)) RefreshAfterKeyEdits(new List<string> { name });
 		}
 
 		private void resetallkeys_Click(object sender, EventArgs e)
 		{
+			EndKeyTyping();
 			int count = keyedits.NonDefaultCount;
 			if(count == 0) return;
 			string message = "Reset " + count + (count == 1 ? " action's keys" : " actions' keys")
@@ -1091,13 +1102,16 @@ namespace CodeImp.DoomBuilder.Windows
 		private void undokeys_Click(object sender, EventArgs e)
 		{
 			List<string> names = keyedits.Undo();
-			RefreshAfterKeyEdits(names);
-			if(names.Count == 1 && actionitemsbyname[names[0]].ListView != null)
+			if(names.Count == 1)
 			{
+				// Show the restored action even when the filter hides it.
 				ListViewItem item = actionitemsbyname[names[0]];
+				if(item.ListView == null) tbFilterActions.Clear();
 				item.Selected = true;
 				item.EnsureVisible();
 			}
+			// After the selection settles, so the panel shows the restored keys.
+			RefreshAfterKeyEdits(names);
 		}
 
 		//mxd
@@ -1161,6 +1175,7 @@ namespace CodeImp.DoomBuilder.Windows
 			}
 
 			listactions.EndUpdate();
+			UpdateKeyEditButtons();
 			allowapplycontrol = true;
 		}
 
