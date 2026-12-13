@@ -135,7 +135,10 @@ namespace CodeImp.DoomBuilder.Windows
 			Application.AddMessageFilter(this);
 		}
 
-		protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); Cancel(); }
+		protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); LostFocusCancel = true; Cancel(); }
+
+		// Closed because another window took focus: never warp the pointer then
+		protected bool LostFocusCancel { get; private set; }
 
 		protected override void WndProc(ref Message m)
 		{

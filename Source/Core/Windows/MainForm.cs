@@ -5106,6 +5106,8 @@ namespace CodeImp.DoomBuilder.Windows
 				KeyEventHandler onkeyup = (sender, e) => { if(e.KeyCode == watchkey) popupwatchreleased = true; };
 				form.KeyDown += onkeydown;
 				form.KeyUp += onkeyup;
+				// Only a popup aimed at the pointed surface hands it back; one opened from a menu keeps the crosshair
+				bool pointerpicking = General.Editing.Mode is VisualMode visualmode && visualmode.PointerPicking;
 				try
 				{
 					ReleaseAllKeys();
@@ -5125,7 +5127,7 @@ namespace CodeImp.DoomBuilder.Windows
 						Activate();
 						FocusDisplay();
 						// The popup's MouseLeave cleared the pointed surface; bring it back so the next action doesn't hit the crosshair
-						if(VisualCursorFree) RestoreDisplayPointer();
+						if(pointerpicking && VisualCursorFree) RestoreDisplayPointer();
 					}
 				}
 			}

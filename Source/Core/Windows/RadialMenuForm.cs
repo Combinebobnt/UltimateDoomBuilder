@@ -266,7 +266,7 @@ namespace CodeImp.DoomBuilder.Windows
 		protected override void OnPopupClosed()
 		{
 			if(buttonpoll != null) buttonpoll.Stop();
-			if(returnto.HasValue) Cursor.Position = returnto.Value;
+			if(returnto.HasValue && !LostFocusCancel) Cursor.Position = returnto.Value;
 			base.OnPopupClosed();
 		}
 

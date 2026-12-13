@@ -254,7 +254,10 @@ namespace Builder.Tests
 			Assert.True(Offset(calls, "Choose") < Offset(calls, "BeginInvoke"));
 			// Warped after ShowDialog returns, the pointer lost its re-highlight to the ring's late MouseLeave
 			Assert.DoesNotContain(calls, call => call.Value.Name == "set_Position");
-			Assert.True(TexturePaletteTests.Calls(typeof(RadialMenuForm).GetMethod("OnPopupClosed", Methods)).Any(call => call.Value.Name == "set_Position"));
+			var closed = TexturePaletteTests.Calls(typeof(RadialMenuForm).GetMethod("OnPopupClosed", Methods));
+			Assert.True(Offset(closed, "get_LostFocusCancel") < Offset(closed, "set_Position"));
+			// Passing no return point would leave the pointer on the closed ring
+			Assert.True(calls.First(call => call.Value.DeclaringType == typeof(Point?)).Key < Offset(calls, "Choose"));
 			Assert.False(calls.Any(call => call.Value.Name == "InvokeUserAction" || call.Value.Name == "InvokeAction"));
 
 			MethodInfo run = typeof(MainForm).GetMethod("RunRadialPick", Methods);
@@ -297,6 +300,8 @@ namespace Builder.Tests
 			Assert.True(Offset(open, "get_InRadialPick") < Offset(open, "ChooseIndex"));
 			Assert.True(Offset(open, "get_RadialPickMouseLook") < Offset(open, "ChooseIndex"));
 			Assert.True(Offset(open, "ChooseIndex") < Offset(open, "RestoreDisplayPointer"));
+			Assert.True(open.First(call => call.Value.DeclaringType == typeof(Point?)).Key < Offset(open, "ChooseIndex"));
+			Assert.DoesNotContain(open, call => call.Value.Name == "set_Position");
 			Assert.True(Offset(open, "RestoreDisplayPointer") < Offset(open, "Invoke"));
 			Assert.DoesNotContain(open, call => call.Value.Name == "BreakExclusiveMouseInput" || call.Value.Name == "ResumeExclusiveMouseInput");
 		}

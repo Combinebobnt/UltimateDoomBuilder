@@ -114,7 +114,7 @@ namespace Builder.Tests
 
 		// Without the restore, a free-pointer pick leaves the pointer on the closed popup; after a cancel it could warp under another app
 		[Fact]
-		public void FreePointerPaletteRestoresThePointerOnlyAfterAPick()
+		public void PaletteChecksItsResultBeforeReturningThePointer()
 		{
 			Type popup = typeof(BuilderPlug).Assembly.GetType("CodeImp.DoomBuilder.BuilderModes.TexturePaletteForm");
 			var closed = Calls(popup.GetMethod("OnPopupClosed", Methods));
@@ -184,6 +184,8 @@ namespace Builder.Tests
 			// A cancelled popup's MouseLeave dropped the pointed surface; the next action must not fall back to the crosshair
 			Assert.True(Offset(calls, "FocusDisplay") < Offset(calls, "RestoreDisplayPointer"));
 			Assert.True(Offset(calls, "get_VisualCursorFree") < Offset(calls, "RestoreDisplayPointer"));
+			// A popup opened from a menu targets the crosshair; re-highlighting the pointer would move its target
+			Assert.True(Offset(calls, "get_PointerPicking") < Offset(calls, "ShowDialog"));
 			Assert.True(Offset(calls, "add_Deactivate") < Offset(calls, "ShowDialog"));
 			Assert.True(InFinally(method, Offset(calls, "remove_Deactivate")));
 			// The opening key's release is watched during the popup, so a key still held at close doesn't reopen it
