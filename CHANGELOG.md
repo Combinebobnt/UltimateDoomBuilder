@@ -50,7 +50,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 - **Texture variants:** Next and Previous Texture Variant (Visual > Textures, N and Shift+N) step the targeted or selected walls, floors and ceilings to the texture whose name differs only in its last character, wrapping at either end of the set.
 - **Visual mode placeholders:** the missing, unknown and still-loading texture placeholders are 64x64 grids labelled MISSING, UNKNOWN and LOADING.
 - **Visual mode gravity:** falls move at the same speed at any frame rate.
-- **Visual mode undo:** after an undo, redo or script run that changes a floor's or ceiling's height or slope, the things in the sector move with it instead of staying drawn at their old heights.
+- **Visual mode undo:** undoing or redoing a change that tilts or flattens a floor through a slope thing moves the things standing on it too, instead of leaving them drawn at their old heights.
 - **Visual mode on Mono:** entering Visual mode or recapturing the mouse no longer turns the camera before you move the pointer.
 - **Visual mode culling:** the 3D view gathers walls and flats only from the view it actually draws, down to the map's lowest surface, so views pitched down submit fewer surfaces. Things and their lights are still gathered from the whole view.
 - **Visual mode occlusion culling:** walls and flats hidden behind solid walls and closed doors are no longer drawn, which cuts the surfaces submitted per frame on dense maps. Sectors with slopes, 3D floors or broken outlines, translucent surfaces and things are always drawn, and it switches itself off while the camera is outside a closed sector. View > Occlusion culling (Visual mode) switches it off.
