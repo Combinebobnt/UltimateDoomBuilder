@@ -4129,6 +4129,8 @@ namespace CodeImp.DoomBuilder
 			///////////////////////////////////////////
 			
 			General.Map.Data.ScriptResources[ScriptType.ACS] = new HashSet<ScriptResource>();
+			bool scriptsfailed = false;
+			int scriptscount = 0; // Stays 0 when the SCRIPTS parse doesn't run
 
 			// Find SCRIPTS lump and parse it
 			foreach(MapLumpInfo maplumpinfo in config.MapLumps.Values) 
@@ -4186,6 +4188,10 @@ namespace CodeImp.DoomBuilder
 							// Add to text resource list
 							General.Map.Data.ScriptResources[parser.ScriptType].UnionWith(parser.ScriptResources.Values);
 
+							// Counted before the //$Skip filter, so all-skipped scripts don't fall back to BEHAVIOR
+							scriptscount = parser.NamedScripts.Count + parser.NumberedScripts.Count;
+							scriptsfailed = parser.HasError;
+
 							// Update the names
 							UpdateScriptNames(parser);
 						}
@@ -4194,6 +4200,7 @@ namespace CodeImp.DoomBuilder
 							// Clear collections
 							namedscripts.Clear();
 							numberedscripts.Clear();
+							scriptsfailed = true;
 						}
 
 						// Log errors, if any
@@ -4204,6 +4211,9 @@ namespace CodeImp.DoomBuilder
 					}
 				}
 			}
+
+			// No scripts in SCRIPTS: a BEHAVIOR compiled elsewhere still names them. A failed parse keeps its empty lists.
+			if(!scriptsfailed && scriptscount == 0) LoadScriptNamesFromBehavior();
 
 			///////////////////////////////////////////
 			// Step 2: Try to load unused ACS files
@@ -4243,6 +4253,22 @@ namespace CodeImp.DoomBuilder
 			General.Map.Data.ScriptResources[ScriptType.ACS].UnionWith(looseacsfiles);
 		}
 
+		// Script names and numbers from the map's compiled BEHAVIOR, or none when it has no readable one
+		private void LoadScriptNamesFromBehavior()
+		{
+			MemoryStream stream = GetLumpData("BEHAVIOR");
+			AcsObjectScripts result = (stream != null && stream.Length > 0) ? AcsObjectReader.Read(stream.ToArray()) : null;
+			if(result == null)
+			{
+				namedscripts.Clear();
+				numberedscripts.Clear();
+				return;
+			}
+
+			SetScriptNames(result.Named, result.Numbered);
+			General.WriteLogLine("Script names from compiled BEHAVIOR (" + result.Format + "): " + namedscripts.Count + " named, " + numberedscripts.Count + " numbered");
+		}
+
 		//mxd
 		internal void UpdateScriptNames(AcsParserSE parser)
 		{
@@ -4254,27 +4280,32 @@ namespace CodeImp.DoomBuilder
 			}
 			else
 			{
-				// Add to collections
-				namedscripts = new Dictionary<string, ScriptItem>(parser.NamedScripts.Count, StringComparer.OrdinalIgnoreCase);
-				numberedscripts = new Dictionary<int, ScriptItem>(parser.NumberedScripts.Count);
+				SetScriptNames(parser.NamedScripts, parser.NumberedScripts);
+			}
+		}
 
-				// Sort script names
-				parser.NamedScripts.Sort(ScriptItem.SortByName);
-				parser.NumberedScripts.Sort(ScriptItem.SortByIndex);
+		private void SetScriptNames(List<ScriptItem> named, List<ScriptItem> numbered)
+		{
+			// Add to collections
+			namedscripts = new Dictionary<string, ScriptItem>(named.Count, StringComparer.OrdinalIgnoreCase);
+			numberedscripts = new Dictionary<int, ScriptItem>(numbered.Count);
 
-				// Add scripts, but only those the user didn't want to skip (using the //$Skip editor key)
-				foreach(ScriptItem item in parser.NamedScripts)
-				{
-					if(!item.Skip && !namedscripts.ContainsKey(item.Name.ToLowerInvariant()))
-						namedscripts.Add(item.Name.ToLowerInvariant(), item);
-				}
+			// Sort script names
+			named.Sort(ScriptItem.SortByName);
+			numbered.Sort(ScriptItem.SortByIndex);
 
-				// Add scripts, but only those the user didn't want to skip (using the //$Skip editor key)
-				foreach (ScriptItem item in parser.NumberedScripts)
-				{
-					if(!item.Skip && !numberedscripts.ContainsKey(item.Index))
-						numberedscripts.Add(item.Index, item);
-				}
+			// Add scripts, but only those the user didn't want to skip (using the //$Skip editor key)
+			foreach(ScriptItem item in named)
+			{
+				if(!item.Skip && !namedscripts.ContainsKey(item.Name.ToLowerInvariant()))
+					namedscripts.Add(item.Name.ToLowerInvariant(), item);
+			}
+
+			// Add scripts, but only those the user didn't want to skip (using the //$Skip editor key)
+			foreach (ScriptItem item in numbered)
+			{
+				if(!item.Skip && !numberedscripts.ContainsKey(item.Index))
+					numberedscripts.Add(item.Index, item);
 			}
 		}
 

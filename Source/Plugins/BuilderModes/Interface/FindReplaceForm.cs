@@ -884,9 +884,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			foreach(MapReference r in index.ReferencesFrom(e))
 			{
 				if(r.Target == MapReferenceTarget.ScriptNumber)
-					notes.Add(r.Describe() + (env.ScriptNumberExists(r.Value) ? "" : " (not in SCRIPTS)"));
+					notes.Add(r.Describe() + (env.ScriptNumberExists(r.Value) ? "" : " (unknown script)"));
 				else if(r.Target == MapReferenceTarget.ScriptName)
-					notes.Add(r.Describe() + (env.ScriptNameExists(r.Name) ? "" : " (not in SCRIPTS)"));
+					notes.Add(r.Describe() + (env.ScriptNameExists(r.Name) ? "" : " (unknown script)"));
 			}
 			return string.Join("; ", notes.ToArray());
 		}

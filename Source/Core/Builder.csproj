@@ -1369,6 +1369,7 @@
     <Compile Include="ZDoom\ModeldefStructure.cs" />
     <Compile Include="ZDoom\Scripting\ScriptTypeParserSE.cs" />
     <Compile Include="GZBuilder\GZGeneral.cs" />
+    <Compile Include="ZDoom\Scripting\AcsObjectReader.cs" />
     <Compile Include="ZDoom\Scripting\AcsParserSE.cs" />
     <Compile Include="Windows\ExceptionDialog.cs">
       <SubType>Form</SubType>
