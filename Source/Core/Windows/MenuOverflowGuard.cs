@@ -54,6 +54,7 @@ namespace CodeImp.DoomBuilder.Windows
 		public static void Attach(ToolStripMenuItem menu, Control owner)
 		{
 #if MONO_WINFORMS
+			MenuReopenGuard.Attach(menu, owner);
 			foreach(MenuOverflowGuard g in guards) if(g.menu == menu) return;
 			guards.Add(new MenuOverflowGuard(menu, owner));
 #endif
@@ -62,6 +63,7 @@ namespace CodeImp.DoomBuilder.Windows
 		// For a menu taken off the bar, so the list doesn't keep it and its mode alive
 		public static void Detach(ToolStripMenuItem menu)
 		{
+			MenuReopenGuard.Detach(menu);
 			for(int i = guards.Count - 1; i >= 0; i--)
 			{
 				MenuOverflowGuard g = guards[i];

@@ -65,7 +65,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 - **Menus that fit the screen:** long menus are grouped into submenus, and on Linux a menu taller than the screen folds its tail into More.
 - **Movable toolbars:** the toolbar splits into strips that dock along any window edge, with lock and reset.
 - **Mode option strips:** a mode's options strip wraps under the menu in a narrow window instead of vanishing, keeping Apply and Cancel visible.
-- **Key bindings:** a primary and an alternate shortcut per action, Reset and Reset All to defaults, Undo for key edits, and changed bindings shown in bold.
+- **Key bindings:** a primary and an alternate shortcut per action, Reset and Reset All to defaults, Undo for key edits, changed bindings shown in bold, and scroll bindings set by turning the mouse wheel over the key box.
 - **Help panel modifier reminders:** holding Ctrl, Alt or Shift shows what that chord does in the current mode (`hintsmodifieroverlay = false;` in `UDBuilder.cfg` turns it off).
 - **More settings in Preferences:** a Compilers tab, a 2D View tab (line thickness, vertex scale, label fonts and colours) and controls for options that were config-file only.
 - **Add script compilers without editing files:** Preferences > Compilers adds, edits and removes compilers, stored in your settings folder.
@@ -89,7 +89,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 - **Linux node builder:** the bundled zdbsp runs on glibc 2.34.
 - **Native file dialogs:** GTK file pickers through `zenity` when installed.
 - **Help on Linux:** F1 and the Help menu open the HTML manual in the browser, served locally from the AppImage (`UDB_HELP_SERVER=1` or `0` forces that). `MONO_HELP_VIEWER` keeps a CHM viewer.
-- **Mono UI fixes:** many fixes to buttons, panels, dialogs, checkboxes and doubled 2D-mode actions under Mono.
+- **Mono UI fixes:** many fixes to buttons, panels, dialogs, checkboxes and doubled 2D-mode actions under Mono. Clicking an open menu's name closes it, and menus stop opening on hover once closed.
 - **Script editor on Linux:** Find and Replace, error jumps, undo, selection and scrolling work.
 - **Responsiveness on Mono:** no UI deadlocks, faster Map Analysis on large maps, and no busy CPU core from a warning beep without an audio device.
 - **Frozen Visual mode on Linux:** if the editor hangs while Visual mode holds the mouse, the cursor and mouse button are released after two seconds.
