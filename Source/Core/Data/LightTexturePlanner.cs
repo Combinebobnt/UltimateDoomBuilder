@@ -634,12 +634,12 @@ namespace CodeImp.DoomBuilder.Data
 		}
 
 		// An unlit group at its ambient alone, as a baked neighbour's zero-light texels: one uniform base-size patch per part
-		internal static LightBakeOutcome Fill(LightBakeGroup group, LightCurve target)
+		internal static LightBakeOutcome Fill(LightBakeGroup group, LightCurve target, IDictionary<long, int[]> shared = null)
 		{
 			if(group.Refusal != null) throw new InvalidOperationException("A refused group can't bake.");
 			if(group.Parts.Count == 0) return new LightBakeOutcome(-1, null, 0);
 			int level = target.LevelFor(group.Parts.Max(p => (double)p.Ambient));
-			int[][] patches = group.Parts.Select(p => LightTextureBaker.UniformPatch(p.Base.Width, p.Base.Height, p.Ambient, target, level)).ToArray();
+			int[][] patches = group.Parts.Select(p => LightTextureBaker.UniformPatch(p.Base.Width, p.Base.Height, p.Ambient, target, level, shared)).ToArray();
 			return new LightBakeOutcome(level, patches, 0, true);
 		}
 	}

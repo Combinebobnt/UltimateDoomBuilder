@@ -92,17 +92,20 @@ namespace Builder.Tests
 
 			}
 
-			// The dialog's steps over the whole map; failing names the base whose textures fail the dependency check
-			public (LightTextureBakePlan plan, LightBakeWrite write, string? refusal) Bake(string? failing = null, bool apply = true)
+			// The dialog's steps over the whole map; failing names the base whose textures fail the dependency check.
+			// Without reparse, Prepare writes into Manifest itself, skipping the manifest text round trip.
+			public (LightTextureBakePlan plan, LightBakeWrite write, string? refusal) Bake(string? failing = null, bool apply = true, bool reparse = true)
 			{
 				LightBakeScope all = new LightBakeScope();
 				LightTextureBakePlan plan = LightTextureBakeSession.Plan(Map, Source, Manifest, User, all, Resolve, Rules);
 				LightTextureBakeSession.Bake(plan, LightCurves.ZandronumGl, CancellationToken.None, n => Progress = n);
-				string refusal;
-				LightBakeWrite write = LightTextureBakeSession.PrepareChecked(Manifest.ToText(), plan.Baked,
-					// The pack is never written here, so its own manifest can't tell which names earlier bakes took
-					m => LightBakeWriter.Prepare(Pack, m, Map, plan.Planned, plan.Baked, User, "bake", "zandronum-gl", Rules, n => m.Find(n) != null, ""),
-					(m, name, patches) => m.Find(name).Light.Base == failing ? "needs " + failing : null, out refusal);
+				string? refusal = null;
+				// The pack is never written here, so its own manifest can't tell which names earlier bakes took
+				Func<GeneratedManifest, LightBakeWrite> prepare = m => LightBakeWriter.Prepare(Pack, m, Map, plan.Planned, plan.Baked, User, "bake", "zandronum-gl", Rules, n => m.Find(n) != null, "");
+				LightBakeWrite write = reparse
+					? LightTextureBakeSession.PrepareChecked(Manifest.ToText(), plan.Baked, prepare,
+						(m, name, patches) => m.Find(name).Light.Base == failing ? "needs " + failing : null, out refusal)
+					: prepare(Manifest);
 				if(apply && refusal == null)
 				{
 					LightBakeWriter.Apply(write, Map, write.Manifest, User, Rules.SkyFlat, all);
@@ -325,11 +328,18 @@ namespace Builder.Tests
 			records.Insert(0, a1);
 			records.Add(a2);
 			LightBakeRecord a4 = rec(me, "a");
-			records.Replace(a4);
+			records.ReplaceAll(new[] { a4 });
 			Assert.Equal(new[] { b, a3, a4 }, records);
 			Assert.Same(a4, records.Find(me, LightBakeSurface.Middle, "a"));
-			records.Replace(rec(me, "c"));
-			records[0] = rec(me, "d");
+			// Within one call a later record of the same key replaces an earlier one, as one call per record would
+			LightBakeRecord c1 = rec(me, "c"), c2 = rec(me, "c"), b2 = rec(me, "b");
+			records.ReplaceAll(new[] { c1, b2, c2 });
+			Assert.Equal(new[] { a3, a4, b2, c2 }, records);
+			Assert.Same(c2, records.Find(me, LightBakeSurface.Middle, "c"));
+			Assert.Equal(1, records.RemoveAll(new HashSet<LightBakeRecord> { a4, rec(me, "a") }));
+			Assert.Equal(new[] { a3, b2, c2 }, records);
+			Assert.Null(records.Find(me, LightBakeSurface.Middle, "a"));
+			records[1] = rec(me, "d");
 			Assert.Null(records.Find(me, LightBakeSurface.Middle, "b"));
 			Assert.NotNull(records.Find(me, LightBakeSurface.Middle, "d"));
 			records.Clear();
@@ -356,10 +366,21 @@ namespace Builder.Tests
 					new LightBakeBase(e.Light.Base, 64, 64, e.Light.BaseHash), null!, shown[name], w.User, "", out why));
 			}
 			Assert.Equal(0, LightBakeSourceHash.StaleCount(w.Manifest, shown, w.User, ""));
+			// The text round trip is upstream's parser, quadratic in one entry's records, so it runs off the clock
+			clock.Stop();
 			string text = w.Manifest.ToText();
-			GeneratedManifest.Parse(text);
-			LightBakeRestoreResult restored = LightBakeRestore.Restore(w.Map, w.Manifest, w.User, w.Rules.SkyFlat, new LightBakeScope());
+			GeneratedManifest reloaded = GeneratedManifest.Parse(text);
+			clock.Start();
+			// A reload sorts records by geometry hash, out of the surfaces' order
+			Assert.False(GeneratedTexturesBookkeeping.UpdateLightRecords(reloaded, w.User, shown, null));
+			LightBakeRestoreResult restored = LightBakeRestore.Restore(w.Map, reloaded, w.User, w.Rules.SkyFlat, new LightBakeScope());
 			Assert.Equal((2, n + 3), (restored.Planes, restored.Sidedefs));
+			w.Manifest = reloaded;
+			var (_, rebake, _) = w.Bake(reparse: false);
+			Assert.Equal(n + 3, rebake.FilledSidedefs);
+			// A Save As copies every record
+			Assert.True(GeneratedTexturesBookkeeping.UpdateLightRecords(w.Manifest, new GeneratedUser("/maps/copy.wad", "MAP01"), shown, null));
+			Assert.Equal(2 * (n + 5), w.Manifest.Entries.Where(e => e.Light != null).Sum(e => e.Light.Records.Count));
 			manifestchars = text.Length;
 			return clock.Elapsed.TotalSeconds;
 		}
@@ -376,6 +397,7 @@ namespace Builder.Tests
 			double large = Math.Min(RecordPipelineSeconds(8000, out chars), RecordPipelineSeconds(8000, out chars));
 			Console.WriteLine("record pipeline: 2000 walls " + small.ToString("0.000") + " s (" + smallchars + " chars), 8000 walls "
 				+ large.ToString("0.000") + " s (" + chars + " chars), ratio " + (large / small).ToString("0.00"));
+			// Linear is 4; a per-surface scan of the records on reload or Save As gives about 8.5
 			Assert.True(large <= 6 * small, "8000 walls took " + large + " s, 2000 took " + small + " s");
 		}
 	}

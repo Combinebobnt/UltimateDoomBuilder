@@ -257,6 +257,11 @@ namespace CodeImp.DoomBuilder.Data
 			LightBakeWrite write = new LightBakeWrite { Manifest = manifest };
 			int[] sides = ClonedMapBakeSource.SidedefMap(planned, map);
 			int counter = 1;
+			// Records go in per entry after the loop: one fill entry can hold thousands, and replacing one at a time scans them all per record
+			Dictionary<GeneratedEntry, List<LightBakeRecord>> records = new Dictionary<GeneratedEntry, List<LightBakeRecord>>();
+			// Fill and white patches are shared arrays, so each is hashed once
+			Dictionary<int[], string> hashes = new Dictionary<int[], string>();
+			Dictionary<long, int[]> white = new Dictionary<long, int[]>();
 			foreach(var item in baked)
 			{
 				LightBakeGroup group = item.Key;
@@ -285,8 +290,14 @@ namespace CodeImp.DoomBuilder.Data
 					bool flat = realside == null;
 					// A fill is one base tile whatever the part's size, so the surface keeps its mapping
 					int width = outcome.Fill ? part.Base.Width : part.Width, height = outcome.Fill ? part.Base.Height : part.Height;
-					int[] pixels = outcome.Patches[i] ?? Uniform(width * height, -1);
-					string hash = LightBakeComposite.PixelHash(pixels, width, height);
+					int[] pixels = outcome.Patches[i] ?? White(white, width, height);
+					bool shared = outcome.Fill || outcome.Patches[i] == null;
+					string hash;
+					if(!shared || !hashes.TryGetValue(pixels, out hash))
+					{
+						hash = LightBakeComposite.PixelHash(pixels, width, height);
+						if(shared) hashes[pixels] = hash;
+					}
 					GeneratedEntryKind basekind = flat ? GeneratedEntryKind.Flat : GeneratedEntryKind.Texture;
 					GeneratedEntry entry = manifest.FindLight(part.Base.Name, basekind, hash);
 					if(entry == null)
@@ -331,11 +342,14 @@ namespace CodeImp.DoomBuilder.Data
 						record.Mapping = LightBakeFields.WallMapping(group.Sidedef, part.Surface, rules);
 						LightBakeFields.CaptureSidedef(record, group.Sidedef);
 					}
-					entry.Light.Records.Replace(record);
+					List<LightBakeRecord> pending;
+					if(!records.TryGetValue(entry, out pending)) records.Add(entry, pending = new List<LightBakeRecord>());
+					pending.Add(record);
 					edit.Names[part.Surface] = entry.Name;
 				}
 				write.Edits.Add(edit);
 			}
+			foreach(var kv in records) kv.Key.Light.Records.ReplaceAll(kv.Value);
 			return write;
 		}
 
@@ -355,6 +369,14 @@ namespace CodeImp.DoomBuilder.Data
 				GeneratedEntry entry = string.IsNullOrEmpty(name) ? null : manifest.Find(name);
 				return entry != null && entry.Light != null && entry.Light.Shader.Length == 0;
 			});
+		}
+
+		private static int[] White(Dictionary<long, int[]> white, int width, int height)
+		{
+			int[] pixels;
+			long key = ((long)width << 32) | (uint)height;
+			if(!white.TryGetValue(key, out pixels)) white.Add(key, pixels = Uniform(width * height, -1));
+			return pixels;
 		}
 
 		private static int[] Uniform(int count, int argb)

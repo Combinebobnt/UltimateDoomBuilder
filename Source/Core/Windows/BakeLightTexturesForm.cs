@@ -518,7 +518,9 @@ namespace CodeImp.DoomBuilder.Windows
 			General.Interface.RedrawDisplay();
 			General.Interface.RefreshInfo();
 
-			Result = "Baked light into " + write.Edits.Count + " plane(s) and sidedef(s), " + write.NewTextures.Count + " new texture(s)"
+			int filled = write.FilledPlanes + write.FilledSidedefs;
+			Result = "Baked light into " + (write.Edits.Count - filled) + " plane(s) and sidedef(s)"
+				+ (filled > 0 ? ", filled " + filled + " unlit one(s) at their own level" : "") + ", " + write.NewTextures.Count + " new texture(s)"
 				+ (write.ShaderRestored > 0 ? ", restored " + write.ShaderRestored + " to keep their shader" : "")
 				+ (sources.Count > 0 ? ", cleared the skill flags of " + sources.Count + " light bake source(s)" : "") + ".";
 			General.WriteLogLine(Result);

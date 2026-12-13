@@ -107,6 +107,7 @@ namespace CodeImp.DoomBuilder.Data
 			{
 				HashSet<int> near = NearLight(plan.Planned, Enumerable.Range(0, count)
 					.Where(i => outcomes[i] != null && outcomes[i].Level >= 0).Select(i => plan.Groups[i].Sector.Index));
+				Dictionary<long, int[]> shared = new Dictionary<long, int[]>();
 				for(int i = 0; i < count; i++)
 				{
 					cancel.ThrowIfCancellationRequested();
@@ -114,10 +115,10 @@ namespace CodeImp.DoomBuilder.Data
 					bool fill = g.Refusal == null && near.Contains(g.Sector.Index);
 					if(g.Unlit)
 					{
-						if(g.Refusal == null) outcomes[i] = fill ? LightTexturePlanner.Fill(g, target) : new LightBakeOutcome(-1, null, 0);
+						if(g.Refusal == null) outcomes[i] = fill ? LightTexturePlanner.Fill(g, target, shared) : new LightBakeOutcome(-1, null, 0);
 						if(progress != null) progress(++done);
 					}
-					else if(fill && outcomes[i].Level < 0) outcomes[i] = LightTexturePlanner.Fill(g, target);
+					else if(fill && outcomes[i].Level < 0) outcomes[i] = LightTexturePlanner.Fill(g, target, shared);
 				}
 			}
 			plan.Baked = Enumerable.Range(0, count).Select(i => new KeyValuePair<LightBakeGroup, LightBakeOutcome>(plan.Groups[i], outcomes[i])).ToList();
@@ -168,9 +169,8 @@ namespace CodeImp.DoomBuilder.Data
 			return null;
 		}
 
-		// Prepares the write from a fresh parse of manifesttext and checks its dependencies. A failing base that only
-		// fills use leaves those groups untouched (level -1, edited in baked) and prepares again; one a lit group uses
-		// fails the write with its refusal, as before fills. check gets the write's manifest.
+		// Prepares from a fresh parse of manifesttext and checks dependencies (check gets the write's manifest). A failing
+		// base only fills use sets those groups to level -1 in baked and prepares again; one a lit group uses fails the write.
 		internal static LightBakeWrite PrepareChecked(string manifesttext, IList<KeyValuePair<LightBakeGroup, LightBakeOutcome>> baked,
 			Func<GeneratedManifest, LightBakeWrite> prepare, Func<GeneratedManifest, string, ICollection<string>, string> check, out string refusal)
 		{

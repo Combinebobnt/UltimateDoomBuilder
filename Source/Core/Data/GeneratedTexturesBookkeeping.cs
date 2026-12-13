@@ -84,30 +84,69 @@ namespace CodeImp.DoomBuilder.Data
 			bool changed = false;
 			foreach(GeneratedEntry entry in manifest.Entries.Where(e => e.Light != null))
 			{
+				LightBakeRecords records = entry.Light.Records;
 				List<LightBakeShown> surfaces;
-				List<LightBakeShown> unmatched = shown.TryGetValue(entry.Name, out surfaces) ? new List<LightBakeShown>(surfaces) : new List<LightBakeShown>();
+				if(!shown.TryGetValue(entry.Name, out surfaces)) surfaces = new List<LightBakeShown>();
+
+				// user's records pair with shown surfaces of the same kind and geometry, each record the first one left
+				Dictionary<Tuple<LightBakeSurface, string>, int> supply = new Dictionary<Tuple<LightBakeSurface, string>, int>();
+				foreach(LightBakeShown s in surfaces) Bump(supply, Key(s.Surface, s.Geometry));
+				Dictionary<Tuple<LightBakeSurface, string>, int> paired = new Dictionary<Tuple<LightBakeSurface, string>, int>();
 				List<LightBakeRecord> orphans = new List<LightBakeRecord>();
-				foreach(LightBakeRecord record in entry.Light.Records.Where(r => r.User.Equals(user)))
+				foreach(LightBakeRecord record in records.Where(r => r.User.Equals(user)))
 				{
-					int i = unmatched.FindIndex(s => s.Surface == record.Surface && s.Geometry == record.Geometry);
-					if(i >= 0) unmatched.RemoveAt(i);
+					Tuple<LightBakeSurface, string> key = Key(record.Surface, record.Geometry);
+					if(CountOf(paired, key) < CountOf(supply, key)) Bump(paired, key);
 					else orphans.Add(record);
 				}
+				Dictionary<Tuple<LightBakeSurface, string>, int> seen = new Dictionary<Tuple<LightBakeSurface, string>, int>();
+				List<LightBakeShown> unmatched = new List<LightBakeShown>();
+				foreach(LightBakeShown s in surfaces)
+				{
+					Tuple<LightBakeSurface, string> key = Key(s.Surface, s.Geometry);
+					if(Bump(seen, key) > CountOf(paired, key)) unmatched.Add(s);
+				}
+
+				// Each unmatched surface's donor: another user's record of its kind and geometry, the same map lump first
+				Dictionary<Tuple<LightBakeSurface, string>, LightBakeRecord> donors = new Dictionary<Tuple<LightBakeSurface, string>, LightBakeRecord>();
+				if(unmatched.Count > 0)
+				{
+					foreach(LightBakeRecord r in records.Where(r => !r.User.Equals(user)))
+					{
+						Tuple<LightBakeSurface, string> key = Key(r.Surface, r.Geometry);
+						LightBakeRecord d;
+						if(!donors.TryGetValue(key, out d) || (d.User.Map != user.Map && r.User.Map == user.Map)) donors[key] = r;
+					}
+				}
+				HashSet<LightBakeSurface> left = new HashSet<LightBakeSurface>();
 				for(int i = unmatched.Count - 1; i >= 0; i--)
 				{
 					LightBakeShown s = unmatched[i];
-					LightBakeRecord other = entry.Light.Records.Where(r => !r.User.Equals(user) && r.Surface == s.Surface && r.Geometry == s.Geometry)
-						.OrderBy(r => r.User.Map == user.Map ? 0 : 1).FirstOrDefault();
-					if(other == null) continue;
-					entry.Light.Records.Add(other.CopyFor(user));
-					unmatched.RemoveAt(i);
+					LightBakeRecord other;
+					if(!donors.TryGetValue(Key(s.Surface, s.Geometry), out other)) { left.Add(s.Surface); continue; }
+					records.Add(other.CopyFor(user));
 					changed = true;
 				}
 				if(history != null && history.Contains(entry.Name)) continue;
-				foreach(LightBakeRecord record in orphans)
-					if(!unmatched.Any(s => s.Surface == record.Surface)) changed |= entry.Light.Records.Remove(record);
+				changed |= records.RemoveAll(new HashSet<LightBakeRecord>(orphans.Where(r => !left.Contains(r.Surface)))) > 0;
 			}
 			return changed;
+		}
+
+		private static Tuple<LightBakeSurface, string> Key(LightBakeSurface surface, string geometry) { return Tuple.Create(surface, geometry); }
+
+		private static int CountOf(Dictionary<Tuple<LightBakeSurface, string>, int> counts, Tuple<LightBakeSurface, string> key)
+		{
+			int n;
+			return counts.TryGetValue(key, out n) ? n : 0;
+		}
+
+		// Adds one to key's count and returns the new count
+		private static int Bump(Dictionary<Tuple<LightBakeSurface, string>, int> counts, Tuple<LightBakeSurface, string> key)
+		{
+			int n = CountOf(counts, key) + 1;
+			counts[key] = n;
+			return n;
 		}
 
 		#endregion

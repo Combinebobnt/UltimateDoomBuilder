@@ -139,6 +139,28 @@ namespace Builder.Tests
 
 		#region ================== Manifest
 
+		// The records block's exact text, in the order and layout real packs already hold
+		[Fact]
+		public void LightRecordsAreWrittenSortedAndNumberedInOrder()
+		{
+			GeneratedManifest manifest = new GeneratedManifest();
+			manifest.Entries.Add(Patch("LP000001"));
+			manifest.Entries.Add(Lit("LB000001", "LP000001", records: new[] { Record(Map02, LightBakeSurface.Floor, "b"),
+				Record(Map01, LightBakeSurface.Ceiling, "c"), Record(Map01, LightBakeSurface.Floor, "b"), Record(Map01, LightBakeSurface.Floor, "a") }));
+			string text = manifest.ToText().Replace("\r\n", "\n");
+			int start = text.IndexOf("\t\t\trecords\n", StringComparison.Ordinal);
+			Assert.True(start >= 0, text);
+			Func<int, string, string, string> record = (n, map, rest) => "\t\t\t\t\n\t\t\t\trecord" + n + "\n\t\t\t\t{\n\t\t\t\t\tfile = \"/maps/a.wad\";\n"
+				+ "\t\t\t\t\tmap = \"" + map + "\";\n" + rest + "\t\t\t\t\tmapping = \"pan 0,0\";\n\t\t\t\t}\n";
+			string expected = "\t\t\trecords\n\t\t\t{\n"
+				+ record(1, "MAP01", "\t\t\t\t\tsurface = \"floor\";\n\t\t\t\t\tgeometry = \"a\";\n")
+				+ record(2, "MAP01", "\t\t\t\t\tsurface = \"floor\";\n\t\t\t\t\tgeometry = \"b\";\n")
+				+ record(3, "MAP01", "\t\t\t\t\tsurface = \"ceiling\";\n\t\t\t\t\tgeometry = \"c\";\n")
+				+ record(4, "MAP02", "\t\t\t\t\tsurface = \"floor\";\n\t\t\t\t\tgeometry = \"b\";\n")
+				+ "\t\t\t}\n";
+			Assert.Equal(expected, text.Substring(start, Math.Min(expected.Length, text.Length - start)));
+		}
+
 		[Fact]
 		public void LightEntriesRoundTripAtTheLightVersion()
 		{

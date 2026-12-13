@@ -231,17 +231,33 @@ namespace CodeImp.DoomBuilder.Data
 			return Index().TryGetValue(new Key(user, surface, geometry), out slot) ? slot.Last : null;
 		}
 
-		// Drops every record of record's user, surface and geometry, then appends record
-		internal void Replace(LightBakeRecord record)
+		// For each record in turn, drops every record of its user, surface and geometry, then appends it; one pass in all
+		internal void ReplaceAll(IEnumerable<LightBakeRecord> records)
 		{
-			Slot slot;
-			Key key = new Key(record);
-			if(Index().TryGetValue(key, out slot))
-			{
-				if(slot.Count == 1) Remove(slot.Last);
-				else for(int i = Count - 1; i >= 0; i--) if(new Key(this[i]).Equals(key)) RemoveAt(i);
-			}
-			Add(record);
+			List<LightBakeRecord> added = records.ToList();
+			if(added.Any(r => r == null)) throw new ArgumentNullException("records");
+			Dictionary<Key, int> last = new Dictionary<Key, int>();
+			for(int i = 0; i < added.Count; i++) last[new Key(added[i])] = i;
+			List<LightBakeRecord> kept = Items.Where(r => !last.ContainsKey(new Key(r))).ToList();
+			for(int i = 0; i < added.Count; i++) if(last[new Key(added[i])] == i) kept.Add(added[i]);
+			Reset(kept);
+		}
+
+		// Drops every record in drop, by reference, in one pass; returns how many went
+		internal int RemoveAll(ICollection<LightBakeRecord> drop)
+		{
+			if(drop.Count == 0) return 0;
+			List<LightBakeRecord> kept = Items.Where(r => !drop.Contains(r)).ToList();
+			int removed = Count - kept.Count;
+			if(removed > 0) Reset(kept);
+			return removed;
+		}
+
+		private void Reset(List<LightBakeRecord> records)
+		{
+			Items.Clear();
+			foreach(LightBakeRecord r in records) Items.Add(r);
+			index = null;
 		}
 
 		private Dictionary<Key, Slot> Index()

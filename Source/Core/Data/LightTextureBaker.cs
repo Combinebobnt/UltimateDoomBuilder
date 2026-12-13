@@ -151,13 +151,18 @@ namespace CodeImp.DoomBuilder.Data
 			return pixels;
 		}
 
-		// The ambient alone at level over width x height, as Modulation writes a zero-light texel; null when white
-		internal static int[] UniformPatch(int width, int height, float ambient, LightCurve curve, int level)
+		// The ambient alone at level over width x height, as Modulation writes a zero-light texel; null when white.
+		// With shared, equal patches are one read-only array.
+		internal static int[] UniformPatch(int width, int height, float ambient, LightCurve curve, int level, IDictionary<long, int[]> shared = null)
 		{
 			if(level < 0 || level > 255) throw new ArgumentOutOfRangeException("level");
 			int channel = Channel(ambient, curve.At(level));
 			if(channel == 255) return null;
-			int[] pixels = new int[width * height];
+			long key = ((long)channel << 48) | ((long)width << 24) | (uint)height;
+			int[] pixels;
+			if(shared != null && shared.TryGetValue(key, out pixels)) return pixels;
+			pixels = new int[width * height];
+			if(shared != null) shared.Add(key, pixels);
 			int argb = unchecked((int)0xff000000) | channel * 0x010101;
 			for(int i = 0; i < pixels.Length; i++) pixels[i] = argb;
 			return pixels;
