@@ -62,65 +62,49 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			public double MaxY { get { return Math.Max(A.y, B.y); } }
 		}
 
-		// Uniform grid over segments, for pruning pair tests by bounding box
-		private sealed class SegGrid
+		// Segments sorted by left edge, for pruning pair tests by bounding box
+		private sealed class SegIndex
 		{
-			private readonly List<Seg> segs;
-			private readonly Dictionary<long, List<int>> cells = new Dictionary<long, List<int>>();
-			private readonly double size;
-			private readonly int[] stamp;
-			private int query;
+			private readonly Seg[] segs;
+			private readonly double[] minx;
+			private readonly double widest;
 
-			public SegGrid(List<Seg> segs, double size)
+			public SegIndex(List<Seg> source)
 			{
-				this.segs = segs;
-				this.size = Math.Max(size, 1.0);
-				stamp = new int[segs.Count];
-				for(int i = 0; i < segs.Count; i++)
+				segs = source.ToArray();
+				minx = new double[segs.Length];
+				for(int i = 0; i < segs.Length; i++) minx[i] = segs[i].MinX;
+				Array.Sort(minx, segs);
+				foreach(Seg s in segs) widest = Math.Max(widest, s.MaxX - s.MinX);
+			}
+
+			// Fills found with the segments whose box meets the box grown by margin
+			public void Query(double x1, double y1, double x2, double y2, double margin, List<Seg> found)
+			{
+				found.Clear();
+				x1 -= margin; y1 -= margin; x2 += margin; y2 += margin;
+				for(int i = LowerBound(x1 - widest); i < segs.Length && minx[i] <= x2; i++)
 				{
-					Seg s = segs[i];
-					ForCells(s.MinX, s.MinY, s.MaxX, s.MaxY, key =>
-					{
-						List<int> list;
-						if(!cells.TryGetValue(key, out list))
-						{
-							list = new List<int>();
-							cells.Add(key, list);
-						}
-						list.Add(i);
-					});
+					Seg o = segs[i];
+					if(o.MaxX < x1 || o.MinY > y2 || o.MaxY < y1) continue;
+					found.Add(o);
 				}
 			}
 
-			private void ForCells(double x1, double y1, double x2, double y2, Action<long> action)
+			public void Query(Seg s, double margin, List<Seg> found)
 			{
-				long cx1 = (long)Math.Floor(x1 / size), cy1 = (long)Math.Floor(y1 / size);
-				long cx2 = (long)Math.Floor(x2 / size), cy2 = (long)Math.Floor(y2 / size);
-				for(long x = cx1; x <= cx2; x++)
-					for(long y = cy1; y <= cy2; y++)
-						action((x << 32) ^ (y & 0xFFFFFFFFL));
+				Query(s.MinX, s.MinY, s.MaxX, s.MaxY, margin, found);
 			}
 
-			// Calls test for each segment whose box meets s's box grown by margin; stops when test returns false
-			public bool All(Seg s, double margin, Func<Seg, bool> test)
+			private int LowerBound(double x)
 			{
-				query++;
-				bool ok = true;
-				ForCells(s.MinX - margin, s.MinY - margin, s.MaxX + margin, s.MaxY + margin, key =>
+				int lo = 0, hi = minx.Length;
+				while(lo < hi)
 				{
-					if(!ok) return;
-					List<int> list;
-					if(!cells.TryGetValue(key, out list)) return;
-					foreach(int i in list)
-					{
-						if(stamp[i] == query) continue;
-						stamp[i] = query;
-						Seg o = segs[i];
-						if(o.MinX > s.MaxX + margin || o.MaxX < s.MinX - margin || o.MinY > s.MaxY + margin || o.MaxY < s.MinY - margin) continue;
-						if(!test(o)) { ok = false; return; }
-					}
-				});
-				return ok;
+					int mid = (lo + hi) >> 1;
+					if(minx[mid] < x) lo = mid + 1; else hi = mid;
+				}
+				return lo;
 			}
 		}
 
@@ -170,16 +154,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				return set;
 			}
 
-			List<Seg> sources = SourceSegs(loops);
-			double length = AverageLength(sources);
-			double cell = Math.Max(Math.Abs(distance), length);
-
+			SegIndex sourceindex = new SegIndex(SourceSegs(loops));
 			List<Seg> othersegs = new List<Seg>();
 			if(others != null)
 				foreach(Line2D o in others) othersegs.Add(new Seg { A = o.v1, B = o.v2, Loop = -1, Index = -1, Bevel = -1 });
-			SegGrid othergrid = new SegGrid(othersegs, cell);
+			SegIndex otherindex = new SegIndex(othersegs);
+			List<Seg> found = new List<Seg>();
 
-			SegGrid previousgrid = null;
+			SegIndex previousindex = null;
 			for(int k = 1; k <= rings; k++)
 			{
 				double d = k * distance;
@@ -201,11 +183,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				}
 				built.Add(ring);
 
-				// ExtrudePath.Validate's self and source tests, plus the cross-loop ones, through grids: its pair loops are O(n squared) per ring
-				SegGrid grid = new SegGrid(segs, cell);
-				if(problem == null) problem = CheckCollisions(segs, grid, previousgrid);
-				if(problem == null) problem = CheckClearance(segs, new SegGrid(sources, Math.Max(length, Math.Abs(d))), loops, Math.Abs(d));
-				if(problem == null) problem = CheckSlivers(segs, grid, othersegs, othergrid);
+				// ExtrudePath.Validate's self and source tests, plus the cross-loop ones, through an index: its pair loops are O(n squared) per ring
+				SegIndex index = new SegIndex(segs);
+				if(problem == null) problem = CheckCollisions(segs, index, previousindex, found);
+				if(problem == null) problem = CheckClearance(segs, sourceindex, loops, Math.Abs(d), found);
+				if(problem == null) problem = CheckSlivers(segs, index, othersegs, otherindex, found);
 
 				if(problem != null)
 				{
@@ -214,19 +196,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				}
 
 				set.Fit = k;
-				previousgrid = grid;
+				previousindex = index;
 			}
 
 			set.Rings = built.ToArray();
 			return set;
-		}
-
-		private static double AverageLength(List<Seg> segs)
-		{
-			if(segs.Count == 0) return 1.0;
-			double total = 0.0;
-			foreach(Seg s in segs) total += Vector2D.Distance(s.A, s.B);
-			return total / segs.Count;
 		}
 
 		// Offset segments that shrank to nothing or turned around (as ExtrudePath.Validate)
@@ -245,74 +219,68 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		}
 
 		// Ring k against itself, another loop's ring k, and ring k - 1 of any loop
-		private static ExtrudeProblem CheckCollisions(List<Seg> segs, SegGrid grid, SegGrid previousgrid)
+		private static ExtrudeProblem CheckCollisions(List<Seg> segs, SegIndex index, SegIndex previousindex, List<Seg> found)
 		{
-			ExtrudeProblemKind kind = ExtrudeProblemKind.RingsCollide;
 			foreach(Seg s in segs)
 			{
-				bool ok = grid.All(s, EPSILON, o =>
+				index.Query(s, EPSILON, found);
+				foreach(Seg o in found)
 				{
 					if(o.Loop == s.Loop)
 					{
 						// Neighbours share a point
 						int gap = Math.Abs(o.Index - s.Index);
-						if(gap <= 1 || gap == s.Count - 1) return true;
-						if(!SegmentsTouch(s.A, s.B, o.A, o.B)) return true;
-						kind = ExtrudeProblemKind.SelfIntersection;
-						return false;
+						if(gap <= 1 || gap == s.Count - 1) continue;
+						if(SegmentsTouch(s.A, s.B, o.A, o.B)) return new ExtrudeProblem(ExtrudeProblemKind.SelfIntersection);
 					}
-					kind = ExtrudeProblemKind.RingsCollide;
-					return !SegmentsTouch(s.A, s.B, o.A, o.B);
-				});
-				if(ok && previousgrid != null)
-				{
-					kind = ExtrudeProblemKind.RingsCollide;
-					ok = previousgrid.All(s, EPSILON, o => !SegmentsTouch(s.A, s.B, o.A, o.B));
+					else if(SegmentsTouch(s.A, s.B, o.A, o.B)) return new ExtrudeProblem(ExtrudeProblemKind.RingsCollide);
 				}
-				if(!ok) return new ExtrudeProblem(kind);
+
+				if(previousindex == null) continue;
+				previousindex.Query(s, EPSILON, found);
+				foreach(Seg o in found)
+					if(SegmentsTouch(s.A, s.B, o.A, o.B)) return new ExtrudeProblem(ExtrudeProblemKind.RingsCollide);
 			}
 			return null;
 		}
 
 		// Every ring segment keeps its distance from every source segment; touching its own loop is a crossing
-		private static ExtrudeProblem CheckClearance(List<Seg> segs, SegGrid sourcegrid, IList<IList<Vector2D>> loops, double d)
+		private static ExtrudeProblem CheckClearance(List<Seg> segs, SegIndex sourceindex, IList<IList<Vector2D>> loops, double d, List<Seg> found)
 		{
 			double min = d - CLEARANCE_SLACK;
-			ExtrudeProblemKind kind = ExtrudeProblemKind.Collapse;
 			foreach(Seg s in segs)
 			{
 				int count = loops[s.Loop].Count;
-				bool ok = sourcegrid.All(s, d, o =>
+				sourceindex.Query(s, Math.Max(min, EPSILON), found);
+				foreach(Seg o in found)
 				{
 					// A bevel cuts the corner of the two source segments meeting at its vertex
-					if(s.Bevel >= 0 && o.Loop == s.Loop && (o.Index == s.Bevel || o.Index == (s.Bevel - 1 + count) % count)) return true;
-					double distance = SegmentDistance(s.A, s.B, o.A, o.B);
-					if(distance >= min) return true;
-					kind = (distance <= 0.0 && o.Loop == s.Loop ? ExtrudeProblemKind.CrossesSource : ExtrudeProblemKind.Collapse);
-					return false;
-				});
-				if(!ok) return new ExtrudeProblem(kind);
+					if(s.Bevel >= 0 && o.Loop == s.Loop && (o.Index == s.Bevel || o.Index == (s.Bevel - 1 + count) % count)) continue;
+					if(!SegmentsCloser(s.A, s.B, o.A, o.B, min)) continue;
+					bool crosses = (o.Loop == s.Loop && SegmentsTouch(s.A, s.B, o.A, o.B));
+					return new ExtrudeProblem(crosses ? ExtrudeProblemKind.CrossesSource : ExtrudeProblemKind.Collapse);
+				}
 			}
 			return null;
 		}
 
 		// Near misses with other geometry, which would leave slivers. Plain crossings are fine: Draw Lines splits them.
-		private static ExtrudeProblem CheckSlivers(List<Seg> segs, SegGrid grid, List<Seg> othersegs, SegGrid othergrid)
+		private static ExtrudeProblem CheckSlivers(List<Seg> segs, SegIndex index, List<Seg> othersegs, SegIndex otherindex, List<Seg> found)
 		{
 			if(othersegs.Count == 0) return null;
 			foreach(Seg s in segs)
 			{
-				Seg point = new Seg { A = s.A, B = s.A };
-				bool ok = othergrid.All(point, SLIVER_DISTANCE, o => !Sliver(PointSegmentDistance(s.A, o.A, o.B)));
-				if(!ok) return new ExtrudeProblem(ExtrudeProblemKind.TooClose);
+				otherindex.Query(s.A.x, s.A.y, s.A.x, s.A.y, SLIVER_DISTANCE, found);
+				foreach(Seg o in found)
+					if(Sliver(PointSegmentDistance(s.A, o.A, o.B))) return new ExtrudeProblem(ExtrudeProblemKind.TooClose);
 			}
 			foreach(Seg o in othersegs)
 			{
 				foreach(Vector2D p in new[] { o.A, o.B })
 				{
-					Seg point = new Seg { A = p, B = p };
-					bool ok = grid.All(point, SLIVER_DISTANCE, s => !Sliver(PointSegmentDistance(p, s.A, s.B)));
-					if(!ok) return new ExtrudeProblem(ExtrudeProblemKind.TooClose);
+					index.Query(p.x, p.y, p.x, p.y, SLIVER_DISTANCE, found);
+					foreach(Seg s in found)
+						if(Sliver(PointSegmentDistance(p, s.A, s.B))) return new ExtrudeProblem(ExtrudeProblemKind.TooClose);
 				}
 			}
 			return null;
@@ -399,6 +367,27 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(SegmentsTouch(a1, a2, b1, b2)) return 0.0;
 			return Math.Min(Math.Min(PointSegmentDistance(a1, b1, b2), PointSegmentDistance(a2, b1, b2)),
 							Math.Min(PointSegmentDistance(b1, a1, a2), PointSegmentDistance(b2, a1, a2)));
+		}
+
+		// SegmentDistance(a1, a2, b1, b2) < min, without square roots
+		private static bool SegmentsCloser(Vector2D a1, Vector2D a2, Vector2D b1, Vector2D b2, double min)
+		{
+			if(min <= 0.0) return false;
+			double minsq = min * min;
+			if(PointSegmentDistanceSq(a1, b1, b2) < minsq || PointSegmentDistanceSq(a2, b1, b2) < minsq ||
+			   PointSegmentDistanceSq(b1, a1, a2) < minsq || PointSegmentDistanceSq(b2, a1, a2) < minsq) return true;
+			return SegmentsTouch(a1, a2, b1, b2);
+		}
+
+		private static double PointSegmentDistanceSq(Vector2D p, Vector2D a, Vector2D b)
+		{
+			double abx = b.x - a.x, aby = b.y - a.y;
+			double px = p.x - a.x, py = p.y - a.y;
+			double len = abx * abx + aby * aby;
+			double t = (len < EPSILON ? 0.0 : (px * abx + py * aby) / len);
+			if(t < 0.0) t = 0.0; else if(t > 1.0) t = 1.0;
+			double dx = px - abx * t, dy = py - aby * t;
+			return dx * dx + dy * dy;
 		}
 
 		// Closed-interval segment intersection, touching endpoints and collinear overlap included
