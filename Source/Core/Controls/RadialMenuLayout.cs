@@ -101,8 +101,8 @@ namespace CodeImp.DoomBuilder.Controls
 			return path;
 		}
 
-		// Draws the ring centred in bounds; hover is a slice index or -1
-		public static void Draw(Graphics g, Rectangle bounds, IList<string> labels, int hover, string centretext, Font font)
+		// Draws the ring centred in bounds; hover is a slice index or -1; numbers: draw the slice number keys
+		public static void Draw(Graphics g, Rectangle bounds, IList<string> labels, int hover, string centretext, Font font, bool numbers = true)
 		{
 			int count = labels.Count;
 			int outerradius = Math.Max(10, Math.Min(bounds.Width, bounds.Height) / 2 - MARGIN);
@@ -149,7 +149,7 @@ namespace CodeImp.DoomBuilder.Controls
 					{
 						using(SolidBrush brush = new SolidBrush(i == hover ? hovertext : text))
 						{
-							if(i < 10)
+							if(numbers && i < 10)
 							{
 								PointF at = NumberAnchor(centre, i, count, innerradius, numberheight);
 								RectangleF numberbox = new RectangleF(at.X - numberheight, at.Y - numberheight / 2, numberheight * 2, numberheight);

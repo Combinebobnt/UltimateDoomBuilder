@@ -1311,6 +1311,7 @@ namespace CodeImp.DoomBuilder.Windows
 			//if(!displayresized) General.LockWindowUpdate(display.Handle);
 			displayresized = true;
 			ReclipExclusiveMouse();
+			visualgadgets.OnDisplayResize(display.ClientSize);
 
 			//mxd. Separators may need updating
 			UpdateSeparators(false);
@@ -1330,6 +1331,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private void display_MouseClick(object sender, MouseEventArgs e)
 		{
 			if(cursor2dpick.MouseClick(e.Button)) return;
+			if(RouteGadgetClick(e)) return;
 			if((General.Map != null) && (General.Editing.Mode != null))
 			{
 				General.Plugins.OnEditMouseClick(e);
@@ -1341,6 +1343,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private void display_MouseDoubleClick(object sender, MouseEventArgs e)
 		{
 			if(cursor2dpick.MouseDoubleClick(e.Button)) return;
+			if(RouteGadgetClick(e)) return;
 			if((General.Map != null) && (General.Editing.Mode != null))
 			{
 				General.Plugins.OnEditMouseDoubleClick(e);
@@ -1374,6 +1377,9 @@ namespace CodeImp.DoomBuilder.Windows
 					EndCursor2DPick("Cancelled placing the 2D cursor.");
 					return;
 			}
+
+			// A press on a Visual mode gadget is the gadget's, with its release
+			if(RouteGadgetDown(e)) return;
 			
 			// Create key
 			switch(e.Button)
@@ -1414,6 +1420,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private void display_MouseLeave(object sender, EventArgs e)
 		{
 			mouseinside = false;
+			RouteGadgetLeave();
 			if((General.Map != null) && (mouseinput == null) && (General.Editing.Mode != null))
 			{
 				General.Plugins.OnEditMouseLeave(e);
@@ -1427,6 +1434,9 @@ namespace CodeImp.DoomBuilder.Windows
 			// A button whose press the pick swallowed must not start a drag in the mode
 			if((e.Button & cursor2dpick.Held) != 0)
 				e = new MouseEventArgs(e.Button & ~cursor2dpick.Held, e.Clicks, e.X, e.Y, e.Delta);
+
+			// Over a Visual mode gadget the mode keeps its last point, so its highlight stays the slice's target
+			if(RouteGadgetMove(e)) return;
 
 			if((General.Map != null) && (mouseinput == null) && (General.Editing.Mode != null))
 			{
@@ -1451,6 +1461,7 @@ namespace CodeImp.DoomBuilder.Windows
 			// Apply button
 			mousebuttons &= ~e.Button;
 			if(cursor2dpick.MouseUp(e.Button)) return;
+			if(RouteGadgetUp(e)) return;
 			
 			// Create key
 			switch(e.Button)
@@ -1631,12 +1642,18 @@ namespace CodeImp.DoomBuilder.Windows
 		// This releases all keys
 		internal void ReleaseAllKeys()
 		{
-			General.Actions.ReleaseAllKeys();
-			if(modifierhints != null) { modifierhints.Release(); UpdateModifierHintsPoll(); }
-			mousebuttons = MouseButtons.None;
-			shift = false;
-			ctrl = false;
-			alt = false;
+			// The held actions end here with their keys still down: those ends must not pick
+			ReleasingAllKeys = true;
+			try
+			{
+				General.Actions.ReleaseAllKeys();
+				if(modifierhints != null) { modifierhints.Release(); UpdateModifierHintsPoll(); }
+				mousebuttons = MouseButtons.None;
+				shift = false;
+				ctrl = false;
+				alt = false;
+			}
+			finally { ReleasingAllKeys = false; }
 		}
 		
 		// When the mouse wheel is changed
@@ -4483,6 +4500,8 @@ namespace CodeImp.DoomBuilder.Windows
 				ApplyShortcutKeys();
 				General.Colors.CreateCorrectionTable();
 				General.Plugins.ProgramReconfigure();
+				// Ring edits reach a pinned ring that is up
+				visualgadgets.OnSettingsChanged();
 
 				// Save program configuration
 				General.SaveSettings();

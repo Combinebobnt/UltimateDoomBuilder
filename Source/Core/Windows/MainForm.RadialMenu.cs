@@ -61,6 +61,13 @@ namespace CodeImp.DoomBuilder.Windows
 		// fromcommand: opened without an input key, so the ring goes to the display centre
 		private void OpenRadialMenu(bool fromcommand)
 		{
+			// Kept open on the view instead of a one-pick popup
+			if(General.Settings.RadialMenuPinned && VisualCursorFree)
+			{
+				TogglePinnedRing(fromcommand);
+				return;
+			}
+
 			object highlighted = General.Editing.Mode.HighlightedObject;
 			RadialTargetKind kind = RadialMenuSettings.KindOf(highlighted);
 			List<RadialSlice> shown = ShownRadialSlices(General.Settings.EffectiveRing(kind));
@@ -137,6 +144,15 @@ namespace CodeImp.DoomBuilder.Windows
 			if(!display.ClientRectangle.Contains(client)) return;
 			display_MouseEnter(display, EventArgs.Empty);
 			display_MouseMove(display, new MouseEventArgs(MouseButtons.None, 0, client.X, client.Y, 0));
+
+			// On a gadget that move went to it: the mode goes back to the last point it had
+			Point? modepoint = GadgetModePoint(client);
+			if(modepoint.HasValue && General.Map != null && General.Editing.Mode != null)
+			{
+				MouseEventArgs replay = new MouseEventArgs(MouseButtons.None, 0, modepoint.Value.X, modepoint.Value.Y, 0);
+				General.Plugins.OnEditMouseMove(replay);
+				General.Editing.Mode.OnMouseMove(replay);
+			}
 		}
 
 		#endregion

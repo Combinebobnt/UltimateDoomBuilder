@@ -650,5 +650,20 @@ macros
 			}
 			finally { Directory.Delete(dir, true); }
 		}
+
+		// The pinned ring's settings are plain top-level keys: they must travel with Preferences
+		[Fact]
+		public void RadialMenuUnlockSettingsTransferWithPreferences()
+		{
+			Configuration cfg = Parse("currentversion = 4000;\nradialmenuonunlock = true;\nradialmenupinned = true;\n");
+			List<SettingsUnit> units = SettingsTransfer.EnumerateUnits(cfg);
+			foreach(string key in new[] { "radialmenuonunlock", "radialmenupinned" })
+			{
+				SettingsUnit unit = units.Find(u => u.Path == key);
+				Assert.NotNull(unit);
+				Assert.Equal(SettingsGroup.Preferences, unit.Group);
+				Assert.True(Export(cfg, SettingsGroup.Preferences).ReadSetting(key, false), key);
+			}
+		}
 	}
 }

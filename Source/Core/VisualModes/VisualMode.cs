@@ -274,6 +274,7 @@ namespace CodeImp.DoomBuilder.VisualModes
 		public override void OnDisengage()
 		{
 			base.OnDisengage();
+			if(General.MainWindow != null) General.MainWindow.VisualGadgets.HideAll();
 			
 			// Dispose
 			foreach(KeyValuePair<Sector, VisualSector> vs in allsectors)
@@ -587,6 +588,10 @@ namespace CodeImp.DoomBuilder.VisualModes
 			{
 				General.Interface.StartExclusiveMouseInput();
 			}
+
+			if(General.MainWindow == null) return;
+			General.MainWindow.OnVisualCursorUnlockChanged(cursorunlocked);
+			if(cursorunlocked) General.MainWindow.OpenRadialMenuOnUnlock();
 		}
 
 		[EndAction("unlockcursor", BaseAction = true)]
@@ -594,8 +599,11 @@ namespace CodeImp.DoomBuilder.VisualModes
 		{
 			if (cursorunlocked && Clock.CurrentTime - cursorunlockpresstime >= CURSOR_UNLOCK_HOLD_TIME)
 			{
+				// Let go over a slice of the pinned ring: that slice runs, then the cursor relocks
+				if(General.MainWindow != null && General.MainWindow.PinnedReleasePick(true)) return;
 				cursorunlocked = false;
 				General.Interface.StartExclusiveMouseInput();
+				if(General.MainWindow != null) General.MainWindow.OnVisualCursorUnlockChanged(false);
 			}
 		}
 

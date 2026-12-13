@@ -169,6 +169,9 @@
     <Compile Include="Config\ProgramConfiguration.cs" />
     <Compile Include="Config\RadialMenuSettings.cs" />
     <Compile Include="Controls\RadialMenuLayout.cs" />
+    <Compile Include="Controls\PinnedRadialRing.cs" />
+    <Compile Include="Controls\VisualGadget.cs" />
+    <Compile Include="Controls\VisualGadgetHost.cs" />
     <Compile Include="Config\SettingsTransfer.cs" />
     <Compile Include="Config\SkillInfo.cs" />
     <Compile Include="Config\RequiredArchive.cs" />
@@ -1420,6 +1423,9 @@
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Windows\MainForm.RadialMenu.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Windows\MainForm.VisualGadgets.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Windows\RadialMenuForm.cs">

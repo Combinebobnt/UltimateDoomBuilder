@@ -1397,6 +1397,9 @@ namespace CodeImp.DoomBuilder
 				WriteLogLine("Unloading map...");
 				Cursor.Current = Cursors.WaitCursor;
 				
+				// Gadget textures go while their GL context is still there
+				mainwindow.VisualGadgets.HideAll();
+
 				// Trash the current map
 				if(map != null) map.Dispose();
 				map = null;

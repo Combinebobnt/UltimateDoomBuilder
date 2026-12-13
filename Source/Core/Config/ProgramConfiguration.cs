@@ -106,6 +106,8 @@ namespace CodeImp.DoomBuilder.Config
 		private int antialiasingsamples; //mxd
 		private bool showtexturesizes;
 		private bool radialmenureleasepick = true;
+		private bool radialmenuonunlock;
+		private bool radialmenupinned;
 		private bool hintsmodifieroverlay;
         private bool texturesizesbelow; // [ZZ]
 		private bool locatetexturegroup; //mxd
@@ -272,6 +274,8 @@ namespace CodeImp.DoomBuilder.Config
 		public int AntiAliasingSamples { get { return antialiasingsamples; } internal set { antialiasingsamples = value; } } //mxd
 		public bool ShowTextureSizes { get { return showtexturesizes; } internal set { showtexturesizes = value; } }
 		public bool RadialMenuReleasePick { get { return radialmenureleasepick; } internal set { radialmenureleasepick = value; } }
+		public bool RadialMenuOnUnlock { get { return radialmenuonunlock; } internal set { radialmenuonunlock = value; } }
+		public bool RadialMenuPinned { get { return radialmenupinned; } internal set { radialmenupinned = value; } }
 		public bool HintsModifierOverlay { get { return hintsmodifieroverlay; } internal set { hintsmodifieroverlay = value; } }
         public bool TextureSizesBelow { get { return texturesizesbelow; } internal set { texturesizesbelow = value; } }
 		public bool LocateTextureGroup { get { return locatetexturegroup; } internal set { locatetexturegroup = value; } } //mxd
@@ -420,6 +424,8 @@ namespace CodeImp.DoomBuilder.Config
 				compilerprograms = ReadCompilerOverrides(cfg);
 				radialrings = ReadRadialRings(cfg);
 				radialmenureleasepick = ReadRadialMenuReleasePick(cfg);
+				radialmenuonunlock = ReadRadialMenuOnUnlock(cfg);
+				radialmenupinned = ReadRadialMenuPinned(cfg);
 				recentprefabs.Read(cfg);
 				visualfov = cfg.ReadSetting("visualfov", 80);
 				visualmousesensx = cfg.ReadSetting("visualmousesensx", 40f);
@@ -664,6 +670,16 @@ namespace CodeImp.DoomBuilder.Config
 			config.WriteSetting("radialmenureleasepick", value);
 		}
 
+		// Visual mode: Unlock Cursor also opens the ring
+		internal static bool ReadRadialMenuOnUnlock(Configuration config) { return config.ReadSetting("radialmenuonunlock", false); }
+
+		internal static void WriteRadialMenuOnUnlock(Configuration config, bool value) { config.WriteSetting("radialmenuonunlock", value); }
+
+		// Visual mode: with the cursor unlocked the ring stays on the view (a gadget) instead of a one-pick popup
+		internal static bool ReadRadialMenuPinned(Configuration config) { return config.ReadSetting("radialmenupinned", false); }
+
+		internal static void WriteRadialMenuPinned(Configuration config, bool value) { config.WriteSetting("radialmenupinned", value); }
+
 		// The stored ring, else a copy of the shipped defaults
 		public List<RadialSlice> EffectiveRing(RadialTargetKind kind)
 		{
@@ -713,6 +729,8 @@ namespace CodeImp.DoomBuilder.Config
 			WriteCompilerOverrides(cfg, compilerprograms);
 			RadialMenuSettings.WriteRings(cfg, radialrings, ActionTitle);
 			WriteRadialMenuReleasePick(cfg, radialmenureleasepick);
+			WriteRadialMenuOnUnlock(cfg, radialmenuonunlock);
+			WriteRadialMenuPinned(cfg, radialmenupinned);
 			recentprefabs.Write(cfg);
 			cfg.WriteSetting("visualfov", visualfov);
 			cfg.WriteSetting("visualmousesensx", visualmousesensx);

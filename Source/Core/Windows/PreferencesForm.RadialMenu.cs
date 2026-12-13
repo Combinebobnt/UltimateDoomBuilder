@@ -35,6 +35,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private ListView radialpool;
 		private Label radialfull;
 		private CheckBox radialreleasepick;
+		private CheckBox radialonunlock, radialpinned;
 		private bool radialfilling;
 
 		private RadialTargetKind SelectedRadialKind { get { return RadialMenuSettings.Kinds[Math.Max(0, radialring.SelectedIndex)]; } }
@@ -78,16 +79,26 @@ namespace CodeImp.DoomBuilder.Windows
 			Label searchlabel = MakeLabel("Search:", 346, 12, false);
 			radialsearch = new TextBox { Location = new Point(398, 8), Size = new Size(274, 20) };
 			toolTip1.SetToolTip(radialsearch, "Enter adds the first match to the ring");
-			radialpool = new ListView { Location = new Point(346, 36), Size = new Size(326, 458), View = View.Details, FullRowSelect = true,
+			radialpool = new ListView { Location = new Point(346, 36), Size = new Size(326, 340), View = View.Details, FullRowSelect = true,
 				HideSelection = false, MultiSelect = false, HeaderStyle = ColumnHeaderStyle.None, ShowItemToolTips = true };
 			radialpool.Columns.Add("Action", 300);
-			radialadd = new Button { Text = "Add to ring", Location = new Point(346, 500), Size = new Size(100, 24) };
+			radialadd = new Button { Text = "Add to ring", Location = new Point(346, 382), Size = new Size(100, 24) };
 			// A tooltip on the disabled Add button never shows on .NET Framework, so the limit gets a label
-			radialfull = MakeLabel("This ring is full (" + RadialMenuSettings.MAX_SLICES + " slices at most)", 452, 505, false);
+			radialfull = MakeLabel("This ring is full (" + RadialMenuSettings.MAX_SLICES + " slices at most)", 452, 387, false);
 			radialfull.Visible = false;
 
+			// Bottom right: the ring with the cursor unlocked in Visual mode
+			GroupBox unlockgroup = new GroupBox { Text = "Visual mode, cursor unlocked", Location = new Point(346, 414), Size = new Size(326, 72) };
+			radialonunlock = new CheckBox { AutoSize = true, Location = new Point(10, 20), UseVisualStyleBackColor = true,
+				Text = "Unlock Cursor opens the ring", Checked = General.Settings.RadialMenuOnUnlock };
+			toolTip1.SetToolTip(radialonunlock, "Z unlocks the cursor and shows the radial ring in one press");
+			radialpinned = new CheckBox { AutoSize = true, Location = new Point(10, 44), UseVisualStyleBackColor = true,
+				Text = "Keep the ring open while the cursor is unlocked", Checked = General.Settings.RadialMenuPinned };
+			toolTip1.SetToolTip(radialpinned, "The ring stays on the view while you click; Z or Escape closes it");
+			unlockgroup.Controls.AddRange(new Control[] { radialonunlock, radialpinned });
+
 			tabradialmenu.Controls.AddRange(new Control[] { ringlabel, radialring, radialslices, radialup, radialdown, radialremove, radialreset,
-				labellabel, radiallabel, radialpreview, radialreleasepick, searchlabel, radialsearch, radialpool, radialadd, radialfull });
+				labellabel, radiallabel, radialpreview, radialreleasepick, searchlabel, radialsearch, radialpool, radialadd, radialfull, unlockgroup });
 			tabs.TabPages.Insert(tabs.TabPages.IndexOf(tabkeys) + 1, tabradialmenu);
 
 			radialring.SelectedIndexChanged += (s, e) => FillRadialSlices(0);
@@ -246,6 +257,8 @@ namespace CodeImp.DoomBuilder.Windows
 			foreach(KeyValuePair<RadialTargetKind, List<RadialSlice>> ring in radialmodel.Result())
 				General.Settings.RadialRings[ring.Key] = ring.Value;
 			General.Settings.RadialMenuReleasePick = radialreleasepick.Checked;
+			General.Settings.RadialMenuOnUnlock = radialonunlock.Checked;
+			General.Settings.RadialMenuPinned = radialpinned.Checked;
 		}
 
 		#endregion

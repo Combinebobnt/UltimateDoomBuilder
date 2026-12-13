@@ -1,0 +1,208 @@
+#region ================== Namespaces
+
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Windows.Forms;
+using CodeImp.DoomBuilder.Config;
+using CodeImp.DoomBuilder.Windows;
+
+#endregion
+
+namespace CodeImp.DoomBuilder.Controls
+{
+	// The radial menu kept on the Visual mode view while the cursor is unlocked: a left click on a slice runs it on
+	// the highlighted object, a press in the hole closes it. It shows the ring for the highlighted object's kind.
+	internal sealed class PinnedRadialRing : VisualGadget
+	{
+		#region ================== Variables
+
+		private readonly Func<RadialTargetKind, IList<RadialSlice>> slicesfor;
+		private readonly Func<object> highlightedobject;
+		private readonly Action<string, object> pick;
+		private readonly System.Action close;
+		private readonly Action<RadialTargetKind> warnempty;
+		private readonly Func<RadialSlice, string> labelof;
+		private readonly Font font;
+		private readonly int outerradius;
+		private readonly int innerradius;
+
+		private bool known;
+		private RadialTargetKind kind;
+		private IList<RadialSlice> slices = new List<RadialSlice>();
+		private List<string> labels = new List<string>();
+		private object highlighted;
+		private int hover = -1;
+
+		// The left press in progress: its slice's action and the object it was aimed at
+		private bool pressed;
+		private int pressindex;
+		private string pressaction;
+		private object presstarget;
+
+		#endregion
+
+		#region ================== Properties
+
+		internal RadialTargetKind Kind { get { return kind; } }
+		internal IList<RadialSlice> Slices { get { return slices; } }
+		internal int HoverIndex { get { return hover; } }
+		internal Point Centre { get { return new Point(Bounds.X + Bounds.Width / 2, Bounds.Y + Bounds.Height / 2); } }
+		internal int InnerRadius { get { return innerradius; } }
+		internal int OuterRadius { get { return outerradius; } }
+
+		#endregion
+
+		#region ================== Constructor
+
+		// slicesfor: the shown slices of a kind's ring; highlightedobject: the mode's highlight, read each frame;
+		// pick: runs an action on the object recorded at the press; warnempty: once per change to an empty ring
+		internal PinnedRadialRing(Point centre, int outerradius, Font font, Func<RadialTargetKind, IList<RadialSlice>> slicesfor,
+			Func<object> highlightedobject, Action<string, object> pick, System.Action close, Action<RadialTargetKind> warnempty,
+			Func<RadialSlice, string> labelof = null)
+		{
+			this.slicesfor = slicesfor;
+			this.highlightedobject = highlightedobject;
+			this.pick = pick;
+			this.close = close;
+			this.warnempty = warnempty;
+			this.labelof = labelof ?? RadialMenuForm.SliceLabel;
+			this.font = font;
+			this.outerradius = outerradius;
+			innerradius = RadialMenuLayout.InnerRadius(outerradius);
+			Size size = RadialMenuLayout.WindowSize(outerradius);
+			Bounds = new Rectangle(centre.X - size.Width / 2, centre.Y - size.Height / 2, size.Width, size.Height);
+		}
+
+		#endregion
+
+		#region ================== Methods
+
+		// Centres the ring on the point; the host's next resize or this call's caller clamps it
+		internal void MoveTo(Point centre, Size view)
+		{
+			Size size = Bounds.Size;
+			Bounds = ClampInside(new Rectangle(centre.X - size.Width / 2, centre.Y - size.Height / 2, size.Width, size.Height), view);
+		}
+
+		// Follows the highlighted object: a kind change re-reads the slices and drops a press made on the old ring
+		internal void Refresh(object highlightedobj)
+		{
+			highlighted = highlightedobj;
+			RadialTargetKind newkind = RadialMenuSettings.KindOf(highlightedobj);
+			if(known && newkind == kind) return;
+			kind = newkind;
+			known = true;
+			Reload();
+		}
+
+		// Re-reads the slices of the current kind (ring edits in Preferences)
+		internal void Invalidate()
+		{
+			if(!known) return;
+			Reload();
+		}
+
+		private void Reload()
+		{
+			slices = slicesfor(kind) ?? new List<RadialSlice>();
+			labels = new List<string>();
+			foreach(RadialSlice slice in slices) labels.Add(labelof(slice));
+			pressed = false;
+			hover = -1;
+			Dirty = true;
+			if(slices.Count == 0 && warnempty != null) warnempty(kind);
+		}
+
+		internal override bool HitTest(Point p)
+		{
+			Point c = Centre;
+			double dx = p.X - c.X, dy = p.Y - c.Y;
+			return dx * dx + dy * dy <= (double)outerradius * outerradius;
+		}
+
+		// The slice under the point, -1 off the ring or in the hole
+		internal int SliceAt(Point p)
+		{
+			if(!HitTest(p)) return -1;
+			return RadialMenuLayout.SliceAt(Centre, p, slices.Count, innerradius);
+		}
+
+		private bool InHole(Point p)
+		{
+			Point c = Centre;
+			double dx = p.X - c.X, dy = p.Y - c.Y;
+			return dx * dx + dy * dy < (double)innerradius * innerradius;
+		}
+
+		// The hovered slice's action for a release pick, or null
+		internal string TakeReleaseSlice()
+		{
+			return (hover >= 0 && hover < slices.Count) ? slices[hover].Action : null;
+		}
+
+		// The object a release pick acts on
+		internal object Highlighted { get { return highlighted; } }
+
+		private void SetHover(int index)
+		{
+			if(index == hover) return;
+			hover = index;
+			Dirty = true;
+		}
+
+		#endregion
+
+		#region ================== Gadget
+
+		internal override void OnFrame()
+		{
+			if(highlightedobject != null) Refresh(highlightedobject());
+		}
+
+		internal override void Paint(Graphics g)
+		{
+			RadialMenuLayout.Draw(g, new Rectangle(Point.Empty, Bounds.Size), labels, hover, RadialMenuSettings.DisplayName(kind), font, false);
+		}
+
+		internal override void OnMouseMove(Point p) { SetHover(SliceAt(p)); }
+
+		internal override void OnMouseLeave() { SetHover(-1); }
+
+		internal override void OnMouseDown(MouseButtons button, Point p)
+		{
+			if(button != MouseButtons.Left) return;
+			if(InHole(p))
+			{
+				pressed = false;
+				if(close != null) close();
+				return;
+			}
+			int index = SliceAt(p);
+			if(index < 0) return;
+			pressed = true;
+			pressindex = index;
+			pressaction = slices[index].Action;
+			presstarget = highlighted;
+		}
+
+		internal override void OnMouseUp(MouseButtons button, Point p)
+		{
+			if(button != MouseButtons.Left || !pressed) return;
+			pressed = false;
+			int index = SliceAt(p);
+			if(index != pressindex || slices[index].Action != pressaction) return;
+			pick(pressaction, presstarget);
+		}
+
+		internal override void OnSettingsChanged() { Invalidate(); }
+
+		internal override void OnHidden()
+		{
+			pressed = false;
+			hover = -1;
+		}
+
+		#endregion
+	}
+}

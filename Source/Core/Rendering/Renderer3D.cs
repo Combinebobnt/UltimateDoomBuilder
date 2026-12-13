@@ -89,6 +89,7 @@ namespace CodeImp.DoomBuilder.Rendering
 		// Crosshair
 		private FlatVertex[] crosshairverts;
 		private FlatVertex[] minimapverts = new FlatVertex[1024];
+		private readonly FlatVertex[] overlayimageverts = new FlatVertex[4];
 		private int minimapcount;
 		private readonly HashSet<Thing> minimapthings = new HashSet<Thing>();
 		private const double MINIMAP_THING_SIZE = 3.0;
@@ -2421,6 +2422,45 @@ namespace CodeImp.DoomBuilder.Rendering
 			graphics.Draw(PrimitiveType.LineList, linestart, (arrowstart - linestart) / 2, minimapverts);
 			graphics.Draw(PrimitiveType.TriangleList, arrowstart, 1, minimapverts);
 			FrameTiming.Lap(FrameBucket.Minimap);
+		}
+
+		// Visual mode gadgets (the pinned radial ring) on top of everything else
+		public void RenderVisualGadgets()
+		{
+			if(General.MainWindow == null || !General.MainWindow.VisualGadgets.Any) return;
+			General.MainWindow.VisualGadgets.Render(graphics, RenderOverlayImage);
+		}
+
+		// A texture drawn 1:1 at a pixel rectangle of the view, alpha blended
+		internal void RenderOverlayImage(Texture texture, Rectangle rect)
+		{
+			world = Matrix.Identity;
+			graphics.SetUniform(UniformName.world, world);
+			graphics.SetCullMode(Cull.None);
+			graphics.SetZEnable(false);
+			graphics.SetAlphaTestEnable(false);
+			graphics.SetAlphaBlendEnable(true);
+			graphics.SetSourceBlend(Blend.SourceAlpha);
+			graphics.SetDestinationBlend(Blend.InverseSourceAlpha);
+			graphics.SetShader(ShaderName.display2d_normal);
+			graphics.SetUniform(UniformName.projection, view2d);
+			graphics.SetUniform(UniformName.rendersettings, new Vector4f(1.0f, 1.0f, 0.0f, 1.0f));
+			graphics.SetUniform(UniformName.desaturation, 0.0f);
+			graphics.SetTexture(texture);
+			graphics.SetSamplerFilter(TextureFilter.Nearest);
+
+			float[] xs = { rect.Left, rect.Right, rect.Left, rect.Right };
+			float[] ys = { rect.Top, rect.Top, rect.Bottom, rect.Bottom };
+			for(int i = 0; i < 4; i++)
+			{
+				overlayimageverts[i].x = xs[i];
+				overlayimageverts[i].y = ys[i];
+				overlayimageverts[i].z = 0f;
+				overlayimageverts[i].c = -1;
+				overlayimageverts[i].u = (i & 1) != 0 ? 1f : 0f;
+				overlayimageverts[i].v = i >= 2 ? 1f : 0f;
+			}
+			graphics.Draw(PrimitiveType.TriangleStrip, 0, 2, overlayimageverts);
 		}
 
 		// Regathers the minimap's lines and things when the camera cell, settings, blockmap or map changed

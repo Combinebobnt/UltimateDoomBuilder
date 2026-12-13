@@ -64,6 +64,7 @@ namespace CodeImp.DoomBuilder.Rendering
 		void SetOverlayLines(List<Line3D> lines);
 		void RenderCrosshair();
 		void RenderMinimap(VisualBlockMap blockmap, bool things);
+		void RenderVisualGadgets();
 		void SetFogMode(bool usefog);
 		void SetCrosshairBusy(bool busy);
 	}

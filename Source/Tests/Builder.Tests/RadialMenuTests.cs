@@ -468,6 +468,32 @@ namespace Builder.Tests
 			Assert.Contains(TexturePaletteTests.Calls(typeof(ProgramConfiguration).GetMethod("Save", Methods)), call => call.Value.Name == "WriteRadialMenuReleasePick");
 		}
 
+		[Fact]
+		public void UnlockSettingsDefaultOffAndSurviveASave()
+		{
+			Configuration empty = Parse("currentversion = 1;\n");
+			Assert.False(ProgramConfiguration.ReadRadialMenuOnUnlock(empty));
+			Assert.False(ProgramConfiguration.ReadRadialMenuPinned(empty));
+			Assert.False(new ProgramConfiguration().RadialMenuOnUnlock);
+			Assert.False(new ProgramConfiguration().RadialMenuPinned);
+
+			Configuration cfg = Parse("currentversion = 1;\n");
+			ProgramConfiguration.WriteRadialMenuOnUnlock(cfg, true);
+			ProgramConfiguration.WriteRadialMenuPinned(cfg, true);
+			Configuration back = Parse(Saved(cfg));
+			Assert.True(ProgramConfiguration.ReadRadialMenuOnUnlock(back));
+			Assert.True(ProgramConfiguration.ReadRadialMenuPinned(back));
+			// The real load and save go through these helpers
+			var load = TexturePaletteTests.Calls(typeof(ProgramConfiguration).GetMethod("Load", Methods));
+			var save = TexturePaletteTests.Calls(typeof(ProgramConfiguration).GetMethod("Save", Methods));
+			foreach(string name in new[] { "ReadRadialMenuOnUnlock", "ReadRadialMenuPinned" }) Assert.Contains(load, call => call.Value.Name == name);
+			foreach(string name in new[] { "WriteRadialMenuOnUnlock", "WriteRadialMenuPinned" }) Assert.Contains(save, call => call.Value.Name == name);
+			// Preferences applies both checkboxes
+			var apply = TexturePaletteTests.Calls(typeof(PreferencesForm).GetMethod("ApplyRadialMenuSettings", Methods));
+			Assert.Contains(apply, call => call.Value.Name == "set_RadialMenuOnUnlock");
+			Assert.Contains(apply, call => call.Value.Name == "set_RadialMenuPinned");
+		}
+
 		// The command palette's documented examples; both it and the Preferences pool search use this
 		[Theory]
 		[InlineData("le cl", "Toggle classic rendering", true)]
