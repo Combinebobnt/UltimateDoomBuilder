@@ -62,32 +62,60 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			public double MaxY { get { return Math.Max(A.y, B.y); } }
 		}
 
-		// Segments sorted by left edge, for pruning pair tests by bounding box
+		// Segments sorted by left edge, for pruning pair tests by bounding box. A long segment is entered as
+		// several pieces, each with its own box, so one long wall doesn't widen every query's scan.
 		private sealed class SegIndex
 		{
+			private const double PIECE = 64.0;
+
 			private readonly Seg[] segs;
-			private readonly double[] minx;
+			private readonly double[] minx, maxx, miny, maxy;
 			private readonly double widest;
 
 			public SegIndex(List<Seg> source)
 			{
-				segs = source.ToArray();
-				minx = new double[segs.Length];
-				for(int i = 0; i < segs.Length; i++) minx[i] = segs[i].MinX;
-				Array.Sort(minx, segs);
-				foreach(Seg s in segs) widest = Math.Max(widest, s.MaxX - s.MinX);
+				List<Seg> entries = new List<Seg>();
+				List<double[]> boxes = new List<double[]>();
+				foreach(Seg s in source)
+				{
+					int pieces = Math.Max(1, (int)Math.Ceiling(Math.Abs(s.B.x - s.A.x) / PIECE));
+					for(int p = 0; p < pieces; p++)
+					{
+						Vector2D a = s.A + (s.B - s.A) * ((double)p / pieces);
+						Vector2D b = (p == pieces - 1 ? s.B : s.A + (s.B - s.A) * ((double)(p + 1) / pieces));
+						entries.Add(s);
+						boxes.Add(new[] { Math.Min(a.x, b.x), Math.Max(a.x, b.x), Math.Min(a.y, b.y), Math.Max(a.y, b.y) });
+					}
+				}
+
+				int[] order = new int[entries.Count];
+				minx = new double[entries.Count];
+				for(int i = 0; i < order.Length; i++) { order[i] = i; minx[i] = boxes[i][0]; }
+				Array.Sort(minx, order);
+				segs = new Seg[order.Length];
+				maxx = new double[order.Length];
+				miny = new double[order.Length];
+				maxy = new double[order.Length];
+				for(int i = 0; i < order.Length; i++)
+				{
+					double[] box = boxes[order[i]];
+					segs[i] = entries[order[i]];
+					maxx[i] = box[1];
+					miny[i] = box[2];
+					maxy[i] = box[3];
+					widest = Math.Max(widest, box[1] - box[0]);
+				}
 			}
 
-			// Fills found with the segments whose box meets the box grown by margin
+			// Fills found with the segments whose box meets the box grown by margin (a long one may come more than once)
 			public void Query(double x1, double y1, double x2, double y2, double margin, List<Seg> found)
 			{
 				found.Clear();
 				x1 -= margin; y1 -= margin; x2 += margin; y2 += margin;
 				for(int i = LowerBound(x1 - widest); i < segs.Length && minx[i] <= x2; i++)
 				{
-					Seg o = segs[i];
-					if(o.MaxX < x1 || o.MinY > y2 || o.MaxY < y1) continue;
-					found.Add(o);
+					if(maxx[i] < x1 || miny[i] > y2 || maxy[i] < y1) continue;
+					found.Add(segs[i]);
 				}
 			}
 

@@ -54,9 +54,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private readonly List<IList<Vector2D>> loops = new List<IList<Vector2D>>();
 		private readonly bool[] voidholes;
 		private readonly List<Linedef> otherlines = new List<Linedef>();
+		private readonly List<Linedef> nearlines = new List<Linedef>();
 		private readonly Dictionary<Linedef, Vector2D> walknormals = new Dictionary<Linedef, Vector2D>();
 		private readonly List<Vector2D> crossings = new List<Vector2D>();
 		private RingSet rings;
+
+		// VoidHoles' last result, for the distance and ring count in deepkey
+		private bool[] deepholes;
+		private int deepkey;
 
 		private HintLabel hintlabel;
 		private InsetSectorsOptionsPanel panel;
@@ -226,14 +231,16 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			float grow = (float)(count * Math.Abs(distance) + 2.0);
 			box.Inflate(grow, grow);
 			List<Line2D> others = new List<Line2D>();
+			nearlines.Clear();
 			foreach(Linedef ld in otherlines)
 			{
 				if(ld.IsDisposed) continue;
 				if(ld.Rect.Right < box.Left || ld.Rect.Left > box.Right || ld.Rect.Bottom < box.Top || ld.Rect.Top > box.Bottom) continue;
 				others.Add(ld.Line);
+				nearlines.Add(ld);
 			}
 
-			rings = OutlineRings.Build(loops, voidholes, others, distance, count, General.Map.FormatInterface.VertexDecimals);
+			rings = OutlineRings.Build(loops, VoidHoles(distance, count, box), others, distance, count, General.Map.FormatInterface.VertexDecimals);
 			UpdateCrossings();
 
 			string text = (distance >= 0 ? "Inset " : "Outset ") + Math.Abs(panel.Distance) + (count > 1 ? " x" + count : string.Empty);
@@ -242,6 +249,46 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			int skipped = SkippedCount();
 			if(skipped > 0) text += " (" + skipped + (skipped == 1 ? " outline" : " outlines") + " skipped: empty inside)";
 			hintlabel.Text = text;
+		}
+
+		// Holes an outset can't fill: void just past their lines, or void where one of the rings would land
+		// (a pillar with a thin unselected trim around it), probed per line at each ring's depth
+		private bool[] VoidHoles(double distance, int count, RectangleF box)
+		{
+			if(distance >= 0) return voidholes;
+			int key = (int)distance * 64 + count;
+			if(deepholes != null && deepkey == key) return deepholes;
+
+			List<Sector> near = new List<Sector>();
+			foreach(Sector s in General.Map.Map.Sectors)
+				if(!s.IsDisposed && s.BBox.IntersectsWith(box)) near.Add(s);
+
+			bool[] result = (bool[])voidholes.Clone();
+			for(int i = 0; i < loops.Count; i++)
+			{
+				IList<Vector2D> loop = loops[i];
+				if(result[i] || OutlineRings.SignedArea(loop) >= 0.0) continue;
+				for(int k = 1; k <= count && !result[i]; k++)
+				{
+					for(int j = 0; j < loop.Count && !result[i]; j++)
+					{
+						Vector2D a = loop[j], b = loop[(j + 1) % loop.Count];
+						Vector2D probe = (a + b) * 0.5 - (b - a).GetNormal().GetPerpendicular() * (k * -distance);
+						if(!InAnySector(probe, near)) result[i] = true;
+					}
+				}
+			}
+
+			deepholes = result;
+			deepkey = key;
+			return result;
+		}
+
+		private static bool InAnySector(Vector2D p, List<Sector> sectors)
+		{
+			foreach(Sector s in sectors)
+				if(s.Intersect(p)) return true;
+			return false;
 		}
 
 		private int SkippedCount()
@@ -282,7 +329,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 						Line2D segment = new Line2D(ring.Points[i], ring.Points[(i + 1) % ring.Points.Count]);
 						RectangleF box = RectangleF.FromLTRB((float)Math.Min(segment.v1.x, segment.v2.x), (float)Math.Min(segment.v1.y, segment.v2.y),
 															 (float)Math.Max(segment.v1.x, segment.v2.x), (float)Math.Max(segment.v1.y, segment.v2.y));
-						foreach(Linedef ld in otherlines)
+						foreach(Linedef ld in nearlines)
 						{
 							if(ld.IsDisposed || ld.Rect.Right < box.Left || ld.Rect.Left > box.Right || ld.Rect.Bottom < box.Top || ld.Rect.Top > box.Bottom) continue;
 							double u;
@@ -409,10 +456,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		public override void OnAccept()
 		{
-			if(rings == null || loops.Count == 0 || rings.Fit == 0 || SkippedCount() == loops.Count)
+			// A value typed but not yet committed lands now, so the check sees what will be drawn
+			if(loops.Count > 0) UpdateRings();
+			if(rings == null || loops.Count == 0 || rings.Fit == 0)
 			{
 				string reason = (loops.Count == 0 ? "nothing selected"
-							   : rings != null && SkippedCount() == loops.Count ? "every outline has an empty inside"
 							   : rings != null && rings.Problem != null ? rings.Problem.Reason : "no ring fits");
 				General.Interface.DisplayStatus(StatusType.Warning, "Can't inset: " + reason + ".");
 				return;
@@ -559,8 +607,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 						break;
 					}
 				}
-				if(source == null && selectedsectors.Count > 0) source = selectedsectors[0];
-				if(source != null) source.CopyPropertiesTo(s);
+				// No inward piece to follow (a void pillar the band crosses): keep what Draw Lines chose
+				if(source == null) continue;
+				source.CopyPropertiesTo(s);
 				done.Add(s);
 			}
 		}

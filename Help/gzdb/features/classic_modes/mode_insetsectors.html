@@ -39,7 +39,7 @@
 		Keys reach the mode only while the map view has the keyboard focus. After typing in a toolbar field, Enter and Escape act on that field, so click <b>Apply</b>, <b>Cancel</b> or in the map instead.
 	</p>
 	<p>
-		After applying you are back in Sectors mode with part of the result selected, so the action can be run again or the new sectors edited at once. After an inset, the innermost sectors are selected. After an outset, the original sectors plus every new band are selected, so a second outset adds bands outside the first without cutting into them. The undo step is named <i>Inset a sector outline</i>, <i>Outset a sector outline</i>, or <i>Inset N sectors' outline</i>.
+		After applying you are back in Sectors mode with part of the result selected, so the action can be run again or the new sectors edited at once. After an inset, the innermost sectors are selected. After an outset, the original sectors plus every new band are selected, so a second outset adds bands outside the first without cutting into them. The undo step is named <i>Inset a sector outline</i> or <i>Inset N sectors' outline</i>, with <i>Outset</i> in place of <i>Inset</i> for an outset.
 	</p>
 
 	<h2>Inset and outset</h2>
@@ -48,7 +48,7 @@
 	</p>
 	<ul>
 		<li><b>Holes</b> in the selection (a pillar, or an unselected sector inside it) have their own outline, which moves the opposite way to the outer outline: an inset makes the outer outline shrink and the hole outlines grow, so every ring keeps the same distance from all of the selection's walls.</li>
-		<li><b>An outset into an empty hole</b> (a pillar with no sector inside) is skipped for that hole: there is nothing to draw the ring into. The other outlines are still drawn, and the label says how many outlines were skipped. The outer outline is never skipped.</li>
+		<li><b>An outset into an empty hole</b> (a pillar with no sector inside, also when a thin unselected sector runs around it and a ring would reach past that sector) is skipped for that hole: there is nothing to draw the ring into. The other outlines are still drawn, and the label says how many outlines were skipped. The outer outline is never skipped.</li>
 	</ul>
 
 	<h2>Rings and steps</h2>
@@ -79,7 +79,7 @@
 		The distance follows the mouse as soon as you move it, without holding a button. It is how far the mouse has moved, from where it was when the mode started, across the outline line nearest to that point: moving towards the selection's inside insets, moving away outsets. Until the mouse moves, the preview uses the distance remembered from the last time. The distance changes in steps of the grid size when grid snapping is on; hold <b>Shift</b> to invert snapping. Without snapping, values are whole map units.
 	</p>
 	<p>
-		Changing the Distance value ends mouse tracking for the rest of this use of the mode: typing in the Distance field, its arrows, Flip Direction, Reset, or the "Increase Corners Bevel" and "Decrease Corners Bevel" keys (which add or subtract the grid size). Moving the mouse then no longer changes the distance, but a left click still accepts. Changing Rings or a step does not stop tracking.
+		Changing the Distance value ends mouse tracking for the rest of this use of the mode: typing in the Distance field, its arrows, Flip Direction, Reset (when the distance wasn't already 16), or the "Increase Corners Bevel" and "Decrease Corners Bevel" keys (which add or subtract the grid size). Moving the mouse then no longer changes the distance, but a left click still accepts. Changing Rings or a step does not stop tracking.
 	</p>
 
 	<h2>How the rings are built</h2>
@@ -87,7 +87,7 @@
 		<li><b>Corners</b> are sharp: each ring keeps the same distance from every line of the outline. A sharp outside corner, where the corner point would lie more than four times the distance away, is cut off with two points instead, as in <a href="mode_extrudelinedefs.html">Extrude Linedefs mode</a>.</li>
 		<li><b>Narrow parts</b>: a ring that would collapse a narrow part of the room, come closer to a wall than its distance, or cross another outline's ring doesn't fit. An inset that would split the inside into separate pieces is not possible; use fewer rings or a smaller distance.</li>
 		<li><b>Other lines</b>: a ring may cross lines that are not part of the outline, but it must not pass within 1 map unit of their ends, or of the lines themselves at its own vertices, without touching them. That would leave a sliver sector.</li>
-		<li><b>New sectors</b> are made the same way as in Draw Lines mode: new vertices join existing vertices and lines they touch, <b>Auto-align textures of newly created linedefs</b> (Preferences, Editing tab) applies, and so does <b>Edit -&gt; Split Joined Sectors when Drawing Lines</b>. A band piece drawn inside a neighbouring sector takes that sector's properties; a piece drawn into the void takes those of the sector inward across its ring, so outset bands start from the selection's flats, heights and brightness.</li>
+		<li><b>New sectors</b> are made the same way as in Draw Lines mode: new vertices join existing vertices and lines they touch, <b>Auto-align textures of newly created linedefs</b> (Preferences, Editing tab) applies, and so does <b>Edit -&gt; Split Joined Sectors when Drawing Lines</b>. A band piece drawn inside a neighbouring sector takes that sector's properties; a piece drawn into the void takes those of the piece inward across its ring (the selection, for the first ring), so outset bands start from the selection's flats, heights and brightness. A void piece with no such neighbour, such as a piece of an empty pillar inside a neighbouring sector that a band crosses, keeps what Draw Lines gave it.</li>
 		<li><b>Textures</b>: flats are the same on both sides of a ring. Where a step uncovers an upper or lower wall with no texture, it gets the selection's most used wall texture (the default texture when there is none). Textures that are already set are never replaced.</li>
 	</ul>
 
@@ -128,7 +128,6 @@
 		<li><i>the extrusion crosses the selected lines</i>: a ring would cross the original outline.</li>
 		<li><i>the rings run into each other</i>: a ring would cross another outline's ring, or the ring before it.</li>
 		<li><i>a ring passes within 1 unit of other geometry</i>: see Other lines above.</li>
-		<li><i>every outline has an empty inside</i>: an outset where every outline was skipped.</li>
 	</ul>
 	<p>
 		<i>Inset failed.</i> means the rings could not be drawn. Everything the mode had changed is undone and you are back in Sectors mode.
