@@ -330,6 +330,10 @@ namespace CodeImp.DoomBuilder.Windows
 			this.itemplace2dcursorbyclick = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemplace2dcursoratselection = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemclear2dcursor = new System.Windows.Forms.ToolStripMenuItem();
+			this.itemrulers = new System.Windows.Forms.ToolStripMenuItem();
+			this.itemmeasuremode = new System.Windows.Forms.ToolStripMenuItem();
+			this.itemtogglerulers = new System.Windows.Forms.ToolStripMenuItem();
+			this.itemclearrulers = new System.Windows.Forms.ToolStripMenuItem();
 			toolStripSeparator1 = new System.Windows.Forms.ToolStripSeparator();
 			toolStripSeparator9 = new System.Windows.Forms.ToolStripSeparator();
 			toolStripSeparator12 = new System.Windows.Forms.ToolStripSeparator();
@@ -812,6 +816,42 @@ namespace CodeImp.DoomBuilder.Windows
 			this.itemclear2dcursor.Tag = "builder_clear2dcursor";
 			this.itemclear2dcursor.Text = "Clear";
 			this.itemclear2dcursor.Click += new System.EventHandler(this.InvokeTaggedAction);
+			//
+			// itemrulers
+			//
+			this.itemrulers.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] {
+			this.itemmeasuremode,
+			this.itemtogglerulers,
+			this.itemclearrulers});
+			this.itemrulers.Name = "itemrulers";
+			this.itemrulers.Size = new System.Drawing.Size(215, 22);
+			this.itemrulers.Text = "Rulers";
+			//
+			// itemmeasuremode
+			//
+			this.itemmeasuremode.Name = "itemmeasuremode";
+			this.itemmeasuremode.Size = new System.Drawing.Size(180, 22);
+			this.itemmeasuremode.Tag = "buildermodes_measuremode";
+			this.itemmeasuremode.Text = "Measure Mode";
+			this.itemmeasuremode.Click += new System.EventHandler(this.InvokeTaggedAction);
+			//
+			// itemtogglerulers
+			//
+			this.itemtogglerulers.Checked = true;
+			this.itemtogglerulers.CheckState = System.Windows.Forms.CheckState.Checked;
+			this.itemtogglerulers.Name = "itemtogglerulers";
+			this.itemtogglerulers.Size = new System.Drawing.Size(180, 22);
+			this.itemtogglerulers.Tag = "builder_togglerulers";
+			this.itemtogglerulers.Text = "Show Rulers";
+			this.itemtogglerulers.Click += new System.EventHandler(this.InvokeTaggedAction);
+			//
+			// itemclearrulers
+			//
+			this.itemclearrulers.Name = "itemclearrulers";
+			this.itemclearrulers.Size = new System.Drawing.Size(180, 22);
+			this.itemclearrulers.Tag = "builder_clearrulers";
+			this.itemclearrulers.Text = "Clear All Rulers";
+			this.itemclearrulers.Click += new System.EventHandler(this.InvokeTaggedAction);
 			// 
 			// toolStripSeparator5
 			// 
@@ -897,6 +937,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.itemtogglecomments,
 			this.itemtogglefixedthingsscale,
 			this.itemtogglealwaysshowvertices,
+			this.itemrulers,
 			this.separatorrendering,
 			this.itemdynlightmodes,
 			this.itemmodelmodes,
@@ -3576,6 +3617,10 @@ namespace CodeImp.DoomBuilder.Windows
 		private ToolStripMenuItem itemplace2dcursorbyclick;
 		private ToolStripMenuItem itemplace2dcursoratselection;
 		private ToolStripMenuItem itemclear2dcursor;
+		private ToolStripMenuItem itemrulers;
+		private ToolStripMenuItem itemmeasuremode;
+		private ToolStripMenuItem itemtogglerulers;
+		private ToolStripMenuItem itemclearrulers;
 		private ToolStripButton buttontogglegrid;
 		private ToolStripButton buttontoggledynamicgrid;
 		private ToolStripMenuItem itemdynamicgridsize;

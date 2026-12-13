@@ -3342,6 +3342,15 @@ namespace CodeImp.DoomBuilder.Windows
 			RedrawDisplay();
 		}
 
+		[BeginAction("togglerulers")]
+		internal void ToggleRulers()
+		{
+			General.Settings.ShowRulers = !General.Settings.ShowRulers;
+			itemtogglerulers.Checked = General.Settings.ShowRulers;
+			DisplayStatus(StatusType.Action, General.Settings.ShowRulers ? "Rulers are SHOWN." : "Rulers are HIDDEN.");
+			RedrawDisplay();
+		}
+
 		internal static CommentDisplay NextCommentDisplay(CommentDisplay current)
 		{
 			switch(current)
@@ -3637,6 +3646,9 @@ namespace CodeImp.DoomBuilder.Windows
 			itemtogglecomments.Checked = General.Settings.RenderComments; //mxd
 			itemtogglefixedthingsscale.Visible = (General.Map != null); //mxd
 			itemtogglefixedthingsscale.Checked = General.Settings.FixedThingsScale; //mxd
+			itemrulers.Visible = (General.Map != null);
+			itemtogglerulers.Checked = General.Settings.ShowRulers;
+			itemmeasuremode.Enabled = General.Actions.Exists("buildermodes_measuremode");
 			itemtogglefog.Checked = General.Settings.GZDrawFog;
 			itemtoggleanimatedtextures.Checked = General.Settings.GZAnimateTextures;
 			itemtogglematerials.Checked = General.Settings.GZDrawMaterials;

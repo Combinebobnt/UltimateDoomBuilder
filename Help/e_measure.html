@@ -1,0 +1,85 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en">
+<head>
+
+	<title>Measure Mode</title>
+
+	<meta http-equiv="content-type" content="text/html; charset=iso-8859-1" />
+	<link rel="stylesheet" type="text/css" href="default.css" media="screen" title="Default" />
+	<script type="text/javascript" src="scripts.js"></script>
+</head>
+<body>
+
+	<object type="application/x-oleobject" classid="clsid:1e2a7bd0-dab9-11d0-b93a-00c04fc99f9e">
+	<param name="keyword" value="Measure Mode">
+	<param name="keyword" value="Rulers">
+	<param name="keyword" value="Measure distance">
+	</object>
+
+	<div id="title"><h1>Measure Mode</h1></div>
+
+	<div id="contents">
+	<p>
+		This editing mode pins rulers on the map: measurements between two points that stay on screen while you go on editing. Each ruler is labelled with its length (<b>L</b>), its angle (<b>A</b>, in the same units Draw Lines shows) and, when both ends lie in sectors with different floor heights, the floor difference from its start to its end (<b>F</b>, for example <b>F:+64</b> for a step up). Use them to check jump distances, door widths and sight lines while you work nearby.<br />
+		<br />
+		Rulers never change the map. They are not geometry, they are not part of undo history and adding or removing one does not mark the map as changed. Several rulers can be on the map at once, up to 256.<br />
+		<br />
+		This editing mode is one of the classic (2D) editing modes. You can access it from the Mode menu or its toolbar button, from <b>View &gt; Rulers &gt; Measure Mode</b>, or with the Measure Mode action, which has no default key. Pressing <b>Escape</b> with no ruler being drawn returns to the mode you came from. Saving, undo and testing the map leave Measure mode active.
+	</p>
+
+	<h2>Drawing rulers</h2>
+	<p>
+		Click once to start a ruler and click again to finish it, or press, drag and release. The free end follows the mouse with a live readout until the ruler is pinned, and the status bar then repeats the readout with the signed horizontal and vertical runs (<b>dx</b>, <b>dy</b>).<br />
+		<br />
+		Ends snap like Draw Lines: to the grid, and to vertices, linedefs and the ends of other rulers within the stitch range, so rulers can be chained end to end. Hold <b>Shift</b> to invert grid snapping and <b>Ctrl</b> to invert snapping to nearby points.<br />
+		<br />
+		Right-click on a ruler (its line or an end) to remove it. Where rulers share an end, the newest one goes first. Right-clicking while a ruler is being drawn cancels it.
+	</p>
+
+	<h2>Rulers in other modes</h2>
+	<p>
+		Finished rulers are drawn on top of the map in every classic mode, so they stay visible while you edit around them. They are not shown in Visual mode. The <b>View &gt; Rulers</b> submenu has:
+		<ul>
+			<li><b>Show Rulers</b> hides or shows every ruler without removing it. Entering Measure mode shows them again. This is a program setting, not a per-map one.</li>
+			<li><b>Clear All Rulers</b> removes every ruler on the map.</li>
+		</ul>
+		Rulers are fixed map points: moving a vertex a ruler was snapped to does not move the ruler. The floor difference is read live, so it follows changes to the sectors under the ruler's ends. Only floors are compared: sloped floors set with UDMF plane fields are read at the ruler's end, while line-action slopes, vertex heights and 3D floors are ignored.
+	</p>
+
+	<h2>Saving</h2>
+	<p>
+		Rulers are saved with the map's settings file (.dbs) when the map is saved, and come back when it is opened again. Because adding or removing a ruler does not mark the map as changed, closing the map does not ask to save it: rulers added or removed since the last save are lost on close. Save the map to keep them.
+	</p>
+
+	<h2>Controls</h2>
+	<p>
+		<table>
+		<tr>
+			<td valign="top"><b>Left click</b></td>
+			<td>Starts a ruler, then pins it on the second click.</td>
+		</tr>
+		<tr>
+			<td valign="top"><b>Left drag</b></td>
+			<td>Draws a ruler from the press to the release.</td>
+		</tr>
+		<tr>
+			<td valign="top"><b>Right click</b></td>
+			<td>Removes the ruler under the cursor, or cancels the one being drawn.</td>
+		</tr>
+		<tr>
+			<td valign="top"><b>Shift</b></td>
+			<td>Inverts grid snapping.</td>
+		</tr>
+		<tr>
+			<td valign="top"><b>Ctrl</b></td>
+			<td>Inverts snapping to vertices, linedefs and ruler ends.</td>
+		</tr>
+		<tr>
+			<td valign="top"><b>Escape</b></td>
+			<td>Cancels the ruler being drawn, else returns to the previous mode.</td>
+		</tr>
+		</table>
+	</p>
+	</div>
+</body>
+</html>

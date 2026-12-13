@@ -109,6 +109,7 @@ namespace CodeImp.DoomBuilder
 		private WADReader tempwadreader;
 		private GridSetup grid;
 		private Cursor2D cursor2d;
+		private Rulers rulers;
 		private ViewBookmarks bookmarks;
 		private int bookmarkswrittenversion;
 		private ViewBookmark pendingbookmarkcamera;
@@ -185,6 +186,7 @@ namespace CodeImp.DoomBuilder
 		public ConfigurationInfo ConfigSettings { get { return configinfo; } }
 		public GridSetup Grid { get { return grid; } }
 		public Cursor2D Cursor2D { get { return cursor2d; } }
+		public Rulers Rulers { get { return rulers; } }
 		public ViewBookmarks Bookmarks { get { return bookmarks; } }
 		internal ViewBookmark PendingBookmarkCamera { get { return pendingbookmarkcamera; } }
 		public UndoManager UndoRedo { get { return undoredo; } }
@@ -241,6 +243,8 @@ namespace CodeImp.DoomBuilder
 			grid = new GridSetup();
 			cursor2d = new Cursor2D();
 			cursor2d.Changed += OnCursor2DChanged;
+			rulers = new Rulers();
+			rulers.Changed += OnRulersChanged;
 			bookmarks = new ViewBookmarks();
 			undoredo = new UndoManager();
 			lightmappreview = new LightmapPreviewState();
@@ -284,6 +288,7 @@ namespace CodeImp.DoomBuilder
 				maploading = true; //mxd
 				if(grid != null) grid.Dispose();
 				if(cursor2d != null) cursor2d.Changed -= OnCursor2DChanged;
+				if(rulers != null) rulers.Changed -= OnRulersChanged;
 				if(launcher != null) launcher.Dispose();
 				if(copypaste != null) copypaste.Dispose();
 				if(undoredo != null) undoredo.Dispose();
@@ -429,6 +434,7 @@ namespace CodeImp.DoomBuilder
 			// Update structures
 			options.ApplyGridSettings();
 			options.ApplyCursor2DSettings();
+			options.ApplyRulerSettings();
 			options.ApplyBookmarks();
 			map.UpdateConfiguration();
 			map.Update();
@@ -774,6 +780,7 @@ namespace CodeImp.DoomBuilder
 			// Update structures
 			options.ApplyGridSettings();
 			options.ApplyCursor2DSettings();
+			options.ApplyRulerSettings();
 			options.ApplyBookmarks();
 			map.UpdateConfiguration();
 			map.SnapAllToAccuracy();
@@ -886,6 +893,7 @@ namespace CodeImp.DoomBuilder
 			// And switch to it
 			ChangeMapSet(newmap);
 			options.ApplyCursor2DSettings();
+			options.ApplyRulerSettings();
 			options.ApplyBookmarks();
 
 			// Sector textures may've been changed 
@@ -3399,6 +3407,28 @@ namespace CodeImp.DoomBuilder
 		{
 			cursor2d.Clear();
 			General.Interface.DisplayStatus(StatusType.Action, "Cleared the 2D cursor.");
+		}
+
+		#endregion
+
+		#region ================== Rulers
+
+		private void OnRulersChanged(object sender, EventArgs e)
+		{
+			General.Interface.RedrawDisplay();
+		}
+
+		[BeginAction("clearrulers")]
+		internal void ClearRulers()
+		{
+			int count = rulers.Count;
+			if(count == 0)
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "There are no rulers to remove.");
+				return;
+			}
+			rulers.Clear();
+			General.Interface.DisplayStatus(StatusType.Action, "Removed " + count + (count == 1 ? " ruler." : " rulers."));
 		}
 
 		#endregion

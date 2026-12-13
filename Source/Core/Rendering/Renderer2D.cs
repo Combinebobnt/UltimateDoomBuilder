@@ -109,6 +109,12 @@ namespace CodeImp.DoomBuilder.Rendering
 		private RectangleF viewport;
 		private RectangleF yviewport;
 
+		// Ruler labels and readouts, kept in step with General.Map.Rulers by index
+		private readonly List<TextLabel> rulerlabels = new List<TextLabel>();
+		private Rulers rulerscached;
+		private int rulersversioncached = -1;
+		private long rulerschangeversioncached = -1;
+
         // Spaghetti
         Matrix viewmatrix = Matrix.Identity;
         Matrix worldmatrix = Matrix.Identity;
@@ -169,6 +175,9 @@ namespace CodeImp.DoomBuilder.Rendering
 				// Destroy rendertargets
 				DestroyRendertargets();
 				
+				foreach(TextLabel l in rulerlabels) l.Dispose();
+				rulerlabels.Clear();
+
 				// Dispose surface manager
 				surfaces.Dispose();
 				
@@ -309,6 +318,10 @@ namespace CodeImp.DoomBuilder.Rendering
 						break;
 				}
 			}
+
+			// Rulers go on top of every layer, so they look the same in every presentation
+			if(General.Settings.ShowRulers && General.Map != null && General.Map.Rulers != null && General.Map.Rulers.Count > 0)
+				RenderRulers();
 
 			// Done
 			graphics.FinishRendering();
@@ -812,6 +825,102 @@ namespace CodeImp.DoomBuilder.Rendering
 			
 			// Done
 			renderlayer = RenderLayers.None;
+		}
+
+		#endregion
+
+		#region ================== Rulers
+
+		private const float RULER_TICK = 6f;
+
+		private void RenderRulers()
+		{
+			Rulers rulers = General.Map.Rulers;
+			UpdateRulerCache(rulers);
+			UpdateTransformations();
+
+			PixelColor c = General.Colors.MeasureLabels;
+			double left = Math.Min(viewport.Left, viewport.Right), right = Math.Max(viewport.Left, viewport.Right);
+			double bottom = Math.Min(viewport.Top, viewport.Bottom), top = Math.Max(viewport.Top, viewport.Bottom);
+
+			for(int i = 0; i < rulers.Count; i++)
+			{
+				Ruler r = rulers.Items[i];
+				if(Math.Max(r.Start.x, r.End.x) < left || Math.Min(r.Start.x, r.End.x) > right
+					|| Math.Max(r.Start.y, r.End.y) < bottom || Math.Min(r.Start.y, r.End.y) > top) continue;
+
+				Vector2D s = r.Start.GetTransformed(translatex, translatey, scale, -scale);
+				Vector2D e = r.End.GetTransformed(translatex, translatey, scale, -scale);
+				RenderLine(s, e, 1f, c, false);
+				Vector2D tick = (e - s).GetPerpendicular().GetNormal() * RULER_TICK;
+				RenderLine(s - tick, s + tick, 1f, c, false);
+				RenderLine(e - tick, e + tick, 1f, c, false);
+
+				TextLabel label = rulerlabels[i];
+				label.Color = c;
+				label.Location = RulerLabelLocation(r.Start, r.End, label.TextSize, left, right, bottom, top);
+				RenderText(label);
+			}
+		}
+
+		// Midpoint of the visible part of the ruler, pushed off the line by the label's extent
+		private Vector2D RulerLabelLocation(Vector2D start, Vector2D end, SizeF textsize, double left, double right, double bottom, double top)
+		{
+			Vector2D a = start, b = end;
+			ClipToBox(ref a, b, left, right, bottom, top);
+			ClipToBox(ref b, a, left, right, bottom, top);
+			Vector2D perpendicular = (end - start).GetPerpendicular();
+			double angle = perpendicular.GetAngle();
+			double offset = textsize.Width * Math.Abs(Math.Sin(angle)) + textsize.Height * Math.Abs(Math.Cos(angle));
+			Vector2D shift = perpendicular.GetNormal() * (offset / 2.0 / scale);
+			return (a + b) * 0.5 + shift;
+		}
+
+		// Moves p along the segment toward q until it lies in the box (q is left as is)
+		private static void ClipToBox(ref Vector2D p, Vector2D q, double left, double right, double bottom, double top)
+		{
+			double t = 0;
+			Vector2D d = q - p;
+			if(p.x < left && d.x > 0) t = Math.Max(t, (left - p.x) / d.x);
+			if(p.x > right && d.x < 0) t = Math.Max(t, (right - p.x) / d.x);
+			if(p.y < bottom && d.y > 0) t = Math.Max(t, (bottom - p.y) / d.y);
+			if(p.y > top && d.y < 0) t = Math.Max(t, (top - p.y) / d.y);
+			if(t > 0) p += d * Math.Min(t, 1.0);
+		}
+
+		// Sector scans are linear, so readouts are rebuilt only when the rulers or the map change
+		private void UpdateRulerCache(Rulers rulers)
+		{
+			long changeversion = General.Map.UndoRedo != null ? General.Map.UndoRedo.ChangeVersion : 0;
+			if(rulers == rulerscached && rulers.Version == rulersversioncached && changeversion == rulerschangeversioncached
+				&& rulerlabels.Count == rulers.Count) return;
+
+			rulerscached = rulers;
+			rulersversioncached = rulers.Version;
+			rulerschangeversioncached = changeversion;
+
+			while(rulerlabels.Count > rulers.Count)
+			{
+				rulerlabels[rulerlabels.Count - 1].Dispose();
+				rulerlabels.RemoveAt(rulerlabels.Count - 1);
+			}
+			while(rulerlabels.Count < rulers.Count)
+			{
+				rulerlabels.Add(new TextLabel(TextLabelKind.Measurement)
+				{
+					AlignX = TextAlignmentX.Center,
+					AlignY = TextAlignmentY.Middle,
+					BackColor = General.Colors.LabelBack(128),
+					TransformCoords = true,
+				});
+			}
+
+			for(int i = 0; i < rulers.Count; i++)
+			{
+				Ruler r = rulers.Items[i];
+				string text = Rulers.FormatLabel(r.Start, r.End, Rulers.FloorDelta(r.Start, r.End));
+				rulerlabels[i].Text = text;
+			}
 		}
 
 		#endregion

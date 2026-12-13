@@ -237,6 +237,7 @@
     </Compile>
     <Compile Include="ClassicModes\DragThingsMode.cs" />
     <Compile Include="General\LineLengthLabel.cs" />
+    <Compile Include="General\RulerSession.cs" />
     <Compile Include="ClassicModes\DragVerticesMode.cs" />
     <Compile Include="ClassicModes\LinedefsMode.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
@@ -262,6 +263,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Resources\ThingsMode.png" />
     <EmbeddedResource Include="Resources\PlaceThingsMode.png" />
+    <EmbeddedResource Include="Resources\MeasureMode.png" />
     <EmbeddedResource Include="Resources\PlaceThingsPlace.png" />
     <EmbeddedResource Include="Resources\PlaceThingsBrush.png" />
     <EmbeddedResource Include="Resources\PlaceThingsLine.png" />
@@ -447,6 +449,7 @@
     <Compile Include="General\PlacementShapes.cs" />
     <Compile Include="General\PlacementMix.cs" />
     <Compile Include="ClassicModes\PlaceThingsMode.cs" />
+    <Compile Include="ClassicModes\MeasureMode.cs" />
     <Compile Include="Interface\PlaceThingsOptionsPanel.cs">
       <SubType>UserControl</SubType>
     </Compile>

@@ -175,6 +175,7 @@ namespace CodeImp.DoomBuilder.Config
 		private readonly LightmapBakeSettings lightmapbake = new LightmapBakeSettings();
 		private CommentDisplay commentdisplay;
 		private bool fixedthingsscale; //mxd
+		private bool showrulers;
 		private bool rendergrid;
 		private bool dynamicgridsize;
 		private int ignoredremoterevision;
@@ -354,6 +355,7 @@ namespace CodeImp.DoomBuilder.Config
 		public bool RenderComments { get { return commentdisplay != CommentDisplay.Off; } } //mxd
 		public CommentDisplay CommentDisplay { get { return commentdisplay; } internal set { commentdisplay = value; } }
 		public bool FixedThingsScale { get { return fixedthingsscale; } internal set { fixedthingsscale = value; } } //mxd
+		public bool ShowRulers { get { return showrulers; } internal set { showrulers = value; } }
 		public bool RenderGrid { get { return rendergrid; } internal set { rendergrid = value; } } //mxd
 		public bool DynamicGridSize { get { return dynamicgridsize; } internal set { dynamicgridsize = value; } } //mxd
 		internal int IgnoredRemoteRevision { get { return ignoredremoterevision; } set { ignoredremoterevision = value; } } //mxd
@@ -540,6 +542,7 @@ namespace CodeImp.DoomBuilder.Config
 				}
 				commentdisplay = ReadCommentDisplay(cfg);
 				fixedthingsscale = cfg.ReadSetting("fixedthingsscale", false); //mxd
+				showrulers = cfg.ReadSetting("showrulers", true);
 				rendergrid = cfg.ReadSetting("rendergrid", true); //mxd
 				dynamicgridsize = cfg.ReadSetting("dynamicgridsize", true); //mxd
 				ignoredremoterevision = cfg.ReadSetting("ignoredremoterevision", 0); //mxd
@@ -822,6 +825,7 @@ namespace CodeImp.DoomBuilder.Config
 			cfg.WriteSetting("commentdisplay", (int)commentdisplay);
 			cfg.DeleteSetting("rendercomments");
 			cfg.WriteSetting("fixedthingsscale", fixedthingsscale); //mxd
+			cfg.WriteSetting("showrulers", showrulers);
 			cfg.WriteSetting("rendergrid", rendergrid); //mxd
 			cfg.WriteSetting("dynamicgridsize", dynamicgridsize); //mxd
 			cfg.WriteSetting("ignoredremoterevision", ignoredremoterevision); //mxd
