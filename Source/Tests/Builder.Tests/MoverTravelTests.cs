@@ -325,6 +325,24 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void OneSharedTagDoesNotHideAnotherTagsLift()
+		{
+			using(new FakeMap())
+			{
+				// S0 {5, 6} and S1 {6}: the lift on tag 5 moves S0 alone, the platform on tag 6 moves both
+				Row r = new Row((0, 128), (0, 128), (0, 128));
+				r.S[0].Tags[0] = 5;
+				r.S[0].Tags.Add(6);
+				r.S[1].Tags[0] = 6;
+				r.Act(r.Walls[4], 65, 5, 8, 8, 4);
+				r.Act(r.Walls[5], 65, 6, 8, 8, 2);
+				var t = MoverTravel.Collect(r.Map, hexen, true);
+				Assert.False(t[r.S[0]].MovesTogether(t[r.S[1]]));
+				Assert.Equal(RevealedPart.Lower, Parts(r, t, 1, 0));
+			}
+		}
+
+		[Fact]
 		public void NonMoversAndUnknownActionsAddNoTravel()
 		{
 			using(new FakeMap())

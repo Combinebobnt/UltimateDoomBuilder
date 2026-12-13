@@ -207,9 +207,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public void Floor(int z) { FloorMin = Math.Min(FloorMin, z); FloorMax = Math.Max(FloorMax, z); }
 		public void Ceil(int z) { CeilMin = Math.Min(CeilMin, z); CeilMax = Math.Max(CeilMax, z); }
 
-		public bool SharesKey(SectorTravel other)
+		// Same movers on both: one shared tag among others still lets the other tag's action move one alone
+		public bool MovesTogether(SectorTravel other)
 		{
-			return other != null && Keys.Overlaps(other.Keys);
+			return other != null && Keys.SetEquals(other.Keys);
 		}
 
 		public string Describe(MoverKind kind)
@@ -374,7 +375,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			travel.TryGetValue(a, out SectorTravel ta);
 			travel.TryGetValue(b, out SectorTravel tb);
 			if(ta == null && tb == null) return r;
-			if(ta != null && ta.SharesKey(tb)) return r;
+			if(ta != null && ta.MovesTogether(tb)) return r;
 			if(env.Excluded(a) || env.Excluded(b)) return r;
 
 			int aFloorMin = ta != null ? ta.FloorMin : a.FloorHeight;
@@ -433,7 +434,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				{
 					Sidedef face = sd.Other;
 					if(face == null || face.Sector == null || face.Sector == kv.Key) continue;
-					if(travel.TryGetValue(face.Sector, out SectorTravel ft) && ft.SharesKey(kv.Value)) continue;
+					if(travel.TryGetValue(face.Sector, out SectorTravel ft) && ft.MovesTogether(kv.Value)) continue;
 					if(!HasTexture(face.HighTexture) || !upperunpegged(face.Line) || ContinuesWall(face)) continue;
 					if(seen.Add(face)) faces.Add(face);
 				}
