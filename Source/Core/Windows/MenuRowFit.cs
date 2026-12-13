@@ -58,9 +58,10 @@ namespace CodeImp.DoomBuilder.Windows
 				Size max = new Size(room, 0);
 				if((room > 0) && (strip.MaximumSize != max)) strip.MaximumSize = max;
 
-				// Windows' flow layout squeezes a wrapped strip to the room left in the row, so grow from its preferred height
-				int height = Math.Max(strip.Height, strip.PreferredSize.Height);
-				int wanted = (strip.Visible && strip.Top > 0) ? strip.Top + height + strip.Margin.Bottom : baseheight;
+				// Windows lays a wrapped strip out at zero height, overflowing every item: hold it at one row's height
+				int height = RowHeight();
+				if((height > 0) && (strip.MinimumSize.Height != height)) strip.MinimumSize = new Size(0, height);
+				int wanted = (strip.Visible && strip.Top > 0) ? strip.Top + Math.Max(strip.Height, height) + strip.Margin.Bottom : baseheight;
 				if(row.Height != wanted) row.Height = wanted;
 #if MONO_WINFORMS
 				ToolbarDock.RepairOverflowBounds(strip);
@@ -70,6 +71,16 @@ namespace CodeImp.DoomBuilder.Windows
 			{
 				busy = false;
 			}
+		}
+
+		// The strip's one-row height from its items, as ToolStrip measures it; PreferredSize would include the minimum set above
+		private int RowHeight()
+		{
+			int height = 0;
+			foreach(ToolStripItem item in strip.Items)
+				if(item.Available && (item.Overflow != ToolStripItemOverflow.Always))
+					height = Math.Max(height, (item.AutoSize ? item.GetPreferredSize(Size.Empty).Height : item.Height) + item.Margin.Vertical);
+			return (height > 0) ? height + strip.Padding.Vertical : 0;
 		}
 
 		#endregion
