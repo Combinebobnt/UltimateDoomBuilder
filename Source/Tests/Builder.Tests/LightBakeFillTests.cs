@@ -302,5 +302,81 @@ namespace Builder.Tests
 			Assert.Equal((0, 0, 1), (write.FilledPlanes, write.FilledSidedefs, write.Unlit));
 			Assert.DoesNotContain("Unlit surfaces baked", LightTextureBakeSession.Summary(write, 0));
 		}
+
+		[Fact]
+		public void RecordLookupFollowsEveryChangeToTheRecords()
+		{
+			GeneratedUser me = new GeneratedUser("/maps/m.wad", "MAP01"), other = new GeneratedUser("/maps/n.wad", "MAP01");
+			Func<GeneratedUser, string, LightBakeRecord> rec = (u, g) => new LightBakeRecord { User = u, Surface = LightBakeSurface.Middle, Geometry = g };
+			var records = new LightBakeRecords();
+			LightBakeRecord a1 = rec(me, "a"), a2 = rec(me, "a"), b = rec(me, "b"), a3 = rec(other, "a");
+			records.Add(a1);
+			Assert.Same(a1, records.Find(me, LightBakeSurface.Middle, "a")); // builds the index
+			records.Add(a2);
+			records.Add(b);
+			records.Add(a3);
+			Assert.Same(a2, records.Find(me, LightBakeSurface.Middle, "a"));
+			Assert.Same(a3, records.Find(other, LightBakeSurface.Middle, "a"));
+			Assert.Null(records.Find(me, LightBakeSurface.Upper, "a"));
+			records.Remove(a2);
+			Assert.Same(a1, records.Find(me, LightBakeSurface.Middle, "a"));
+			records.Remove(a1);
+			Assert.Null(records.Find(me, LightBakeSurface.Middle, "a"));
+			records.Insert(0, a1);
+			records.Add(a2);
+			LightBakeRecord a4 = rec(me, "a");
+			records.Replace(a4);
+			Assert.Equal(new[] { b, a3, a4 }, records);
+			Assert.Same(a4, records.Find(me, LightBakeSurface.Middle, "a"));
+			records.Replace(rec(me, "c"));
+			records[0] = rec(me, "d");
+			Assert.Null(records.Find(me, LightBakeSurface.Middle, "b"));
+			Assert.NotNull(records.Find(me, LightBakeSurface.Middle, "d"));
+			records.Clear();
+			Assert.Null(records.Find(me, LightBakeSurface.Middle, "d"));
+		}
+
+		// Every path that scans an entry's records once per surface, over n filled walls on one entry
+		private static double RecordPipelineSeconds(int n, out int manifestchars)
+		{
+			var w = new Row(96, new[] { 0, 2 * n }, n);
+			w.Light(0);
+			System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+			var (_, write, refusal) = w.Bake();
+			Assert.Null(refusal);
+			Assert.Equal(n + 3, write.FilledSidedefs);
+			List<string> lit = w.Manifest.Entries.Where(e => e.Light != null).Select(e => e.Name).ToList();
+			Dictionary<string, List<LightBakeShown>> shown = LightBakeGeometry.Shown(w.Map, lit, w.Rules.SkyFlat, w.Rules);
+			GeneratedTexturesBookkeeping.UpdateLightRecords(w.Manifest, w.User, shown, null);
+			foreach(string name in lit)
+			{
+				GeneratedEntry e = w.Manifest.Find(name);
+				string why;
+				Assert.Equal(GeneratedEntryState.Current, GeneratedTexturesBookkeeping.LightStaleness(e,
+					new LightBakeBase(e.Light.Base, 64, 64, e.Light.BaseHash), null!, shown[name], w.User, "", out why));
+			}
+			Assert.Equal(0, LightBakeSourceHash.StaleCount(w.Manifest, shown, w.User, ""));
+			string text = w.Manifest.ToText();
+			GeneratedManifest.Parse(text);
+			LightBakeRestoreResult restored = LightBakeRestore.Restore(w.Map, w.Manifest, w.User, w.Rules.SkyFlat, new LightBakeScope());
+			Assert.Equal((2, n + 3), (restored.Planes, restored.Sidedefs));
+			manifestchars = text.Length;
+			return clock.Elapsed.TotalSeconds;
+		}
+
+		[Fact]
+		public void RecordHandlingStaysLinearInTheSurfacesOneFillShares()
+		{
+			CloneablePresets();
+			int chars;
+			RecordPipelineSeconds(200, out chars); // JIT warm-up, untimed
+			// Best of two per size: a stall on a busy machine lands in one run, not both
+			double small = Math.Min(RecordPipelineSeconds(2000, out chars), RecordPipelineSeconds(2000, out chars));
+			int smallchars = chars;
+			double large = Math.Min(RecordPipelineSeconds(8000, out chars), RecordPipelineSeconds(8000, out chars));
+			Console.WriteLine("record pipeline: 2000 walls " + small.ToString("0.000") + " s (" + smallchars + " chars), 8000 walls "
+				+ large.ToString("0.000") + " s (" + chars + " chars), ratio " + (large / small).ToString("0.00"));
+			Assert.True(large <= 6 * small, "8000 walls took " + large + " s, 2000 took " + small + " s");
+		}
 	}
 }

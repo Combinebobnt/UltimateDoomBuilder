@@ -160,7 +160,7 @@ namespace CodeImp.DoomBuilder.Data
 
 		internal static LightBakeRecord Find(GeneratedEntry entry, GeneratedUser user, LightBakeSurface surface, string geometry)
 		{
-			return entry.Light.Records.LastOrDefault(r => r.User.Equals(user) && r.Surface == surface && r.Geometry == geometry);
+			return entry.Light.Records.Find(user, surface, geometry);
 		}
 
 		internal static string Texture(Sidedef sd, LightBakeSurface part)
@@ -331,8 +331,7 @@ namespace CodeImp.DoomBuilder.Data
 						record.Mapping = LightBakeFields.WallMapping(group.Sidedef, part.Surface, rules);
 						LightBakeFields.CaptureSidedef(record, group.Sidedef);
 					}
-					entry.Light.Records.RemoveAll(r => r.User.Equals(user) && r.Surface == record.Surface && r.Geometry == record.Geometry);
-					entry.Light.Records.Add(record);
+					entry.Light.Records.Replace(record);
 					edit.Names[part.Surface] = entry.Name;
 				}
 				write.Edits.Add(edit);

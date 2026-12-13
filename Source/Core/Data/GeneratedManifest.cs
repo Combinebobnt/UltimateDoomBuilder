@@ -191,6 +191,111 @@ namespace CodeImp.DoomBuilder.Data
 		}
 	}
 
+	// An entry's records, with a lookup by user, surface and geometry built on first use and kept in step after.
+	// A record's User, Surface and Geometry must not change while it is in the collection.
+	internal sealed class LightBakeRecords : System.Collections.ObjectModel.Collection<LightBakeRecord>
+	{
+		private struct Key : IEquatable<Key>
+		{
+			private readonly GeneratedUser user;
+			private readonly LightBakeSurface surface;
+			private readonly string geometry;
+
+			internal Key(GeneratedUser user, LightBakeSurface surface, string geometry)
+			{
+				this.user = user;
+				this.surface = surface;
+				this.geometry = geometry ?? string.Empty;
+			}
+
+			internal Key(LightBakeRecord r) : this(r.User, r.Surface, r.Geometry) { }
+
+			public bool Equals(Key other) { return user.Equals(other.user) && surface == other.surface && string.Equals(geometry, other.geometry, StringComparison.Ordinal); }
+			public override bool Equals(object obj) { return obj is Key && Equals((Key)obj); }
+			public override int GetHashCode() { return user.GetHashCode() ^ ((int)surface * 397) ^ StringComparer.Ordinal.GetHashCode(geometry); }
+		}
+
+		// The last record of a key and how many records share it
+		private sealed class Slot
+		{
+			internal LightBakeRecord Last;
+			internal int Count;
+		}
+
+		private Dictionary<Key, Slot> index;
+
+		// The last record of user's surface with this geometry, as a backwards scan would find it
+		internal LightBakeRecord Find(GeneratedUser user, LightBakeSurface surface, string geometry)
+		{
+			Slot slot;
+			return Index().TryGetValue(new Key(user, surface, geometry), out slot) ? slot.Last : null;
+		}
+
+		// Drops every record of record's user, surface and geometry, then appends record
+		internal void Replace(LightBakeRecord record)
+		{
+			Slot slot;
+			Key key = new Key(record);
+			if(Index().TryGetValue(key, out slot))
+			{
+				if(slot.Count == 1) Remove(slot.Last);
+				else for(int i = Count - 1; i >= 0; i--) if(new Key(this[i]).Equals(key)) RemoveAt(i);
+			}
+			Add(record);
+		}
+
+		private Dictionary<Key, Slot> Index()
+		{
+			if(index != null) return index;
+			index = new Dictionary<Key, Slot>();
+			foreach(LightBakeRecord r in this) Note(r);
+			return index;
+		}
+
+		private void Note(LightBakeRecord r)
+		{
+			Slot slot;
+			Key key = new Key(r);
+			if(!index.TryGetValue(key, out slot)) index.Add(key, slot = new Slot());
+			slot.Last = r;
+			slot.Count++;
+		}
+
+		protected override void InsertItem(int i, LightBakeRecord item)
+		{
+			if(item == null) throw new ArgumentNullException("item");
+			base.InsertItem(i, item);
+			if(index == null) return;
+			if(i == Count - 1) Note(item);
+			else index = null;
+		}
+
+		// Removing a key's last record while another shares the key leaves no cheap way to its new last: rebuild later
+		protected override void RemoveItem(int i)
+		{
+			LightBakeRecord item = this[i];
+			base.RemoveItem(i);
+			if(index == null) return;
+			Slot slot;
+			Key key = new Key(item);
+			if(!index.TryGetValue(key, out slot) || (slot.Last == item && slot.Count > 1)) index = null;
+			else if(--slot.Count == 0) index.Remove(key);
+		}
+
+		protected override void SetItem(int i, LightBakeRecord item)
+		{
+			if(item == null) throw new ArgumentNullException("item");
+			base.SetItem(i, item);
+			index = null;
+		}
+
+		protected override void ClearItems()
+		{
+			base.ClearItems();
+			index = null;
+		}
+	}
+
 	// What a light-baked composite was made from. The dedup key is base, base kind and patch hash.
 	internal sealed class GeneratedLight
 	{
@@ -205,7 +310,7 @@ namespace CodeImp.DoomBuilder.Data
 		internal string Shader = string.Empty;
 		internal LightBakeShaderSpace ShaderSpace;
 		internal float ShaderSpeed = 1;
-		internal readonly List<LightBakeRecord> Records = new List<LightBakeRecord>();
+		internal readonly LightBakeRecords Records = new LightBakeRecords();
 
 		internal bool Matches(string basename, GeneratedEntryKind basekind, string patchhash)
 		{
@@ -618,7 +723,8 @@ namespace CodeImp.DoomBuilder.Data
 				if(light.ShaderSpeed != 1) fields.Add("shaderspeed", light.ShaderSpeed.ToString("R", CultureInfo.InvariantCulture));
 			}
 			if(light.Records.Count == 0) return fields;
-			ListDictionary records = new ListDictionary();
+			// Ordered like a ListDictionary, without its duplicate scan per Add: one fill can hold thousands of records
+			OrderedDictionary records = new OrderedDictionary();
 			int counter = 1;
 			foreach(LightBakeRecord record in light.Records.OrderBy(r => r.User.File, StringComparer.Ordinal).ThenBy(r => r.User.Map, StringComparer.Ordinal)
 				.ThenBy(r => r.Surface).ThenBy(r => r.Geometry, StringComparer.Ordinal).ThenBy(r => r.Mapping, StringComparer.Ordinal))
