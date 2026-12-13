@@ -2183,6 +2183,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			base.OnReloadResources();
 		}
 
+		// Rebuilds the visible sectors, then the things standing in them (their height follows the floor)
+		private void RebuildVisibleSectorsAndThings()
+		{
+			foreach(VisualSector sector in visiblesectors)
+			{
+				BaseVisualSector vs = (BaseVisualSector)sector;
+				if(vs != null) vs.UpdateSectorGeometry(false);
+			}
+
+			UpdateChangedObjects();
+		}
+
 		// Undo performed
 		public override void OnUndoEnd()
 		{
@@ -2192,11 +2204,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(sectordata != null && sectordata.Count > 0) RebuildElementData();
 
 			//mxd. As well as geometry...
-			foreach(VisualSector sector in visiblesectors)
-			{
-				BaseVisualSector vs = (BaseVisualSector)sector;
-				if(vs != null) vs.Rebuild();
-			}
+			RebuildVisibleSectorsAndThings();
 
 			RebuildSelectedObjectsList();
 			
@@ -2213,11 +2221,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(sectordata != null && sectordata.Count > 0) RebuildElementData();
 
 			//mxd. As well as geometry...
-			foreach(VisualSector sector in visiblesectors) 
-			{
-				BaseVisualSector vs = (BaseVisualSector)sector;
-				if(vs != null) vs.Rebuild();
-			}
+			RebuildVisibleSectorsAndThings();
 
 			RebuildSelectedObjectsList();
 		}
@@ -2232,11 +2236,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if (sectordata != null && sectordata.Count > 0) RebuildElementData();
 
 			// As well as geometry...
-			foreach (VisualSector sector in visiblesectors)
-			{
-				BaseVisualSector vs = (BaseVisualSector)sector;
-				if (vs != null) vs.Rebuild();
-			}
+			RebuildVisibleSectorsAndThings();
 
 			RebuildSelectedObjectsList();
 		}
