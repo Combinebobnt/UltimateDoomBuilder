@@ -1095,7 +1095,7 @@ namespace CodeImp.DoomBuilder.Windows
 			if(count == 0) return;
 			string message = "Reset " + count + (count == 1 ? " action's keys" : " actions' keys")
 				+ " to their defaults? Undo or Cancel can revert this.";
-			if(General.ShowWarningMessage(message, MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+			if(General.ShowWarningMessage(message, MessageBoxButtons.YesNo, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
 			RefreshAfterKeyEdits(keyedits.ResetAll());
 		}
 
