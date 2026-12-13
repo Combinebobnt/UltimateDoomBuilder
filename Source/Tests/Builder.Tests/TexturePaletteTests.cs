@@ -190,10 +190,7 @@ namespace Builder.Tests
 		[InlineData(150, 150, false, false)]
 		public void OutsideClickCancelsUnlessTheTargetIsThePalettesOwnMenu(int x, int y, bool ownedmenu, bool cancel)
 		{
-			Type popup = typeof(BuilderPlug).Assembly.GetType("CodeImp.DoomBuilder.BuilderModes.TexturePaletteForm");
-			bool result = (bool)popup.GetMethod("ShouldCancelOutsideClick", Methods).Invoke(null,
-				new object[] { new Rectangle(100, 100, 100, 100), new Point(x, y), ownedmenu });
-			Assert.Equal(cancel, result);
+			Assert.Equal(cancel, CursorPopupForm.ShouldCancelOutsideClick(new Rectangle(100, 100, 100, 100), new Point(x, y), ownedmenu));
 		}
 
 		[Theory]
@@ -204,12 +201,11 @@ namespace Builder.Tests
 		[InlineData(990, 800, "above")]
 		public void VisualPopupClearsTheCrosshairBelowThenAboveElseCentersOnIt(int x, int y, string expected)
 		{
-			Type popup = typeof(BuilderPlug).Assembly.GetType("CodeImp.DoomBuilder.BuilderModes.TexturePaletteForm");
-			int clearance = (int)popup.GetField("CrosshairClearance", Methods).GetValue(null);
+			int clearance = CursorPopupForm.CrosshairClearance;
 			Rectangle screen = new Rectangle(0, 0, 1000, 1000);
 			Size size = new Size(300, 1000 / 2 - clearance + 1);
 			Point center = new Point(x, y);
-			Rectangle bounds = new Rectangle((Point)popup.GetMethod("VisualLocation", Methods).Invoke(null, new object[] { center, size, screen }), size);
+			Rectangle bounds = new Rectangle(CursorPopupForm.VisualLocation(center, size, screen), size);
 			Assert.True(screen.Contains(bounds));
 			string actual = bounds.Top >= center.Y + clearance ? "below" : bounds.Bottom <= center.Y - clearance ? "above" : "centered";
 			Assert.Equal(expected, actual);
@@ -270,13 +266,16 @@ namespace Builder.Tests
 		[Fact]
 		public void OwnedMenuGuardRunsBeforeCancelAndCleanupPrecedesPopupCloseOrRebind()
 		{
-			Type popup = typeof(BuilderPlug).Assembly.GetType("CodeImp.DoomBuilder.BuilderModes.TexturePaletteForm");
-			var filter = Calls(popup.GetMethod("PreFilterMessage", Methods));
-			Assert.True(Offset(filter, "OwnsContextMenuInput") < Offset(filter, "ShouldCancelOutsideClick"));
+			var filter = Calls(typeof(CursorPopupForm).GetMethod("PreFilterMessage", Methods));
+			Assert.True(Offset(filter, "OwnsInput") < Offset(filter, "ShouldCancelOutsideClick"));
 			Assert.True(Offset(filter, "ShouldCancelOutsideClick") < Offset(filter, "Cancel"));
-			var closed = Calls(popup.GetMethod("OnFormClosed", Methods));
-			Assert.True(Offset(closed, "CloseContextMenu") < Offset(closed, "RemoveMessageFilter"));
-			Assert.True(Offset(closed, "CloseContextMenu") < Offset(closed, "OnFormClosed"));
+			var closed = Calls(typeof(CursorPopupForm).GetMethod("OnFormClosed", Methods));
+			Assert.True(Offset(closed, "OnPopupClosed") < Offset(closed, "RemoveMessageFilter"));
+			Assert.True(Offset(closed, "RemoveMessageFilter") < Offset(closed, "OnFormClosed"));
+			Type popup = typeof(BuilderPlug).Assembly.GetType("CodeImp.DoomBuilder.BuilderModes.TexturePaletteForm");
+			Assert.Equal(popup.BaseType, typeof(CursorPopupForm));
+			Assert.True(Calls(popup.GetMethod("OwnsInput", Methods)).Any(call => call.Value.Name == "OwnsContextMenuInput"));
+			Assert.True(Calls(popup.GetMethod("OnPopupClosed", Methods)).Any(call => call.Value.Name == "CloseContextMenu"));
 			var entries = Calls(typeof(TextureHistoryView).GetMethod("SetEntries", Methods));
 			Assert.True(Offset(entries, "CloseContextMenu") < Offset(entries, "remove_Changed"));
 			var dispose = Calls(typeof(TextureHistoryView).GetMethod("Dispose", Methods, null, new[] { typeof(bool) }, null));

@@ -541,6 +541,9 @@
     <Compile Include="Controls\ImageSelectorControl.Designer.cs">
       <DependentUpon>ImageSelectorControl.cs</DependentUpon>
     </Compile>
+    <Compile Include="Windows\CursorPopupForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Windows\IMainForm.cs" />
     <Compile Include="Windows\LinedefEditForm.cs">
       <SubType>Form</SubType>
