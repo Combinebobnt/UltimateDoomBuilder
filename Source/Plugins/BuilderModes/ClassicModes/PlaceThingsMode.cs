@@ -313,6 +313,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		{
 			int type = General.Interface.BrowseThingType(General.Interface, template.Type);
 			if(type == template.Type) return;
+			General.Map.ThingTypeHistory.Record(type);
 			if(mix.Contains(type))
 			{
 				Report(StatusType.Warning, "Mix: " + TypeTitle(type) + " is in it already.");
@@ -1297,6 +1298,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			int type = General.Interface.BrowseThingType(General.Interface, template.Type);
 			if(type == template.Type) return;
 
+			General.Map.ThingTypeHistory.Record(type);
 			ApplyTypeDefaults(template, type);
 			template.UpdateConfiguration();
 			TemplateChanged();

@@ -417,6 +417,8 @@ namespace CodeImp.DoomBuilder.Map
 			// Write grid settings
 			General.Map.Grid.WriteToConfig(mapconfig, "grid");
 			General.Map.Cursor2D.WriteToConfig(mapconfig, "cursor2d");
+			if(General.Map.ThingTypeHistory.Entries.Count > 0) mapconfig.WriteSetting(Editing.ThingTypeHistory.SETTING, General.Map.ThingTypeHistory.Format());
+			else mapconfig.DeleteSetting(Editing.ThingTypeHistory.SETTING);
 			General.Map.Rulers.WriteToConfig(mapconfig, "rulers");
 			General.Map.Bookmarks.WriteToConfig(mapconfig, "bookmarks");
 
@@ -606,6 +608,12 @@ namespace CodeImp.DoomBuilder.Map
 		{
 			General.Map.Cursor2D.ReadFromConfig(mapconfig, "cursor2d");
 			General.MainWindow.UpdateGrid(General.Map.Grid);
+		}
+
+		// This loads the recent thing types, replacing those of the map that was open before
+		internal void ApplyThingTypeHistory()
+		{
+			General.Map.ThingTypeHistory.Load(Editing.ThingTypeHistory.Parse(mapconfig.ReadSetting(Editing.ThingTypeHistory.SETTING, "")));
 		}
 
 		// This loads the rulers; a map that never saved any reads as none

@@ -122,6 +122,7 @@ namespace CodeImp.DoomBuilder
 		private List<CompilerError> errors;
 		private VisualCamera visualcamera;
 		private TextureHistory texturehistory;
+		private ThingTypeHistory thingtypehistory;
 		private TextureFavorites favorites;
 
 		//mxd
@@ -150,6 +151,8 @@ namespace CodeImp.DoomBuilder
 		// Unsaved material edits, kept across Reload Resources; created on first use (tests build uninitialized maps)
 		internal MaterialOverlayStore MaterialOverlays { get { return materialoverlays ?? (materialoverlays = new MaterialOverlayStore()); } }
 		public TextureHistory TextureHistory { get { return texturehistory; } }
+		// Created on first use (tests build uninitialized maps)
+		public ThingTypeHistory ThingTypeHistory { get { return thingtypehistory ?? (thingtypehistory = new ThingTypeHistory()); } }
 		internal TextureFavorites Favorites { get { return favorites; } }
 		public bool IsChanged { get { return changed | archivecommitpending | CheckScriptChanged(); } set { changed |= value; if(!maploading) General.MainWindow.UpdateMapChangedStatus(); } }
 		public bool IsDisposed { get { return isdisposed; } }
@@ -435,6 +438,7 @@ namespace CodeImp.DoomBuilder
 			// Update structures
 			options.ApplyGridSettings();
 			options.ApplyCursor2DSettings();
+			options.ApplyThingTypeHistory();
 			options.ApplyRulerSettings();
 			options.ApplyBookmarks();
 			map.UpdateConfiguration();
@@ -781,6 +785,7 @@ namespace CodeImp.DoomBuilder
 			// Update structures
 			options.ApplyGridSettings();
 			options.ApplyCursor2DSettings();
+			options.ApplyThingTypeHistory();
 			options.ApplyRulerSettings();
 			options.ApplyBookmarks();
 			map.UpdateConfiguration();
@@ -894,6 +899,7 @@ namespace CodeImp.DoomBuilder
 			// And switch to it
 			ChangeMapSet(newmap);
 			options.ApplyCursor2DSettings();
+			options.ApplyThingTypeHistory();
 			options.ApplyRulerSettings();
 			options.ApplyBookmarks();
 

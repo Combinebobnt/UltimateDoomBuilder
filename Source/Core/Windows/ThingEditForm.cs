@@ -474,6 +474,7 @@ namespace CodeImp.DoomBuilder.Windows
 			foreach(CheckBox c in flags.Checkboxes)
 				if(c.CheckState == CheckState.Checked) defaultflags.Add(c.Tag.ToString());
 			General.Settings.DefaultThingType = thingtype.GetResult(General.Settings.DefaultThingType);
+			General.Map.ThingTypeHistory.Record(thingtype.GetResult(0));
 			General.Settings.DefaultThingAngle = Angle2D.DegToRad((float)angle.GetResult((int)Angle2D.RadToDeg(General.Settings.DefaultThingAngle) - 90) + 90);
 			General.Settings.SetDefaultThingFlags(defaultflags);
 			
