@@ -58,6 +58,7 @@ namespace CodeImp.DoomBuilder.Config
 		private bool blackbrowsers;
 		private UIThemeKind uitheme;
 		private Dictionary<string, string> compilerprograms = new Dictionary<string, string>(StringComparer.Ordinal);
+		private Dictionary<RadialTargetKind, List<RadialSlice>> radialrings = NewRadialRings();
 		private int visualfov;
 		private float visualmousesensx;
 		private float visualmousesensy;
@@ -345,6 +346,9 @@ namespace CodeImp.DoomBuilder.Config
 		internal int VisualMinFrameTime { get { return visualminframetime; } set { visualminframetime = value; } }
 		internal LightmapBakeSettings LightmapBake { get { return lightmapbake; } }
 		internal Dictionary<string, string> CompilerPrograms { get { return compilerprograms; } }
+
+		// Radial menu rings the user changed; a null entry uses the shipped defaults
+		public Dictionary<RadialTargetKind, List<RadialSlice>> RadialRings { get { return radialrings; } }
 		public bool RenderComments { get { return rendercomments; } internal set { rendercomments = value; } } //mxd
 		public bool FixedThingsScale { get { return fixedthingsscale; } internal set { fixedthingsscale = value; } } //mxd
 		public bool RenderGrid { get { return rendergrid; } internal set { rendergrid = value; } } //mxd
@@ -402,6 +406,7 @@ namespace CodeImp.DoomBuilder.Config
 				blackbrowsers = cfg.ReadSetting("blackbrowsers", true);
 				uitheme = ReadUITheme(cfg);
 				compilerprograms = ReadCompilerOverrides(cfg);
+				radialrings = ReadRadialRings(cfg);
 				visualfov = cfg.ReadSetting("visualfov", 80);
 				visualmousesensx = cfg.ReadSetting("visualmousesensx", 40f);
 				visualmousesensy = cfg.ReadSetting("visualmousesensy", 40f);
@@ -617,6 +622,33 @@ namespace CodeImp.DoomBuilder.Config
 			return result;
 		}
 
+		internal static Dictionary<RadialTargetKind, List<RadialSlice>> NewRadialRings()
+		{
+			Dictionary<RadialTargetKind, List<RadialSlice>> result = new Dictionary<RadialTargetKind, List<RadialSlice>>();
+			foreach(RadialTargetKind kind in RadialMenuSettings.Kinds) result[kind] = null;
+			return result;
+		}
+
+		internal static Dictionary<RadialTargetKind, List<RadialSlice>> ReadRadialRings(Configuration config)
+		{
+			Dictionary<RadialTargetKind, List<RadialSlice>> result = NewRadialRings();
+			foreach(RadialTargetKind kind in RadialMenuSettings.Kinds) result[kind] = RadialMenuSettings.ReadRing(config, kind);
+			return result;
+		}
+
+		// The stored ring, else a copy of the shipped defaults
+		public List<RadialSlice> EffectiveRing(RadialTargetKind kind)
+		{
+			List<RadialSlice> ring;
+			if(radialrings.TryGetValue(kind, out ring) && ring != null) return ring;
+			return RadialMenuSettings.Defaults(kind);
+		}
+
+		internal static string ActionTitle(string name)
+		{
+			return (General.Actions != null && General.Actions.Exists(name)) ? General.Actions.GetActionByName(name).Title : null;
+		}
+
 		internal static void WriteCompilerOverrides(Configuration config, IDictionary<string, string> overrides)
 		{
 			// Sorted, like the rest of the settings file, so saves don't reorder it
@@ -643,6 +675,7 @@ namespace CodeImp.DoomBuilder.Config
 			cfg.WriteSetting("blackbrowsers", blackbrowsers);
 			WriteUITheme(cfg, uitheme);
 			WriteCompilerOverrides(cfg, compilerprograms);
+			RadialMenuSettings.WriteRings(cfg, radialrings, ActionTitle);
 			cfg.WriteSetting("visualfov", visualfov);
 			cfg.WriteSetting("visualmousesensx", visualmousesensx);
 			cfg.WriteSetting("visualmousesensy", visualmousesensy);
