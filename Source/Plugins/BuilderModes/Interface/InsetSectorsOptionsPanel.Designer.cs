@@ -273,6 +273,7 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 			this.apply.ImageTransparentColor = System.Drawing.Color.Magenta;
 			this.apply.Margin = new System.Windows.Forms.Padding(6, 1, 0, 2);
 			this.apply.Name = "apply";
+			this.apply.Overflow = System.Windows.Forms.ToolStripItemOverflow.Never;
 			this.apply.Size = new System.Drawing.Size(23, 22);
 			this.apply.Text = "Apply";
 			this.apply.ToolTipText = "Draw the rings";
@@ -284,6 +285,7 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 			this.cancel.Image = global::CodeImp.DoomBuilder.BuilderModes.Properties.Resources.Close;
 			this.cancel.ImageTransparentColor = System.Drawing.Color.Magenta;
 			this.cancel.Name = "cancel";
+			this.cancel.Overflow = System.Windows.Forms.ToolStripItemOverflow.Never;
 			this.cancel.Size = new System.Drawing.Size(23, 22);
 			this.cancel.Text = "Cancel";
 			this.cancel.ToolTipText = "Leave without drawing";
