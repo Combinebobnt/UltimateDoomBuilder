@@ -61,6 +61,13 @@ namespace CodeImp.DoomBuilder.Windows
 				// Windows lays a wrapped strip out at zero height, overflowing every item: hold it at one row's height
 				int height = RowHeight();
 				if((height > 0) && (strip.MinimumSize.Height != height)) strip.MinimumSize = new Size(0, height);
+
+				// A raised cap can leave Windows' strip at its old width or its items still overflowed: lay out again
+				if(strip.Visible && (strip.Width < room) && Overflows())
+				{
+					row.PerformLayout();
+					strip.PerformLayout();
+				}
 				int wanted = (strip.Visible && strip.Top > 0) ? strip.Top + Math.Max(strip.Height, height) + strip.Margin.Bottom : baseheight;
 				if(row.Height != wanted) row.Height = wanted;
 #if MONO_WINFORMS
@@ -71,6 +78,13 @@ namespace CodeImp.DoomBuilder.Windows
 			{
 				busy = false;
 			}
+		}
+
+		private bool Overflows()
+		{
+			foreach(ToolStripItem item in strip.Items)
+				if(item.Placement == ToolStripItemPlacement.Overflow) return true;
+			return false;
 		}
 
 		// The strip's one-row height from its items, as ToolStrip measures it; PreferredSize would include the minimum set above

@@ -74,7 +74,8 @@ namespace Builder.Tests
 
 			public string State()
 			{
-				return "row " + Row.Bounds + " menu " + Menu.Bounds + " strip " + Strip.Bounds + " overflow " + Overflowed();
+				return "row " + Row.Bounds + " menu " + Menu.Bounds + " strip " + Strip.Bounds + " overflow " + Overflowed()
+					+ " preferred " + Strip.PreferredSize + " max " + Strip.MaximumSize + " min " + Strip.MinimumSize;
 			}
 
 			public void Dispose() { Form.Dispose(); }
@@ -142,7 +143,7 @@ namespace Builder.Tests
 				rig.SetWidth(full);
 				Assert.True(rig.Strip.Top == 0, rig.State());
 				Assert.True(rig.Row.Height == rig.Fit.BaseHeight, "widened: " + rig.State());
-				Assert.Equal(0, rig.Overflowed());
+				Assert.True(rig.Overflowed() == 0, "widened: " + rig.State());
 
 				rig.SetWidth(rig.Strip.Width / 2);
 				Assert.True(rig.Row.Height > rig.Fit.BaseHeight, rig.State());
