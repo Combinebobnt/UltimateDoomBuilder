@@ -83,13 +83,8 @@ namespace CodeImp.DoomBuilder.Windows
 			bool posted = false;
 			try
 			{
-				string pick = RadialMenuForm.Choose(kind, shown, centre, trigger, General.Settings.RadialMenuReleasePick);
-				if(!mouselook)
-				{
-					Cursor.Position = pointer;
-					// ShowPopupDialog's restore ran with the pointer still on the ring
-					RestoreDisplayPointer();
-				}
+				// The pointer goes back as the ring closes, before ShowPopupDialog re-highlights the surface under it
+				string pick = RadialMenuForm.Choose(kind, shown, centre, trigger, General.Settings.RadialMenuReleasePick, mouselook ? (Point?)null : pointer);
 				if(pick != null)
 				{
 					// Posted, so the pick runs as its own user action rather than nested in this one
@@ -184,8 +179,7 @@ namespace CodeImp.DoomBuilder.Windows
 			Rectangle displayrect = display.RectangleToScreen(display.ClientRectangle);
 			Point centre = (mouselook || fromcommand || !displayrect.Contains(pointer)) ? CursorPopupForm.DisplayCentre() : pointer;
 			int trigger = (fromcommand || inpick) ? 0 : General.Actions.CurrentTrigger();
-			int index = RadialMenuForm.ChooseIndex(centretext, labels, centre, trigger, General.Settings.RadialMenuReleasePick);
-			if(!mouselook) Cursor.Position = pointer;
+			int index = RadialMenuForm.ChooseIndex(centretext, labels, centre, trigger, General.Settings.RadialMenuReleasePick, mouselook ? (Point?)null : pointer);
 			if(index < 0) return;
 			if(!mouselook) RestoreDisplayPointer();
 			picked(index);

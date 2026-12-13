@@ -252,7 +252,9 @@ namespace Builder.Tests
 			Assert.True(Offset(calls, "BreakExclusiveMouseInput") < Offset(calls, "Choose"));
 			Assert.True(InFinally(handler, Offset(calls, "ResumeExclusiveMouseInput")));
 			Assert.True(Offset(calls, "Choose") < Offset(calls, "BeginInvoke"));
-			Assert.True(Offset(calls, "set_Position") < Offset(calls, "RestoreDisplayPointer"));
+			// Warped after ShowDialog returns, the pointer lost its re-highlight to the ring's late MouseLeave
+			Assert.DoesNotContain(calls, call => call.Value.Name == "set_Position");
+			Assert.True(TexturePaletteTests.Calls(typeof(RadialMenuForm).GetMethod("OnPopupClosed", Methods)).Any(call => call.Value.Name == "set_Position"));
 			Assert.False(calls.Any(call => call.Value.Name == "InvokeUserAction" || call.Value.Name == "InvokeAction"));
 
 			MethodInfo run = typeof(MainForm).GetMethod("RunRadialPick", Methods);

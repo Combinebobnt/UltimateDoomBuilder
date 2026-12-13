@@ -81,6 +81,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private readonly int innerradius;
 		private readonly int trigger;
 		private readonly bool releasepick;
+		private readonly Point? returnto;
 		private readonly ReleaseState release = new ReleaseState();
 		private readonly Stopwatch shown = new Stopwatch();
 		private Timer buttonpoll;
@@ -99,8 +100,10 @@ namespace CodeImp.DoomBuilder.Windows
 		#region ================== Constructor / Disposer
 
 		// trigger: the key or mouse button that opened the menu (ActionManager.CurrentTrigger), 0 for none
-		internal RadialMenuForm(string centretext, IList<string> labels, Point centre, int trigger, bool releasepick)
+		// returnto: where the pointer goes when the ring closes, set here so the display's re-highlight sees it
+		internal RadialMenuForm(string centretext, IList<string> labels, Point centre, int trigger, bool releasepick, Point? returnto = null)
 		{
+			this.returnto = returnto;
 			this.centretext = centretext;
 			this.trigger = trigger;
 			this.releasepick = releasepick;
@@ -158,17 +161,17 @@ namespace CodeImp.DoomBuilder.Windows
 		}
 
 		// The picked action's full name, or null when cancelled
-		internal static string Choose(RadialTargetKind kind, IList<RadialSlice> slices, Point centre, int trigger, bool releasepick)
+		internal static string Choose(RadialTargetKind kind, IList<RadialSlice> slices, Point centre, int trigger, bool releasepick, Point? returnto = null)
 		{
 			List<string> labels = new List<string>();
 			foreach(RadialSlice s in slices) labels.Add(SliceLabel(s));
-			return ActionAt(slices, ChooseIndex(RadialMenuSettings.DisplayName(kind), labels, centre, trigger, releasepick));
+			return ActionAt(slices, ChooseIndex(RadialMenuSettings.DisplayName(kind), labels, centre, trigger, releasepick, returnto));
 		}
 
 		// The picked label's index, or -1 when cancelled
-		internal static int ChooseIndex(string centretext, IList<string> labels, Point centre, int trigger, bool releasepick)
+		internal static int ChooseIndex(string centretext, IList<string> labels, Point centre, int trigger, bool releasepick, Point? returnto = null)
 		{
-			using(RadialMenuForm form = new RadialMenuForm(centretext, labels, centre, trigger, releasepick))
+			using(RadialMenuForm form = new RadialMenuForm(centretext, labels, centre, trigger, releasepick, returnto))
 				return form.ShowPopup() == DialogResult.OK ? form.PickIndex : -1;
 		}
 
@@ -263,6 +266,7 @@ namespace CodeImp.DoomBuilder.Windows
 		protected override void OnPopupClosed()
 		{
 			if(buttonpoll != null) buttonpoll.Stop();
+			if(returnto.HasValue) Cursor.Position = returnto.Value;
 			base.OnPopupClosed();
 		}
 
