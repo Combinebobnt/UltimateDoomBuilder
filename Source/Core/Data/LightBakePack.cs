@@ -198,12 +198,24 @@ namespace CodeImp.DoomBuilder.Data
 			string terrain = floorterrain(basename);
 			if(string.IsNullOrEmpty(terrain)) return string.Empty;
 			if(GeneratedManifest.IsValidTerrain(terrain)) return terrain;
-			General.WriteLogLine("Light bake: TERRAIN maps " + basename + " to a terrain name with a quote or line break; not carried.");
+			General.WriteLogLine("Light bake: TERRAIN maps " + basename + " to a terrain name with a quote, backslash or line break; not carried.");
 			return string.Empty;
 		}
 
-		// An old pack can hold a texture named TERRAIN, which the derived lump would collide with
-		internal static bool TerrainBlocked(GeneratedManifest manifest) { return manifest.Find(GeneratedManifest.TERRAIN) != null; }
+		// Whether an entry storing stored should take current. Without a TERRAIN lump loaded (the mod left out),
+		// a missing mapping proves nothing, so a stored terrain is kept.
+		internal static bool TerrainChanges(string current, string stored, bool terrainloaded)
+		{
+			return !string.Equals(current, stored, StringComparison.Ordinal) && (current.Length > 0 || terrainloaded);
+		}
+
+		// Why no terrain can be carried, or null: the derived lump would collide with a texture or a lump of that name
+		internal static string TerrainBlock(GeneratedPack pack, GeneratedManifest manifest)
+		{
+			if(manifest.Find(GeneratedManifest.TERRAIN) != null) return "the pack has a texture named TERRAIN; rename it to carry terrain";
+			if(pack != null && pack.HasUnownedLump(GeneratedManifest.TERRAIN)) return "the pack has a TERRAIN lump UDB doesn't own; move it to another resource to carry terrain";
+			return null;
+		}
 
 		// Each light-baked texture's base, by its LB name
 		internal static Dictionary<string, string> BaseNames(GeneratedManifest manifest)

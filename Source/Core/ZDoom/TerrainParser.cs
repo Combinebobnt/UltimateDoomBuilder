@@ -18,8 +18,8 @@ namespace CodeImp.DoomBuilder.ZDoom
 		private readonly Dictionary<string, string> floorterrains;
 		public Dictionary<string, string> FloorTerrains { get { return floorterrains; } }
 
-		// Zandronum's scanner breaks names only at these, so WATR-A stays one token
-		private const string FLOOR_OPERAND_TOKENS = "{};\n";
+		// Zandronum's scanner breaks names only at whitespace and {}|="/; so WATR-A stays one token (quotes are read as strings)
+		private const string FLOOR_OPERAND_TOKENS = "{}|=/;";
 
 		public TerrainParser()
 		{
@@ -56,20 +56,18 @@ namespace CodeImp.DoomBuilder.ZDoom
 
 			// Continue until at the end of the stream
 			bool skipdefinitions = false;
+			int skipdepth = 0;
 			while(SkipWhitespace(true))
 			{
 				string token = ReadToken().ToLowerInvariant();
 				if(string.IsNullOrEmpty(token)) continue;
 
+				// As Zandronum's ParseOuter: an endif in any case ends a skipped block, unless it is inside braces
 				if(skipdefinitions)
 				{
-					do
-					{
-						SkipWhitespace(true);
-						token = ReadToken();
-					} while(!string.IsNullOrEmpty(token) && token != "endif");
-
-					skipdefinitions = false;
+					if(token == "{") skipdepth++;
+					else if(token == "}") skipdepth = Math.Max(0, skipdepth - 1);
+					else if(token == "endif" && skipdepth == 0) skipdefinitions = false;
 					continue;
 				}
 

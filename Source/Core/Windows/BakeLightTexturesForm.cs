@@ -475,7 +475,7 @@ namespace CodeImp.DoomBuilder.Windows
 				return;
 			}
 			List<Thing> sources = LightTextureBakeSession.SpawningSources(General.Map.Map, General.Map.Config);
-			string summary = LightTextureBakeSession.Summary(write, sources.Count);
+			string summary = LightTextureBakeSession.Summary(write, sources.Count, refusal == null && write.HasChanges);
 			output.AppendText(Environment.NewLine + Environment.NewLine + summary);
 			SetBusy(false);
 			SetProgress(1);
@@ -524,6 +524,7 @@ namespace CodeImp.DoomBuilder.Windows
 				+ (write.ShaderRestored > 0 ? ", restored " + write.ShaderRestored + " to keep their shader" : "")
 				+ (write.SwitchRestored > 0 ? ", restored " + write.SwitchRestored + " so their switch flips" : "")
 				+ (write.TerrainCarried > 0 ? ", terrain carried on " + write.TerrainCarried : "")
+				+ (write.TerrainCleared > 0 ? ", terrain removed from " + write.TerrainCleared : "")
 				+ (sources.Count > 0 ? ", cleared the skill flags of " + sources.Count + " light bake source(s)" : "") + ".";
 			General.WriteLogLine(Result);
 			DialogResult = DialogResult.OK;

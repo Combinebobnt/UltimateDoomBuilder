@@ -507,6 +507,11 @@ namespace Builder.Tests
 			Assert.Equal(GeneratedEntryState.Stale, state(flat, HashA, null));
 			Assert.Equal("FLOOR0_1 terrain changed", reason);
 			Assert.Equal(GeneratedEntryState.Current, GeneratedTexturesBookkeeping.LightStaleness(flat, new LightBakeBase("FLOOR0_1", 64, 64, HashA), null!, null!, Map01, null!, out reason, terrainblocked: true));
+
+			// With no TERRAIN lump loaded only a lost mapping is ignored; a map not using the entry never checks its terrain
+			Assert.Equal(GeneratedEntryState.Current, GeneratedTexturesBookkeeping.LightStaleness(flat, new LightBakeBase("FLOOR0_1", 64, 64, HashA), null!, null!, Map01, null!, out reason, terrainloaded: false));
+			Assert.Equal(GeneratedEntryState.Stale, GeneratedTexturesBookkeeping.LightStaleness(flat, new LightBakeBase("FLOOR0_1", 64, 64, HashA, terrain: "Lava"), null!, null!, Map01, null!, out reason, terrainloaded: false));
+			Assert.Equal(GeneratedEntryState.Current, GeneratedTexturesBookkeeping.LightStaleness(flat, new LightBakeBase("FLOOR0_1", 64, 64, HashA, terrain: "Lava"), null!, null!, new GeneratedUser("/maps/b.wad", "MAP01"), null!, out reason));
 			Assert.Equal(GeneratedEntryState.Stale, state(flat, HashB, null));
 			Assert.Equal("FLOOR0_1 changed", reason);
 			flat.Light.Terrain = string.Empty;
@@ -902,6 +907,12 @@ namespace Builder.Tests
 			Assert.Contains("needs version", Assert.Throws<FormatException>(() => GeneratedManifest.Parse(older)).Message);
 			Assert.Throws<FormatException>(() => GeneratedManifest.Parse(text.Replace("\"Water\"", "\"Wa\\\"ter\"")));
 			Assert.Throws<FormatException>(() => GeneratedManifest.Parse(text.Replace("\"Water\"", "\"\"")));
+			// A trailing backslash would escape the closing quote in the engine's scanner
+			GeneratedManifest backslash = TerrainManifest();
+			backslash.Find("LB000001").Light.Terrain = "Water\\";
+			Assert.Contains("invalid terrain", Assert.Throws<FormatException>(() => GeneratedManifest.Parse(backslash.ToText())).Message);
+			Assert.Equal("", LightBakeBases.TerrainFor(n => "Wa\\ter", "FLOOR0_1", GeneratedEntryKind.Flat));
+			Assert.Equal("Water", LightBakeBases.TerrainFor(n => "Water", "FLOOR0_1", GeneratedEntryKind.Flat));
 			GeneratedManifest wall = TerrainManifest();
 			wall.Find("LB000002").Light.Terrain = "Water";
 			Assert.Contains("invalid terrain", Assert.Throws<FormatException>(() => GeneratedManifest.Parse(wall.ToText())).Message);

@@ -188,8 +188,8 @@ namespace CodeImp.DoomBuilder.Data
 			}
 		}
 
-		// The summary shown before anything is written
-		internal static string Summary(LightBakeWrite write, int sources)
+		// The summary shown before anything is written; written: false when the bake refuses or has nothing to apply
+		internal static string Summary(LightBakeWrite write, int sources, bool written = true)
 		{
 			List<LightBakeEdit> lit = write.Edits.Where(e => !e.Fill).ToList();
 			int planes = lit.Count(e => e.Sidedef == null), sidedefs = lit.Count - planes;
@@ -214,11 +214,19 @@ namespace CodeImp.DoomBuilder.Data
 					+ (write.StretchedTextures.Count > 0 ? " (" + write.StretchedTextures.Count + " stretched)" : "") + ".");
 				sb.AppendLine("The pack's GLDEFS names the mod's shader files: load the mod with the pack, or Zandronum stops at startup.");
 			}
-			if(write.TerrainCarried > 0)
-				sb.AppendLine("TERRAIN (splashes, footclip, damage) carried to " + write.TerrainCarried + " light-baked texture(s)"
-					+ (write.TerrainUpdated > 0 ? ", " + write.TerrainUpdated + " updated" : "")
-					+ (write.TerrainCleared > 0 ? ", " + write.TerrainCleared + " cleared" : "") + ".");
-			if(write.TerrainBlocked) sb.AppendLine("Not carried: the pack has a texture named TERRAIN; rename it to carry terrain.");
+			if(!written)
+			{
+				int changed = write.TerrainUpdated + write.TerrainCleared;
+				if(changed > 0) sb.AppendLine("TERRAIN changes to " + changed + " light-baked texture(s) not written: terrain alone is nothing to bake.");
+			}
+			else
+			{
+				if(write.TerrainCarried > 0)
+					sb.AppendLine("TERRAIN (splashes, footclip, damage) carried to " + write.TerrainCarried + " light-baked texture(s)"
+						+ (write.TerrainUpdated > 0 ? ", " + write.TerrainUpdated + " updated" : "") + ".");
+				if(write.TerrainCleared > 0) sb.AppendLine("TERRAIN removed from " + write.TerrainCleared + " light-baked texture(s).");
+			}
+			if(write.TerrainBlocked != null) sb.AppendLine("Not carried: " + write.TerrainBlocked + ".");
 			if(sources > 0) sb.AppendLine("Light bake sources that spawn in game, skill flags cleared: " + sources + ".");
 			return sb.ToString().TrimEnd();
 		}

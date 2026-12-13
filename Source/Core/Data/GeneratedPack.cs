@@ -293,6 +293,12 @@ namespace CodeImp.DoomBuilder.Data
 			return takenelsewhere == null || !takenelsewhere(name);
 		}
 
+		// A lump the pack holds that its manifest doesn't own, which a write taking that name over refuses
+		internal bool HasUnownedLump(string name)
+		{
+			return lumpnames.Contains(name) && !Manifest.OwnedLumps.Contains(name, StringComparer.OrdinalIgnoreCase);
+		}
+
 		// PREFIX_NN with a base-36 counter from 01; null when every counter is taken
 		internal string AllocateName(string sourcename, GeneratedRecipe recipe, Func<string, bool> takenelsewhere)
 		{

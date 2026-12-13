@@ -706,10 +706,10 @@ namespace CodeImp.DoomBuilder.Data
 			return light;
 		}
 
-		// A terrain name is a quoted TERRAIN string: no quotes or line breaks
+		// A terrain name is a quoted TERRAIN string: no quotes, line breaks or backslashes (the engine reads \" as a quote)
 		internal static bool IsValidTerrain(string terrain)
 		{
-			return !string.IsNullOrEmpty(terrain) && terrain.IndexOfAny(new[] { '"', '\n', '\r' }) < 0;
+			return !string.IsNullOrEmpty(terrain) && terrain.IndexOfAny(new[] { '"', '\n', '\r', '\\' }) < 0;
 		}
 
 		// A shader path is a GLDEFS string: no quotes or line breaks. Speed is a finite number, written as text.

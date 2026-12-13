@@ -76,6 +76,24 @@ namespace Builder.Tests
 			}
 		}
 
+		// An empty skipped block must not swallow the next block's endif, and endif matches in any case but not inside braces
+		[Fact]
+		public void SkippedGameBlocks_EndAtTheirOwnEndif()
+		{
+			using(new SndInfoParserTests.FakeMap(GameType.DOOM))
+			{
+				TerrainParser parser = Parse("ifheretic\nendif\nfloor A Water\nifhexen\nfloor B Lava\nendif\nfloor C Ice\n");
+				Assert.Equal(("Water", "Ice"), (Floor(parser, "A"), Floor(parser, "C")));
+				Assert.Null(Floor(parser, "B"));
+				parser = Parse("ifheretic\nfloor B Lava\nENDIF\nfloor A Water\n");
+				Assert.Equal("Water", Floor(parser, "A"));
+				Assert.Null(Floor(parser, "B"));
+				parser = Parse("ifstrife\nterrain T { splash endif }\nfloor B Lava\nEndIf\nfloor A Water\n");
+				Assert.Equal("Water", Floor(parser, "A"));
+				Assert.Null(Floor(parser, "B"));
+			}
+		}
+
 		[Fact]
 		public void FloorLine_WithOneOperandIsAnError()
 		{

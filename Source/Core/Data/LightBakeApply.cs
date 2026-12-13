@@ -243,11 +243,10 @@ namespace CodeImp.DoomBuilder.Data
 		internal int ShaderRestored;
 		// Switch sidedefs that showed a light-baked texture and go back to their base so the engine finds the switch
 		internal int SwitchRestored;
-		// Light-baked flats carrying terrain after the write; entries this bake reused or the map uses whose terrain
-		// changed (and of those, cleared); TerrainBlocked: a texture named TERRAIN kept terrain from being carried.
-		// Terrain alone never makes a bake: it is metadata, and an Apply would put unlit surfaces back to their base.
+		// Flats carrying terrain after the write; earlier entries whose terrain changed, or was cleared; why none carried.
+		// Terrain alone never makes a bake: an Apply would put unlit surfaces back to their base.
 		internal int TerrainCarried, TerrainUpdated, TerrainCleared;
-		internal bool TerrainBlocked;
+		internal string TerrainBlocked;
 		// A restore alone is worth an Apply: it gives a refused surface its base's shader back, or a switch its texture
 		internal bool HasChanges { get { return Edits.Count > 0 || ShaderRestored > 0 || SwitchRestored > 0; } }
 	}
@@ -361,31 +360,32 @@ namespace CodeImp.DoomBuilder.Data
 				write.Edits.Add(edit);
 			}
 			foreach(var kv in records) kv.Key.Light.Records.ReplaceAll(kv.Value);
-			RefreshTerrain(write, manifest, records, user, rules);
+			RefreshTerrain(write, pack, manifest, records, user, rules);
 			return write;
 		}
 
 		// Sets the terrain of every light entry this bake made or reused, or the open map uses, whose base is loaded:
 		// a map opened without its mod mustn't clear terrain, and other maps' entries in a shared pack keep theirs
-		private static void RefreshTerrain(LightBakeWrite write, GeneratedManifest manifest, Dictionary<GeneratedEntry, List<LightBakeRecord>> records,
-			GeneratedUser user, LightBakeMapRules rules)
+		private static void RefreshTerrain(LightBakeWrite write, GeneratedPack pack, GeneratedManifest manifest,
+			Dictionary<GeneratedEntry, List<LightBakeRecord>> records, GeneratedUser user, LightBakeMapRules rules)
 		{
-			bool blocked = LightBakeBases.TerrainBlocked(manifest);
+			string blocked = LightBakeBases.TerrainBlock(pack, manifest);
+			bool loaded = rules.TerrainLoaded(pack != null ? pack.Path : null);
 			HashSet<string> made = new HashSet<string>(write.NewTextures, StringComparer.OrdinalIgnoreCase);
 			foreach(GeneratedEntry e in manifest.Entries)
 			{
 				if(e.Light == null || !(records.ContainsKey(e) || e.Users.Contains(user)) || !rules.BaseLoaded(e.Light.Base)) continue;
 				string terrain = LightBakeBases.TerrainFor(rules.FloorTerrain, e.Light.Base, e.Light.BaseKind);
-				if(blocked)
+				if(blocked != null)
 				{
-					if(terrain.Length > 0) write.TerrainBlocked = true;
+					if(terrain.Length > 0) write.TerrainBlocked = blocked;
 					continue;
 				}
-				if(terrain == e.Light.Terrain) continue;
+				if(!LightBakeBases.TerrainChanges(terrain, e.Light.Terrain, loaded)) continue;
 				if(!made.Contains(e.Name))
 				{
-					write.TerrainUpdated++;
 					if(terrain.Length == 0) write.TerrainCleared++;
+					else write.TerrainUpdated++;
 				}
 				e.Light.Terrain = terrain;
 			}

@@ -816,7 +816,7 @@ namespace Builder.Tests
 		}
 
 		// A's floor (FLOOR), B's floor (FLAT2) and the south wall (WALL) are lit; FLOOR and WALL are what the terrain func maps
-		private static Func<GeneratedUser, HashSet<int>, LightBakeWrite> TerrainRooms(Rooms r, GeneratedManifest manifest)
+		private static Func<GeneratedUser, HashSet<int>, LightBakeWrite> TerrainRooms(Rooms r, GeneratedManifest manifest, string? packpath = null)
 		{
 			CloneablePresets();
 			Set(r.B, "floortexname", "FLAT2");
@@ -824,7 +824,7 @@ namespace Builder.Tests
 			r.Source.Square(r.B, false, 128, 0, 256, 128);
 			r.Source.Wall(r.South.Front, LightmapWallPart.Middle);
 			r.Source.Light = (layer, uv) => new Vector3f(0.3f * (float)uv.x, 0.3f * (float)uv.x, 0.3f * (float)uv.x);
-			GeneratedPack pack = GeneratedPack.Open(Path.Combine(Path.GetTempPath(), "udb-terrainbake-" + Guid.NewGuid().ToString("N") + ".wad"));
+			GeneratedPack pack = GeneratedPack.Open(packpath ?? Path.Combine(Path.GetTempPath(), "udb-terrainbake-" + Guid.NewGuid().ToString("N") + ".wad"));
 			return (user, sectors) =>
 			{
 				var options = new LightTextureBakeOptions { SelectionOnly = sectors != null, Ceilings = false };
@@ -883,10 +883,20 @@ namespace Builder.Tests
 			bake(new GeneratedUser("/maps/n.wad", "MAP01"), onlyB);
 			Assert.Equal("Water", manifest.Find(afloor).Light.Terrain);
 
-			// A base that lost its mapping is cleared
+			// Without a TERRAIN lump loaded beyond the pack (the mod left out), a lost mapping clears nothing
+			string? asked = null;
+			r.Rules.TerrainLoaded = p => { asked = p; return false; };
+			LightBakeWrite kept = bake(user, onlyB);
+			Assert.Equal(("Water", 1, 0, 0), (manifest.Find(afloor).Light.Terrain, kept.TerrainCarried, kept.TerrainUpdated, kept.TerrainCleared));
+			Assert.Contains("udb-terrainbake-", asked);
+
+			// A base that lost its mapping is cleared, and the summary says so
+			r.Rules.TerrainLoaded = p => true;
 			LightBakeWrite cleared = bake(user, onlyB);
-			Assert.Equal(("", 0, 1, 1), (manifest.Find(afloor).Light.Terrain, cleared.TerrainCarried, cleared.TerrainUpdated, cleared.TerrainCleared));
-			Assert.DoesNotContain("TERRAIN", LightTextureBakeSession.Summary(cleared, 0));
+			Assert.Equal(("", 0, 0, 1), (manifest.Find(afloor).Light.Terrain, cleared.TerrainCarried, cleared.TerrainUpdated, cleared.TerrainCleared));
+			string clearedsummary = LightTextureBakeSession.Summary(cleared, 0);
+			Assert.Contains("TERRAIN removed from 1 light-baked texture(s).", clearedsummary);
+			Assert.DoesNotContain("carried", clearedsummary);
 		}
 
 		[Fact]
@@ -904,6 +914,51 @@ namespace Builder.Tests
 			Assert.Equal(1, none.TerrainUpdated);
 			Assert.False(none.HasChanges);
 			Assert.Equal(afloor, r.A.FloorTexture);
+
+			// The dialog's summary for a bake it won't write doesn't claim the terrain was carried
+			string summary = LightTextureBakeSession.Summary(none, 0, written: false);
+			Assert.Contains("TERRAIN changes to 1 light-baked texture(s) not written", summary);
+			Assert.DoesNotContain("carried", summary);
+		}
+
+		[Fact]
+		public void AnUnownedTerrainLumpInThePackBlocksTheCarryAtPrepare()
+		{
+			string path = Path.Combine(Path.GetTempPath(), "udb-terrainforeign-" + Guid.NewGuid().ToString("N") + ".wad");
+			try
+			{
+				GeneratedPack.Open(path).Write(new GeneratedManifest(), null);
+				byte[] own = System.Text.Encoding.ASCII.GetBytes("floor FLOOR Lava\n");
+				using(var wad = new CodeImp.DoomBuilder.IO.WAD(path, false))
+				{
+					wad.Insert(GeneratedManifest.TERRAIN, wad.Lumps.Count, own.Length).Stream.Write(own, 0, own.Length);
+					wad.WriteHeaders();
+				}
+				var r = new Rooms();
+				GeneratedManifest manifest = new GeneratedManifest();
+				var bake = TerrainRooms(r, manifest, path);
+				r.Rules.FloorTerrain = Wet;
+				LightBakeWrite blocked = bake(new GeneratedUser("/maps/m.wad", "MAP01"), null);
+				Assert.Equal("", manifest.Find(r.A.FloorTexture).Light.Terrain);
+				Assert.Equal(0, blocked.TerrainCarried);
+				string summary = LightTextureBakeSession.Summary(blocked, 0);
+				Assert.Contains("Not carried: the pack has a TERRAIN lump UDB doesn't own; move it to another resource to carry terrain.", summary);
+				Assert.DoesNotContain("carried to", summary);
+
+				// So the write the summary leads to goes through and leaves the pack's own TERRAIN as it was (Rooms' bases have no hash)
+				Assert.DoesNotContain(GeneratedManifest.TERRAIN, blocked.Manifest.SharedLumps);
+				foreach(GeneratedEntry e in blocked.Manifest.Entries.Where(e => e.Light != null)) e.Light.BaseHash = new string('0', 64);
+				GeneratedPack.Open(path).Write(blocked.Manifest, blocked.Lumps);
+				using(var wad = new CodeImp.DoomBuilder.IO.WAD(path, true))
+				{
+					var lump = wad.FindLump(GeneratedManifest.TERRAIN);
+					using(var reader = new BinaryReader(lump.GetSafeStream())) Assert.Equal(own, reader.ReadBytes(lump.Length));
+				}
+			}
+			finally
+			{
+				File.Delete(path);
+			}
 		}
 
 		[Fact]
@@ -917,7 +972,7 @@ namespace Builder.Tests
 			r.Rules.FloorTerrain = Wet;
 			LightBakeWrite blocked = bake(new GeneratedUser("/maps/m.wad", "MAP01"), null);
 			Assert.Equal("", manifest.Find(r.A.FloorTexture).Light.Terrain);
-			Assert.Equal((0, 0, true), (blocked.TerrainCarried, blocked.TerrainUpdated, blocked.TerrainBlocked));
+			Assert.Equal((0, 0), (blocked.TerrainCarried, blocked.TerrainUpdated));
 			Assert.Contains("Not carried: the pack has a texture named TERRAIN; rename it to carry terrain.", LightTextureBakeSession.Summary(blocked, 0));
 			Assert.DoesNotContain(GeneratedManifest.TERRAIN, manifest.SharedLumps);
 		}

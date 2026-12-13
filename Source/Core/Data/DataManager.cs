@@ -118,6 +118,7 @@ namespace CodeImp.DoomBuilder.Data
 		private string[] soundsequences;
 		private string[] terrainnames; 
 		private Dictionary<string, string> floorterrains; // TERRAIN floor mappings, engine table first
+		private List<DataLocation> terrainreaders; // Resources that had a TERRAIN lump
 		private string[] damagetypes;
 		private Dictionary<string, PixelColor> knowncolors; // Colors parsed from X11R6RGB lump. Color names are lowercase without spaces
 		private CvarsCollection cvars; // Variables parsed from CVARINFO
@@ -403,6 +404,7 @@ namespace CodeImp.DoomBuilder.Data
 			soundsequences = new string[0];
 			terrainnames = new string[0];
 			floorterrains = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+			terrainreaders = new List<DataLocation>();
 			scriptresources = new Dictionary<ScriptType, HashSet<ScriptResource>>();
 			damagetypes = new string[0];
 			knowncolors = new Dictionary<string, PixelColor>(StringComparer.OrdinalIgnoreCase);
@@ -809,6 +811,7 @@ namespace CodeImp.DoomBuilder.Data
 			soundsequences = null; //mxd
 			terrainnames = null; //mxd
 			floorterrains = null;
+			terrainreaders = null;
 			scriptresources = null; //mxd
 			damagetypes = null; //mxd
 			knowncolors = null; //mxd
@@ -4282,6 +4285,7 @@ namespace CodeImp.DoomBuilder.Data
 				// Parse the data
 				foreach(TextResourceData data in streams)
 				{
+					terrainreaders.Add(dr.Location);
 					parser.Parse(data, true);
 
 					// Report errors?
@@ -4307,6 +4311,14 @@ namespace CodeImp.DoomBuilder.Data
 		{
 			string terrain;
 			return floorterrains != null && floorterrains.TryGetValue(name, out terrain) ? terrain : null;
+		}
+
+		// Whether a loaded resource other than except has a TERRAIN lump, beyond the engine table
+		internal bool HasTerrainLump(string except)
+		{
+			string skip = MaterialEditing.FullPath(except);
+			return terrainreaders != null && terrainreaders.Any(l => skip == null || l.type == DataLocation.RESOURCE_DIRECTORY
+				|| !MaterialEditing.SamePath(MaterialEditing.FullPath(l.location), skip));
 		}
 
 		//mxd. This loads X11R6RGB
