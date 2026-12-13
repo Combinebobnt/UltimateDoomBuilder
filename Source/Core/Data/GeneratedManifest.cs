@@ -398,10 +398,12 @@ namespace CodeImp.DoomBuilder.Data
 		#region ================== Constants
 
 		internal const string LUMP_NAME = "UDBGEN";
-		internal const int VERSION = 6;
+		internal const int VERSION = 7;
 		internal const int LIGHT_VERSION = 4;
 		internal const int SHADER_VERSION = 5;
 		internal const int TERRAIN_VERSION = 6;
+		// Terrain at entry level, on an aligned flat
+		internal const int FLAT_TERRAIN_VERSION = 7;
 		internal const string TEXTURES = "TEXTURES";
 		internal const string GLDEFS = "GLDEFS";
 		internal const string TERRAIN = "TERRAIN";
@@ -645,6 +647,14 @@ namespace CodeImp.DoomBuilder.Data
 				if(!entry.LayerNames.Contains(entry.Light.Patch, StringComparer.OrdinalIgnoreCase))
 					throw new FormatException("Light-baked texture " + name + " doesn't draw its light patch.");
 			}
+			if(fields.Contains("terrain"))
+			{
+				// An older build refuses the version instead of dropping the key and keeping a mismatched TERRAIN
+				string terrain = Text(fields, "terrain");
+				if(version < FLAT_TERRAIN_VERSION || entry.Light != null || GeneratedTerrain.Base(entry) == null || !IsValidTerrain(terrain))
+					throw new FormatException("Manifest entry " + name + " has an invalid terrain" + (version < FLAT_TERRAIN_VERSION ? ", which needs version " + FLAT_TERRAIN_VERSION : "") + ".");
+				entry.Terrain = terrain;
+			}
 
 			IDictionary users = fields["users"] as IDictionary;
 			if(users != null)
@@ -808,7 +818,7 @@ namespace CodeImp.DoomBuilder.Data
 		{
 			Configuration cfg = new Configuration(true);
 			string shared = string.Join(" ", SharedLumps);
-			cfg.WriteSetting("version", TerrainEntries.Any() ? TERRAIN_VERSION : ShaderEntries.Any() ? SHADER_VERSION : HasLight ? LIGHT_VERSION : Entries.Any(e => e.IsClassicComposite) || ClassicTables.Count > 0 ? 3 : shared.Length > 0 ? 2 : 1);
+			cfg.WriteSetting("version", TerrainEntries.Any(e => e.Light == null) ? FLAT_TERRAIN_VERSION : TerrainEntries.Any() ? TERRAIN_VERSION : ShaderEntries.Any() ? SHADER_VERSION : HasLight ? LIGHT_VERSION : Entries.Any(e => e.IsClassicComposite) || ClassicTables.Count > 0 ? 3 : shared.Length > 0 ? 2 : 1);
 			if(shared.Length > 0) cfg.WriteSetting("ownedlumps", shared);
 			if(ClassicTables.Count > 0)
 			{
@@ -842,6 +852,7 @@ namespace CodeImp.DoomBuilder.Data
 				};
 				if(entry.Definition != null) fields.Add("definition", entry.Definition);
 				if(entry.Light != null) fields.Add("light", LightFields(entry.Light, entry.Terrain));
+				else if(!string.IsNullOrEmpty(entry.Terrain)) fields.Add("terrain", entry.Terrain);
 				if(entry.Users.Count > 0)
 				{
 					ListDictionary users = new ListDictionary();
