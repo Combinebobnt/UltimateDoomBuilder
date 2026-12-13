@@ -165,7 +165,7 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 			bool set = General.Map.Cursor2D.IsSet;
 			radial.Enabled = set;
 			radial.ToolTipText = set ? "Turn the copies around the 2D cursor at equal angles"
-									 : "Place the 2D cursor first (View > 2D Cursor) to turn copies around it";
+									 : "Place the 2D cursor first (Edit > 2D Cursor > Place by Click) to turn copies around it";
 			if(!set && radial.Checked) SetLayout(false);
 		}
 

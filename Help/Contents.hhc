@@ -276,6 +276,10 @@
 					<param name="Local" value="gzdb\features\general\toolbars_and_panels.html">
 					</OBJECT>
 				<LI> <OBJECT type="text/sitemap">
+					<param name="Name" value="Array Duplicate">
+					<param name="Local" value="gzdb\features\general\array_duplicate.html">
+					</OBJECT>
+				<LI> <OBJECT type="text/sitemap">
 					<param name="Name" value="Macros">
 					<param name="Local" value="gzdb\features\general\macros.html">
 					</OBJECT>

@@ -1,0 +1,56 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en">
+<head>
+
+	<title>Array Duplicate</title>
+
+	<meta http-equiv="content-type" content="text/html; charset=iso-8859-1" />
+	<link rel="stylesheet" type="text/css" href="../../../default.css" media="screen" title="Default" />
+</head>
+<body>
+
+	<object type="application/x-oleobject" classid="clsid:1e2a7bd0-dab9-11d0-b93a-00c04fc99f9e">
+	<param name="keyword" value="Array Duplicate">
+	</object>
+
+	<div id="gz_title"><h1>Array Duplicate</h1></div>
+
+	<div id="contents">
+	<p>
+		<b>Menu path:</b> Edit -&gt; Array Duplicate...<br>
+		<b>Action:</b> "Array Duplicate" (Edit category). It has no default key; you can bind one in Preferences -&gt; Controls.<br>
+		<b>Modes:</b> Vertices, Linedefs, Sectors, Things and the other classic modes that can copy.<br>
+		<br>
+		Copies the selection several times in one step: in a row along an offset (a line of pillars, a colonnade) or turned around the <a href="../../../classiccontrols.html">2D cursor</a> (Edit -&gt; 2D Cursor -&gt; Place by Click) at equal angles (a ring of columns). The copies show as a preview until you apply them, and the whole change is one undo step. The system clipboard and the clipboard history are not touched.
+	</p>
+
+	<h2>The toolbar</h2>
+	<ul>
+		<li><b>Along an Offset</b> or <b>Around the 2D Cursor</b> picks the layout. Around the 2D Cursor is greyed out until the 2D cursor is placed; placing or moving it while the tool is open updates the preview.</li>
+		<li><b>Copies:</b> how many new copies, 1 to 128. The original stays where it is.</li>
+		<li><b>Offset</b> (along an offset): the distance from one copy to the next. Copy 2 is twice as far as copy 1, and so on.</li>
+		<li><b>Angle</b> (around the 2D cursor): the turn from one copy to the next, counterclockwise. <b>Fill Circle</b>, on by default, spreads the copies evenly around the whole circle instead: 3 copies are 90 degrees apart.</li>
+		<li><b>Rotate Copies</b> (around the 2D cursor, on by default) turns each copy's geometry and thing angles with it. Off, each copy keeps the original's orientation and only moves.</li>
+		<li><b>Floor step</b> and <b>Ceiling step:</b> each copy's new sectors are this much higher than the previous copy's, for stairs. The sectors a copy lands in are not changed.</li>
+		<li><b>Tags:</b> keep the tags, give each copy fresh tags, or remove them. Renumbering keeps each copy's own links: a switch line in a copy opens the door sector of the same copy. <b>Remove Actions</b> clears line and thing actions on the copies. Both start from the paste options in Preferences.</li>
+		<li><b>Apply</b> (or the Accept Action key) adds the copies; <b>Cancel</b>, the cancel key or a right-click leaves without changing anything. The same entries are in the <b>Array</b> menu while the tool is open.</li>
+	</ul>
+
+	<h2>On the map</h2>
+	<p>
+		Drag with the left mouse button to set the layout by hand: along an offset, the drag moves the first copy (in grid steps; hold <b>Shift</b> to toggle grid snap); around the 2D cursor, the drag turns it (in whole degrees, or 15-degree steps with snap) and switches Fill Circle off. The toolbar fields follow the drag. The preview is drawn in the selection colour, or the indication colour when the copies can't be added.
+	</p>
+
+	<h2>How copies join the map</h2>
+	<p>
+		Each copy is added as if pasted in turn: where it lands inside a sector, its outer sides join that sector, and it is merged with geometry it overlaps or touches, the original and earlier copies included, following the merge mode in Preferences. Copies placed exactly one width apart therefore share their walls.
+	</p>
+	<p>
+		The tool refuses to apply, leaving the map untouched, when a copy would leave the map's boundaries or the copies would pass the map format's vertex, linedef, sidedef, sector or thing limits; the status bar says which.
+	</p>
+	<p>
+		In the Doom and Hexen formats, positions are whole map units, so rotated copies are rounded to the nearest unit, as rotation in Edit Selection mode is. Floor and ceiling texture offsets don't move with a copy.
+	</p>
+	</div>
+</body>
+</html>
