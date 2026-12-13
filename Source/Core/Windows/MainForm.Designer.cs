@@ -138,6 +138,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.menuprefabs = new System.Windows.Forms.ToolStripMenuItem();
 			this.iteminsertprefabfile = new System.Windows.Forms.ToolStripMenuItem();
 			this.iteminsertpreviousprefab = new System.Windows.Forms.ToolStripMenuItem();
+			this.iteminsertrecentprefab = new System.Windows.Forms.ToolStripMenuItem();
 			this.seperatorprefabsinsert = new System.Windows.Forms.ToolStripSeparator();
 			this.itemcreateprefab = new System.Windows.Forms.ToolStripMenuItem();
 			this.menutools = new System.Windows.Forms.ToolStripMenuItem();
@@ -1347,6 +1348,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.menuprefabs.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] {
 			this.iteminsertprefabfile,
 			this.iteminsertpreviousprefab,
+			this.iteminsertrecentprefab,
 			this.seperatorprefabsinsert,
 			this.itemcreateprefab});
 			this.menuprefabs.Name = "menuprefabs";
@@ -1370,6 +1372,14 @@ namespace CodeImp.DoomBuilder.Windows
 			this.iteminsertpreviousprefab.Tag = "builder_insertpreviousprefab";
 			this.iteminsertpreviousprefab.Text = "Insert &Previous Prefab";
 			this.iteminsertpreviousprefab.Click += new System.EventHandler(this.InvokeTaggedAction);
+			// 
+			// iteminsertrecentprefab
+			// 
+			this.iteminsertrecentprefab.Name = "iteminsertrecentprefab";
+			this.iteminsertrecentprefab.Size = new System.Drawing.Size(199, 22);
+			this.iteminsertrecentprefab.Tag = "builder_insertrecentprefab";
+			this.iteminsertrecentprefab.Text = "Insert &Recent Prefab...";
+			this.iteminsertrecentprefab.Click += new System.EventHandler(this.InvokeTaggedAction);
 			// 
 			// seperatorprefabsinsert
 			// 
@@ -3560,6 +3570,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private System.Windows.Forms.ToolStripSeparator seperatorprefabsinsert;
 		private System.Windows.Forms.ToolStripMenuItem iteminsertprefabfile;
 		private System.Windows.Forms.ToolStripMenuItem iteminsertpreviousprefab;
+		private System.Windows.Forms.ToolStripMenuItem iteminsertrecentprefab;
 		private CodeImp.DoomBuilder.Controls.ToolStripActionButton buttoninsertprefabfile;
 		private CodeImp.DoomBuilder.Controls.ToolStripActionButton buttoninsertpreviousprefab;
 		private System.Windows.Forms.Button buttontoggleinfo;

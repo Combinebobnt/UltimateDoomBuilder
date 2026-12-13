@@ -102,7 +102,7 @@ namespace CodeImp.DoomBuilder.Config
 		internal static readonly string[] EXCLUDED = {
 			HEADER, "currentversion", "lastusedmapfolder", "lastusedconfigname", "recentfiles",
 			"ignoredremoterevision", "ignoredforkrelease", InteractionLog.SETTING,
-			"colordialogcustomcolors", "lightmapbaker.cost"
+			"colordialogcustomcolors", "lightmapbaker.cost", Editing.RecentPrefabs.SETTING
 		};
 
 		// Skipped when the file comes from another platform

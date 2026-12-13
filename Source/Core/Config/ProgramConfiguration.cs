@@ -59,6 +59,7 @@ namespace CodeImp.DoomBuilder.Config
 		private UIThemeKind uitheme;
 		private Dictionary<string, string> compilerprograms = new Dictionary<string, string>(StringComparer.Ordinal);
 		private Dictionary<RadialTargetKind, List<RadialSlice>> radialrings = NewRadialRings();
+		private readonly RecentPrefabs recentprefabs = new RecentPrefabs();
 		private int visualfov;
 		private float visualmousesensx;
 		private float visualmousesensy;
@@ -356,6 +357,8 @@ namespace CodeImp.DoomBuilder.Config
 
 		// Radial menu rings the user changed; a null entry uses the shipped defaults
 		public Dictionary<RadialTargetKind, List<RadialSlice>> RadialRings { get { return radialrings; } }
+		// Prefab files last inserted or saved, shared by all maps
+		public RecentPrefabs RecentPrefabs { get { return recentprefabs; } }
 		public bool RenderComments { get { return commentdisplay != CommentDisplay.Off; } } //mxd
 		public CommentDisplay CommentDisplay { get { return commentdisplay; } internal set { commentdisplay = value; } }
 		public bool FixedThingsScale { get { return fixedthingsscale; } internal set { fixedthingsscale = value; } } //mxd
@@ -417,6 +420,7 @@ namespace CodeImp.DoomBuilder.Config
 				compilerprograms = ReadCompilerOverrides(cfg);
 				radialrings = ReadRadialRings(cfg);
 				radialmenureleasepick = ReadRadialMenuReleasePick(cfg);
+				recentprefabs.Read(cfg);
 				visualfov = cfg.ReadSetting("visualfov", 80);
 				visualmousesensx = cfg.ReadSetting("visualmousesensx", 40f);
 				visualmousesensy = cfg.ReadSetting("visualmousesensy", 40f);
@@ -709,6 +713,7 @@ namespace CodeImp.DoomBuilder.Config
 			WriteCompilerOverrides(cfg, compilerprograms);
 			RadialMenuSettings.WriteRings(cfg, radialrings, ActionTitle);
 			WriteRadialMenuReleasePick(cfg, radialmenureleasepick);
+			recentprefabs.Write(cfg);
 			cfg.WriteSetting("visualfov", visualfov);
 			cfg.WriteSetting("visualmousesensx", visualmousesensx);
 			cfg.WriteSetting("visualmousesensy", visualmousesensy);

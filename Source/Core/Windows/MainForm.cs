@@ -4123,6 +4123,7 @@ namespace CodeImp.DoomBuilder.Windows
 			itemcreateprefab.Enabled = (General.Map != null) && (General.Editing.Mode != null) && General.Editing.Mode.Attributes.AllowCopyPaste;
 			iteminsertprefabfile.Enabled = (General.Map != null) && (General.Editing.Mode != null) && General.Editing.Mode.Attributes.AllowCopyPaste;
 			iteminsertpreviousprefab.Enabled = (General.Map != null) && (General.Editing.Mode != null) && General.Map.CopyPaste.IsPreviousPrefabAvailable && General.Editing.Mode.Attributes.AllowCopyPaste;
+			iteminsertrecentprefab.Enabled = iteminsertprefabfile.Enabled;
 			
 			// Toolbar icons
 			buttoninsertprefabfile.Enabled = iteminsertprefabfile.Enabled;

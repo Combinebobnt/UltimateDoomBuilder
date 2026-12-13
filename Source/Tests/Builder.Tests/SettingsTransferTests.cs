@@ -13,6 +13,7 @@ currentversion = 4000;
 lastusedconfigname = ""Doom 2"";
 lastusedmapfolder = ""C:\\Maps"";
 recentfiles { file0 = ""C:\\Maps\\a.wad""; }
+recentprefabs { file0 = ""C:\\Prefabs\\door.dbprefab""; }
 interactionlog = false;
 blackbrowsers = true;
 nativefiledialogs = true;

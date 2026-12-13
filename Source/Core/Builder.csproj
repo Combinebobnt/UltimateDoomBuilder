@@ -311,6 +311,7 @@
     <Compile Include="Portals\PortalMapSource.cs" />
     <Compile Include="Editing\TextureHistory.cs" />
     <Compile Include="Editing\ThingTypeHistory.cs" />
+    <Compile Include="Editing\RecentPrefabs.cs" />
     <Compile Include="Data\TextureFavorites.cs" />
     <Compile Include="Data\TextureNameMatcher.cs" />
     <Compile Include="Data\ImageColorStats.cs" />

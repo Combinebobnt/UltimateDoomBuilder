@@ -52,9 +52,6 @@ namespace CodeImp.DoomBuilder.Editing
 		// Disposing
 		private bool isdisposed;
 		
-		// Last inserted prefab
-		private string lastprefabfile;
-
 		#if MONO_WINFORMS
 		private static bool justcopied;
 		#endif
@@ -64,7 +61,7 @@ namespace CodeImp.DoomBuilder.Editing
 		#region ================== Properties
 		
 		public bool IsDisposed { get { return isdisposed; } }
-		public bool IsPreviousPrefabAvailable { get { return (lastprefabfile != null); } }
+		public bool IsPreviousPrefabAvailable { get { return (General.Settings.RecentPrefabs.First != null); } }
 
 		#endregion
 		
@@ -720,6 +717,7 @@ namespace CodeImp.DoomBuilder.Editing
 							Cursor.Current = Cursors.WaitCursor;
 							if(File.Exists(savefile.FileName)) File.Delete(savefile.FileName);
 							File.WriteAllBytes(savefile.FileName, data.ToArray());
+							General.Settings.RecentPrefabs.Add(savefile.FileName);
 						}
 						catch(Exception e)
 						{
@@ -795,7 +793,7 @@ namespace CodeImp.DoomBuilder.Editing
 							if(stream != null)
 							{
 								PastePrefab(stream, options);
-								lastprefabfile = openfile.FileName;
+								General.Settings.RecentPrefabs.Add(openfile.FileName);
 								stream.Dispose();
 							}
 							General.MainWindow.UpdateInterface();
@@ -812,73 +810,95 @@ namespace CodeImp.DoomBuilder.Editing
 			}
 		}
 		
-		// This pastes the previously inserted prefab
+		// This pastes the most recently inserted or saved prefab
 		[BeginAction("insertpreviousprefab")]
 		public void InsertPreviousPrefab()
 		{
-			// Check if possible to copy/paste
-			if(General.Editing.Mode.Attributes.AllowCopyPaste)
+			string path = General.Settings.RecentPrefabs.First;
+			if(!General.Editing.Mode.Attributes.AllowCopyPaste || path == null)
 			{
-				PasteOptions options = General.Settings.PasteOptions.Copy();
-
-				// Is there a previously inserted prefab?
-				if(IsPreviousPrefabAvailable)
-				{
-					// Does the file still exist?
-					if(File.Exists(lastprefabfile))
-					{
-						// Cancel volatile mode
-						General.Editing.DisengageVolatileMode();
-
-						// Let the plugins know
-						if(General.Plugins.OnPasteBegin(options))
-						{
-							// Ask the editing mode to prepare selection for pasting.
-							if(General.Editing.Mode.OnPasteBegin(options))
-							{
-								Cursor oldcursor = Cursor.Current;
-								FileStream stream = null;
-
-								try
-								{
-									Cursor.Current = Cursors.WaitCursor;
-									stream = File.OpenRead(lastprefabfile);
-								}
-								catch(Exception e)
-								{
-									Cursor.Current = oldcursor;
-									General.ErrorLogger.Add(ErrorType.Error, e.GetType().Name + " while reading prefab from file: " + e.Message);
-									General.WriteLogLine(e.StackTrace);
-									General.ShowErrorMessage("Error while reading prefab from file! See log file for error details.", MessageBoxButtons.OK);
-								}
-
-								if(stream != null)
-								{
-									PastePrefab(stream, options);
-									stream.Dispose();
-								}
-								General.MainWindow.UpdateInterface();
-								Cursor.Current = oldcursor;
-							}
-						}
-					}
-					else
-					{
-						General.MessageBeep(MessageBeepType.Warning);
-						lastprefabfile = null;
-						General.MainWindow.UpdateInterface();
-					}
-				}
-				else
-				{
-					General.MessageBeep(MessageBeepType.Warning);
-				}
-			}
-			else
-			{
-				// Insert not allowed
+				// Insert not allowed, or no prefab was used yet
 				General.MessageBeep(MessageBeepType.Warning);
+				return;
 			}
+
+			InsertPrefabFromFile(path);
+		}
+
+		// This picks one of the recently used prefab files from a ring and pastes it
+		[BeginAction("insertrecentprefab")]
+		public void InsertRecentPrefab()
+		{
+			if(!General.Editing.Mode.Attributes.AllowCopyPaste)
+			{
+				General.MessageBeep(MessageBeepType.Warning);
+				return;
+			}
+
+			List<string> paths = new List<string>(General.Settings.RecentPrefabs.Entries);
+			if(paths.Count == 0)
+			{
+				InsertPrefabFile();
+				return;
+			}
+
+			// The ring opens before the mode prepares for a paste, so a cancelled ring changes nothing
+			List<string> labels = RecentPrefabs.Labels(paths);
+			labels.Add("Browse...");
+			General.Interface.ShowChoiceRing("Prefab", labels, index =>
+			{
+				// The pick can come after the action returned
+				if(General.Map == null || General.Map.CopyPaste != this || General.Editing.Mode == null || !General.Editing.Mode.Attributes.AllowCopyPaste) return;
+				if(index == paths.Count) InsertPrefabFile();
+				else InsertPrefabFromFile(paths[index]);
+			});
+		}
+
+		// Pastes the prefab file and puts it first in the recent list; a file that is gone leaves the list
+		private bool InsertPrefabFromFile(string path)
+		{
+			if(!File.Exists(path))
+			{
+				General.MessageBeep(MessageBeepType.Warning);
+				General.Settings.RecentPrefabs.Remove(path);
+				General.Interface.DisplayStatus(StatusType.Warning, "Prefab file no longer exists: " + Path.GetFileName(path));
+				General.MainWindow.UpdateInterface();
+				return false;
+			}
+
+			PasteOptions options = General.Settings.PasteOptions.Copy();
+
+			// Cancel volatile mode
+			General.Editing.DisengageVolatileMode();
+
+			// Let the plugins know, then ask the editing mode to prepare selection for pasting
+			if(!General.Plugins.OnPasteBegin(options) || !General.Editing.Mode.OnPasteBegin(options)) return false;
+
+			Cursor oldcursor = Cursor.Current;
+			FileStream stream = null;
+
+			try
+			{
+				Cursor.Current = Cursors.WaitCursor;
+				stream = File.OpenRead(path);
+			}
+			catch(Exception e)
+			{
+				Cursor.Current = oldcursor;
+				General.ErrorLogger.Add(ErrorType.Error, e.GetType().Name + " while reading prefab from file: " + e.Message);
+				General.WriteLogLine(e.StackTrace);
+				General.ShowErrorMessage("Error while reading prefab from file! See log file for error details.", MessageBoxButtons.OK);
+			}
+
+			if(stream != null)
+			{
+				PastePrefab(stream, options);
+				stream.Dispose();
+				General.Settings.RecentPrefabs.Add(path);
+			}
+			General.MainWindow.UpdateInterface();
+			Cursor.Current = oldcursor;
+			return (stream != null);
 		}
 		
 #endregion
