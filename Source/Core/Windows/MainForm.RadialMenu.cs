@@ -34,6 +34,29 @@ namespace CodeImp.DoomBuilder.Windows
 		public void ShowRadialMenu()
 		{
 			if(General.Map == null || General.Editing.Mode == null) return;
+			if(General.Actions.CurrentHasTrigger())
+			{
+				OpenRadialMenu(false);
+				return;
+			}
+
+			// From a menu or the command palette: let the dropdown close and the display repaint so the backdrop snapshot is clean
+			System.Windows.Forms.Timer delay = new System.Windows.Forms.Timer { Interval = 150 };
+			delay.Tick += (s, e) =>
+			{
+				delay.Stop();
+				delay.Dispose();
+				if(General.Map == null || General.Editing.Mode == null) return;
+				RedrawDisplay();
+				Update();
+				OpenRadialMenu(true);
+			};
+			delay.Start();
+		}
+
+		// fromcommand: opened without an input key, so the ring goes to the display centre
+		private void OpenRadialMenu(bool fromcommand)
+		{
 			object highlighted = General.Editing.Mode.HighlightedObject;
 			RadialTargetKind kind = RadialMenuSettings.KindOf(highlighted);
 			List<RadialSlice> shown = ShownRadialSlices(General.Settings.EffectiveRing(kind));
@@ -47,7 +70,7 @@ namespace CodeImp.DoomBuilder.Windows
 			Point pointer = Cursor.Position;
 			bool mouselook = (mouseinput != null);
 			Rectangle displayrect = display.RectangleToScreen(display.ClientRectangle);
-			Point centre = (mouselook || !displayrect.Contains(pointer)) ? CursorPopupForm.DisplayCentre() : pointer;
+			Point centre = (mouselook || fromcommand || !displayrect.Contains(pointer)) ? CursorPopupForm.DisplayCentre() : pointer;
 
 			// Holds the camera still until the posted pick has run; every path that posts nothing resumes here
 			BreakExclusiveMouseInput();

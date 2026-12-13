@@ -141,7 +141,8 @@ namespace CodeImp.DoomBuilder.Config
 		public static RadialTargetKind KindOf(object highlighted)
 		{
 			if(highlighted is Linedef || highlighted is Sidedef) return RadialTargetKind.Wall;
-			if(highlighted is Sector) return RadialTargetKind.Flat;
+			// Visual mode reports a picked floor or ceiling as its VisualSector
+			if(highlighted is Sector || highlighted is VisualModes.VisualSector) return RadialTargetKind.Flat;
 			if(highlighted is Thing) return RadialTargetKind.Thing;
 			return RadialTargetKind.None;
 		}
@@ -157,7 +158,11 @@ namespace CodeImp.DoomBuilder.Config
 			if(block == null || !block.Contains(ConfigKey(kind))) return null;
 			List<RadialSlice> result = new List<RadialSlice>();
 			IDictionary ring = block[ConfigKey(kind)] as IDictionary;
-			if(ring == null) return result;
+			if(ring == null)
+			{
+				General.WriteLogLine("Ignoring radial menu ring \"" + ConfigKey(kind) + "\": expected a block of slices; using the default slices");
+				return null;
+			}
 
 			SortedList<int, RadialSlice> slices = new SortedList<int, RadialSlice>();
 			foreach(DictionaryEntry de in ring)
@@ -235,7 +240,7 @@ namespace CodeImp.DoomBuilder.Config
 		// Actions that can sit in a ring: everything but held input and the menu itself
 		public static bool IsPoolAction(string name)
 		{
-			return !string.IsNullOrEmpty(name) && name != "builder_radialmenu" && !Macros.MacroRecording.HeldInputActions.Contains(name);
+			return !string.IsNullOrEmpty(name) && name != Windows.MainForm.RADIAL_MENU_ACTION && !Macros.MacroRecording.HeldInputActions.Contains(name);
 		}
 
 		public IList<RadialSlice> Ring(RadialTargetKind kind) { return rings[kind].AsReadOnly(); }

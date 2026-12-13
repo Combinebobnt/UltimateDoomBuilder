@@ -173,6 +173,10 @@ namespace Builder.Tests
 			Assert.True(Offset(calls, "Activate") < Offset(calls, "FocusDisplay"));
 			Assert.True(Offset(calls, "add_Deactivate") < Offset(calls, "ShowDialog"));
 			Assert.True(InFinally(method, Offset(calls, "remove_Deactivate")));
+			// The opening key's release is watched during the popup, so a key still held at close doesn't reopen it
+			Assert.True(Offset(calls, "CurrentTriggerKey") < Offset(calls, "ShowDialog"));
+			Assert.True(Offset(calls, "add_KeyUp") < Offset(calls, "ShowDialog"));
+			Assert.True(InFinally(method, Offset(calls, "remove_KeyUp")));
 			Assert.True(InFinally(method, Offset(calls, "Dispose")));
 			Assert.False(calls.Any(call => call.Value.Name == "EnableProcessing" || call.Value.Name == "DisableProcessing"));
 		}

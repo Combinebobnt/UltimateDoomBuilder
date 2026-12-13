@@ -68,6 +68,8 @@ namespace Builder.Tests
 			Configuration back = Parse(Saved(cfg));
 			Assert.Empty(RadialMenuSettings.ReadRing(back, RadialTargetKind.Wall));
 			Assert.Null(RadialMenuSettings.ReadRing(back, RadialTargetKind.Flat));
+			// A ring that isn't a block is malformed, not cleared: the defaults stay
+			Assert.Null(RadialMenuSettings.ReadRing(Parse("radialmenu { wall = 0; }\n"), RadialTargetKind.Wall));
 			ProgramConfiguration config = new ProgramConfiguration();
 			Assert.NotEmpty(config.EffectiveRing(RadialTargetKind.Flat));
 			config.RadialRings[RadialTargetKind.Flat] = new List<RadialSlice>();
@@ -119,6 +121,7 @@ namespace Builder.Tests
 			Assert.Equal(RadialTargetKind.Wall, RadialMenuSettings.KindOf(Uninitialized.Create<Linedef>()));
 			Assert.Equal(RadialTargetKind.Wall, RadialMenuSettings.KindOf(Uninitialized.Create<Sidedef>()));
 			Assert.Equal(RadialTargetKind.Flat, RadialMenuSettings.KindOf(Uninitialized.Create<Sector>()));
+			Assert.Equal(RadialTargetKind.Flat, RadialMenuSettings.KindOf(Uninitialized.Create<CodeImp.DoomBuilder.VisualModes.VisualSector>()));
 			Assert.Equal(RadialTargetKind.Thing, RadialMenuSettings.KindOf(Uninitialized.Create<Thing>()));
 			Assert.Equal(RadialTargetKind.None, RadialMenuSettings.KindOf(Uninitialized.Create<Vertex>()));
 			Assert.Equal(RadialTargetKind.None, RadialMenuSettings.KindOf(null));
@@ -242,7 +245,9 @@ namespace Builder.Tests
 		[Fact]
 		public void MenuBalancesItsMouseBreakAndRunsThePickOutsideItsOwnAction()
 		{
-			MethodInfo handler = typeof(MainForm).GetMethod("ShowRadialMenu", Methods);
+			MethodInfo action = typeof(MainForm).GetMethod("ShowRadialMenu", Methods);
+			Assert.False(TexturePaletteTests.Calls(action).Any(call => call.Value.Name == "InvokeUserAction" || call.Value.Name == "InvokeAction" || call.Value.Name == "BreakExclusiveMouseInput"));
+			MethodInfo handler = typeof(MainForm).GetMethod("OpenRadialMenu", Methods);
 			var calls = TexturePaletteTests.Calls(handler);
 			Assert.True(Offset(calls, "BreakExclusiveMouseInput") < Offset(calls, "Choose"));
 			Assert.True(InFinally(handler, Offset(calls, "ResumeExclusiveMouseInput")));
@@ -262,7 +267,7 @@ namespace Builder.Tests
 			// The posted delegate is a compiler-made lambda: it must call RunRadialPick
 			Type[] nested = typeof(MainForm).GetNestedTypes(BindingFlags.NonPublic);
 			IEnumerable<MethodInfo> lambdas = typeof(MainForm).GetMethods(Methods).Concat(nested.SelectMany(t => t.GetMethods(Methods)))
-				.Where(m => m.Name.Contains("ShowRadialMenu") && m != handler && m.GetMethodBody() != null);
+				.Where(m => m.Name.Contains("OpenRadialMenu") && m != handler && m.GetMethodBody() != null);
 			Assert.Contains(lambdas, m => TexturePaletteTests.Calls(m).Any(call => call.Value.Name == "RunRadialPick"));
 		}
 

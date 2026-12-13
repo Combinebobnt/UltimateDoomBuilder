@@ -33,6 +33,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private RadialPreview radialpreview;
 		private TextBox radialsearch;
 		private ListView radialpool;
+		private Label radialfull;
 		private bool radialfilling;
 
 		private RadialTargetKind SelectedRadialKind { get { return RadialMenuSettings.Kinds[Math.Max(0, radialring.SelectedIndex)]; } }
@@ -74,12 +75,15 @@ namespace CodeImp.DoomBuilder.Windows
 			radialsearch = new TextBox { Location = new Point(398, 8), Size = new Size(274, 20) };
 			toolTip1.SetToolTip(radialsearch, "Enter adds the first match to the ring");
 			radialpool = new ListView { Location = new Point(346, 36), Size = new Size(326, 458), View = View.Details, FullRowSelect = true,
-				HideSelection = false, MultiSelect = false, HeaderStyle = ColumnHeaderStyle.None };
+				HideSelection = false, MultiSelect = false, HeaderStyle = ColumnHeaderStyle.None, ShowItemToolTips = true };
 			radialpool.Columns.Add("Action", 300);
 			radialadd = new Button { Text = "Add to ring", Location = new Point(346, 500), Size = new Size(100, 24) };
+			// A tooltip on the disabled Add button never shows on .NET Framework, so the limit gets a label
+			radialfull = MakeLabel("This ring is full (" + RadialMenuSettings.MAX_SLICES + " slices at most)", 452, 505, false);
+			radialfull.Visible = false;
 
 			tabradialmenu.Controls.AddRange(new Control[] { ringlabel, radialring, radialslices, radialup, radialdown, radialremove, radialreset,
-				labellabel, radiallabel, radialpreview, searchlabel, radialsearch, radialpool, radialadd });
+				labellabel, radiallabel, radialpreview, searchlabel, radialsearch, radialpool, radialadd, radialfull });
 			tabs.TabPages.Insert(tabs.TabPages.IndexOf(tabkeys) + 1, tabradialmenu);
 
 			radialring.SelectedIndexChanged += (s, e) => FillRadialSlices(0);
@@ -203,8 +207,8 @@ namespace CodeImp.DoomBuilder.Windows
 			finally { radialfilling = false; }
 			bool canadd = radialmodel.CanAdd(kind);
 			radialadd.Enabled = canadd && radialpool.SelectedItems.Count > 0;
-			toolTip1.SetToolTip(radialadd, canadd ? "Add the selected action to the ring (or double-click it)"
-				: "A ring holds at most " + RadialMenuSettings.MAX_SLICES + " slices");
+			toolTip1.SetToolTip(radialadd, "Add the selected action to the ring (or double-click it)");
+			radialfull.Visible = !canadd;
 			radialpreview.Invalidate();
 		}
 

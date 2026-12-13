@@ -53,7 +53,7 @@ namespace CodeImp.DoomBuilder.Windows
 			int outerradius = RadialMenuLayout.OuterRadius();
 			innerradius = RadialMenuLayout.InnerRadius(outerradius);
 			ClientSize = RadialMenuLayout.WindowSize(outerradius);
-			Location = ClampToScreen(new Point(centre.X - Width / 2, centre.Y - Height / 2), Size);
+			Location = ClampToScreen(new Point(centre.X - Width / 2, centre.Y - Height / 2), Size, Screen.FromPoint(centre).WorkingArea);
 
 			// Stands in for a round window: the display is frozen while the popup is up, so the snapshot stays true
 			try

@@ -74,11 +74,6 @@ namespace CodeImp.DoomBuilder.Windows
 				Math.Max(screen.Top, Math.Min(location.Y, screen.Bottom - size.Height)));
 		}
 
-		public static Point ClampToScreen(Point location, Size size)
-		{
-			return ClampToScreen(location, size, Screen.FromPoint(location).WorkingArea);
-		}
-
 		// The editor display's client centre in screen coordinates
 		public static Point DisplayCentre()
 		{

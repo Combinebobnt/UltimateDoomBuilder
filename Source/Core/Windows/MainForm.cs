@@ -107,6 +107,8 @@ namespace CodeImp.DoomBuilder.Windows
 		
 		// Input
 		private bool shift, ctrl, alt;
+		private Keys popupwatchkey, popupheldkey; // a popup's opening key; still held after it closed until its key-up
+		private bool popupwatchreleased;
 		private MouseButtons mousebuttons;
 		private readonly Cursor2DPick cursor2dpick = new Cursor2DPick();
 		private Cursor cursor2dpickrestore;
@@ -791,7 +793,8 @@ namespace CodeImp.DoomBuilder.Windows
 		private void MainForm_Deactivate(object sender, EventArgs e)
 		{
 			windowactive = false;
-			
+			if(popupwatchkey == Keys.None) popupheldkey = Keys.None;
+
 			BreakExclusiveMouseInput();
 			ReleaseAllKeys();
 		}
@@ -1676,6 +1679,13 @@ namespace CodeImp.DoomBuilder.Windows
 		private void MainForm_KeyDown(object sender, KeyEventArgs e)
 		{
 			if(toolbardrag != null && toolbardrag.HandleKeyDown(e)) return;
+			// Auto-repeat of a key that opened a popup and is still held: not a new press
+			if(popupheldkey != Keys.None && e.KeyCode == popupheldkey)
+			{
+				e.Handled = true;
+				e.SuppressKeyPress = true;
+				return;
+			}
 			modifierhints.KeyDown(e.KeyData);
 			UpdateModifierHintsPoll();
 			int mod = 0;
@@ -1750,6 +1760,8 @@ namespace CodeImp.DoomBuilder.Windows
 		// When a key is released
 		private void MainForm_KeyUp(object sender, KeyEventArgs e)
 		{
+			if(popupwatchkey != Keys.None && e.KeyCode == popupwatchkey) popupwatchreleased = true;
+			if(popupheldkey != Keys.None && e.KeyCode == popupheldkey) popupheldkey = Keys.None;
 			if(toolbardrag != null && toolbardrag.HandleKeyUp(e)) return;
 			modifierhints.KeyUp(e.KeyData);
 			UpdateModifierHintsPoll();
@@ -4946,6 +4958,14 @@ namespace CodeImp.DoomBuilder.Windows
 				bool lostfocus = false;
 				EventHandler ondeactivate = (sender, e) => { if(form.DialogResult == DialogResult.None) lostfocus = true; };
 				form.Deactivate += ondeactivate;
+				// ReleaseAllKeys forgets the opening key, so if it is still held at close its auto-repeats would reopen the popup
+				Keys watchkey = form.KeyPreview ? General.Actions.CurrentTriggerKey() : Keys.None;
+				popupwatchkey = watchkey;
+				popupwatchreleased = false;
+				KeyEventHandler onkeydown = (sender, e) => { if(e.KeyCode == watchkey) popupwatchreleased = false; };
+				KeyEventHandler onkeyup = (sender, e) => { if(e.KeyCode == watchkey) popupwatchreleased = true; };
+				form.KeyDown += onkeydown;
+				form.KeyUp += onkeyup;
 				try
 				{
 					ReleaseAllKeys();
@@ -4954,6 +4974,10 @@ namespace CodeImp.DoomBuilder.Windows
 				finally
 				{
 					form.Deactivate -= ondeactivate;
+					form.KeyDown -= onkeydown;
+					form.KeyUp -= onkeyup;
+					popupheldkey = (watchkey != Keys.None && !popupwatchreleased && !lostfocus) ? watchkey : Keys.None;
+					popupwatchkey = Keys.None;
 					ResumeExclusiveMouseInput();
 					// The window manager may not hand focus back after a borderless popup; don't steal it from another app
 					if(!lostfocus)

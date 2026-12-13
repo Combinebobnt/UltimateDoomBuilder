@@ -653,6 +653,29 @@ namespace CodeImp.DoomBuilder.Actions
             finally { userscope--; }
         }
 
+        // True when a key or mouse button began the executing action, false for a menu or the command palette
+        internal bool CurrentHasTrigger()
+        {
+            return currentaction != null && TriggerKeys.ContainsKey(currentaction);
+        }
+
+        // The keyboard key, without modifiers, that began the executing action; None for a menu, mouse button or wheel
+        internal Keys CurrentTriggerKey()
+        {
+            int key;
+            if (currentaction == null || !TriggerKeys.TryGetValue(currentaction, out key)) return Keys.None;
+            Keys code = (Keys)key & Keys.KeyCode;
+            switch ((int)code)
+            {
+                case (int)Keys.LButton: case (int)Keys.RButton: case (int)Keys.MButton:
+                case (int)Keys.XButton1: case (int)Keys.XButton2:
+                case (int)SpecialKeys.MScrollUp: case (int)SpecialKeys.MScrollDown:
+                case (int)SpecialKeys.MScrollLeft: case (int)SpecialKeys.MScrollRight:
+                    return Keys.None;
+            }
+            return code;
+        }
+
         // This updates the modifiers
         internal void UpdateModifiers(int mods)
         {
