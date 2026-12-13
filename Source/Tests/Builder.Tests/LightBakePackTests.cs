@@ -278,6 +278,98 @@ namespace Builder.Tests
 			Assert.Contains("light-baked", pack.PrepareComposite("LB000001", definition, definition, null!, out _));
 		}
 
+		private static string Geometry(int i) { return i.ToString("x16"); }
+
+		// The parse reads blocks unordered and restores order from the key numbers: record10 must follow record9, not record1
+		[Fact]
+		public void ManifestParseKeepsRecordOrderPastNine()
+		{
+			var records = new List<LightBakeRecord>();
+			for(int i = 0; i < 13; i++) records.Add(Record(Map01, LightBakeSurface.Floor, Geometry(i < 9 ? i : i - 1)));
+			// Same key and mapping, written as record9 and record10 by the stable sort; Find returns the later one
+			records[8].Fields.Add("light", 1);
+			records[9].Fields.Add("light", 2);
+			records.Reverse(0, 8);
+			GeneratedManifest manifest = new GeneratedManifest();
+			manifest.Entries.Add(Patch("LP000001"));
+			GeneratedEntry lit = Lit("LB000001", "LP000001", records: records.ToArray());
+			for(int i = 13; i >= 2; i--) lit.AddUser(new GeneratedUser("/maps/a.wad", "MAP" + i.ToString("00")));
+			manifest.Entries.Add(lit);
+
+			string text = manifest.ToText();
+			Assert.Contains("record10", text);
+			GeneratedManifest parsed = GeneratedManifest.Parse(text);
+			Assert.Equal(text, parsed.ToText());
+			GeneratedLight light = parsed.Find("LB000001").Light;
+			Assert.Equal(Enumerable.Range(0, 13).Select(i => Geometry(i < 9 ? i : i - 1)), light.Records.Select(r => r.Geometry));
+			Assert.Equal(1, light.Records[8].Fields["light"]);
+			Assert.Equal(2, light.Records[9].Fields["light"]);
+			Assert.Equal(2, light.Records.Find(Map01, LightBakeSurface.Floor, Geometry(8))!.Fields["light"]);
+			Assert.Equal(Enumerable.Range(1, 13).Select(i => "MAP" + i.ToString("00")), parsed.Find("LB000001").Users.Select(u => u.Map));
+		}
+
+		[Fact]
+		public void ManifestParseKeepsEntryOrderPastNine()
+		{
+			GeneratedManifest manifest = new GeneratedManifest();
+			// Composites are written in memory order, which here isn't name order
+			foreach(int i in new[] { 7, 3, 12, 1, 10, 5, 8, 2, 11, 4, 9, 6 })
+			{
+				string n = i.ToString("000000");
+				manifest.Entries.Add(Patch("LP" + n));
+				manifest.Entries.Add(Lit("LB" + n, "LP" + n));
+			}
+			string text = manifest.ToText();
+			Assert.Contains("entry24", text);
+			List<string> written = System.Text.RegularExpressions.Regex.Matches(text, "\\bname = \"([A-Z0-9_]+)\";").Cast<System.Text.RegularExpressions.Match>()
+				.Select(m => m.Groups[1].Value).ToList();
+			Assert.Equal(24, written.Count);
+			GeneratedManifest parsed = GeneratedManifest.Parse(text);
+			Assert.Equal(written, parsed.Entries.Select(e => e.Name));
+			Assert.Equal(text, parsed.ToText());
+		}
+
+		// A hand-written block with other keys reads numbered keys first, then the rest by ordinal key
+		[Fact]
+		public void ManifestParseOrdersUnnumberedKeysByName()
+		{
+			GeneratedManifest manifest = new GeneratedManifest();
+			manifest.Entries.Add(Patch("LP000001"));
+			manifest.Entries.Add(Lit("LB000001", "LP000001", records: new[] { Record(Map01, LightBakeSurface.Floor, Geometry(1)),
+				Record(Map01, LightBakeSurface.Floor, Geometry(2)), Record(Map01, LightBakeSurface.Floor, Geometry(3)) }));
+			string text = manifest.ToText();
+			Assert.Contains("record3", text);
+			text = text.Replace("record1", "b").Replace("record2", "a").Replace("record3", "record03");
+			Assert.Equal(new[] { Geometry(3), Geometry(2), Geometry(1) }, GeneratedManifest.Parse(text).Find("LB000001").Light.Records.Select(r => r.Geometry));
+		}
+
+		private static double ManifestRoundTripSeconds(int n)
+		{
+			var records = new LightBakeRecord[n];
+			for(int i = 0; i < n; i++) records[i] = Record(Map01, LightBakeSurface.Middle, Geometry(i));
+			GeneratedManifest manifest = new GeneratedManifest();
+			manifest.Entries.Add(Patch("LP000001"));
+			manifest.Entries.Add(Lit("LB000001", "LP000001", records: records));
+			System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+			GeneratedManifest parsed = GeneratedManifest.Parse(manifest.ToText());
+			clock.Stop();
+			Assert.Equal(n, parsed.Find("LB000001").Light.Records.Count);
+			return clock.Elapsed.TotalSeconds;
+		}
+
+		[Fact]
+		public void ManifestRoundTripStaysLinearInOneEntrysRecords()
+		{
+			ManifestRoundTripSeconds(200); // JIT warm-up, untimed
+			// Best of two per size: a stall on a busy machine lands in one run, not both
+			double small = Math.Min(ManifestRoundTripSeconds(4000), ManifestRoundTripSeconds(4000));
+			double large = Math.Min(ManifestRoundTripSeconds(16000), ManifestRoundTripSeconds(16000));
+			Console.WriteLine("manifest round trip: 4000 records " + small.ToString("0.000") + " s, 16000 records " + large.ToString("0.000")
+				+ " s, ratio " + (large / small).ToString("0.00"));
+			// Linear is 4; a parse that scans a block's keys per key gives about 9.5
+			Assert.True(large <= 6 * small, "16000 records took " + large + " s, 4000 took " + small + " s");
+		}
+
 		#endregion
 
 		#region ================== Pack and bookkeeping

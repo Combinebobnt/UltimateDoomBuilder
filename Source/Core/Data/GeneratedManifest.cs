@@ -543,8 +543,8 @@ namespace CodeImp.DoomBuilder.Data
 
 		private static GeneratedManifest ParseUnchecked(string text)
 		{
-			Configuration cfg = new Configuration(true);
-			if(!cfg.InputConfiguration(text ?? string.Empty, true) || cfg.ErrorResult)
+			Configuration cfg = new Configuration(false);
+			if(!cfg.InputConfiguration(text ?? string.Empty, false) || cfg.ErrorResult)
 				throw new FormatException("The " + LUMP_NAME + " lump doesn't parse: " + cfg.ErrorDescription + " (line " + cfg.ErrorLine + ")");
 			int version = cfg.ReadSetting("version", 0);
 			if(version < 1) throw new FormatException("The " + LUMP_NAME + " lump has no version.");
@@ -556,7 +556,7 @@ namespace CodeImp.DoomBuilder.Data
 				manifest.Retired.Add(name.ToUpperInvariant());
 
 			IDictionary entries = cfg.ReadSetting("entries", new ListDictionary());
-			foreach(DictionaryEntry item in entries)
+			foreach(DictionaryEntry item in InOrder(entries, "entry"))
 			{
 				IDictionary fields = item.Value as IDictionary;
 				if(fields == null) throw new FormatException("Manifest entry " + item.Key + " is not a structure.");
@@ -596,6 +596,22 @@ namespace CodeImp.DoomBuilder.Data
 			if(cfg.ReadSetting("ownedlumps", string.Empty) != shared || (shared.Length > 0 && (version < 2 || sharedNames.Any(n => manifest.Find(n) != null))))
 				throw new FormatException("The shared lump list does not match the manifest entries.");
 			return manifest;
+		}
+
+		// The parse is unsorted (a sorted one is quadratic per block), so order comes from the key numbers ToText writes
+		private static IEnumerable<DictionaryEntry> InOrder(IDictionary block, string prefix)
+		{
+			return block.Cast<DictionaryEntry>().Select(e => new { Entry = e, Key = e.Key.ToString(), Number = KeyNumber(e.Key.ToString(), prefix) })
+				.OrderBy(e => e.Number == null ? 1 : 0).ThenBy(e => e.Number == null ? 0 : e.Number.Length)
+				.ThenBy(e => e.Number ?? string.Empty, StringComparer.Ordinal).ThenBy(e => e.Key, StringComparer.Ordinal).Select(e => e.Entry);
+		}
+
+		// The digits after the prefix without leading zeros, or null when the key isn't <prefix><ASCII digits>
+		private static string KeyNumber(string key, string prefix)
+		{
+			if(key.Length <= prefix.Length || !key.StartsWith(prefix, StringComparison.Ordinal)) return null;
+			for(int i = prefix.Length; i < key.Length; i++) if(key[i] < '0' || key[i] > '9') return null;
+			return key.Substring(prefix.Length).TrimStart('0');
 		}
 
 		private static bool IsGeometryHash(string value) { return value.Length == 16 && IsHex(value); }
@@ -660,7 +676,7 @@ namespace CodeImp.DoomBuilder.Data
 			IDictionary users = fields["users"] as IDictionary;
 			if(users != null)
 			{
-				foreach(DictionaryEntry user in users)
+				foreach(DictionaryEntry user in InOrder(users, "user"))
 				{
 					IDictionary userfields = user.Value as IDictionary;
 					if(userfields != null) entry.AddUser(new GeneratedUser(Text(userfields, "file"), Text(userfields, "map")));
@@ -685,7 +701,7 @@ namespace CodeImp.DoomBuilder.Data
 			ParseShader(name, light, fields, version);
 			IDictionary records = fields["records"] as IDictionary;
 			if(records == null) return light;
-			foreach(DictionaryEntry item in records)
+			foreach(DictionaryEntry item in InOrder(records, "record"))
 			{
 				IDictionary r = item.Value as IDictionary;
 				LightBakeSurface surface;

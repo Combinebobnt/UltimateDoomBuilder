@@ -397,11 +397,8 @@ namespace Builder.Tests
 					new LightBakeBase(e.Light.Base, 64, 64, e.Light.BaseHash), null!, shown[name], w.User, "", out why));
 			}
 			Assert.Equal(0, LightBakeSourceHash.StaleCount(w.Manifest, shown, w.User, ""));
-			// The text round trip is upstream's parser, quadratic in one entry's records, so it runs off the clock
-			clock.Stop();
 			string text = w.Manifest.ToText();
 			GeneratedManifest reloaded = GeneratedManifest.Parse(text);
-			clock.Start();
 			// A reload sorts records by geometry hash, out of the surfaces' order
 			Assert.False(GeneratedTexturesBookkeeping.UpdateLightRecords(reloaded, w.User, shown, null));
 			LightBakeRestoreResult restored = LightBakeRestore.Restore(w.Map, reloaded, w.User, w.Rules.SkyFlat, new LightBakeScope());
