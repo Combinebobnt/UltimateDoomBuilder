@@ -69,9 +69,9 @@ var contents = [
 				{ name: "Baking light into textures", src: "gzdb/features/general/light_baked_textures.html" },
 				{ name: "Generated textures", src: "gzdb/features/general/generated_textures.html" },
 				{ name: "Toolbars and side panels", src: "gzdb/features/general/toolbars_and_panels.html" },
+				{ name: "Array Duplicate", src: "gzdb/features/general/array_duplicate.html" },
 				{ name: "Macros", src: "gzdb/features/general/macros.html" },
 				{ name: "Simplify Geometry", src: "gzdb/features/general/simplify_geometry.html" },
-				{ name: "Array Duplicate", src: "gzdb/features/general/array_duplicate.html" },
 				{ name: "View bookmarks", src: "gzdb/features/general/view_bookmarks.html" },
 				{ name: "Comments", src: "gzdb/features/general/comments.html" },
 				{ name: "Material editing", src: "gzdb/features/general/material_editing.html" }
