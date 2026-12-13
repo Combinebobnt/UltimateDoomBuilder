@@ -475,7 +475,7 @@ namespace CodeImp.DoomBuilder.Windows
 				return;
 			}
 			List<Thing> sources = LightTextureBakeSession.SpawningSources(General.Map.Map, General.Map.Config);
-			string summary = LightTextureBakeSession.Summary(write, sources.Count, refusal == null && write.HasChanges);
+			string summary = LightTextureBakeSession.Summary(write, sources.Count, refusal);
 			output.AppendText(Environment.NewLine + Environment.NewLine + summary);
 			SetBusy(false);
 			SetProgress(1);

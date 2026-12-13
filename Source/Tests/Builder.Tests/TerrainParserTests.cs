@@ -94,6 +94,34 @@ namespace Builder.Tests
 			}
 		}
 
+		// Zandronum keeps a slash inside a name unless it starts a comment
+		[Fact]
+		public void FloorLine_KeepsASlashInTheFlatName()
+		{
+			using(new SndInfoParserTests.FakeMap(GameType.DOOM))
+			{
+				TerrainParser parser = Parse("floor flats/LAVA1 Lava // comment\nfloor B Water\n");
+				Assert.Equal("Lava", Floor(parser, "flats/LAVA1"));
+				Assert.Equal("Water", Floor(parser, "B"));
+				Assert.Equal(2, parser.FloorTerrains.Count);
+			}
+		}
+
+		// The engine archive's TERRAIN repeats the built-in table, so it changes nothing; a mod's line does
+		[Fact]
+		public void FloorChanges_CountOnlyNewOrChangedMappings()
+		{
+			using(new SndInfoParserTests.FakeMap(GameType.HEXEN))
+			{
+				TerrainParser parser = TerrainParser.LoadDefaults();
+				int defaults = parser.FloorChanges;
+				parser.Parse(CvarInfoParserTests.CreateTextResourceDataFromString("ifhexen\nfloor F_033 Ice\nfloor x_005 Water\nendif\nifheretic\nfloor FLTWAWA1 Lava\nendif\n"), true);
+				Assert.Equal(defaults, parser.FloorChanges);
+				parser.Parse(CvarInfoParserTests.CreateTextResourceDataFromString("floor F_033 Water\nfloor FWATER1 Water\n"), true);
+				Assert.Equal(defaults + 2, parser.FloorChanges);
+			}
+		}
+
 		[Fact]
 		public void FloorLine_WithOneOperandIsAnError()
 		{

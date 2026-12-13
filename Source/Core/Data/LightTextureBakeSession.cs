@@ -188,8 +188,8 @@ namespace CodeImp.DoomBuilder.Data
 			}
 		}
 
-		// The summary shown before anything is written; written: false when the bake refuses or has nothing to apply
-		internal static string Summary(LightBakeWrite write, int sources, bool written = true)
+		// The summary shown before anything is written; refusal: why the dialog won't write it, from PrepareChecked
+		internal static string Summary(LightBakeWrite write, int sources, string refusal = null)
 		{
 			List<LightBakeEdit> lit = write.Edits.Where(e => !e.Fill).ToList();
 			int planes = lit.Count(e => e.Sidedef == null), sidedefs = lit.Count - planes;
@@ -214,10 +214,11 @@ namespace CodeImp.DoomBuilder.Data
 					+ (write.StretchedTextures.Count > 0 ? " (" + write.StretchedTextures.Count + " stretched)" : "") + ".");
 				sb.AppendLine("The pack's GLDEFS names the mod's shader files: load the mod with the pack, or Zandronum stops at startup.");
 			}
-			if(!written)
+			if(refusal != null || !write.HasChanges)
 			{
 				int changed = write.TerrainUpdated + write.TerrainCleared;
-				if(changed > 0) sb.AppendLine("TERRAIN changes to " + changed + " light-baked texture(s) not written: terrain alone is nothing to bake.");
+				if(changed > 0) sb.AppendLine("TERRAIN changes to " + changed + " light-baked texture(s) not written"
+					+ (refusal == null ? ": terrain alone is nothing to bake." : "."));
 			}
 			else
 			{

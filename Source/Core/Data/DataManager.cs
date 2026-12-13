@@ -118,7 +118,7 @@ namespace CodeImp.DoomBuilder.Data
 		private string[] soundsequences;
 		private string[] terrainnames; 
 		private Dictionary<string, string> floorterrains; // TERRAIN floor mappings, engine table first
-		private List<DataLocation> terrainreaders; // Resources that had a TERRAIN lump
+		private bool modfloorterrain; // A resource maps a flat apart from the engine table
 		private string[] damagetypes;
 		private Dictionary<string, PixelColor> knowncolors; // Colors parsed from X11R6RGB lump. Color names are lowercase without spaces
 		private CvarsCollection cvars; // Variables parsed from CVARINFO
@@ -404,7 +404,6 @@ namespace CodeImp.DoomBuilder.Data
 			soundsequences = new string[0];
 			terrainnames = new string[0];
 			floorterrains = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-			terrainreaders = new List<DataLocation>();
 			scriptresources = new Dictionary<ScriptType, HashSet<ScriptResource>>();
 			damagetypes = new string[0];
 			knowncolors = new Dictionary<string, PixelColor>(StringComparer.OrdinalIgnoreCase);
@@ -811,7 +810,6 @@ namespace CodeImp.DoomBuilder.Data
 			soundsequences = null; //mxd
 			terrainnames = null; //mxd
 			floorterrains = null;
-			terrainreaders = null;
 			scriptresources = null; //mxd
 			damagetypes = null; //mxd
 			knowncolors = null; //mxd
@@ -4277,16 +4275,20 @@ namespace CodeImp.DoomBuilder.Data
 			if(string.IsNullOrEmpty(General.Map.Config.DecorateGames)) return;
 
 			TerrainParser parser = TerrainParser.LoadDefaults();
+			modfloorterrain = false;
 			foreach(DataReader dr in containers)
 			{
 				currentreader = dr;
 				IEnumerable<TextResourceData> streams = dr.GetTextLumpData(ScriptType.TERRAIN, false, false);
+				// A generated pack only maps its own light-baked names
+				bool generated = dr.GetLumpNames().Contains(GeneratedManifest.LUMP_NAME, StringComparer.OrdinalIgnoreCase);
 
 				// Parse the data
 				foreach(TextResourceData data in streams)
 				{
-					terrainreaders.Add(dr.Location);
+					int changes = parser.FloorChanges;
 					parser.Parse(data, true);
+					if(!generated && parser.FloorChanges > changes) modfloorterrain = true;
 
 					// Report errors?
 					if(parser.HasError) parser.LogError();
@@ -4313,13 +4315,9 @@ namespace CodeImp.DoomBuilder.Data
 			return floorterrains != null && floorterrains.TryGetValue(name, out terrain) ? terrain : null;
 		}
 
-		// Whether a loaded resource other than except has a TERRAIN lump, beyond the engine table
-		internal bool HasTerrainLump(string except)
-		{
-			string skip = MaterialEditing.FullPath(except);
-			return terrainreaders != null && terrainreaders.Any(l => skip == null || l.type == DataLocation.RESOURCE_DIRECTORY
-				|| !MaterialEditing.SamePath(MaterialEditing.FullPath(l.location), skip));
-		}
+		// Whether a loaded resource other than a generated pack maps a flat apart from the engine table (the engine
+		// archive repeats it), so a flat no mapping names has truly lost its terrain
+		internal bool HasModFloorTerrain { get { return modfloorterrain; } }
 
 		//mxd. This loads X11R6RGB
 		private void LoadX11R6RGB()

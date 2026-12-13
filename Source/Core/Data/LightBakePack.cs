@@ -202,7 +202,7 @@ namespace CodeImp.DoomBuilder.Data
 			return string.Empty;
 		}
 
-		// Whether an entry storing stored should take current. Without a TERRAIN lump loaded (the mod left out),
+		// Whether an entry storing stored should take current. With no mod's floor mappings loaded (the mod left out),
 		// a missing mapping proves nothing, so a stored terrain is kept.
 		internal static bool TerrainChanges(string current, string stored, bool terrainloaded)
 		{

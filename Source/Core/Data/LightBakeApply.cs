@@ -370,7 +370,7 @@ namespace CodeImp.DoomBuilder.Data
 			Dictionary<GeneratedEntry, List<LightBakeRecord>> records, GeneratedUser user, LightBakeMapRules rules)
 		{
 			string blocked = LightBakeBases.TerrainBlock(pack, manifest);
-			bool loaded = rules.TerrainLoaded(pack != null ? pack.Path : null);
+			bool loaded = rules.TerrainLoaded();
 			HashSet<string> made = new HashSet<string>(write.NewTextures, StringComparer.OrdinalIgnoreCase);
 			foreach(GeneratedEntry e in manifest.Entries)
 			{

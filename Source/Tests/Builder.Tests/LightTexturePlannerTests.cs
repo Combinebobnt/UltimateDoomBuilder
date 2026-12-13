@@ -883,15 +883,13 @@ namespace Builder.Tests
 			bake(new GeneratedUser("/maps/n.wad", "MAP01"), onlyB);
 			Assert.Equal("Water", manifest.Find(afloor).Light.Terrain);
 
-			// Without a TERRAIN lump loaded beyond the pack (the mod left out), a lost mapping clears nothing
-			string? asked = null;
-			r.Rules.TerrainLoaded = p => { asked = p; return false; };
+			// With no mod's floor mappings loaded (the mod left out), a lost mapping clears nothing
+			r.Rules.TerrainLoaded = () => false;
 			LightBakeWrite kept = bake(user, onlyB);
 			Assert.Equal(("Water", 1, 0, 0), (manifest.Find(afloor).Light.Terrain, kept.TerrainCarried, kept.TerrainUpdated, kept.TerrainCleared));
-			Assert.Contains("udb-terrainbake-", asked);
 
 			// A base that lost its mapping is cleared, and the summary says so
-			r.Rules.TerrainLoaded = p => true;
+			r.Rules.TerrainLoaded = () => true;
 			LightBakeWrite cleared = bake(user, onlyB);
 			Assert.Equal(("", 0, 0, 1), (manifest.Find(afloor).Light.Terrain, cleared.TerrainCarried, cleared.TerrainUpdated, cleared.TerrainCleared));
 			string clearedsummary = LightTextureBakeSession.Summary(cleared, 0);
@@ -916,9 +914,11 @@ namespace Builder.Tests
 			Assert.Equal(afloor, r.A.FloorTexture);
 
 			// The dialog's summary for a bake it won't write doesn't claim the terrain was carried
-			string summary = LightTextureBakeSession.Summary(none, 0, written: false);
-			Assert.Contains("TERRAIN changes to 1 light-baked texture(s) not written", summary);
+			string summary = LightTextureBakeSession.Summary(none, 0);
+			Assert.Contains("TERRAIN changes to 1 light-baked texture(s) not written: terrain alone is nothing to bake.", summary);
 			Assert.DoesNotContain("carried", summary);
+			// A refused bake doesn't blame the terrain
+			Assert.Contains("TERRAIN changes to 1 light-baked texture(s) not written.", LightTextureBakeSession.Summary(none, 0, "refused"));
 		}
 
 		[Fact]

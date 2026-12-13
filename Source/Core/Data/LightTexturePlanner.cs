@@ -106,8 +106,8 @@ namespace CodeImp.DoomBuilder.Data
 		// The terrain a TERRAIN floor line maps a flat to, or null; and whether a flat is loaded now
 		internal Func<string, string> FloorTerrain = name => null;
 		internal Func<string, bool> BaseLoaded = name => true;
-		// Whether a loaded resource other than the pack at this path has a TERRAIN lump; without one, no terrain is cleared
-		internal Func<string, bool> TerrainLoaded = packpath => true;
+		// Whether a loaded mod maps flats apart from the engine table; without one, no terrain is cleared
+		internal Func<bool> TerrainLoaded = () => true;
 
 		internal static LightBakeMapRules FromMap(MapManager map)
 		{
@@ -131,7 +131,7 @@ namespace CodeImp.DoomBuilder.Data
 				SwitchTexture = map.Data.IsSwitchTexture,
 				FloorTerrain = map.Data.FloorTerrain,
 				BaseLoaded = map.Data.GetFlatExists,
-				TerrainLoaded = map.Data.HasTerrainLump,
+				TerrainLoaded = () => map.Data.HasModFloorTerrain,
 			};
 		}
 	}

@@ -18,8 +18,11 @@ namespace CodeImp.DoomBuilder.ZDoom
 		private readonly Dictionary<string, string> floorterrains;
 		public Dictionary<string, string> FloorTerrains { get { return floorterrains; } }
 
-		// Zandronum's scanner breaks names only at whitespace and {}|="/; so WATR-A stays one token (quotes are read as strings)
-		private const string FLOOR_OPERAND_TOKENS = "{}|=/;";
+		// floor lines that added a mapping or changed one, counted across every Parse
+		public int FloorChanges { get; private set; }
+
+		// Zandronum's classic scanner breaks names at whitespace, {}|= and comment starts (; // /*), so WATR-A and A/B stay whole
+		private const string FLOOR_OPERAND_TOKENS = "{}|=;";
 
 		public TerrainParser()
 		{
@@ -108,6 +111,8 @@ namespace CodeImp.DoomBuilder.ZDoom
 							ReportError("Expected terrain name");
 							return false;
 						}
+						string old;
+						if(!floorterrains.TryGetValue(flat, out old) || old != terrain) FloorChanges++;
 						floorterrains[flat] = terrain;
 						break;
 
