@@ -172,6 +172,7 @@ namespace CodeImp.DoomBuilder.Data
 		private List<ThingCategory> thingcategories;
 		private Dictionary<int, ThingTypeInfo> thingtypes;
 		private readonly HashSet<int> replacedthingtypes = new HashSet<int>(); // Numbers whose class a "replaces" actor took over
+		private Dictionary<string, List<int>> classtwins = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase); // Set by CreateActorsByClassList
 
 		// Dehacked
 		private DehackedParser dehacked;
@@ -1088,7 +1089,10 @@ namespace CodeImp.DoomBuilder.Data
 				return true;
 			}
 
-			modeldefentries.Remove(type);
+			// A failed model can't be loaded again, so every number sharing it drops it
+			ModelData failed = modeldefentries[type];
+			foreach(int n in modeldefentries.Where(e => ReferenceEquals(e.Value, failed)).Select(e => e.Key).ToList())
+				modeldefentries.Remove(n);
 			return false;
 		}
 
@@ -2735,7 +2739,32 @@ namespace CodeImp.DoomBuilder.Data
 			if(actors.Count == 0) 
 				General.ErrorLogger.Add(ErrorType.Warning, "Unable to find any DECORATE actor definitions!");
 
+			classtwins = ReplacedClassTwins(thingtypes.Values.Where(ti => !ti.DehackedMoved).Select(ti => new KeyValuePair<int, string>(ti.Index, ti.ClassName)), replacedthingtypes, actors);
 			return actors;
+		}
+
+		// The numbers a class holds besides the one actorsbyclass kept, where a "replaces" actor made the pair
+		internal static Dictionary<string, List<int>> ReplacedClassTwins(IEnumerable<KeyValuePair<int, string>> numberclasses, ICollection<int> replaced, Dictionary<string, int> actorsbyclass)
+		{
+			Dictionary<string, List<int>> twins = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+			foreach(KeyValuePair<int, string> nc in numberclasses)
+			{
+				int kept;
+				if(string.IsNullOrEmpty(nc.Value) || !actorsbyclass.TryGetValue(nc.Value, out kept) || kept == nc.Key) continue;
+				if(!replaced.Contains(nc.Key) && !replaced.Contains(kept)) continue;
+				if(!twins.ContainsKey(nc.Value)) twins[nc.Value] = new List<int>();
+				twins[nc.Value].Add(nc.Key);
+			}
+			return twins;
+		}
+
+		// Binds a class's model or light to its kept number and to its twins
+		private void BindByClass<T>(Dictionary<int, T> entries, Dictionary<string, int> actorsbyclass, string classname, T value)
+		{
+			entries[actorsbyclass[classname]] = value;
+			List<int> twins;
+			if(classtwins.TryGetValue(classname, out twins))
+				foreach(int n in twins) entries[n] = value;
 		}
 
 		//mxd
@@ -2832,7 +2861,7 @@ namespace CodeImp.DoomBuilder.Data
 			foreach(KeyValuePair<string, ModelData> e in parser.Entries) 
 			{
 				if(actorsbyclass.ContainsKey(e.Key))
-					modeldefentries[actorsbyclass[e.Key]] = parser.Entries[e.Key];
+					BindByClass(modeldefentries, actorsbyclass, e.Key, parser.Entries[e.Key]);
 				else if(!decorate.ActorsByClass.ContainsKey(e.Key))
 					General.ErrorLogger.Add(ErrorType.Warning, "MODELDEF model \"" + e.Key + "\" doesn't match any Decorate actor class");
 			}
@@ -3011,7 +3040,7 @@ namespace CodeImp.DoomBuilder.Data
 				{
 					if(parser.LightsByName.ContainsKey(e.Value))
 					{
-						gldefsentries[actorsbyclass[e.Key]] = parser.LightsByName[e.Value];
+						BindByClass(gldefsentries, actorsbyclass, e.Key, parser.LightsByName[e.Value]);
 					}
 					else
 					{
