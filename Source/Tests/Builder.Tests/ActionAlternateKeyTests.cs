@@ -231,6 +231,26 @@ namespace Builder.Tests
 			});
 		}
 
+		// The radial menu's release pick needs mouse buttons; the popup's held-key watch must still drop them
+		[Theory]
+		[InlineData(4, 4, 0)]
+		[InlineData(Control | 82, 82, 82)]
+		[InlineData(5, 5, 0)]
+		[InlineData(65531, 0, 0)]
+		public void CurrentTriggerKeepsMouseButtonsAndTriggerKeyDropsThem(int binding, int trigger, int triggerkey)
+		{
+			UdbAction action = Create(binding, 0);
+			WithManager(new[] { action }, manager =>
+			{
+				int seen = -1, seenkey = -1;
+				action.BindBegin(() => { seen = manager.CurrentTrigger(); seenkey = (int)manager.CurrentTriggerKey(); });
+				manager.KeyPressed(binding);
+				Assert.Equal(trigger, seen);
+				Assert.Equal(triggerkey, seenkey);
+				Assert.Equal(0, manager.CurrentTrigger());
+			});
+		}
+
 		private static void WithManager(UdbAction[] actions, System.Action<ActionManager> run)
 		{
 			// Drive the real dispatcher without loading the editor or its plugins.

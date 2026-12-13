@@ -103,6 +103,9 @@ namespace CodeImp.DoomBuilder.Windows
 		// Runs on close once cancelling is off, before the message filter is removed
 		protected virtual void OnPopupClosed() { }
 
+		// Sees every message the thread's filter gets while ready, for any window; must not close the popup itself
+		protected virtual void ObserveMessage(ref Message m) { }
+
 		// Popup-specific keys, after F1 and Escape; true when handled
 		protected virtual bool ProcessPopupKey(Keys keyData) { return false; }
 
@@ -150,6 +153,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 		public bool PreFilterMessage(ref Message message)
 		{
+			if(ready) ObserveMessage(ref message);
 			if(!ready || !(message.Msg == WM_LBUTTONDOWN || message.Msg == WM_RBUTTONDOWN || message.Msg == WM_MBUTTONDOWN || message.Msg == WM_NCLBUTTONDOWN)
 				|| !ShouldCancelOutsideClick(Bounds, Cursor.Position, OwnsInput(message.HWnd))) return false;
 			// Swallow the cancelling click so it doesn't also act on the map

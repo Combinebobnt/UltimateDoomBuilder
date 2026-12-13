@@ -297,6 +297,106 @@ namespace Builder.Tests
 			Assert.False(probe.Release(MouseButtons.Left));
 		}
 
+		private const int WM_KEYDOWN = 0x100, WM_KEYUP = 0x101, WM_SYSKEYUP = 0x105;
+		private const int WM_LBUTTONUP = 0x202, WM_RBUTTONUP = 0x205, WM_MBUTTONUP = 0x208, WM_XBUTTONUP = 0x20C, WM_MOUSEWHEEL = 0x20A;
+
+		// A wrong match picks on an unrelated key-up, a missed one never picks
+		[Fact]
+		public void TriggerReleaseMatchesOnlyTheOpeningKeyOrButton()
+		{
+			int r = (int)Keys.R;
+			Assert.True(RadialMenuForm.IsTriggerRelease(r, WM_KEYUP, new IntPtr(r)));
+			Assert.True(RadialMenuForm.IsTriggerRelease(r, WM_SYSKEYUP, new IntPtr(r)));
+			Assert.False(RadialMenuForm.IsTriggerRelease((int)Keys.T, WM_KEYUP, new IntPtr(r)));
+			Assert.False(RadialMenuForm.IsTriggerRelease(r, WM_KEYDOWN, new IntPtr(r)));
+			Assert.False(RadialMenuForm.IsTriggerRelease(0, WM_KEYUP, IntPtr.Zero));
+			Assert.False(RadialMenuForm.IsTriggerRelease(0, WM_LBUTTONUP, IntPtr.Zero));
+
+			Assert.True(RadialMenuForm.IsTriggerRelease((int)Keys.LButton, WM_LBUTTONUP, IntPtr.Zero));
+			Assert.True(RadialMenuForm.IsTriggerRelease((int)Keys.RButton, WM_RBUTTONUP, IntPtr.Zero));
+			Assert.True(RadialMenuForm.IsTriggerRelease((int)Keys.MButton, WM_MBUTTONUP, IntPtr.Zero));
+			Assert.False(RadialMenuForm.IsTriggerRelease((int)Keys.MButton, WM_LBUTTONUP, IntPtr.Zero));
+			Assert.True(RadialMenuForm.IsTriggerRelease((int)Keys.XButton1, WM_XBUTTONUP, new IntPtr(1 << 16)));
+			Assert.True(RadialMenuForm.IsTriggerRelease((int)Keys.XButton2, WM_XBUTTONUP, new IntPtr(2 << 16)));
+			Assert.False(RadialMenuForm.IsTriggerRelease((int)Keys.XButton1, WM_XBUTTONUP, new IntPtr(2 << 16)));
+			Assert.False(RadialMenuForm.IsTriggerRelease((int)Keys.MButton, WM_MOUSEWHEEL, IntPtr.Zero));
+			// A key-up whose virtual key equals a mouse-button code is not a button release
+			Assert.False(RadialMenuForm.IsTriggerRelease((int)Keys.MButton, WM_KEYUP, new IntPtr((int)Keys.MButton)));
+
+			Assert.True(RadialMenuForm.IsTriggerDown(r, WM_KEYDOWN, new IntPtr(r)));
+			Assert.False(RadialMenuForm.IsTriggerDown(r, WM_KEYUP, new IntPtr(r)));
+			Assert.False(RadialMenuForm.IsTriggerDown((int)Keys.MButton, WM_KEYDOWN, new IntPtr((int)Keys.MButton)));
+		}
+
+		[Fact]
+		public void ReleasePicksOnlyWhenHeldLongEnoughAndOverASlice()
+		{
+			int hold = RadialMenuForm.HOLD_MS;
+			Assert.True(RadialMenuForm.ReleasePicks(true, hold, 0));
+			Assert.True(RadialMenuForm.ReleasePicks(true, hold * 5, 3));
+			Assert.False(RadialMenuForm.ReleasePicks(false, hold * 5, 3));
+			Assert.False(RadialMenuForm.ReleasePicks(true, hold - 1, 3));
+			Assert.False(RadialMenuForm.ReleasePicks(true, hold * 5, -1));
+		}
+
+		// Only the first release counts; a leaked auto-repeat key-up must not pick, nor an old posted pick run late
+		[Fact]
+		public void ReleaseStatePicksOnceAndAKeyDownDropsAPendingPick()
+		{
+			var state = new RadialMenuForm.ReleaseState();
+			int token = state.OnRelease(true);
+			Assert.NotEqual(0, token);
+			Assert.False(state.Watching);
+			Assert.True(state.TakePending(token));
+			Assert.False(state.TakePending(token));
+			Assert.Equal(0, state.OnRelease(true));
+
+			state = new RadialMenuForm.ReleaseState();
+			int first = state.OnRelease(true);
+			state.OnTriggerDown();
+			Assert.True(state.Watching);
+			int second = state.OnRelease(true);
+			Assert.False(state.TakePending(first));
+			Assert.True(state.TakePending(second));
+
+			state = new RadialMenuForm.ReleaseState();
+			state.OnRelease(true);
+			state.OnTriggerDown();
+			Assert.False(state.TakePending(0));
+			Assert.Equal(0, state.OnRelease(false));
+			Assert.False(state.Watching);
+			state.OnTriggerDown();
+			Assert.False(state.Watching);
+
+			// A key-down with nothing pending changes nothing
+			state = new RadialMenuForm.ReleaseState();
+			state.OnTriggerDown();
+			Assert.True(state.Watching);
+		}
+
+		// Closing inside the filter would skip ShowPopupDialog's release watch and swallow the key's next press
+		[Fact]
+		public void ReleasePickIsPostedFromTheFilter()
+		{
+			var observe = TexturePaletteTests.Calls(typeof(RadialMenuForm).GetMethod("ObserveMessage", Methods));
+			Assert.Contains(observe, call => call.Value.Name == "BeginInvoke");
+			Assert.DoesNotContain(observe, call => call.Value.Name == "Close" || call.Value.Name == "PickSlice" || call.Value.Name == "Cancel");
+			var filter = TexturePaletteTests.Calls(typeof(CursorPopupForm).GetMethod("PreFilterMessage", Methods));
+			Assert.True(Offset(filter, "ObserveMessage") < Offset(filter, "ShouldCancelOutsideClick"));
+			var open = TexturePaletteTests.Calls(typeof(MainForm).GetMethod("OpenRadialMenu", Methods));
+			Assert.True(Offset(open, "CurrentTrigger") < Offset(open, "Choose"));
+		}
+
+		[Fact]
+		public void ReleasePickSettingDefaultsOnAndSurvivesASave()
+		{
+			Assert.True(ProgramConfiguration.ReadRadialMenuReleasePick(Parse("currentversion = 1;\n")));
+			Configuration cfg = Parse("currentversion = 1;\n");
+			cfg.WriteSetting("radialmenureleasepick", false);
+			Assert.False(ProgramConfiguration.ReadRadialMenuReleasePick(Parse(Saved(cfg))));
+			Assert.True(new ProgramConfiguration().RadialMenuReleasePick);
+		}
+
 		// The command palette's documented examples; both it and the Preferences pool search use this
 		[Theory]
 		[InlineData("le cl", "Toggle classic rendering", true)]

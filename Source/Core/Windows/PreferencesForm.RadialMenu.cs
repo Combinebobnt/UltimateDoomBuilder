@@ -34,6 +34,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private TextBox radialsearch;
 		private ListView radialpool;
 		private Label radialfull;
+		private CheckBox radialreleasepick;
 		private bool radialfilling;
 
 		private RadialTargetKind SelectedRadialKind { get { return RadialMenuSettings.Kinds[Math.Max(0, radialring.SelectedIndex)]; } }
@@ -68,7 +69,10 @@ namespace CodeImp.DoomBuilder.Windows
 			radiallabel = new TextBox { Location = new Point(48, 270), Size = new Size(290, 20) };
 			toolTip1.SetToolTip(radiallabel, "Short text shown on the slice; blank shows the action's title");
 
-			radialpreview = new RadialPreview { Location = new Point(8, 298), Size = new Size(330, 226) };
+			radialpreview = new RadialPreview { Location = new Point(8, 298), Size = new Size(330, 200) };
+			radialreleasepick = new CheckBox { AutoSize = true, Location = new Point(8, 504), UseVisualStyleBackColor = true,
+				Text = "Releasing the held menu key or button picks a slice", Checked = General.Settings.RadialMenuReleasePick };
+			toolTip1.SetToolTip(radialreleasepick, "Hold the menu's key or mouse button, move onto a slice and let go; a quick tap keeps the menu open");
 
 			// Right: the action pool
 			Label searchlabel = MakeLabel("Search:", 346, 12, false);
@@ -83,7 +87,7 @@ namespace CodeImp.DoomBuilder.Windows
 			radialfull.Visible = false;
 
 			tabradialmenu.Controls.AddRange(new Control[] { ringlabel, radialring, radialslices, radialup, radialdown, radialremove, radialreset,
-				labellabel, radiallabel, radialpreview, searchlabel, radialsearch, radialpool, radialadd, radialfull });
+				labellabel, radiallabel, radialpreview, radialreleasepick, searchlabel, radialsearch, radialpool, radialadd, radialfull });
 			tabs.TabPages.Insert(tabs.TabPages.IndexOf(tabkeys) + 1, tabradialmenu);
 
 			radialring.SelectedIndexChanged += (s, e) => FillRadialSlices(0);
@@ -241,6 +245,7 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			foreach(KeyValuePair<RadialTargetKind, List<RadialSlice>> ring in radialmodel.Result())
 				General.Settings.RadialRings[ring.Key] = ring.Value;
+			General.Settings.RadialMenuReleasePick = radialreleasepick.Checked;
 		}
 
 		#endregion

@@ -659,18 +659,29 @@ namespace CodeImp.DoomBuilder.Actions
             return currentaction != null && TriggerKeys.ContainsKey(currentaction);
         }
 
+        // The key or mouse button (a Keys code, modifiers stripped) that began the executing action; 0 for a menu or the wheel
+        internal int CurrentTrigger()
+        {
+            int key;
+            if (currentaction == null || !TriggerKeys.TryGetValue(currentaction, out key)) return 0;
+            int code = (int)((Keys)key & Keys.KeyCode);
+            switch (code)
+            {
+                case (int)SpecialKeys.MScrollUp: case (int)SpecialKeys.MScrollDown:
+                case (int)SpecialKeys.MScrollLeft: case (int)SpecialKeys.MScrollRight:
+                    return 0;
+            }
+            return code;
+        }
+
         // The keyboard key, without modifiers, that began the executing action; None for a menu, mouse button or wheel
         internal Keys CurrentTriggerKey()
         {
-            int key;
-            if (currentaction == null || !TriggerKeys.TryGetValue(currentaction, out key)) return Keys.None;
-            Keys code = (Keys)key & Keys.KeyCode;
-            switch ((int)code)
+            Keys code = (Keys)CurrentTrigger();
+            switch (code)
             {
-                case (int)Keys.LButton: case (int)Keys.RButton: case (int)Keys.MButton:
-                case (int)Keys.XButton1: case (int)Keys.XButton2:
-                case (int)SpecialKeys.MScrollUp: case (int)SpecialKeys.MScrollDown:
-                case (int)SpecialKeys.MScrollLeft: case (int)SpecialKeys.MScrollRight:
+                case Keys.LButton: case Keys.RButton: case Keys.MButton:
+                case Keys.XButton1: case Keys.XButton2:
                     return Keys.None;
             }
             return code;

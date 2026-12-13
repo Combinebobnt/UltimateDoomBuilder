@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
 using CodeImp.DoomBuilder.Config;
@@ -11,12 +12,63 @@ using CodeImp.DoomBuilder.Controls;
 
 namespace CodeImp.DoomBuilder.Windows
 {
-	// One ring of the radial menu: click a wedge or press its number to pick, Escape or the centre cancels
+	// One ring of the radial menu: click a wedge, press its number or release the held opening input over it to pick; Escape or the centre cancels
 	internal sealed class RadialMenuForm : CursorPopupForm
 	{
 		#region ================== Constants
 
 		internal const string HELP_PAGE = "gzdb/features/all_modes/radial_menu.html";
+
+		// A release of the opening input picks only after it was held this long with the ring shown
+		internal const int HOLD_MS = 200;
+
+		private const int WM_KEYDOWN = 0x100;
+		private const int WM_KEYUP = 0x101;
+		private const int WM_SYSKEYDOWN = 0x104;
+		private const int WM_SYSKEYUP = 0x105;
+		private const int WM_MOUSEMOVE = 0x200;
+		private const int WM_LBUTTONUP = 0x202;
+		private const int WM_RBUTTONUP = 0x205;
+		private const int WM_MBUTTONUP = 0x208;
+		private const int WM_XBUTTONUP = 0x20C;
+
+		#endregion
+
+		#region ================== Release state
+
+		// Watches for the first release of the opening input; a posted pick runs only if its token is still pending
+		internal sealed class ReleaseState
+		{
+			private bool watching = true;
+			private int pending;
+			private int lasttoken;
+
+			internal bool Watching { get { return watching; } }
+
+			// The first release stops watching; returns the token to post, or 0 for no pick
+			internal int OnRelease(bool picks)
+			{
+				if(!watching) return 0;
+				watching = false;
+				pending = picks ? ++lasttoken : 0;
+				return pending;
+			}
+
+			// A trigger key-down while a pick is pending was an auto-repeat: drop the pick and watch again
+			internal void OnTriggerDown()
+			{
+				if(pending == 0) return;
+				pending = 0;
+				watching = true;
+			}
+
+			internal bool TakePending(int token)
+			{
+				if(token == 0 || token != pending) return false;
+				pending = 0;
+				return true;
+			}
+		}
 
 		#endregion
 
@@ -26,6 +78,10 @@ namespace CodeImp.DoomBuilder.Windows
 		private readonly List<RadialSlice> slices;
 		private readonly List<string> labels;
 		private readonly int innerradius;
+		private readonly int trigger;
+		private readonly bool releasepick;
+		private readonly ReleaseState release = new ReleaseState();
+		private readonly Stopwatch shown = new Stopwatch();
 		private Bitmap backdrop;
 		private int hover = -1;
 
@@ -39,9 +95,12 @@ namespace CodeImp.DoomBuilder.Windows
 
 		#region ================== Constructor / Disposer
 
-		internal RadialMenuForm(RadialTargetKind kind, IList<RadialSlice> slices, Point centre)
+		// trigger: the key or mouse button that opened the menu (ActionManager.CurrentTrigger), 0 for none
+		internal RadialMenuForm(RadialTargetKind kind, IList<RadialSlice> slices, Point centre, int trigger, bool releasepick)
 		{
 			this.kind = kind;
+			this.trigger = trigger;
+			this.releasepick = releasepick;
 			this.slices = new List<RadialSlice>(slices);
 			labels = new List<string>();
 			foreach(RadialSlice s in this.slices) labels.Add(SliceLabel(s));
@@ -92,13 +151,61 @@ namespace CodeImp.DoomBuilder.Windows
 		}
 
 		// The picked action's full name, or null when cancelled
-		internal static string Choose(RadialTargetKind kind, IList<RadialSlice> slices, Point centre)
+		internal static string Choose(RadialTargetKind kind, IList<RadialSlice> slices, Point centre, int trigger, bool releasepick)
 		{
-			using(RadialMenuForm form = new RadialMenuForm(kind, slices, centre))
+			using(RadialMenuForm form = new RadialMenuForm(kind, slices, centre, trigger, releasepick))
 				return form.ShowPopup() == DialogResult.OK ? form.Pick : null;
 		}
 
+		// True when the message is the release of the trigger key or mouse button
+		internal static bool IsTriggerRelease(int trigger, int msg, IntPtr wparam)
+		{
+			if(trigger == 0) return false;
+			switch(msg)
+			{
+				case WM_KEYUP: case WM_SYSKEYUP: return (int)(wparam.ToInt64() & 0xFFFF) == trigger && !IsMouseTrigger(trigger);
+				case WM_LBUTTONUP: return trigger == (int)Keys.LButton;
+				case WM_RBUTTONUP: return trigger == (int)Keys.RButton;
+				case WM_MBUTTONUP: return trigger == (int)Keys.MButton;
+				case WM_XBUTTONUP:
+					int x = (int)((wparam.ToInt64() >> 16) & 0xFFFF);
+					return (x == 1 && trigger == (int)Keys.XButton1) || (x == 2 && trigger == (int)Keys.XButton2);
+			}
+			return false;
+		}
+
+		internal static bool IsTriggerDown(int trigger, int msg, IntPtr wparam)
+		{
+			return trigger != 0 && !IsMouseTrigger(trigger) && (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) && (int)(wparam.ToInt64() & 0xFFFF) == trigger;
+		}
+
+		internal static bool ReleasePicks(bool enabled, long heldms, int slice)
+		{
+			return enabled && heldms >= HOLD_MS && slice >= 0;
+		}
+
+		private static bool IsMouseTrigger(int trigger)
+		{
+			return trigger == (int)Keys.LButton || trigger == (int)Keys.RButton || trigger == (int)Keys.MButton
+				|| trigger == (int)Keys.XButton1 || trigger == (int)Keys.XButton2;
+		}
+
+		private static MouseButtons TriggerButton(int trigger)
+		{
+			switch(trigger)
+			{
+				case (int)Keys.LButton: return MouseButtons.Left;
+				case (int)Keys.RButton: return MouseButtons.Right;
+				case (int)Keys.MButton: return MouseButtons.Middle;
+				case (int)Keys.XButton1: return MouseButtons.XButton1;
+				case (int)Keys.XButton2: return MouseButtons.XButton2;
+			}
+			return MouseButtons.None;
+		}
+
 		private Point RingCentre { get { return new Point(ClientSize.Width / 2, ClientSize.Height / 2); } }
+
+		private int SliceAtCursor() { return RadialMenuLayout.SliceAt(RingCentre, PointToClient(Cursor.Position), slices.Count, innerradius); }
 
 		private void PickSlice(int index)
 		{
@@ -123,6 +230,24 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			base.OnShown(e);
 			Cursor.Position = PointToScreen(RingCentre);
+			shown.Start();
+		}
+
+		protected override void ObserveMessage(ref Message m)
+		{
+			if(trigger == 0) return;
+
+			// If a pointer grab sends a button hold's moves to another window, light the wedge from here
+			if(m.Msg == WM_MOUSEMOVE && m.HWnd != Handle && release.Watching && (Control.MouseButtons & TriggerButton(trigger)) != 0)
+				SetHover(SliceAtCursor());
+
+			if(IsTriggerDown(trigger, m.Msg, m.WParam)) { release.OnTriggerDown(); return; }
+			if(!release.Watching || !IsTriggerRelease(trigger, m.Msg, m.WParam)) return;
+
+			int index = SliceAtCursor();
+			int token = release.OnRelease(ReleasePicks(releasepick, shown.ElapsedMilliseconds, index));
+			// Posted, so the key-up still reaches ShowPopupDialog's release watch before the popup closes
+			if(token != 0) BeginInvoke((MethodInvoker)(() => { if(release.TakePending(token)) PickSlice(index); }));
 		}
 
 		protected override void OnPaintBackground(PaintEventArgs e)

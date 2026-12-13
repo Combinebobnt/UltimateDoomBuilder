@@ -104,6 +104,7 @@ namespace CodeImp.DoomBuilder.Config
 		private float filteranisotropy;
 		private int antialiasingsamples; //mxd
 		private bool showtexturesizes;
+		private bool radialmenureleasepick = true;
 		private bool hintsmodifieroverlay;
         private bool texturesizesbelow; // [ZZ]
 		private bool locatetexturegroup; //mxd
@@ -266,6 +267,7 @@ namespace CodeImp.DoomBuilder.Config
 		public float FilterAnisotropy { get { return filteranisotropy; } internal set { filteranisotropy = value; } }
 		public int AntiAliasingSamples { get { return antialiasingsamples; } internal set { antialiasingsamples = value; } } //mxd
 		public bool ShowTextureSizes { get { return showtexturesizes; } internal set { showtexturesizes = value; } }
+		public bool RadialMenuReleasePick { get { return radialmenureleasepick; } internal set { radialmenureleasepick = value; } }
 		public bool HintsModifierOverlay { get { return hintsmodifieroverlay; } internal set { hintsmodifieroverlay = value; } }
         public bool TextureSizesBelow { get { return texturesizesbelow; } internal set { texturesizesbelow = value; } }
 		public bool LocateTextureGroup { get { return locatetexturegroup; } internal set { locatetexturegroup = value; } } //mxd
@@ -407,6 +409,7 @@ namespace CodeImp.DoomBuilder.Config
 				uitheme = ReadUITheme(cfg);
 				compilerprograms = ReadCompilerOverrides(cfg);
 				radialrings = ReadRadialRings(cfg);
+				radialmenureleasepick = ReadRadialMenuReleasePick(cfg);
 				visualfov = cfg.ReadSetting("visualfov", 80);
 				visualmousesensx = cfg.ReadSetting("visualmousesensx", 40f);
 				visualmousesensy = cfg.ReadSetting("visualmousesensy", 40f);
@@ -636,6 +639,12 @@ namespace CodeImp.DoomBuilder.Config
 			return result;
 		}
 
+		// Top level, outside the radialmenu block, which holds only changed rings
+		internal static bool ReadRadialMenuReleasePick(Configuration config)
+		{
+			return config.ReadSetting("radialmenureleasepick", true);
+		}
+
 		// The stored ring, else a copy of the shipped defaults
 		public List<RadialSlice> EffectiveRing(RadialTargetKind kind)
 		{
@@ -676,6 +685,7 @@ namespace CodeImp.DoomBuilder.Config
 			WriteUITheme(cfg, uitheme);
 			WriteCompilerOverrides(cfg, compilerprograms);
 			RadialMenuSettings.WriteRings(cfg, radialrings, ActionTitle);
+			cfg.WriteSetting("radialmenureleasepick", radialmenureleasepick);
 			cfg.WriteSetting("visualfov", visualfov);
 			cfg.WriteSetting("visualmousesensx", visualmousesensx);
 			cfg.WriteSetting("visualmousesensy", visualmousesensy);

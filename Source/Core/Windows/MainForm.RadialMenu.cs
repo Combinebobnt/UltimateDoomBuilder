@@ -71,13 +71,15 @@ namespace CodeImp.DoomBuilder.Windows
 			bool mouselook = (mouseinput != null);
 			Rectangle displayrect = display.RectangleToScreen(display.ClientRectangle);
 			Point centre = (mouselook || fromcommand || !displayrect.Contains(pointer)) ? CursorPopupForm.DisplayCentre() : pointer;
+			// Read before the popup's ReleaseAllKeys forgets it; a release of it over a slice picks
+			int trigger = fromcommand ? 0 : General.Actions.CurrentTrigger();
 
 			// Holds the camera still until the posted pick has run; every path that posts nothing resumes here
 			BreakExclusiveMouseInput();
 			bool posted = false;
 			try
 			{
-				string pick = RadialMenuForm.Choose(kind, shown, centre);
+				string pick = RadialMenuForm.Choose(kind, shown, centre, trigger, General.Settings.RadialMenuReleasePick);
 				if(!mouselook) Cursor.Position = pointer;
 				if(pick != null)
 				{
