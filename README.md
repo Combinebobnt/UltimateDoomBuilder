@@ -8,7 +8,7 @@ Portable builds are published on the fork's [Releases](https://github.com/Combin
 
 ## What this fork adds
 
-![Visual mode in the dark theme, with the radial menu open on a wall and the minimap in the corner](.github/readme/visual-radial.jpg)
+![Four editor views in the dark theme: the radial menu and minimap in Visual mode, a baked lightmap preview, Array Duplicate around the 2D cursor, and terrain sculpting](.github/readme/features.jpg)
 
 Highlights below; the full list is in [CHANGELOG.md](CHANGELOG.md).
 
@@ -19,8 +19,6 @@ Highlights below; the full list is in [CHANGELOG.md](CHANGELOG.md).
 - **Lightmaps:** bake with ZDRay and preview the result in Visual mode
 - **Workflow:** radial menu, macros, bookmarks, clipboard and texture history
 - **Interface:** dark themes, movable toolbars, menu entries for key-only actions
-
-![Measure mode rulers across rooms at different floor heights](.github/readme/measure-rulers.jpg)
 
 ## What is tested
 
