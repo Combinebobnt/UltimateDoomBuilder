@@ -26,5 +26,17 @@
 		<li><b>Check portals</b> (ZDoom-family configurations): reports portals the engine would ignore, disable or demote, such as a portal with no exit or linked lines that are not exact copies. See <a href="gzdb/features/classic_modes/portals.html#checkportals">Portals</a>.</li>
 		<li><b>Check light bake sources</b> (Zandronum UDMF configurations): reports light bake source things that would spawn in the game, with a button that clears their skill flags. See <a href="gzdb/features/general/light_baked_textures.html#analysis">Baking light into textures</a>.</li>
 	</ul>
+	<h2>Door and lift check</h2>
+	<p>
+		<b>Check doors and lifts (revealed textures, pegging)</b> works out how far each door, lift and platform can move and reports what you would otherwise find only by moving it by hand:
+	</p>
+	<ul>
+		<li>Upper and lower textures that are not needed at rest but show while a door or lift travels, such as the face of a door drawn open or the shaft of a lift that lowers below a neighbouring floor. Parts that <b>Check missing textures</b> already reports are left out. <b>Use Neighbour Texture</b> applies the texture most used on the same part around the moving sector (else this side's other part, else the default texture); <b>Browse Texture...</b> picks one.</li>
+		<li>Door tracks: one-sided lines of a door sector that are not lower unpegged, so their texture moves with the door. Doors that open into one sector only, such as monster closets, are skipped. <b>Set Lower Unpegged</b> fixes them.</li>
+		<li>Door faces: upper textures facing a door that are upper unpegged, so they stay still while the door moves. A face with the same texture as a wall at either end is taken as a door disguised as that wall and skipped. <b>Clear Upper Unpegged</b> fixes them.</li>
+	</ul>
+	<p>
+		It covers doors (open, close, raise, locked, Generic_Door, Boom generalized doors) and lifts and platforms (down-wait-up, up-wait-down, by value, perpetual, Generic_Lift, Boom generalized lifts) in all map formats, triggered by lines or, in Hexen and UDMF maps, by things. Travel follows the ZDoom-family engines. Floor and ceiling movers, crushers, stairs, elevators, polyobjects, script-driven movement, sloped sectors and 3D floor sectors are not checked. A texture added to a line with no action or tag between untagged sectors can be cleared again by the editor's automatic removal of unneeded textures.
+	</p>
 	</div>
 </body>
