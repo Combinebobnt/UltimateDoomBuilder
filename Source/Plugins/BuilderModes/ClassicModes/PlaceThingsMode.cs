@@ -135,6 +135,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private string filllayoutkey;
 		private bool filloutsidewarned;
 		private int typesversion;
+		private List<int> fillundosectors; // The selected area of the last fill, selected again when it is undone
 
 		#endregion
 
@@ -472,6 +473,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		// After a batch: one filter update, the placed things become the selection, and the status line counts
 		private void FinishBatch(List<Thing> placed, int refused, string extra = null)
 		{
+			fillundosectors = null;
 			lastbatch = placed;
 			General.Map.ThingsFilter.Update();
 			General.Map.Map.ClearSelectedThings();
@@ -1011,12 +1013,15 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			int seed = panel.Seed;
 			NewSeed();
+			List<int> selected = new List<int>();
+			foreach(Sector s in General.Map.Map.GetSelectedSectors(true)) selected.Add(s.Index);
 			fillcount = 0;
 			fillkey = null;
 			fillhold = true;
 			fillholdkey = filllayoutkey;
 			if(placed.Count == 0) General.Map.UndoRedo.WithdrawUndo();
 			else FinishBatch(placed, refused, ", seed " + seed);
+			fillundosectors = (placed.Count > 0 && selected.Count > 0) ? selected : null;
 			General.Interface.RedrawDisplay();
 		}
 
@@ -1354,6 +1359,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			fillcount = 0;
 			fillkey = fillareakey = null;
 			fillgeometry = null;
+			fillundosectors = null;
 			foreach(Thing t in typetemplates) if(t != template && !t.IsDisposed) t.Dispose();
 			typetemplates.Clear();
 			if(blockmap != null) blockmap.Dispose();
@@ -1403,6 +1409,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public override bool OnRedoBegin()
 		{
 			EndShape(true);
+			fillundosectors = null;
 			return base.OnRedoBegin();
 		}
 
@@ -1411,9 +1418,21 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			return !Dragging && base.OnAutoSaveBegin();
 		}
 
+		// Undo drops the selection, which for a fill was its area
 		public override void OnUndoEnd()
 		{
 			base.OnUndoEnd();
+			if(fillundosectors != null)
+			{
+				foreach(int index in fillundosectors)
+				{
+					if(index < 0 || index >= General.Map.Map.Sectors.Count) continue;
+					Sector s = General.Map.Map.GetSectorByIndex(index);
+					s.Selected = true;
+					foreach(Sidedef sd in s.Sidedefs) sd.Line.Selected = true;
+				}
+				fillundosectors = null;
+			}
 			MapChanged();
 		}
 
