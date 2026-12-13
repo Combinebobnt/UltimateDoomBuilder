@@ -401,13 +401,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		}
 
 		// Closed-interval segment intersection, touching endpoints included
-		private static bool SegmentsTouch(Vector2D a1, Vector2D a2, Vector2D b1, Vector2D b2)
+		internal static bool SegmentsTouch(Vector2D a1, Vector2D a2, Vector2D b1, Vector2D b2)
 		{
 			return SegmentsCross(a1, a2, b1, b2, false, false);
 		}
 
 		// Segment intersection. skipa1 ignores contact at a's first point, skipa2 at its last.
-		private static bool SegmentsCross(Vector2D a1, Vector2D a2, Vector2D b1, Vector2D b2, bool skipa1, bool skipa2)
+		internal static bool SegmentsCross(Vector2D a1, Vector2D a2, Vector2D b1, Vector2D b2, bool skipa1, bool skipa2)
 		{
 			Vector2D r = a2 - a1;
 			Vector2D s = b2 - b1;

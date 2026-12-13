@@ -27,7 +27,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private const float LINE_THICKNESS = 0.6f;
 
 		// The selected lines already use the selection colour
-		private static readonly PixelColor ERROR_COLOR = new PixelColor(255, 255, 0, 255);
+		internal static readonly PixelColor ERROR_COLOR = new PixelColor(255, 255, 0, 255);
 
 		#endregion
 

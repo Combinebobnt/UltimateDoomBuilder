@@ -1909,6 +1909,25 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			General.Editing.ChangeMode(new ExtrudeLinedefsMode());
 		}
+
+		[BeginAction("roughenlinedefsmode")]
+		public void RoughenLinedefs()
+		{
+			ICollection<Linedef> selected = General.Map.Map.GetSelectedLinedefs(true);
+			if(selected.Count == 0 && highlighted != null)
+			{
+				highlighted.Selected = true;
+				selected.Add(highlighted);
+			}
+
+			if(selected.Count == 0)
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "This action requires a selection!");
+				return;
+			}
+
+			General.Editing.ChangeMode(new RoughenLinedefsMode());
+		}
 		
 		[BeginAction("fliplinedefs")]
 		public void FlipLinedefs()

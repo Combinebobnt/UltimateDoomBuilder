@@ -377,6 +377,10 @@
 					<param name="Name" value="Portals">
 					<param name="Local" value="gzdb\features\classic_modes\portals.html">
 					</OBJECT>
+				<LI> <OBJECT type="text/sitemap">
+					<param name="Name" value="Roughen Linedefs mode">
+					<param name="Local" value="gzdb\features\classic_modes\mode_roughenlinedefs.html">
+					</OBJECT>
 			</UL>
 			<LI> <OBJECT type="text/sitemap">
 				<param name="Name" value="New features in Sectors mode">

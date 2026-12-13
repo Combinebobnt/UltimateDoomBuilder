@@ -43,6 +43,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
             this.toolStripMenuItem1 = new System.Windows.Forms.ToolStripSeparator();
             this.curvelinedefsitem = new System.Windows.Forms.ToolStripMenuItem();
             this.extrudelinedefsitem = new System.Windows.Forms.ToolStripMenuItem();
+            this.roughenlinedefsitem = new System.Windows.Forms.ToolStripMenuItem();
             this.toolStripMenuItem3 = new System.Windows.Forms.ToolStripSeparator();
             this.splitlinedefsitem = new System.Windows.Forms.ToolStripMenuItem();
             this.changeLindefIndexToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
@@ -178,6 +179,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
             this.toolStripMenuItem1,
             this.curvelinedefsitem,
             this.extrudelinedefsitem,
+            this.roughenlinedefsitem,
             this.toolStripMenuItem3,
             this.splitlinedefsitem,
             this.changeLindefIndexToolStripMenuItem,
@@ -290,6 +292,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
             this.extrudelinedefsitem.Tag = "extrudelinedefsmode";
             this.extrudelinedefsitem.Text = "E&xtrude Linedefs...";
             this.extrudelinedefsitem.Click += new System.EventHandler(this.InvokeTaggedAction);
+            //
+            // roughenlinedefsitem
+            //
+            this.roughenlinedefsitem.Name = "roughenlinedefsitem";
+            this.roughenlinedefsitem.Size = new System.Drawing.Size(223, 22);
+            this.roughenlinedefsitem.Tag = "roughenlinedefsmode";
+            this.roughenlinedefsitem.Text = "&Roughen Linedefs...";
+            this.roughenlinedefsitem.Click += new System.EventHandler(this.InvokeTaggedAction);
             // 
             // toolStripMenuItem3
             // 
@@ -1291,6 +1301,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private System.Windows.Forms.ToolStripSeparator toolStripMenuItem1;
 		private System.Windows.Forms.ToolStripMenuItem curvelinedefsitem;
 		private System.Windows.Forms.ToolStripMenuItem extrudelinedefsitem;
+		private System.Windows.Forms.ToolStripMenuItem roughenlinedefsitem;
 		private System.Windows.Forms.ToolStripMenuItem joinsectorsitem;
 		private System.Windows.Forms.ToolStripMenuItem mergesectorsitem;
 		private System.Windows.Forms.ToolStripMenuItem insetsectorsitem;

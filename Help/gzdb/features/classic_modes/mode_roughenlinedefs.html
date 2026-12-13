@@ -1,0 +1,93 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en">
+<head>
+
+	<title>Roughen Linedefs mode</title>
+
+	<meta http-equiv="content-type" content="text/html; charset=iso-8859-1" />
+	<link rel="stylesheet" type="text/css" href="../../../default.css" media="screen" title="Default" />
+</head>
+<body>
+
+	<object type="application/x-oleobject" classid="clsid:1e2a7bd0-dab9-11d0-b93a-00c04fc99f9e">
+	<param name="keyword" value="Roughen Linedefs mode">
+	<param name="keyword" value="Roughen Linedefs">
+	<param name="keyword" value="Roughen">
+	<param name="keyword" value="Jagged walls">
+	</object>
+
+	<div id="gz_title"><h1>Roughen Linedefs mode</h1></div>
+
+	<div id="contents">
+	<p>
+		<b>Menu path:</b> Linedefs -&gt; Roughen Linedefs... (in <a href="../../../e_linedefs.html">Linedefs mode</a>)<br>
+		<b>Toolbar and menu:</b> while the mode is on, its options sit on the <a href="../general/toolbars_and_panels.html">toolbar</a> and a <b>Roughen</b> menu appears on the menu bar<br>
+		<b>Actions:</b> "Roughen Linedefs" (Lines category) starts the mode and has no default key; you can bind it in Preferences -&gt; Controls. Inside the mode, "Increase Subdivision Level" and "Decrease Subdivision Level" (Drawing category, default Shift+ScrollUp and Shift+ScrollDown) change the segment length, "Increase Corners Bevel" and "Decrease Corners Bevel" (Drawing category, default Ctrl+ScrollUp and Ctrl+ScrollDown) change the displacement, and "Accept Action" (Enter) and "Cancel Action" (Escape), both in the Classic Modes category, finish or abandon it.<br>
+		<br>
+		Roughen Linedefs turns straight lines into irregular ones, for rock and cave walls, shorelines and rubble. Each selected linedef is split about every few map units, and the new vertices are moved sideways by a random amount. The randomness comes from a seed, so the same settings always give the same shape. You see a live preview, and the whole change is a single undo step.
+	</p>
+
+	<h2>Roughening lines</h2>
+	<ol>
+		<li>In Linedefs mode, select the linedefs to roughen. With nothing selected, the highlighted linedef is selected and used.</li>
+		<li>Choose <b>Linedefs -&gt; Roughen Linedefs...</b>, or press the key you bound to "Roughen Linedefs".</li>
+		<li>Set the segment length and displacement on the toolbar. Click <b>New Seed</b> until you like the shape.</li>
+		<li>Press Enter or click <b>Apply</b> to roughen. Press Escape, right-click in the map (the mode leaves when the button is released) or click <b>Cancel</b> to leave without changing the map.</li>
+	</ol>
+	<p>
+		After roughening you are back in Linedefs mode with all the new segments selected. The undo step is named <i>Roughen a linedef</i> or <i>Roughen N linedefs</i>.
+	</p>
+
+	<h2>The preview</h2>
+	<p>
+		The new lines and vertices are shown in the highlight colour. A line that would cross or touch another line is drawn in magenta, and a label beside it gives the reason. New vertices are rounded to the precision the map format stores, so the preview is exactly what you get.
+	</p>
+
+	<h2>Options</h2>
+	<p>
+		While the mode is on, the toolbar shows these controls, and the <b>Roughen</b> menu on the menu bar has New Seed, Reset, the Direction choices, Keep Corners, Apply and Cancel. The Edit menu's <b>Accept</b> and <b>Cancel</b> items work too.
+	</p>
+	<ul>
+		<li><b>Segment:</b> roughly how long the new lines are, from 8 to 1024 map units (default 32). Each line is split into equal parts as close to this length as possible; a line shorter than about one and a half segments isn't split. "Increase Subdivision Level" makes the segments shorter (more vertices).</li>
+		<li><b>Displacement:</b> the furthest a new vertex moves away from the line, from 0 to 512 map units (default 8). Vertices near a line's ends move less: never further than their distance to the nearer end. This keeps the lines next to a corner from crossing each other.</li>
+		<li><b>Seed:</b> picks the random shape, from 0 to 9999. <b>New Seed</b> (button) picks a different one. Each line's shape depends on the seed and the line's own position, so it doesn't change with the selection order or the direction the line was drawn, and roughening already rough lines again gives a new shape.</li>
+		<li><b>Direction:</b> <i>Both sides</i> (default) moves the vertices either way. <i>Into the sector</i> moves them all into the sector the line borders, <i>Away from the sector</i> the other way. For a two-sided line, "the sector" is the one that most of the selected lines border, so a pool outlined with lines drawn in mixed directions still bulges the same way all round.</li>
+		<li><b>Keep Corners</b> (on by default): the original vertices stay where they are. Turned off, a vertex where exactly two linedefs meet, both selected, moves too, along the bisector of the corner. A corner where the two lines would move to opposite sides stays.</li>
+		<li><b>Reset</b> (button): sets every option back to its default.</li>
+		<li><b>Apply</b> and <b>Cancel</b> (buttons): roughen, or leave the mode without changing the map.</li>
+	</ul>
+	<p>
+		The values are remembered when the mode ends, whether you applied or cancelled, and are used the next time, also after a restart.
+	</p>
+
+	<h2>Texture offsets</h2>
+	<p>
+		The new segments get their texture offsets from the Split Line Behavior preference, as when splitting a line by hand. With its default (interpolate), the front side's textures run on continuously along the new segments. Roughen Linedefs also corrects the back side, which plain splitting measures along the straight line, so upper and lower textures on the back of a two-sided line line up too.
+	</p>
+	<p>
+		Known limit: a middle texture on the back of a two-sided line (a fence or a railing) is never interpolated when splitting, so every new segment keeps the original line's offset there.
+	</p>
+
+	<h2>Problems</h2>
+	<p>
+		<i>This action requires a selection!</i> Nothing is selected and no linedef is highlighted.
+	</p>
+	<p>
+		Accepting while a line is drawn in magenta shows <i>Can't roughen: &lt;reason&gt;.</i> in the status bar and keeps the mode on, so you can change the seed, the displacement or the segment length and try again. The reasons are:
+	</p>
+	<ul>
+		<li><i>a roughened line crosses itself</i>.</li>
+		<li><i>the roughened lines run into each other</i>: two selected lines would cross or touch, usually at a tight corner with a large displacement.</li>
+		<li><i>a roughened line runs into another line</i>: a new segment would cross or touch an unselected line, or a new vertex would land on one. Lines that share a vertex may meet at that vertex.</li>
+	</ul>
+	<p>
+		<i>Can't roughen: nothing to roughen.</i> means no line is long enough to split and no corner moves. Use a shorter segment length.
+	</p>
+
+	<h2>Map formats</h2>
+	<p>
+		Roughen Linedefs works in every game configuration and map format: Doom, Hexen and UDMF. In Doom and Hexen format maps the new vertices land on whole map units; UDMF maps keep up to three decimals.
+	</p>
+	</div>
+</body>
+</html>

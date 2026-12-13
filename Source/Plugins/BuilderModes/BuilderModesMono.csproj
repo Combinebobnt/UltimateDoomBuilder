@@ -118,6 +118,7 @@
     <Compile Include="ClassicModes\EditSelectionMode.cs" />
     <Compile Include="ClassicModes\CurveLinedefsMode.cs" />
     <Compile Include="ClassicModes\ExtrudeLinedefsMode.cs" />
+    <Compile Include="ClassicModes\RoughenLinedefsMode.cs" />
     <Compile Include="ClassicModes\InsetSectorsMode.cs" />
     <Compile Include="ClassicModes\DragLinedefsMode.cs" />
     <Compile Include="ClassicModes\DragSectorsMode.cs" />
@@ -452,6 +453,7 @@
       <DependentUpon>PlaceThingsOptionsPanel.cs</DependentUpon>
     </Compile>
     <Compile Include="General\ExtrudePath.cs" />
+    <Compile Include="General\RoughenPath.cs" />
     <Compile Include="General\OutlineRings.cs" />
     <Compile Include="General\LinedefSplit.cs" />
     <Compile Include="General\CameraFall.cs" />
@@ -479,6 +481,12 @@
     </Compile>
     <Compile Include="Interface\ExtrudeLinedefsOptionsPanel.Designer.cs">
       <DependentUpon>ExtrudeLinedefsOptionsPanel.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Interface\RoughenLinedefsOptionsPanel.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Interface\RoughenLinedefsOptionsPanel.Designer.cs">
+      <DependentUpon>RoughenLinedefsOptionsPanel.cs</DependentUpon>
     </Compile>
     <Compile Include="Interface\InsetSectorsOptionsPanel.cs">
       <SubType>UserControl</SubType>
@@ -760,6 +768,9 @@
     </EmbeddedResource>
     <EmbeddedResource Include="Interface\ExtrudeLinedefsOptionsPanel.resx">
       <DependentUpon>ExtrudeLinedefsOptionsPanel.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Interface\RoughenLinedefsOptionsPanel.resx">
+      <DependentUpon>RoughenLinedefsOptionsPanel.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="Interface\InsetSectorsOptionsPanel.resx">
       <DependentUpon>InsetSectorsOptionsPanel.cs</DependentUpon>
