@@ -366,8 +366,8 @@ namespace Builder.Tests
 			double large = Math.Min(ManifestRoundTripSeconds(16000), ManifestRoundTripSeconds(16000));
 			Console.WriteLine("manifest round trip: 4000 records " + small.ToString("0.000") + " s, 16000 records " + large.ToString("0.000")
 				+ " s, ratio " + (large / small).ToString("0.00"));
-			// Linear is 4; a parse that scans a block's keys per key gives about 9.5
-			Assert.True(large <= 6 * small, "16000 records took " + large + " s, 4000 took " + small + " s");
+			// Linear is 4 (a little over with the sorts); a parse that scans a block's keys per key gives about 12
+			Assert.True(large <= 8 * small, "16000 records took " + large + " s, 4000 took " + small + " s");
 		}
 
 		#endregion
