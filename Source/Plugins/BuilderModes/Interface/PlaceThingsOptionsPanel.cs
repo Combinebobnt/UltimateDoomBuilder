@@ -25,6 +25,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		private readonly ToolStripButton[] toolbuttons;
 		private readonly ToolStripMenuItem menu;
+		private readonly ToolStripMenuItem setseed;
+		private int seedvalue;
 		private PlaceThingsTool tool;
 		private bool blockevents;
 
@@ -38,7 +40,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public PlacementShape Shape { get { return (PlacementShape)Math.Max(0, shapekind.SelectedIndex); } set { blockevents = true; shapekind.SelectedIndex = (int)value; blockevents = false; } }
 		public bool Filled { get { return filled.Checked; } set { blockevents = true; filled.Checked = value; blockevents = false; } }
 		public int FillMargin { get { return (int)margin.Value; } set { blockevents = true; margin.Value = Clamp(value, margin); blockevents = false; } }
-		public int Seed { get { return (int)seed.Value; } set { blockevents = true; seed.Value = Clamp(value, seed); blockevents = false; } }
+		public int Seed { get { return seedvalue; } set { seedvalue = Math.Max(0, value); } }
 		public int MinBrushRadius { get { return (int)radius.Minimum; } }
 		public int MaxBrushRadius { get { return (int)radius.Maximum; } }
 
@@ -65,6 +67,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			menu = MenusForm.CreatePanelMenu("&Place", toolbuttons, menutitles, toolplace, toolbrush, toolline, toolshape, toolfill, toolStripSeparator1,
 											 typebutton, pickbutton, mixbutton, toolStripSeparator2, anglemode, freeplacement,
 											 toolStripSeparator3, brushsmaller, brushbigger, toolStripSeparator4, shapekind, filled, reroll);
+			setseed = new ToolStripMenuItem("Set &Seed...", null, delegate { AskSeed(); });
+			menu.DropDownItems.Add(setseed);
 			SetTool(PlaceThingsTool.Place, false);
 			SetMix(null, new List<string>(), null);
 		}
@@ -177,8 +181,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Interface.AddButton(filled);
 			General.Interface.AddButton(marginlabel);
 			General.Interface.AddButton(margin);
-			General.Interface.AddButton(seedlabel);
-			General.Interface.AddButton(seed);
 			General.Interface.AddButton(reroll);
 			General.Interface.EndToolbarUpdate();
 			MenusForm.ShowPanelMenu(menu);
@@ -192,8 +194,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Interface.RemoveMenu(menu);
 			General.Interface.BeginToolbarUpdate();
 			General.Interface.RemoveButton(reroll);
-			General.Interface.RemoveButton(seed);
-			General.Interface.RemoveButton(seedlabel);
 			General.Interface.RemoveButton(margin);
 			General.Interface.RemoveButton(marginlabel);
 			General.Interface.RemoveButton(filled);
@@ -237,7 +237,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			Show(brush || t == PlaceThingsTool.Fill, densitylabel, density);
 			Show(t != PlaceThingsTool.Place, spacinglabel, spacing);
 			Show(t == PlaceThingsTool.Shape, shapelabel, shapekind, filled);
-			Show(t == PlaceThingsTool.Fill, marginlabel, margin, seedlabel, seed, reroll);
+			Show(t == PlaceThingsTool.Fill, marginlabel, margin, reroll);
+			if(setseed != null) setseed.Enabled = (t == PlaceThingsTool.Fill);
 			HideTrailingSeparator();
 			if(notify && OnToolChanged != null) OnToolChanged(this, EventArgs.Empty);
 		}
@@ -278,6 +279,16 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private void brushbigger_Click(object sender, EventArgs e)
 		{
 			if(OnBrushBigger != null) OnBrushBigger(this, EventArgs.Empty);
+		}
+
+		private void AskSeed()
+		{
+			using(PlaceThingsSeedForm form = new PlaceThingsSeedForm(seedvalue))
+			{
+				if(form.ShowDialog(General.Interface) != DialogResult.OK) return;
+				seedvalue = form.Value;
+			}
+			ValueChanged(this, EventArgs.Empty);
 		}
 
 		private void reroll_Click(object sender, EventArgs e)

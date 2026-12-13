@@ -57,8 +57,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.filled = new System.Windows.Forms.ToolStripButton();
 			this.marginlabel = new System.Windows.Forms.ToolStripLabel();
 			this.margin = new CodeImp.DoomBuilder.Controls.ToolStripNumericUpDown();
-			this.seedlabel = new System.Windows.Forms.ToolStripLabel();
-			this.seed = new CodeImp.DoomBuilder.Controls.ToolStripNumericUpDown();
 			this.reroll = new CodeImp.DoomBuilder.Controls.ToolStripActionButton();
 			this.toolStrip1.SuspendLayout();
 			this.SuspendLayout();
@@ -94,8 +92,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
             this.filled,
             this.marginlabel,
             this.margin,
-            this.seedlabel,
-            this.seed,
             this.reroll});
 			this.toolStrip1.Location = new System.Drawing.Point(0, 0);
 			this.toolStrip1.Name = "toolStrip1";
@@ -391,37 +387,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
             0});
 			this.margin.ValueChanged += new System.EventHandler(this.ValueChanged);
 			//
-			// seedlabel
-			//
-			this.seedlabel.Name = "seedlabel";
-			this.seedlabel.Size = new System.Drawing.Size(35, 22);
-			this.seedlabel.Text = "Seed:";
-			//
-			// seed
-			//
-			this.seed.AutoSize = false;
-			this.seed.Margin = new System.Windows.Forms.Padding(3, 0, 6, 0);
-			this.seed.Maximum = new decimal(new int[] {
-            2147483647,
-            0,
-            0,
-            0});
-			this.seed.Minimum = new decimal(new int[] {
-            0,
-            0,
-            0,
-            0});
-			this.seed.Name = "seed";
-			this.seed.Size = new System.Drawing.Size(85, 20);
-			this.seed.Text = "0";
-			this.seed.ToolTipText = "The fill layout's seed: type the one a fill reported to get its layout back";
-			this.seed.Value = new decimal(new int[] {
-            0,
-            0,
-            0,
-            0});
-			this.seed.ValueChanged += new System.EventHandler(this.ValueChanged);
-			//
 			// reroll
 			//
 			this.reroll.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Text;
@@ -429,7 +394,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.reroll.Size = new System.Drawing.Size(45, 22);
 			this.reroll.Tag = "placethingsfillreroll";
 			this.reroll.Text = "&Reroll";
-			this.reroll.ToolTipText = "Roll a new seed: another fill layout";
+			this.reroll.ToolTipText = "Roll a new seed: another fill layout (Place > Set Seed... types one, such as a seed the status bar reported)";
 			this.reroll.Click += new System.EventHandler(this.reroll_Click);
 			//
 			// PlaceThingsOptionsPanel
@@ -477,8 +442,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private CodeImp.DoomBuilder.Controls.ToolStripActionButton toolfill;
 		private System.Windows.Forms.ToolStripLabel marginlabel;
 		private CodeImp.DoomBuilder.Controls.ToolStripNumericUpDown margin;
-		private System.Windows.Forms.ToolStripLabel seedlabel;
-		private CodeImp.DoomBuilder.Controls.ToolStripNumericUpDown seed;
 		private CodeImp.DoomBuilder.Controls.ToolStripActionButton reroll;
 	}
 }

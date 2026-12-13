@@ -486,6 +486,48 @@ namespace Builder.Tests
 					Assert.True(line.GetDistanceToLine(c.Position, true) >= 24 - 1e-6, P(c.Position) + " near " + line);
 		}
 
+		// The bucketed margin test must keep exactly what a check against every outline line keeps
+		[Fact]
+		public void FillMarginMatchesABruteForceCheck()
+		{
+			List<Line2D> outline = new List<Line2D>(SQUARE_OUTLINE);
+			outline.Add(new Line2D(-300, -280, 900, 700));
+			outline.Add(new Line2D(128, -50, 128, 60));
+			System.Drawing.RectangleF big = new System.Drawing.RectangleF(-64, -64, 400, 400);
+			Func<Vector2D, bool> all = p => true;
+			foreach(double margin in new[] { 10.0, 40.0, 100.0 })
+			{
+				HashSet<string> expected = new HashSet<string>();
+				foreach(FillCell c in Fill(big, all, outline, 16, new Vector2D(1, 2), 0.4, 1.0, 5, 0, 9, 100000))
+				{
+					bool far = true;
+					foreach(Line2D line in outline) if(line.GetDistanceToLineSq(c.Position, true) < margin * margin - 1e-9) far = false;
+					if(far) expected.Add(P(c.Position));
+				}
+				HashSet<string> got = FillSet(Fill(big, all, outline, 16, new Vector2D(1, 2), 0.4, 1.0, 5, margin, 9, 100000));
+				Assert.True(expected.SetEquals(got), "margin " + margin + ": " + expected.Count + " vs " + got.Count);
+			}
+		}
+
+		// Two neighbouring fills with their own seeds never both take a cell on their shared edge; cell centres sit 4 from it
+		[Fact]
+		public void FillsSideBySideNeverCrowdTheirSharedEdge()
+		{
+			double diameter = 24;
+			double spacing = 40;
+			double jitter = BrushCells.Jitter(spacing, diameter);
+			Func<Vector2D, bool> left = p => p.x > 0 && p.x < 128 && p.y > 0 && p.y < 256;
+			Func<Vector2D, bool> right = p => p.x >= 128 && p.x < 256 && p.y > 0 && p.y < 256;
+			for(int seed = 1; seed <= 20; seed++)
+			{
+				List<FillCell> cells = Fill(new System.Drawing.RectangleF(0, 0, 128, 256), left, new Line2D[0], spacing, new Vector2D(4, 0), 0, 1.0, jitter, 0, seed);
+				cells.AddRange(Fill(new System.Drawing.RectangleF(128, 0, 128, 256), right, new Line2D[0], spacing, new Vector2D(4, 0), 0, 1.0, jitter, 0, seed + 100));
+				for(int i = 0; i < cells.Count; i++)
+					for(int j = i + 1; j < cells.Count; j++)
+						Assert.True(Vector2D.Distance(cells[i].Position, cells[j].Position) >= diameter - 1e-6, "seed " + seed + ": " + P(cells[i].Position) + " near " + P(cells[j].Position));
+			}
+		}
+
 		[Fact]
 		public void FillSeedReproducesTheLayout()
 		{

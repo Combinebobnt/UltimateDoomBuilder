@@ -131,7 +131,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private string fillstatus;
 		private string fillkey;
 		private bool fillhold; // After a fill, no new preview over it until something changes
-		private string fillholdarea;
+		private string fillholdkey;
+		private string filllayoutkey;
+		private bool filloutsidewarned;
+		private int typesversion;
 
 		#endregion
 
@@ -208,6 +211,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			RebuildTypes();
 			for(int i = 0; i < shapepooltypes.Count; i++) shapepooltypes[i] = -1;
 			fillkey = null;
+			typesversion++;
 			panel.TypeText = TypeTitle(template.Type);
 			RefreshPreview();
 		}
@@ -880,23 +884,31 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			string areakey = AreaKey(area);
 			SetFillArea(area, areakey);
 
+			bool snap = SnapOn;
+			double jitter;
+			double spacing = LatticeSpacing(snap, out jitter);
+			string cursor = General.Map.Cursor2D.IsSet ? General.Map.Cursor2D.Position.ToString() : "-";
+			filllayoutkey = areakey + "|" + spacing + "|" + jitter + "|" + panel.Density + "|" + panel.FillMargin + "|" +
+				GridOrigin + "|" + General.Map.Grid.GridRotate + "|" + panel.AngleMode + "|" + previewangle + "|" + cursor + "|" +
+				panel.FreePlacement + "|" + typesversion;
+
 			// Right after a fill a new layout would only show red over the things just placed
-			if(fillhold && areakey == fillholdarea)
+			if(fillhold && filllayoutkey == fillholdkey)
 			{
 				fillcount = 0;
 				return;
 			}
 			fillhold = false;
 
-			bool snap = SnapOn;
-			double jitter;
-			double spacing = LatticeSpacing(snap, out jitter);
-			string cursor = General.Map.Cursor2D.IsSet ? General.Map.Cursor2D.Position.ToString() : "-";
-			string key = areakey + "|" + spacing + "|" + jitter + "|" + panel.Density + "|" + panel.FillMargin + "|" + panel.Seed + "|" +
-				GridOrigin + "|" + General.Map.Grid.GridRotate + "|" + panel.AngleMode + "|" + previewangle + "|" + cursor + "|" +
-				panel.FreePlacement + "|" + blockmapversion;
+			string key = filllayoutkey + "|" + panel.Seed + "|" + blockmapversion;
 			if(key == fillkey)
 			{
+				// A "click inside" warning gives way once the cursor is back inside
+				if(filloutsidewarned && InFillArea(mousemappos))
+				{
+					filloutsidewarned = false;
+					statusheld = false;
+				}
 				ShowFillStatus();
 				return;
 			}
@@ -932,7 +944,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(toomany || cells.Count > MAX_FILL_THINGS)
 			{
 				fillcapped = true;
-				fillstatus = "Fill: over " + MAX_FILL_THINGS + " things, so clicking places nothing (raise the spacing, lower the density or select less).";
+				fillstatus = toomany
+					? "Fill: the selection spans too large an area at this spacing, so clicking places nothing (raise the spacing or select sectors closer together)."
+					: "Fill: over " + MAX_FILL_THINGS + " things, so clicking places nothing (raise the spacing, lower the density or select less).";
 				ShowFillStatus();
 				return;
 			}
@@ -962,14 +976,20 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		// Places the previewed fill as one undo step, then rolls a new seed
 		private void CommitFill()
 		{
-			fillhold = false;
-			fillkey = null;
 			statusheld = false;
+			filloutsidewarned = false;
 			UpdateFill();
 
+			// Never places a layout the user hasn't seen
+			if(fillhold) { Report(StatusType.Info, "Fill: change an option, Reroll or Undo to preview the next fill."); return; }
 			if(fillarea.Count == 0) { Report(StatusType.Warning, "Fill: select sectors, or point at one."); return; }
-			if(fillcapped) { Report(StatusType.Warning, "Fill placed nothing: it has over " + MAX_FILL_THINGS + " things."); return; }
-			if(!InFillArea(mousemappos)) { Report(StatusType.Warning, "Fill: click inside the fill area to fill it."); return; }
+			if(fillcapped) { Report(StatusType.Warning, fillstatus); return; }
+			if(!InFillArea(mousemappos))
+			{
+				Report(StatusType.Warning, "Fill: click inside the fill area to fill it.");
+				filloutsidewarned = true;
+				return;
+			}
 
 			int refused = 0;
 			for(int i = 0; i < fillcount; i++) if(!Allowed(shaperefusals[i])) refused++;
@@ -992,8 +1012,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			int seed = panel.Seed;
 			NewSeed();
 			fillcount = 0;
+			fillkey = null;
 			fillhold = true;
-			fillholdarea = fillareakey;
+			fillholdkey = filllayoutkey;
 			if(placed.Count == 0) General.Map.UndoRedo.WithdrawUndo();
 			else FinishBatch(placed, refused, ", seed " + seed);
 			General.Interface.RedrawDisplay();
@@ -1098,6 +1119,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(!renderer.StartOverlay(true)) return;
 
 			float alpha = (General.Settings.FixedThingsScale ? Presentation.THINGS_ALPHA : General.Settings.ActiveThingsAlpha);
+			if(FillActive && fillgeometry != null && fillgeometry.Length > 0)
+				renderer.RenderHighlight(fillgeometry, General.Colors.Selection.WithAlpha(64).ToInt());
 			if(highlighted != null && !highlighted.IsDisposed)
 				renderer.RenderThing(highlighted, General.Colors.Highlight, alpha);
 
@@ -1122,11 +1145,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				RenderPool(shapecount, alpha);
 			}
 
-			if(FillActive)
-			{
-				if(fillgeometry != null && fillgeometry.Length > 0) renderer.RenderHighlight(fillgeometry, General.Colors.Selection.WithAlpha(64).ToInt());
-				RenderPool(fillcount, alpha);
-			}
+			if(FillActive) RenderPool(fillcount, alpha);
 
 			if(previewvisible && !picking)
 			{
@@ -1260,12 +1279,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private void ValueChanged(object sender, EventArgs e)
 		{
 			fillhold = false;
+			RefreshPreview();
 			if(panel.AngleMode == PlaceThingsAngle.Face2DCursor || panel.AngleMode == PlaceThingsAngle.Away2DCursor)
 			{
 				if(!General.Map.Cursor2D.IsSet)
 					Report(StatusType.Warning, "The 2D cursor isn't set: things get the preview's angle until it is.");
 			}
-			RefreshPreview();
 		}
 
 		private void TypeClicked(object sender, EventArgs e)
