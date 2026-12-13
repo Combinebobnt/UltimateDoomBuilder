@@ -395,12 +395,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 				case GridLockMode.VERTICAL:
 					slicesH = horizontalslices;
-					slicesV = Convert.ToInt32(Math.Ceiling(Math.Abs(height) / (double)General.Map.Grid.GridSize));
+					slicesV = Convert.ToInt32(Math.Ceiling(Math.Abs(height) / (double)General.Map.Grid.GridSizeY));
 					break;
 
 				case GridLockMode.BOTH:
 					slicesH = Convert.ToInt32(Math.Ceiling(Math.Abs(width) / (double)General.Map.Grid.GridSize));
-					slicesV = Convert.ToInt32(Math.Ceiling(Math.Abs(height) / (double)General.Map.Grid.GridSize));
+					slicesV = Convert.ToInt32(Math.Ceiling(Math.Abs(height) / (double)General.Map.Grid.GridSizeY));
 					break;
 			}
 
@@ -480,7 +480,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			// Triangulate?
 			if(triangulate) 
 			{
-				bool startflip = ((int)Math.Round(((s.x + e.y) / General.Map.Grid.GridSizeF) % 2) == 0);
+				GridSetup grid = General.Map.Grid;
+				double cells = (grid.IsSquare ? (s.x + e.y) / grid.GridSizeF : s.x / grid.GridSizeF + e.y / grid.GridSizeYF);
+				bool startflip = ((int)Math.Round(cells % 2) == 0);
 				bool flip = startflip;
 
 				for(int w = 0; w < slicesH; w++) 

@@ -2500,7 +2500,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		[BeginAction("moveselectionup")]
 		public void MoveSelectionUp()
 		{
-			offset.y += General.Map.Grid.GridSize;
+			offset.y += General.Map.Grid.GridSizeY;
 
 			// Update
 			UpdateGeometry();
@@ -2512,7 +2512,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		[BeginAction("moveselectiondown")]
 		public void MoveSelectionDown()
 		{
-			offset.y -= General.Map.Grid.GridSize;
+			offset.y -= General.Map.Grid.GridSizeY;
 
 			// Update
 			UpdateGeometry();

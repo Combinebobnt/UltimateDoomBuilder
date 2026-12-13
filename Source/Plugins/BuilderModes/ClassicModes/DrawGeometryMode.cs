@@ -639,8 +639,28 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			// Snap to grid?
 			if(snaptogrid)
 			{
-				// Aligned to grid
-				p.pos = General.Map.Grid.SnappedToGrid(vm - gridoffset) + gridoffset;
+				if(snaptocardinal && !General.Map.Grid.IsUniform)
+				{
+					// The grid doesn't repeat along the constrained direction, so snap the length instead
+					Vector2D prev = points[points.Count - 1].pos;
+					Vector2D delta = vm - prev;
+					double dist = delta.GetLength();
+					if(dist > 0)
+					{
+						Vector2D dir = delta / dist;
+						double step = GridSetup.ConstrainedLengthStep(dir, General.Map.Grid.GridSizeF, General.Map.Grid.GridSizeYF);
+						p.pos = GridSetup.StepAlong(prev, dir, dist, step, General.Map.FormatInterface.VertexDecimals);
+					}
+					else
+					{
+						p.pos = prev;
+					}
+				}
+				else
+				{
+					// Aligned to grid
+					p.pos = General.Map.Grid.SnappedToGrid(vm - gridoffset) + gridoffset;
+				}
 
 				// special handling 
 				if(p.pos.x > General.Map.Config.RightBoundary) p.pos.x = General.Map.Config.RightBoundary;

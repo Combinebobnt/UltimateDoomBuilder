@@ -1059,10 +1059,10 @@ namespace CodeImp.DoomBuilder.Map
 			}
 
 			// Go for all horizontal grid lines in between line start and end
-			double gy = General.Map.Grid.GetHigher(miny) + gridoffset.y;
+			double gy = General.Map.Grid.GetHigherY(miny) + gridoffset.y;
 			if(gy < maxy)
 			{
-				for(; gy < maxy; gy += General.Map.Grid.GridSizeF)
+				for(; gy < maxy; gy += General.Map.Grid.GridSizeYF)
 				{
 					// Add intersection point at this y coordinate
 					double u = (gy - miny) / (maxy - miny);

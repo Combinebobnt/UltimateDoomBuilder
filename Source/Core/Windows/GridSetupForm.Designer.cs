@@ -32,6 +32,8 @@ namespace CodeImp.DoomBuilder.Windows
 			System.Windows.Forms.Label label1;
 			System.Windows.Forms.GroupBox groupBox2;
 			this.gridsize = new CodeImp.DoomBuilder.Controls.ButtonsNumericTextbox();
+			this.gridsizey = new CodeImp.DoomBuilder.Controls.ButtonsNumericTextbox();
+			this.gridsizeydiff = new System.Windows.Forms.CheckBox();
 			this.backscaley = new CodeImp.DoomBuilder.Controls.ButtonsNumericTextbox();
 			this.backscalex = new CodeImp.DoomBuilder.Controls.ButtonsNumericTextbox();
 			this.backoffsety = new CodeImp.DoomBuilder.Controls.ButtonsNumericTextbox();
@@ -60,9 +62,11 @@ namespace CodeImp.DoomBuilder.Windows
             | System.Windows.Forms.AnchorStyles.Right)));
 			groupBox1.Controls.Add(this.gridsize);
 			groupBox1.Controls.Add(label1);
+			groupBox1.Controls.Add(this.gridsizeydiff);
+			groupBox1.Controls.Add(this.gridsizey);
 			groupBox1.Location = new System.Drawing.Point(12, 12);
 			groupBox1.Name = "groupBox1";
-			groupBox1.Size = new System.Drawing.Size(293, 71);
+			groupBox1.Size = new System.Drawing.Size(293, 101);
 			groupBox1.TabIndex = 0;
 			groupBox1.TabStop = false;
 			groupBox1.Text = " Grid ";
@@ -79,11 +83,41 @@ namespace CodeImp.DoomBuilder.Windows
 			this.gridsize.ButtonStepSmall = 0.25F;
 			this.gridsize.ButtonStepsUseModifierKeys = false;
 			this.gridsize.ButtonStepsWrapAround = false;
-			this.gridsize.Location = new System.Drawing.Point(146, 26);
+			this.gridsize.Location = new System.Drawing.Point(160, 26);
 			this.gridsize.Name = "gridsize";
 			this.gridsize.Size = new System.Drawing.Size(75, 24);
 			this.gridsize.StepValues = null;
 			this.gridsize.TabIndex = 1;
+			//
+			// gridsizeydiff
+			//
+			this.gridsizeydiff.AutoSize = true;
+			this.gridsizeydiff.Location = new System.Drawing.Point(12, 63);
+			this.gridsizeydiff.Name = "gridsizeydiff";
+			this.gridsizeydiff.Size = new System.Drawing.Size(137, 17);
+			this.gridsizeydiff.TabIndex = 2;
+			this.gridsizeydiff.Text = "Different vertical size:";
+			this.gridsizeydiff.UseVisualStyleBackColor = true;
+			this.gridsizeydiff.CheckedChanged += new System.EventHandler(this.gridsizeydiff_CheckedChanged);
+			//
+			// gridsizey
+			//
+			this.gridsizey.AllowDecimal = true;
+			this.gridsizey.AllowExpressions = false;
+			this.gridsizey.AllowNegative = false;
+			this.gridsizey.AllowRelative = false;
+			this.gridsizey.ButtonStep = 8;
+			this.gridsizey.ButtonStepBig = 10F;
+			this.gridsizey.ButtonStepFloat = 1F;
+			this.gridsizey.ButtonStepSmall = 0.25F;
+			this.gridsizey.ButtonStepsUseModifierKeys = false;
+			this.gridsizey.ButtonStepsWrapAround = false;
+			this.gridsizey.Enabled = false;
+			this.gridsizey.Location = new System.Drawing.Point(160, 59);
+			this.gridsizey.Name = "gridsizey";
+			this.gridsizey.Size = new System.Drawing.Size(75, 24);
+			this.gridsizey.StepValues = null;
+			this.gridsizey.TabIndex = 3;
 			// 
 			// label1
 			// 
@@ -109,7 +143,7 @@ namespace CodeImp.DoomBuilder.Windows
 			groupBox2.Controls.Add(this.selectflat);
 			groupBox2.Controls.Add(this.selecttexture);
 			groupBox2.Controls.Add(this.backgroundimage);
-			groupBox2.Location = new System.Drawing.Point(12, 89);
+			groupBox2.Location = new System.Drawing.Point(12, 119);
 			groupBox2.Name = "groupBox2";
 			groupBox2.Size = new System.Drawing.Size(293, 261);
 			groupBox2.TabIndex = 1;
@@ -277,7 +311,7 @@ namespace CodeImp.DoomBuilder.Windows
 			// 
 			this.cancel.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
 			this.cancel.DialogResult = System.Windows.Forms.DialogResult.Cancel;
-			this.cancel.Location = new System.Drawing.Point(193, 359);
+			this.cancel.Location = new System.Drawing.Point(193, 389);
 			this.cancel.Name = "cancel";
 			this.cancel.Size = new System.Drawing.Size(112, 25);
 			this.cancel.TabIndex = 3;
@@ -288,7 +322,7 @@ namespace CodeImp.DoomBuilder.Windows
 			// apply
 			// 
 			this.apply.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
-			this.apply.Location = new System.Drawing.Point(75, 359);
+			this.apply.Location = new System.Drawing.Point(75, 389);
 			this.apply.Name = "apply";
 			this.apply.Size = new System.Drawing.Size(112, 25);
 			this.apply.TabIndex = 2;
@@ -308,7 +342,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
 			this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
 			this.CancelButton = this.cancel;
-			this.ClientSize = new System.Drawing.Size(317, 392);
+			this.ClientSize = new System.Drawing.Size(317, 422);
 			this.Controls.Add(this.cancel);
 			this.Controls.Add(this.apply);
 			this.Controls.Add(groupBox2);
@@ -343,6 +377,8 @@ namespace CodeImp.DoomBuilder.Windows
 		private System.Windows.Forms.Label backscale;
 		private System.Windows.Forms.OpenFileDialog browsefile;
 		private CodeImp.DoomBuilder.Controls.ButtonsNumericTextbox gridsize;
+		private CodeImp.DoomBuilder.Controls.ButtonsNumericTextbox gridsizey;
+		private System.Windows.Forms.CheckBox gridsizeydiff;
 		private CodeImp.DoomBuilder.Controls.ButtonsNumericTextbox backscaley;
 		private CodeImp.DoomBuilder.Controls.ButtonsNumericTextbox backscalex;
 		private CodeImp.DoomBuilder.Controls.ButtonsNumericTextbox backoffsety;

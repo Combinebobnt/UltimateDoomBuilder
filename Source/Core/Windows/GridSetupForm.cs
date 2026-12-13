@@ -41,6 +41,8 @@ namespace CodeImp.DoomBuilder.Windows
 
 			// Show grid size
 			gridsize.Text = General.Map.Grid.GridSizeF.ToString();
+			gridsizey.Text = General.Map.Grid.GridSizeYF.ToString();
+			gridsizeydiff.Checked = !General.Map.Grid.IsSquare;
 			
 			// Background image?
 			if((General.Map.Grid.Background != null) &&
@@ -65,6 +67,12 @@ namespace CodeImp.DoomBuilder.Windows
 			int scaley = (int)(General.Map.Grid.BackgroundScaleY * 100.0f);
 			backscalex.Text = General.Clamp(scalex, 1, 10000).ToString();
 			backscaley.Text = General.Clamp(scaley, 1, 10000).ToString();
+		}
+
+		// Vertical size toggled
+		private void gridsizeydiff_CheckedChanged(object sender, EventArgs e)
+		{
+			gridsizey.Enabled = gridsizeydiff.Checked;
 		}
 
 		// Show Background changed
@@ -139,13 +147,14 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			//mxd. Apply
 			double newgridsize = gridsize.GetResultFloat(General.Map.Grid.GridSizeF);
-			if(newgridsize != General.Map.Grid.GridSizeF)
+			double newgridsizey = (gridsizeydiff.Checked ? gridsizey.GetResultFloat(General.Map.Grid.GridSizeYF) : newgridsize);
+			if(newgridsize != General.Map.Grid.GridSizeF || newgridsizey != General.Map.Grid.GridSizeYF)
 			{
 				//Disable automatic grid resizing
 				General.MainWindow.DisableDynamicGridResize();
 
 				//Apply grid size
-				General.Map.Grid.SetGridSize(newgridsize);
+				General.Map.Grid.SetGridSizes(newgridsize, newgridsizey);
 			}
 			
 			// Apply

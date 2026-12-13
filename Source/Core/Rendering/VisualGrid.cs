@@ -37,7 +37,33 @@ namespace CodeImp.DoomBuilder.Rendering
 			return (gridsize > 0 && gridsize < MAJOR_SPACING) ? MAJOR_SPACING / gridsize : 0;
 		}
 
+		// Major ratios per axis: an axis at 64 or more gets 1 (its own lines) when the other axis has majors, else both are 0
+		public static void MajorRatios(double sizex, double sizey, out double majorx, out double majory)
+		{
+			majorx = MajorRatio(sizex);
+			majory = MajorRatio(sizey);
+			if(majorx > 0 || majory > 0)
+			{
+				if(majorx == 0) majorx = 1;
+				if(majory == 0) majory = 1;
+			}
+		}
+
 		public static void Uniforms(double size, double rotate, double ox, double oy, out Vector4f transform, out Vector4f gridparams)
+		{
+			Uniforms(size, size, rotate, ox, oy, out transform, out gridparams);
+		}
+
+		// gridparams: (1 / size x, major ratio x, 1 / size y, major ratio y)
+		public static void Uniforms(double sizex, double sizey, double rotate, double ox, double oy, out Vector4f transform, out Vector4f gridparams)
+		{
+			transform = Transform(rotate, ox, oy);
+			double majorx, majory;
+			MajorRatios(sizex, sizey, out majorx, out majory);
+			gridparams = new Vector4f((float)(1.0 / sizex), (float)majorx, (float)(1.0 / sizey), (float)majory);
+		}
+
+		private static Vector4f Transform(double rotate, double ox, double oy)
 		{
 			double cos = 1.0, sin = 0.0;
 			if(Transformed(rotate, ox, oy))
@@ -45,8 +71,7 @@ namespace CodeImp.DoomBuilder.Rendering
 				cos = Math.Cos(-rotate);
 				sin = Math.Sin(-rotate);
 			}
-			transform = new Vector4f((float)ox, (float)oy, (float)cos, (float)sin);
-			gridparams = new Vector4f((float)(1.0 / size), (float)MajorRatio(size), 0f, 0f);
+			return new Vector4f((float)ox, (float)oy, (float)cos, (float)sin);
 		}
 
 		// The snap grid's own rule, so the drawn grid matches where points snap
@@ -62,7 +87,7 @@ namespace CodeImp.DoomBuilder.Rendering
 			double dy = p.y - transform.Y;
 			double rx = transform.Z * dx - transform.W * dy;
 			double ry = transform.W * dx + transform.Z * dy;
-			return new Vector2D(rx * gridparams.X, ry * gridparams.X);
+			return new Vector2D(rx * gridparams.X, ry * gridparams.Z);
 		}
 	}
 }

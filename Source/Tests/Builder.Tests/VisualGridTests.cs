@@ -68,6 +68,59 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void GridCoordOfXYSnappedPointIsIntegral()
+		{
+			double[,] pairs = { { 64, 32 }, { 8, 128 }, { 0.125, 1 } };
+			Random rnd = new Random(6432);
+			for(int p = 0; p < pairs.GetLength(0); p++)
+			foreach(double rot in Rotations)
+			foreach(Vector2D origin in Origins)
+			{
+				double sx = pairs[p, 0], sy = pairs[p, 1];
+				VisualGrid.Uniforms(sx, sy, rot, origin.x, origin.y, out Vector4f transform, out Vector4f gridparams);
+				double span = Math.Min(4096 * Math.Min(sx, sy), 16384);
+				for(int i = 0; i < 50; i++)
+				{
+					Vector2D v = new Vector2D((rnd.NextDouble() * 2 - 1) * span, (rnd.NextDouble() * 2 - 1) * span);
+					Vector2D sv = GridSetup.SnappedToGridXY(v, sx, sy, rot, origin.x, origin.y);
+					Vector2D g = VisualGrid.GridCoord(sv, transform, gridparams);
+					string at = " size " + sx + " x " + sy + " rot " + rot + " origin " + origin + " v " + v;
+					Assert.True(OffLine(g.x) < 2e-3 && OffLine(g.y) < 2e-3, "snapped point on a grid line:" + at + " g " + g);
+
+					// Half a vertical cell off along the grid's own y axis is between lines
+					Vector2D half = sv + new Vector2D(0, sy * 0.5).GetRotated(VisualGrid.Transformed(rot, origin.x, origin.y) ? rot : 0);
+					Vector2D gh = VisualGrid.GridCoord(half, transform, gridparams);
+					Assert.True(OffLine(gh.y) > 0.49, "half-cell point between lines:" + at + " g " + gh);
+				}
+			}
+		}
+
+		[Fact]
+		public void MajorRatiosPerAxis()
+		{
+			double mx, my;
+			VisualGrid.MajorRatios(32, 32, out mx, out my);
+			Assert.Equal(2.0, mx); Assert.Equal(2.0, my);
+			VisualGrid.MajorRatios(64, 32, out mx, out my);
+			Assert.Equal(1.0, mx); Assert.Equal(2.0, my);
+			VisualGrid.MajorRatios(8, 128, out mx, out my);
+			Assert.Equal(8.0, mx); Assert.Equal(1.0, my);
+			VisualGrid.MajorRatios(64, 128, out mx, out my);
+			Assert.Equal(0.0, mx); Assert.Equal(0.0, my);
+		}
+
+		[Fact]
+		public void SquareUniformsMatchBothAxes()
+		{
+			VisualGrid.Uniforms(16, 0.3, 5, 3, out Vector4f t1, out Vector4f p1);
+			VisualGrid.Uniforms(16, 16, 0.3, 5, 3, out Vector4f t2, out Vector4f p2);
+			Assert.Equal(p1.X, p1.Z);
+			Assert.Equal(p1.Y, p1.W);
+			Assert.Equal(p1.X, p2.X); Assert.Equal(p1.Y, p2.Y); Assert.Equal(p1.Z, p2.Z); Assert.Equal(p1.W, p2.W);
+			Assert.Equal(t1.Z, t2.Z); Assert.Equal(t1.W, t2.W);
+		}
+
+		[Fact]
 		public void NextCyclesAllModes()
 		{
 			Assert.Equal(VisualGridMode.AIMED, VisualGrid.Next(VisualGridMode.NONE));

@@ -65,7 +65,7 @@ uniforms
 	// Skewing
 	vec2 skew; // the x component is used to negate the texture offset for the skew computation. There must be a better way
 
-	// Visual mode grid: transform (origin x, y, cos, sin of the un-rotation), params (1 / size, fine cells per major, unused)
+	// Visual mode grid: transform (origin x, y, cos, sin of the un-rotation), params (1 / size x, fine cells per major x, 1 / size y, fine cells per major y)
 	vec4 gridtransform;
 	vec4 gridparams;
 	vec4 gridmajorcolor;
@@ -425,7 +425,7 @@ functions
 	vec2 gridCoord(vec2 p)
 	{
 		vec2 d = p - gridtransform.xy;
-		return vec2(gridtransform.z * d.x - gridtransform.w * d.y, gridtransform.w * d.x + gridtransform.z * d.y) * gridparams.x;
+		return vec2(gridtransform.z * d.x - gridtransform.w * d.y, gridtransform.w * d.x + gridtransform.z * d.y) * gridparams.xz;
 	}
 
 	// One set of grid lines at cell coordinate g: a light core over a dark halo, faded where cells get small on screen
@@ -514,7 +514,7 @@ shader world3d_grid extends world3d_main
 	{
 		vec2 g = gridCoord(v2f.PosW.xy);
 		vec4 grid = gridLines(g, vec3(1.0), 0.45);
-		if (gridparams.y > 0.0) grid = gridOver(gridLines(g / gridparams.y, gridmajorcolor.rgb, 0.7), grid);
+		if (gridparams.y > 0.0) grid = gridOver(gridLines(g / gridparams.yw, gridmajorcolor.rgb, 0.7), grid);
 		if (grid.a <= 0.0) discard;
 		out.FragColor = grid;
 	}

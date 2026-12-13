@@ -153,6 +153,7 @@ namespace CodeImp.DoomBuilder.Windows
 		
 		// Processing
 		private ProcessingGate processinggate;
+		private int gridlabelwidth; // designed width of the grid size label, after DPI scaling
 		private long lastupdatetime;
 		private FrameChain framechain;
 
@@ -235,6 +236,7 @@ namespace CodeImp.DoomBuilder.Windows
 			if(DPIScaler.Width != 1.0f)
 			{
 				gridlabel.Width = (int)Math.Round(gridlabel.Width * DPIScaler.Width);
+				gridlabelwidth = gridlabel.Width;
 				zoomlabel.Width = (int)Math.Round(zoomlabel.Width * DPIScaler.Width);
 				xposlabel.Width = (int)Math.Round(xposlabel.Width * DPIScaler.Width);
 				yposlabel.Width = (int)Math.Round(yposlabel.Width * DPIScaler.Width);
@@ -933,8 +935,8 @@ namespace CodeImp.DoomBuilder.Windows
 				configlabel.Text = General.Map.Config.Name;
 				
 				//mxd. Raise grid size to 1 if it was lower and the map isn't in UDMF
-				if(!General.Map.UDMF && General.Map.Grid.GridSizeF < GridSetup.MINIMUM_GRID_SIZE)
-					General.Map.Grid.SetGridSize(GridSetup.MINIMUM_GRID_SIZE);
+				if(!General.Map.UDMF && (General.Map.Grid.GridSizeF < GridSetup.MINIMUM_GRID_SIZE || General.Map.Grid.GridSizeYF < GridSetup.MINIMUM_GRID_SIZE))
+					General.Map.Grid.SetGridSize(Math.Max(General.Map.Grid.GridSizeF, GridSetup.MINIMUM_GRID_SIZE));
 			}
 			else
 			{
@@ -1120,10 +1122,15 @@ namespace CodeImp.DoomBuilder.Windows
 		}
 
 		// This changes grid display
-		internal void UpdateGrid(double gridsize)
+		internal void UpdateGrid(GridSetup grid)
 		{
 			// Update grid label
-			gridlabel.Text = (gridsize == 0 ? "--" : gridsize + " mp");
+			gridlabel.Text = (grid == null ? "--" : grid.LabelText());
+
+			// Longer forms ("64 x 32 mp", "32 mp, 16 spokes") widen the label, never below its designed width
+			if(gridlabelwidth == 0) gridlabelwidth = gridlabel.Width;
+			int needed = TextRenderer.MeasureText(gridlabel.Text, gridlabel.Font).Width + gridlabel.Padding.Horizontal + 4;
+			gridlabel.Width = Math.Max(gridlabelwidth, needed);
 		}
 
 		// Set grid to a specified size

@@ -218,7 +218,7 @@ namespace CodeImp.DoomBuilder.Windows
 			posY.Text = (ft.Position.y).ToString();
 			posZ.Text = (useabsoluteheight ? (Math.Round(ft.Position.z + floorheight, General.Map.FormatInterface.VertexDecimals)).ToString() : (ft.Position.z).ToString());
 			posX.ButtonStep = General.Map.Grid.GridSize;
-			posY.ButtonStep = General.Map.Grid.GridSize;
+			posY.ButtonStep = General.Map.Grid.GridSizeY;
 			posZ.ButtonStep = General.Map.Grid.GridSize;
 
 			//mxd. User vars. Should be done before adding regular fields

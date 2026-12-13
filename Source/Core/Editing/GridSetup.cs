@@ -49,8 +49,13 @@ namespace CodeImp.DoomBuilder.Editing
 		private int gridsize;
 		private double gridsizef;
 		private double gridsizefinv;
+		private double gridyratio = 1.0; // Y size = X size * ratio
+		private double gridsizeyf;
+		private double gridsizeyfinv;
 		private double gridrotate;
 		private double gridoriginx, gridoriginy;
+		private int version;
+		private static int versioncounter;
 
 		// Background
 		private string background = "";
@@ -68,6 +73,11 @@ namespace CodeImp.DoomBuilder.Editing
 
 		public int GridSize { get { return gridsize; } } //mxd
 		public double GridSizeF { get { return gridsizef; } }
+		public int GridSizeY { get { return (int)Math.Max(1, Math.Round(gridsizeyf)); } }
+		public double GridSizeYF { get { return gridsizeyf; } }
+		public bool IsSquare { get { return gridsizeyf == gridsizef; } }
+		public bool IsUniform { get { return IsSquare; } }
+		public int Version { get { return version; } }
 		public double GridRotate { get { return gridrotate; }}
 		public double GridOriginX { get { return gridoriginx; }}
 		public double GridOriginY { get { return gridoriginy; }}
@@ -136,6 +146,7 @@ namespace CodeImp.DoomBuilder.Editing
 			cfg.WriteSetting(path + ".backscalex", (int)(backscalex * 100.0f));
 			cfg.WriteSetting(path + ".backscaley", (int)(backscaley * 100.0f));
 			cfg.WriteSetting(path + ".gridsize", gridsizef);
+			WriteSizeY(cfg, path, gridsizef, gridyratio);
 			cfg.WriteSetting(path + ".gridrotate", gridrotate);
 			cfg.WriteSetting(path + ".gridoriginx", gridoriginx);
 			cfg.WriteSetting(path + ".gridoriginy", gridoriginy);
@@ -155,31 +166,79 @@ namespace CodeImp.DoomBuilder.Editing
 			gridoriginx = cfg.ReadSetting(path + ".gridoriginx", 0);
 			gridoriginy = cfg.ReadSetting(path + ".gridoriginy", 0);
 			gridrotate = cfg.ReadSetting(path + ".gridrotate", 0.0f);
+			gridyratio = ReadSizeRatio(cfg, path);
 
 			// Setup
 			SetGridSize(gridsizef);
 			LinkBackground();
 		}
 
-		// This sets the grid size
+		// The smallest grid size the current map format allows
+		internal static double MinimumGridSize()
+		{
+			return (General.Map != null && General.Map.UDMF) ? MINIMUM_GRID_SIZE_UDMF : MINIMUM_GRID_SIZE;
+		}
+
+		// This sets the grid size, keeping the vertical ratio
 		internal void SetGridSize(double size)
 		{
 			//mxd. Bad things happen when size <= 0
-			size = Math.Max(size, ((General.Map != null && General.Map.UDMF) ? MINIMUM_GRID_SIZE_UDMF : MINIMUM_GRID_SIZE));
-			
+			double min = MinimumGridSize();
+			size = Math.Max(size, min);
+
 			// Change grid
 			gridsizef = size;
 			gridsize = (int)Math.Max(1, Math.Round(gridsizef)); //mxd
 			gridsizefinv = 1f / gridsizef;
+			gridsizeyf = DerivedSizeY(gridsizef, gridyratio, min);
+			gridsizeyfinv = (gridsizeyf == gridsizef ? gridsizefinv : 1.0 / gridsizeyf);
+			Touch();
 
 			// Update in main window
-			General.MainWindow.UpdateGrid(gridsizef);
+			General.MainWindow.UpdateGrid(this);
+		}
+
+		// The vertical size for a horizontal size and ratio, clamped to the format minimum; rounded so 48 x 32 stays 32
+		internal static double DerivedSizeY(double sizex, double ratio, double min)
+		{
+			return (ratio == 1.0 ? sizex : Math.Max(min, Math.Round(sizex * ratio, 6)));
+		}
+
+		// Status bar text: "32 mp", "64 x 32 mp"
+		internal string LabelText()
+		{
+			return LabelText(gridsizef, gridsizeyf, 0);
+		}
+
+		// Status bar text for the given sizes; spokes above 0 adds the polar spoke count
+		internal static string LabelText(double sizex, double sizey, int spokes)
+		{
+			if(spokes > 0) return sizex + " mp, " + spokes + " spokes";
+			if(sizex == sizey) return sizex + " mp";
+			return sizex + " x " + sizey + " mp";
+		}
+
+		// This sets the horizontal and vertical grid sizes
+		internal void SetGridSizes(double sizex, double sizey)
+		{
+			double min = MinimumGridSize();
+			sizex = Math.Max(sizex, min);
+			sizey = Math.Max(sizey, min);
+			gridyratio = (sizex == sizey ? 1.0 : sizey / sizex);
+			SetGridSize(sizex);
+		}
+
+		// Gives the grid a new version number, so cached drawings of it are redone
+		private void Touch()
+		{
+			version = ++versioncounter;
 		}
 
 		// Set the rotation angle of the grid
 		public void SetGridRotation(double angle)
 		{
 			gridrotate = angle;
+			Touch();
 		}
 
 		// Set the origin of the grid
@@ -187,6 +246,38 @@ namespace CodeImp.DoomBuilder.Editing
 		{
 			gridoriginx = x;
 			gridoriginy = y;
+			Touch();
+		}
+
+		// Whether scaling both sizes by factor keeps the smaller one at or above min and the larger at or below max
+		internal static bool CanScaleGrid(double sizex, double sizey, double factor, double min, double max)
+		{
+			double lo = Math.Min(sizex, sizey) * factor;
+			double hi = Math.Max(sizex, sizey) * factor;
+			return lo >= min && hi <= max;
+		}
+
+		// Reads the vertical to horizontal size ratio; 1 when the key is missing or not a usable number
+		internal static double ReadSizeRatio(Configuration cfg, string path)
+		{
+			try
+			{
+				if(!cfg.SettingExists(path + ".gridsizey")) return 1.0;
+				double x = cfg.ReadSetting(path + ".gridsize", (double)DEFAULT_GRID_SIZE);
+				double y = cfg.ReadSetting(path + ".gridsizey", x);
+				if(double.IsNaN(x) || double.IsInfinity(x) || double.IsNaN(y) || double.IsInfinity(y) || x <= 0 || y <= 0) return 1.0;
+				return y / x;
+			}
+			catch(FormatException) { return 1.0; }
+			catch(InvalidCastException) { return 1.0; }
+			catch(OverflowException) { return 1.0; }
+		}
+
+		// Writes the unclamped vertical size, or removes it when the grid is square
+		internal static void WriteSizeY(Configuration cfg, string path, double sizex, double ratio)
+		{
+			if(ratio == 1.0) cfg.DeleteSetting(path + ".gridsizey");
+			else cfg.WriteSetting(path + ".gridsizey", Math.Round(sizex * ratio, 6));
 		}
 
 		// This sets the background
@@ -248,18 +339,35 @@ namespace CodeImp.DoomBuilder.Editing
 		{
 			return Math.Round((offset - (gridsizef * 0.5f)) * gridsizefinv) * gridsizef;
 		}
+
+		// This returns the next higher coordinate on the vertical axis
+		public double GetHigherY(double offset)
+		{
+			return Math.Round((offset + (gridsizeyf * 0.5f)) * gridsizeyfinv) * gridsizeyf;
+		}
 		
 		// This snaps to the nearest grid coordinate
 		public Vector2D SnappedToGrid(Vector2D v)
 		{
-			return SnappedToGrid(v, gridsizef, gridsizefinv, gridrotate, gridoriginx, gridoriginy);
+			return SnappedToRectGrid(v);
+		}
+
+		// This snaps to the nearest point of the rectangular grid (both sizes, rotation and origin)
+		public Vector2D SnappedToRectGrid(Vector2D v)
+		{
+			if(IsSquare) return SnappedToGrid(v, gridsizef, gridsizefinv, gridrotate, gridoriginx, gridoriginy);
+			return ClampToBoundary(SnappedToGridXY(v, gridsizef, gridsizeyf, gridrotate, gridoriginx, gridoriginy));
 		}
 
 		// This snaps to the nearest grid coordinate
 		public static Vector2D SnappedToGrid(Vector2D v, double gridsize, double gridsizeinv, double gridrotate = 0.0f, double gridoriginx = 0, double gridoriginy = 0)
 		{
-			Vector2D sv = SnappedToGridUnbounded(v, gridsize, gridsizeinv, gridrotate, gridoriginx, gridoriginy);
+			return ClampToBoundary(SnappedToGridUnbounded(v, gridsize, gridsizeinv, gridrotate, gridoriginx, gridoriginy));
+		}
 
+		// Keeps a snapped point inside the map format's boundaries
+		internal static Vector2D ClampToBoundary(Vector2D sv)
+		{
 			if(sv.x < General.Map.Config.LeftBoundary) sv.x = General.Map.Config.LeftBoundary;
 			else if(sv.x > General.Map.Config.RightBoundary) sv.x = General.Map.Config.RightBoundary;
 
@@ -298,6 +406,36 @@ namespace CodeImp.DoomBuilder.Editing
 			return sv;
 		}
 
+		// Length step for drawing along a constrained direction on a non-square grid: each axis moves in whole cells
+		public static double ConstrainedLengthStep(Vector2D dir, double sizex, double sizey)
+		{
+			const double EPS = 1e-6;
+			if(Math.Abs(dir.y) < EPS) return sizex;
+			if(Math.Abs(dir.x) < EPS) return sizey;
+			return Math.Max(sizex, sizey) * Math.Sqrt(2.0);
+		}
+
+		// Moves from start along dir by the nearest whole number of steps to dist, rounded to the map format's decimals
+		public static Vector2D StepAlong(Vector2D start, Vector2D dir, double dist, double step, int decimals)
+		{
+			double len = Math.Round(dist / step) * step;
+			Vector2D p = start + dir * len;
+			return new Vector2D(Math.Round(p.x, decimals), Math.Round(p.y, decimals));
+		}
+
+		// This snaps to a grid with separate horizontal and vertical sizes, without clamping to the map boundaries
+		public static Vector2D SnappedToGridXY(Vector2D v, double sizex, double sizey, double gridrotate = 0.0, double gridoriginx = 0, double gridoriginy = 0)
+		{
+			Vector2D origin = new Vector2D(gridoriginx, gridoriginy);
+			bool transformed = IsTransformed(gridrotate, gridoriginx, gridoriginy);
+			if(transformed) v = (v - origin).GetRotated(-gridrotate);
+
+			Vector2D sv = new Vector2D(Math.Round(v.x / sizex) * sizex, Math.Round(v.y / sizey) * sizey);
+
+			if(transformed) sv = sv.GetRotated(gridrotate) + origin;
+			return sv;
+		}
+
 		#endregion
 
 		#region ================== Actions
@@ -323,8 +461,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void DecreaseGrid()
 		{
 			//mxd. Not lower than 0.125 in UDMF or 1 otherwise
-			float preminsize = (General.Map.UDMF ? MINIMUM_GRID_SIZE_UDMF * 2 : MINIMUM_GRID_SIZE * 2);
-			if(gridsizef >= preminsize)
+			if(CanScaleGrid(gridsizef, gridsizef * gridyratio, 0.5, MinimumGridSize(), 1024))
 			{
 				//mxd. Disable automatic grid resizing
 				General.MainWindow.DisableDynamicGridResize();
@@ -343,7 +480,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void IncreaseGrid()
 		{
 			// Not higher than 1024
-			if(gridsizef <= 512)
+			if(CanScaleGrid(gridsizef, gridsizef * gridyratio, 2.0, 0, 1024))
 			{
 				//mxd. Disable automatic grid resizing
 				General.MainWindow.DisableDynamicGridResize();

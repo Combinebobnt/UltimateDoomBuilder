@@ -191,7 +191,7 @@ namespace CodeImp.DoomBuilder.Windows
 			posY.Text = ((int)ft.Position.y).ToString();
 			posZ.Text = (useabsoluteheight ? ((int)Math.Round(ft.Position.z + floorheight)).ToString() : ((int)ft.Position.z).ToString());
 			posX.ButtonStep = General.Map.Grid.GridSize;
-			posY.ButtonStep = General.Map.Grid.GridSize;
+			posY.ButtonStep = General.Map.Grid.GridSizeY;
 			posZ.ButtonStep = General.Map.Grid.GridSize;
 
 			//mxd

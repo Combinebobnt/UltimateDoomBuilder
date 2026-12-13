@@ -103,7 +103,7 @@ namespace CodeImp.DoomBuilder.Rendering
 		private bool lastdrawmapcenter = true; //mxd
 		private int lastcursor2dversion = -1;
 		private float lastgridscale = -1f;
-		private float lastgridsize;
+		private int lastgridversion = -1;
 		private float lastgridx;
 		private float lastgridy;
 		private RectangleF viewport;
@@ -381,7 +381,7 @@ namespace CodeImp.DoomBuilder.Rendering
 			if(thingsvertices != null) thingsvertices.Dispose();
 			thingsvertices = null;
 			lastgridscale = -1f;
-			lastgridsize = 0.0f;
+			lastgridversion = -1;
 		}
 		
 		// Allocates new image memory to render on
@@ -426,7 +426,7 @@ namespace CodeImp.DoomBuilder.Rendering
 			
 			// Force update of view
 			lastgridscale = -1f;
-			lastgridsize = 0.0f;
+			lastgridversion = -1;
 			lastgridx = 0.0f;
 			lastgridy = 0.0f;
 			UpdateTransformations();
@@ -986,7 +986,7 @@ namespace CodeImp.DoomBuilder.Rendering
 		private void RenderBackgroundGrid()
 		{
 			// Do we need to redraw grid?
-			if(lastgridsize != General.Map.Grid.GridSizeF || lastgridscale != scale ||
+			if(lastgridversion != General.Map.Grid.Version || lastgridscale != scale ||
 			   lastgridx != offsetx || lastgridy != offsety || drawmapcenter != lastdrawmapcenter ||
 			   lastcursor2dversion != General.Map.Cursor2D.Version)
 			{
@@ -994,28 +994,34 @@ namespace CodeImp.DoomBuilder.Rendering
 
 				if(General.Settings.RenderGrid) //mxd
 				{
-					bool transformed = Math.Abs(General.Map.Grid.GridOriginX) > 1e-4 || Math.Abs(General.Map.Grid.GridOriginY) > 1e-4 || Math.Abs(General.Map.Grid.GridRotate) > 1e-4;
+					GridSetup grid = General.Map.Grid;
+					bool transformed = Math.Abs(grid.GridOriginX) > 1e-4 || Math.Abs(grid.GridOriginY) > 1e-4 || Math.Abs(grid.GridRotate) > 1e-4;
+
+					// The 64 grid shows when either size is 64 or less, and is never finer than the grid itself
+					bool major = Math.Min(grid.GridSizeF, grid.GridSizeYF) <= 64;
+					double majorx = Math.Max(64, grid.GridSizeF);
+					double majory = Math.Max(64, grid.GridSizeYF);
 
 					if (transformed)
 					{
 						// Render normal grid
-						RenderGridTransformed(General.Map.Grid.GridSizeF, General.Map.Grid.GridRotate,
-							General.Map.Grid.GridOriginX, General.Map.Grid.GridOriginY, General.Colors.Grid, gridplotter);
+						RenderGridTransformed(grid.GridSizeF, grid.GridSizeYF, grid.GridRotate,
+							grid.GridOriginX, grid.GridOriginY, General.Colors.Grid, gridplotter);
 
 						// Render 64 grid
-						if(General.Map.Grid.GridSizeF <= 64)
+						if(major)
 						{
-							RenderGridTransformed(64f, General.Map.Grid.GridRotate,
-								General.Map.Grid.GridOriginX, General.Map.Grid.GridOriginY, General.Colors.Grid64, gridplotter);
+							RenderGridTransformed(majorx, majory, grid.GridRotate,
+								grid.GridOriginX, grid.GridOriginY, General.Colors.Grid64, gridplotter);
 						}
 					} 
 					else
 					{
 						// Render normal grid
-						RenderGrid((float)General.Map.Grid.GridSizeF, General.Colors.Grid, gridplotter);
+						RenderGrid((float)grid.GridSizeF, (float)grid.GridSizeYF, General.Colors.Grid, gridplotter);
 
 						// Render 64 grid
-						if(General.Map.Grid.GridSizeF <= 64) RenderGrid(64f, General.Colors.Grid64, gridplotter);
+						if(major) RenderGrid((float)majorx, (float)majory, General.Colors.Grid64, gridplotter);
 					}
 					
 				}
@@ -1047,7 +1053,7 @@ namespace CodeImp.DoomBuilder.Rendering
                 // Done
                 gridplotter.DrawContents(graphics);
 				lastgridscale = scale;
-				lastgridsize = (float)General.Map.Grid.GridSizeF;
+				lastgridversion = General.Map.Grid.Version;
 				lastgridx = offsetx;
 				lastgridy = offsety;
 				lastdrawmapcenter = drawmapcenter; //mxd
@@ -1084,16 +1090,19 @@ namespace CodeImp.DoomBuilder.Rendering
 		}
 		
 		// This renders the grid with a transform applied
-		private void RenderGridTransformed(double size, double angle, double originx, double originy, PixelColor c, Plotter gridplotter)
+		private void RenderGridTransformed(double size, double sizey, double angle, double originx, double originy, PixelColor c, Plotter gridplotter)
 		{
             uint mask = 0x55555555;
+			bool square = (size == sizey);
 
 			//mxd. Increase rendered grid size if needed
 			if(!General.Settings.DynamicGridSize && size * scale <= 6f)
 				do { size *= 2; } while(size * scale <= 6f);
+			if(!General.Settings.DynamicGridSize && sizey * scale <= 6f)
+				do { sizey *= 2; } while(sizey * scale <= 6f);
 			double sizeinv = 1f / size;
 
-			if (double.IsInfinity(size) || size < 1e-10)
+			if (double.IsInfinity(size) || size < 1e-10 || double.IsInfinity(sizey) || sizey < 1e-10)
 			{
 				return;
 			}
@@ -1110,7 +1119,8 @@ namespace CodeImp.DoomBuilder.Rendering
 			Vector2D tlb = ltbound.GetTransformed(translatex, translatey, scale, -scale);
 			Vector2D rbb = rbbound.GetTransformed(translatex, translatey, scale, -scale);
 
-			Vector2D center = GridSetup.SnappedToGrid(0.5f * (ltview + rbview), size, sizeinv, angle, originx, originy);
+			Vector2D center = (square ? GridSetup.SnappedToGrid(0.5f * (ltview + rbview), size, sizeinv, angle, originx, originy)
+				: GridSetup.ClampToBoundary(GridSetup.SnappedToGridXY(0.5f * (ltview + rbview), size, sizey, angle, originx, originy)));
 
 			// Get the angle vectors for the gridlines
 			Vector2D dx = new Vector2D(Math.Cos(angle), Math.Sin(angle));
@@ -1130,8 +1140,9 @@ namespace CodeImp.DoomBuilder.Rendering
 					break;
 				}
 
-				Vector2D xminstart = center - num * size * dy;
-				Vector2D xmaxstart = center + num * size * dy;
+				// Lines along dx are one vertical size apart, lines along dy one horizontal size
+				Vector2D xminstart = center - num * sizey * dy;
+				Vector2D xmaxstart = center + num * sizey * dy;
 				Vector2D yminstart = center - num * size * dx;
 				Vector2D ymaxstart = center + num * size * dx;
 
@@ -1171,13 +1182,16 @@ namespace CodeImp.DoomBuilder.Rendering
 		}
 
 		// This renders the grid
-		private void RenderGrid(float size, PixelColor c, Plotter gridplotter)
+		private void RenderGrid(float size, float sizey, PixelColor c, Plotter gridplotter)
 		{
 			Vector2D pos = new Vector2D();
+			bool square = (size == sizey);
 
 			//mxd. Increase rendered grid size if needed
 			if(!General.Settings.DynamicGridSize && size * scale <= 6f)
 				do { size *= 2; } while(size * scale <= 6f);
+			if(!General.Settings.DynamicGridSize && sizey * scale <= 6f)
+				do { sizey *= 2; } while(sizey * scale <= 6f);
 			float sizeinv = 1f / size;
 
 			// Determine map coordinates for view window
@@ -1185,8 +1199,16 @@ namespace CodeImp.DoomBuilder.Rendering
 			Vector2D rbpos = DisplayToMap(new Vector2D(windowsize.Width, windowsize.Height));
 
 			// Clip to nearest grid
-			ltpos = GridSetup.SnappedToGrid(ltpos, size, sizeinv);
-			rbpos = GridSetup.SnappedToGrid(rbpos, size, sizeinv);
+			if(square)
+			{
+				ltpos = GridSetup.SnappedToGrid(ltpos, size, sizeinv);
+				rbpos = GridSetup.SnappedToGrid(rbpos, size, sizeinv);
+			}
+			else
+			{
+				ltpos = GridSetup.ClampToBoundary(GridSetup.SnappedToGridXY(ltpos, size, sizey));
+				rbpos = GridSetup.ClampToBoundary(GridSetup.SnappedToGridXY(rbpos, size, sizey));
+			}
 
 			// Translate top left boundary and right bottom boundary of map to screen coords
 			Vector2D tlb = new Vector2D(General.Map.Config.LeftBoundary, General.Map.Config.TopBoundary).GetTransformed(translatex, translatey, scale, -scale);
@@ -1196,7 +1218,7 @@ namespace CodeImp.DoomBuilder.Rendering
 			float ystart = (float)(rbpos.y > General.Map.Config.BottomBoundary ? rbpos.y : General.Map.Config.BottomBoundary);
 			float yend = (float)(ltpos.y < General.Map.Config.TopBoundary ? ltpos.y : General.Map.Config.TopBoundary);
 
-			for(float y = ystart; y < yend + size; y += size) 
+			for(float y = ystart; y < yend + sizey; y += sizey) 
 			{
 				if(y > General.Map.Config.TopBoundary) y = General.Map.Config.TopBoundary;
 				else if(y < General.Map.Config.BottomBoundary) y = General.Map.Config.BottomBoundary;
