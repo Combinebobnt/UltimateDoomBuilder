@@ -218,6 +218,15 @@ namespace CodeImp.DoomBuilder.Windows
 			this.itemvisualgridnone = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemvisualgridaimed = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemvisualgridall = new System.Windows.Forms.ToolStripMenuItem();
+			this.itemtoggleminimap = new System.Windows.Forms.ToolStripMenuItem();
+			this.itemminimapoff = new System.Windows.Forms.ToolStripMenuItem();
+			this.itemminimapnorthup = new System.Windows.Forms.ToolStripMenuItem();
+			this.itemminimapfollow = new System.Windows.Forms.ToolStripMenuItem();
+			this.separatorminimap = new System.Windows.Forms.ToolStripSeparator();
+			this.itemminimaprange1024 = new System.Windows.Forms.ToolStripMenuItem();
+			this.itemminimaprange2048 = new System.Windows.Forms.ToolStripMenuItem();
+			this.itemminimaprange4096 = new System.Windows.Forms.ToolStripMenuItem();
+			this.itemminimaprange8192 = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemtoggleclassicrendering = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemtoggleeventlines = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemtogglevisualverts = new System.Windows.Forms.ToolStripMenuItem();
@@ -950,6 +959,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.itemtogglesky,
 			this.itemtoggleocclusionculling,
 			this.itemtogglevisualgrid,
+			this.itemtoggleminimap,
 			this.itemtoggleclassicrendering,
 			this.itemtoggleeventlines,
 			this.itemtogglevisualverts,
@@ -2154,6 +2164,82 @@ namespace CodeImp.DoomBuilder.Windows
 			this.itemvisualgridall.Tag = 2;
 			this.itemvisualgridall.Text = "All floors and ceilings";
 			this.itemvisualgridall.Click += new System.EventHandler(this.ChangeVisualGridMode);
+			//
+			// itemtoggleminimap
+			//
+			this.itemtoggleminimap.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] {
+			this.itemminimapoff,
+			this.itemminimapnorthup,
+			this.itemminimapfollow,
+			this.separatorminimap,
+			this.itemminimaprange1024,
+			this.itemminimaprange2048,
+			this.itemminimaprange4096,
+			this.itemminimaprange8192});
+			this.itemtoggleminimap.Name = "itemtoggleminimap";
+			this.itemtoggleminimap.Size = new System.Drawing.Size(273, 22);
+			this.itemtoggleminimap.Text = "Minimap (Visual mode)";
+			//
+			// itemminimapoff
+			//
+			this.itemminimapoff.Name = "itemminimapoff";
+			this.itemminimapoff.Size = new System.Drawing.Size(220, 22);
+			this.itemminimapoff.Tag = 0;
+			this.itemminimapoff.Text = "Off";
+			this.itemminimapoff.Click += new System.EventHandler(this.ChangeVisualMinimapMode);
+			//
+			// itemminimapnorthup
+			//
+			this.itemminimapnorthup.Name = "itemminimapnorthup";
+			this.itemminimapnorthup.Size = new System.Drawing.Size(220, 22);
+			this.itemminimapnorthup.Tag = 1;
+			this.itemminimapnorthup.Text = "North up";
+			this.itemminimapnorthup.Click += new System.EventHandler(this.ChangeVisualMinimapMode);
+			//
+			// itemminimapfollow
+			//
+			this.itemminimapfollow.Name = "itemminimapfollow";
+			this.itemminimapfollow.Size = new System.Drawing.Size(220, 22);
+			this.itemminimapfollow.Tag = 2;
+			this.itemminimapfollow.Text = "Follow camera";
+			this.itemminimapfollow.Click += new System.EventHandler(this.ChangeVisualMinimapMode);
+			//
+			// separatorminimap
+			//
+			this.separatorminimap.Name = "separatorminimap";
+			this.separatorminimap.Size = new System.Drawing.Size(217, 6);
+			//
+			// itemminimaprange1024
+			//
+			this.itemminimaprange1024.Name = "itemminimaprange1024";
+			this.itemminimaprange1024.Size = new System.Drawing.Size(220, 22);
+			this.itemminimaprange1024.Tag = 1024;
+			this.itemminimaprange1024.Text = "Range 1024";
+			this.itemminimaprange1024.Click += new System.EventHandler(this.ChangeVisualMinimapRange);
+			//
+			// itemminimaprange2048
+			//
+			this.itemminimaprange2048.Name = "itemminimaprange2048";
+			this.itemminimaprange2048.Size = new System.Drawing.Size(220, 22);
+			this.itemminimaprange2048.Tag = 2048;
+			this.itemminimaprange2048.Text = "Range 2048";
+			this.itemminimaprange2048.Click += new System.EventHandler(this.ChangeVisualMinimapRange);
+			//
+			// itemminimaprange4096
+			//
+			this.itemminimaprange4096.Name = "itemminimaprange4096";
+			this.itemminimaprange4096.Size = new System.Drawing.Size(220, 22);
+			this.itemminimaprange4096.Tag = 4096;
+			this.itemminimaprange4096.Text = "Range 4096";
+			this.itemminimaprange4096.Click += new System.EventHandler(this.ChangeVisualMinimapRange);
+			//
+			// itemminimaprange8192
+			//
+			this.itemminimaprange8192.Name = "itemminimaprange8192";
+			this.itemminimaprange8192.Size = new System.Drawing.Size(220, 22);
+			this.itemminimaprange8192.Tag = 8192;
+			this.itemminimaprange8192.Text = "Range 8192";
+			this.itemminimaprange8192.Click += new System.EventHandler(this.ChangeVisualMinimapRange);
 			// 
 			// itemclassicrendering
 			// 
@@ -3584,6 +3670,15 @@ namespace CodeImp.DoomBuilder.Windows
 		private System.Windows.Forms.ToolStripMenuItem itemvisualgridnone;
 		private System.Windows.Forms.ToolStripMenuItem itemvisualgridaimed;
 		private System.Windows.Forms.ToolStripMenuItem itemvisualgridall;
+		private System.Windows.Forms.ToolStripMenuItem itemtoggleminimap;
+		private System.Windows.Forms.ToolStripMenuItem itemminimapoff;
+		private System.Windows.Forms.ToolStripMenuItem itemminimapnorthup;
+		private System.Windows.Forms.ToolStripMenuItem itemminimapfollow;
+		private System.Windows.Forms.ToolStripSeparator separatorminimap;
+		private System.Windows.Forms.ToolStripMenuItem itemminimaprange1024;
+		private System.Windows.Forms.ToolStripMenuItem itemminimaprange2048;
+		private System.Windows.Forms.ToolStripMenuItem itemminimaprange4096;
+		private System.Windows.Forms.ToolStripMenuItem itemminimaprange8192;
 		private System.Windows.Forms.ToolStripMenuItem itemtoggleclassicrendering;
 		private System.Windows.Forms.ToolStripMenuItem itemtoggleeventlines;
 		private System.Windows.Forms.ToolStripMenuItem itemtogglevisualverts;

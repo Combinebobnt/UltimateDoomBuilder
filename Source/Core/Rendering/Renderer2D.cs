@@ -593,8 +593,14 @@ namespace CodeImp.DoomBuilder.Rendering
 		// This returns the color for a thing
 		public PixelColor DetermineThingColor(Thing t)
 		{
+			return DetermineThingColor(t, false);
+		}
+
+		// The thing's colour, optionally as if it were not selected
+		internal PixelColor DetermineThingColor(Thing t, bool ignoreselection)
+		{
 			// Determine color
-			if(t.Selected) return General.Colors.Selection;
+			if(t.Selected && !ignoreselection) return General.Colors.Selection;
 			
 			//mxd. If thing is light, set it's color to light color:
 			if(t.DynamicLightType != null)
@@ -661,7 +667,13 @@ namespace CodeImp.DoomBuilder.Rendering
 		// This returns the color for a linedef
 		public PixelColor DetermineLinedefColor(Linedef l)
 		{
-			if(l.Selected) return General.Colors.Selection;
+			return DetermineLinedefColor(l, false);
+		}
+
+		// The linedef's colour, optionally as if it were not selected
+		internal PixelColor DetermineLinedefColor(Linedef l, bool ignoreselection)
+		{
+			if(l.Selected && !ignoreselection) return General.Colors.Selection;
 
 			//mxd. Impassable lines
 			if(l.ImpassableFlag) 

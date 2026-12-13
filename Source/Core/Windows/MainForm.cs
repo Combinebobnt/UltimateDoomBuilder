@@ -3684,6 +3684,13 @@ namespace CodeImp.DoomBuilder.Windows
 			itemtoggleocclusionculling.Checked = General.Settings.VisualOcclusionCulling;
 			foreach(ToolStripMenuItem item in itemtogglevisualgrid.DropDownItems)
 				item.Checked = ((VisualGridMode)Convert.ToInt32(item.Tag) == General.Settings.VisualGridMode);
+			itemminimapoff.Checked = (General.Settings.VisualMinimapMode == VisualMinimapMode.NONE);
+			itemminimapnorthup.Checked = (General.Settings.VisualMinimapMode == VisualMinimapMode.NORTHUP);
+			itemminimapfollow.Checked = (General.Settings.VisualMinimapMode == VisualMinimapMode.FOLLOW);
+			itemminimaprange1024.Checked = (General.Settings.VisualMinimapRange == 1024);
+			itemminimaprange2048.Checked = (General.Settings.VisualMinimapRange == 2048);
+			itemminimaprange4096.Checked = (General.Settings.VisualMinimapRange == 4096);
+			itemminimaprange8192.Checked = (General.Settings.VisualMinimapRange == 8192);
 			itemtoggleclassicrendering.Checked = General.Settings.ClassicRendering;
 			foreach (ToolStripMenuItem item in itemtoggleeventlines.DropDownItems) //Check mark to show which Event Lines mode is currently active
 				{
@@ -3831,6 +3838,38 @@ namespace CodeImp.DoomBuilder.Windows
 			string key = Actions.Action.GetShortcutKeyDesc(General.Actions.Current.ShortcutKey);
 			if(!string.IsNullOrEmpty(key)) text += $" Press '{key}' to cycle mode";
 			General.ToastManager.ShowToast("togglevisualgrid", ToastType.INFO, "Changed Visual mode grid", text, shorttext);
+
+			UpdateViewMenu();
+			RedrawDisplay();
+		}
+
+		[BeginAction("toggleminimap")]
+		internal void ToggleVisualMinimap()
+		{
+			General.Settings.VisualMinimapMode = VisualMinimap.Next(General.Settings.VisualMinimapMode);
+			string shorttext;
+			switch(General.Settings.VisualMinimapMode)
+			{
+				case VisualMinimapMode.NORTHUP: shorttext = "Visual mode minimap NORTH UP"; break;
+				case VisualMinimapMode.FOLLOW: shorttext = "Visual mode minimap FOLLOWS the camera"; break;
+				default: shorttext = "Visual mode minimap DISABLED"; break;
+			}
+			ShowMinimapToast("toggleminimap", "Changed Visual mode minimap", shorttext);
+		}
+
+		[BeginAction("cycleminimaprange")]
+		internal void CycleVisualMinimapRange()
+		{
+			General.Settings.VisualMinimapRange = VisualMinimap.NextRange(General.Settings.VisualMinimapRange);
+			ShowMinimapToast("cycleminimaprange", "Changed Visual mode minimap range", "Visual mode minimap range " + General.Settings.VisualMinimapRange);
+		}
+
+		private void ShowMinimapToast(string action, string title, string shorttext)
+		{
+			string text = shorttext;
+			string key = Actions.Action.GetShortcutKeyDesc(General.Actions.Current.ShortcutKey);
+			if(!string.IsNullOrEmpty(key)) text += $" Press '{key}' to cycle";
+			General.ToastManager.ShowToast(action, ToastType.INFO, title, text, shorttext);
 
 			UpdateViewMenu();
 			RedrawDisplay();
@@ -4666,6 +4705,20 @@ namespace CodeImp.DoomBuilder.Windows
 		private void ChangeVisualGridMode(object sender, EventArgs e)
 		{
 			General.Settings.VisualGridMode = (VisualGridMode)Convert.ToInt32(((ToolStripMenuItem)sender).Tag);
+			UpdateViewMenu();
+			RedrawDisplay();
+		}
+
+		private void ChangeVisualMinimapMode(object sender, EventArgs e)
+		{
+			General.Settings.VisualMinimapMode = (VisualMinimapMode)Convert.ToInt32(((ToolStripMenuItem)sender).Tag);
+			UpdateViewMenu();
+			RedrawDisplay();
+		}
+
+		private void ChangeVisualMinimapRange(object sender, EventArgs e)
+		{
+			General.Settings.VisualMinimapRange = Convert.ToInt32(((ToolStripMenuItem)sender).Tag);
 			UpdateViewMenu();
 			RedrawDisplay();
 		}

@@ -37,4 +37,11 @@
 		AIMED = 1,
 		ALL = 2,
 	}
+
+	public enum VisualMinimapMode
+	{
+		NONE = 0,
+		NORTHUP = 1,
+		FOLLOW = 2,
+	}
 }

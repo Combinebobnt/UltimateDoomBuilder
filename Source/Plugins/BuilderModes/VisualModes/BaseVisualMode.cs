@@ -1942,6 +1942,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				
 				// Render crosshair
 				renderer.RenderCrosshair();
+				renderer.RenderMinimap(blockmap, BuilderPlug.Me.ShowVisualThings != 0);
 				
 				// Present!
 				renderer.Finish();

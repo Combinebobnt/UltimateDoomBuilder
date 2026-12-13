@@ -152,6 +152,8 @@ namespace CodeImp.DoomBuilder.Config
 		private bool gzDrawSky;
 		private bool visualOcclusionCulling = true;
 		private VisualGridMode visualGridMode = VisualGridMode.NONE;
+		private VisualMinimapMode visualMinimapMode = VisualMinimapMode.NONE;
+		private int visualMinimapRange = VisualMinimap.DEFAULT_RANGE;
 		private bool gzToolbarGZDoom;
 		private bool gzSynchCameras;
 		private EventLinesRenderMode gzShowEventLines; //Remove old Bool variable and replaced with a three-way int to track the three render lines states
@@ -327,6 +329,8 @@ namespace CodeImp.DoomBuilder.Config
 		public bool GZDrawSky { get { return gzDrawSky; } internal set { gzDrawSky = value; } }
 		public bool VisualOcclusionCulling { get { return visualOcclusionCulling; } internal set { visualOcclusionCulling = value; } }
 		public VisualGridMode VisualGridMode { get { return visualGridMode; } internal set { visualGridMode = value; } }
+		public VisualMinimapMode VisualMinimapMode { get { return visualMinimapMode; } internal set { visualMinimapMode = value; } }
+		public int VisualMinimapRange { get { return visualMinimapRange; } internal set { visualMinimapRange = VisualMinimap.ClampRange(value); } }
 		public bool GZToolbarGZDoom { get { return gzToolbarGZDoom; } internal set { gzToolbarGZDoom = value; } }
 		public bool GZSynchCameras { get { return gzSynchCameras; } internal set { gzSynchCameras = value; } }
 		public EventLinesRenderMode GZShowEventLines { get { return gzShowEventLines; } internal set { gzShowEventLines = value; } } //Changing the property from Bool to capture the three-states of the new event lines render
@@ -505,6 +509,8 @@ namespace CodeImp.DoomBuilder.Config
 				gzDrawSky = cfg.ReadSetting("gzdrawsky", true);
 				visualOcclusionCulling = cfg.ReadSetting("visualocclusionculling", true);
 				visualGridMode = (VisualGridMode)General.Clamp(cfg.ReadSetting("visualgridmode", (int)VisualGridMode.NONE), (int)VisualGridMode.NONE, (int)VisualGridMode.ALL);
+				visualMinimapMode = (VisualMinimapMode)General.Clamp(cfg.ReadSetting("visualminimapmode", (int)VisualMinimapMode.NONE), (int)VisualMinimapMode.NONE, (int)VisualMinimapMode.FOLLOW);
+				visualMinimapRange = VisualMinimap.ClampRange(cfg.ReadSetting("visualminimaprange", VisualMinimap.DEFAULT_RANGE));
 				gzToolbarGZDoom = cfg.ReadSetting("gztoolbargzdoom", true);
 				gzSynchCameras = cfg.ReadSetting("gzsynchcameras", true);
 				gzShowEventLines = (EventLinesRenderMode)cfg.ReadSetting("gzshoweventlines", (int)EventLinesRenderMode.HIGHLIGHT); //Default to original Highlight render lines behaviour for fresh install, and also provide backwards compatibility for previous configs
@@ -792,6 +798,8 @@ namespace CodeImp.DoomBuilder.Config
 			cfg.WriteSetting("gzdrawsky", gzDrawSky);
 			cfg.WriteSetting("visualocclusionculling", visualOcclusionCulling);
 			cfg.WriteSetting("visualgridmode", (int)visualGridMode);
+			cfg.WriteSetting("visualminimapmode", (int)visualMinimapMode);
+			cfg.WriteSetting("visualminimaprange", visualMinimapRange);
 			cfg.WriteSetting("gzsynchcameras", gzSynchCameras);
 			cfg.WriteSetting("gzshoweventlines", (int)gzShowEventLines); //Updated for new Event Lines config variable
 			cfg.WriteSetting("gzoldhighlightmode", gzOldHighlightMode);

@@ -24,6 +24,7 @@ namespace CodeImp.DoomBuilder
 		Models,
 		Translucent,
 		Grid,
+		Minimap,
 		Draw,
 		Present,
 		Ui,

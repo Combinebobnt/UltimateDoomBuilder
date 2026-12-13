@@ -88,6 +88,10 @@ namespace CodeImp.DoomBuilder.Rendering
 
 		// Crosshair
 		private FlatVertex[] crosshairverts;
+		private FlatVertex[] minimapverts = new FlatVertex[1024];
+		private int minimapcount;
+		private readonly HashSet<Thing> minimapthings = new HashSet<Thing>();
+		private const double MINIMAP_THING_SIZE = 3.0;
 		private bool crosshairbusy;
 
 		// Highlighting
@@ -2316,6 +2320,130 @@ namespace CodeImp.DoomBuilder.Rendering
 			if (General.Settings.ShowFPS)
 				General.Map.Renderer2D.RenderText(fpsLabel);
         }
+
+		// Visual mode minimap: the map around the camera in an inset at the top right
+		public void RenderMinimap(VisualBlockMap blockmap, bool things)
+		{
+			VisualMinimapMode mode = General.Settings.VisualMinimapMode;
+			if(mode == VisualMinimapMode.NONE || blockmap == null) return;
+			FrameTiming.Lap(FrameBucket.Draw);
+
+			world = Matrix.Identity;
+			graphics.SetUniform(UniformName.world, world);
+			graphics.SetCullMode(Cull.None);
+			graphics.SetZEnable(false);
+			graphics.SetAlphaTestEnable(false);
+			graphics.SetAlphaBlendEnable(true);
+			graphics.SetSourceBlend(Blend.SourceAlpha);
+			graphics.SetDestinationBlend(Blend.InverseSourceAlpha);
+			graphics.SetShader(ShaderName.display2d_normal);
+			graphics.SetUniform(UniformName.projection, view2d);
+			graphics.SetUniform(UniformName.rendersettings, new Vector4f(1.0f, 1.0f, 0.0f, 1.0f));
+			graphics.SetUniform(UniformName.desaturation, 0.0f);
+			graphics.SetTexture(General.Map.Data.WhiteTexture.Texture);
+			graphics.SetSamplerFilter(TextureFilter.Nearest);
+
+			Rectangle rect = VisualMinimap.Rect(windowsize);
+			RectangleF clip = VisualMinimap.ClipRect(rect);
+			VisualCamera camera = General.Map.VisualCamera;
+			VisualMinimap.View view = new VisualMinimap.View(new Vector2D(camera.Position.x, camera.Position.y),
+				VisualMinimap.Facing(camera.AngleXY), General.Settings.VisualMinimapRange, rect, mode);
+			Renderer2D colors = General.Map.CRenderer2D;
+			minimapcount = 0;
+
+			// Opaque background, two triangles
+			int bg = General.Colors.Background.WithAlpha(255).ToInt();
+			AddMinimapVertex(rect.Left, rect.Top, bg);
+			AddMinimapVertex(rect.Right, rect.Top, bg);
+			AddMinimapVertex(rect.Left, rect.Bottom, bg);
+			AddMinimapVertex(rect.Right, rect.Top, bg);
+			AddMinimapVertex(rect.Right, rect.Bottom, bg);
+			AddMinimapVertex(rect.Left, rect.Bottom, bg);
+			int linestart = minimapcount;
+
+			// Border through the outermost pixel centres
+			int border = General.Colors.Grid64.WithAlpha(255).ToInt();
+			float l = rect.Left + 0.5f, t = rect.Top + 0.5f, r = rect.Right - 0.5f, b = rect.Bottom - 0.5f;
+			AddMinimapLine(new Vector2D(l, t), new Vector2D(r, t), border);
+			AddMinimapLine(new Vector2D(r, t), new Vector2D(r, b), border);
+			AddMinimapLine(new Vector2D(r, b), new Vector2D(l, b), border);
+			AddMinimapLine(new Vector2D(l, b), new Vector2D(l, t), border);
+
+			List<VisualBlockEntry> entries = blockmap.GetBlocks(view.WorldBox());
+			foreach(VisualBlockEntry entry in entries)
+			{
+				foreach(Linedef ld in entry.Lines)
+				{
+					if(ld.IsDisposed) continue;
+					Vector2D p1 = view.ToScreen(ld.Start.Position);
+					Vector2D p2 = view.ToScreen(ld.End.Position);
+					if(VisualMinimap.ClipLine(ref p1, ref p2, clip))
+						AddMinimapLine(p1, p2, colors.DetermineLinedefColor(ld, true).ToInt());
+				}
+			}
+
+			if(things)
+			{
+				minimapthings.Clear();
+				foreach(VisualBlockEntry entry in entries)
+				{
+					foreach(Thing th in entry.Things)
+					{
+						if(th.IsDisposed || !General.Map.ThingsFilter.IsThingVisible(th) || !minimapthings.Add(th)) continue;
+						Vector2D p = view.ToScreen(new Vector2D(th.Position.x, th.Position.y));
+						int c = colors.DetermineThingColor(th, true).ToInt();
+						AddMinimapClippedLine(new Vector2D(p.x - MINIMAP_THING_SIZE, p.y), new Vector2D(p.x + MINIMAP_THING_SIZE, p.y), clip, c);
+						AddMinimapClippedLine(new Vector2D(p.x, p.y - MINIMAP_THING_SIZE), new Vector2D(p.x, p.y + MINIMAP_THING_SIZE), clip, c);
+					}
+				}
+				minimapthings.Clear();
+			}
+
+			// View cone edges at the angle really on screen
+			int hl = General.Colors.Highlight.WithAlpha(255).ToInt();
+			Vector2D centre = view.ScreenCenter;
+			double conelength = rect.Width * 0.3;
+			AddMinimapClippedLine(centre, view.ConeEdge(frustumfov * 0.5, true, conelength), clip, hl);
+			AddMinimapClippedLine(centre, view.ConeEdge(frustumfov * 0.5, false, conelength), clip, hl);
+			int arrowstart = minimapcount;
+
+			// Camera arrow along the facing
+			Vector2D dir = view.ConeEdge(0.0, false, 1.0) - centre;
+			Vector2D side = new Vector2D(-dir.y, dir.x);
+			Vector2D tip = centre + dir * 6.0;
+			Vector2D back = centre - dir * 3.0;
+			AddMinimapVertex(tip.x, tip.y, hl);
+			AddMinimapVertex(back.x + side.x * 4.0, back.y + side.y * 4.0, hl);
+			AddMinimapVertex(back.x - side.x * 4.0, back.y - side.y * 4.0, hl);
+
+			graphics.Draw(PrimitiveType.TriangleList, 0, 2, minimapverts);
+			graphics.Draw(PrimitiveType.LineList, linestart, (arrowstart - linestart) / 2, minimapverts);
+			graphics.Draw(PrimitiveType.TriangleList, arrowstart, 1, minimapverts);
+			FrameTiming.Lap(FrameBucket.Minimap);
+		}
+
+		private void AddMinimapVertex(double x, double y, int c)
+		{
+			if(minimapcount == minimapverts.Length) Array.Resize(ref minimapverts, minimapverts.Length * 2);
+			minimapverts[minimapcount].x = (float)x;
+			minimapverts[minimapcount].y = (float)y;
+			minimapverts[minimapcount].z = 0f;
+			minimapverts[minimapcount].c = c;
+			minimapverts[minimapcount].u = 0f;
+			minimapverts[minimapcount].v = 0f;
+			minimapcount++;
+		}
+
+		private void AddMinimapLine(Vector2D a, Vector2D b, int c)
+		{
+			AddMinimapVertex(a.x, a.y, c);
+			AddMinimapVertex(b.x, b.y, c);
+		}
+
+		private void AddMinimapClippedLine(Vector2D a, Vector2D b, RectangleF clip, int c)
+		{
+			if(VisualMinimap.ClipLine(ref a, ref b, clip)) AddMinimapLine(a, b, c);
+		}
 
         // This switches fog on and off
         public void SetFogMode(bool usefog)

@@ -1096,6 +1096,7 @@
     <Compile Include="General\AssemblyHash.cs" />
     <Compile Include="Rendering\RenderModeEnums.cs" />
     <Compile Include="Rendering\VisualGrid.cs" />
+    <Compile Include="Rendering\VisualMinimap.cs" />
     <Compile Include="Config\PasteOptions.cs" />
     <Compile Include="Config\ScriptDocumentSettings.cs" />
     <Compile Include="Config\SectorEffectData.cs" />
