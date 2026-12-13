@@ -1677,6 +1677,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			CreateBlockmap();
 
+			// The run may have joined or removed sectors, as undo can
+			determinedsectorthings = new ConcurrentDictionary<Thing, bool>();
+			if(highlighted != null && !highlighted.IsDisposed)
+				highlightasso.Set(highlighted);
+
 			// Redo labels
 			SetupLabels();
 			UpdateEffectLabels();

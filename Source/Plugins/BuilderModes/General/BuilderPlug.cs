@@ -1018,6 +1018,130 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		#region ================== Actions (mxd)
 
+		[BeginAction("simplifygeometry")]
+		private void SimplifyGeometry()
+		{
+			EditMode mode = General.Editing.Mode;
+			if(!(mode is VerticesMode || mode is LinedefsMode || mode is SectorsMode || mode is ThingsMode))
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "Simplify Geometry works in Vertices, Linedefs, Sectors and Things mode.");
+				return;
+			}
+
+			MapSet map = General.Map.Map;
+			SimplifyOptions options = SimplifyGameOptions();
+			options.Vertices = General.Settings.ReadPluginSetting("simplify.vertices", true);
+			options.Sectors = General.Settings.ReadPluginSetting("simplify.sectors", true);
+			options.RequireAlignedOffsets = General.Settings.ReadPluginSetting("simplify.alignedoffsets", true);
+			options.MaxLineLength = General.Settings.ReadPluginSetting("simplify.maxlinelength", 0);
+
+			SimplifyPlan plan;
+			bool select;
+			using(SimplifyGeometryForm form = new SimplifyGeometryForm(map, SimplifySelectionScope(map), options, !(mode is ThingsMode)))
+			{
+				DialogResult result = form.ShowDialog(General.Interface);
+				General.Settings.WritePluginSetting("simplify.vertices", options.Vertices);
+				General.Settings.WritePluginSetting("simplify.sectors", options.Sectors);
+				General.Settings.WritePluginSetting("simplify.alignedoffsets", options.RequireAlignedOffsets);
+				General.Settings.WritePluginSetting("simplify.maxlinelength", (int)options.MaxLineLength);
+				if(result != DialogResult.OK || form.Plan.IsEmpty) return;
+				plan = form.Plan;
+				select = form.SelectRequested;
+			}
+
+			// The bracket a script run uses, so every mode rebuilds its blockmap, labels and overlay
+			mode.OnScriptRunBegin();
+			if(select)
+			{
+				SelectSimplifyCandidates(mode, map, plan);
+				mode.OnScriptRunEnd();
+				mode.UpdateSelectionInfo();
+				return;
+			}
+
+			General.Map.UndoRedo.CreateUndo("Simplify geometry");
+			HashSet<Sector> joined = new HashSet<Sector>();
+			foreach(List<Sector> g in plan.SectorGroups) joined.UnionWith(g);
+			List<Thing> things = new List<Thing>();
+			foreach(Thing t in map.Things)
+				if(t.Sector != null && joined.Contains(t.Sector)) things.Add(t);
+
+			GeometrySimplifier.Apply(plan);
+			map.Update();
+			foreach(Thing t in things) t.DetermineSector();
+			General.Map.IsChanged = true;
+			General.Map.Renderer2D.UpdateExtraFloorFlag();
+			mode.OnScriptRunEnd();
+			General.Interface.DisplayStatus(StatusType.Action, "Removed " + plan.RemovedVertices + " vertices, "
+				+ plan.RemovedLinedefs + " linedefs, " + plan.RemovedSectors + " sectors.");
+		}
+
+		// The game-dependent part of Simplify Geometry's options
+		private static SimplifyOptions SimplifyGameOptions()
+		{
+			SimplifyOptions options = new SimplifyOptions();
+			options.DoubleSidedFlag = General.Map.Config.DoubleSidedFlag;
+			options.NeutralLineFlags = new HashSet<string> { General.Map.Config.DoubleSidedFlag,
+				General.Map.Config.UpperUnpeggedFlag, General.Map.Config.LowerUnpeggedFlag, General.Map.UDMF ? "dontdraw" : "128" };
+			options.TextureWidth = delegate(string name)
+			{
+				ImageData image = General.Map.Data.GetTextureImage(name);
+				if(image == null || !image.IsImageLoaded || image.Scale.x != 1) return 0;
+				return image.Width;
+			};
+			return options;
+		}
+
+		// Selected lines and lines between two selected sectors; selected vertices and every vertex of those, null when nothing is
+		private static SimplifyScope SimplifySelectionScope(MapSet map)
+		{
+			ICollection<Vertex> vertices = map.GetSelectedVertices(true);
+			ICollection<Linedef> lines = map.GetSelectedLinedefs(true);
+			ICollection<Sector> sectors = map.GetSelectedSectors(true);
+			if(vertices.Count + lines.Count + sectors.Count == 0) return null;
+
+			SimplifyScope scope = new SimplifyScope { Vertices = new HashSet<Vertex>(vertices), Lines = new HashSet<Linedef>(lines) };
+			HashSet<Sector> selectedsectors = new HashSet<Sector>(sectors);
+			foreach(Sector s in sectors)
+			{
+				foreach(Sidedef sd in s.Sidedefs)
+				{
+					Linedef l = sd.Line;
+					if(l.Front != null && l.Back != null && selectedsectors.Contains(l.Front.Sector) && selectedsectors.Contains(l.Back.Sector))
+						scope.Lines.Add(l);
+					scope.Vertices.Add(l.Start);
+					scope.Vertices.Add(l.End);
+				}
+			}
+			foreach(Linedef l in lines)
+			{
+				scope.Vertices.Add(l.Start);
+				scope.Vertices.Add(l.End);
+			}
+			return scope;
+		}
+
+		// Selects what Simplify Geometry would remove or join, as the mode's element type
+		private static void SelectSimplifyCandidates(EditMode mode, MapSet map, SimplifyPlan plan)
+		{
+			map.ClearAllSelected();
+			if(mode is VerticesMode)
+			{
+				foreach(Vertex v in plan.VerticesToDissolve) v.Selected = true;
+			}
+			else if(mode is LinedefsMode)
+			{
+				foreach(Linedef l in plan.LinesToRemove) l.Selected = true;
+				foreach(Linedef l in plan.LinesRemovedByDissolve) l.Selected = true;
+			}
+			else if(mode is SectorsMode)
+			{
+				foreach(List<Sector> g in plan.SectorGroups)
+					foreach(Sector s in g) s.Selected = true;
+				map.ConvertSelection(SelectionType.Sectors, SelectionType.Sectors);
+			}
+		}
+
 		[BeginAction("exporttoidstudio")]
 		private void ExportToidStudio()
 		{

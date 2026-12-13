@@ -36,6 +36,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		// Menus list
 		private readonly ToolStripItem[] menus;
 		private readonly ToolStripMenuItem visualmenu;
+		private readonly ToolStripMenuItem simplifyitem;
 
 		// mxd. More menus
 		private readonly ToolStripItem[] exportmenuitems;
@@ -132,6 +133,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			gradientInterpolationMenu.SelectedIndex = 0;
 			
 			visualmenu = CreateVisualMenu();
+			simplifyitem = ActionItem("Simplify Geometry...", "simplifygeometry");
 			menustrip.Items.Add(visualmenu);
 
 			// List all menus
@@ -197,6 +199,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			//mxd. Copy-paste propserties items
 			foreach(ToolStripItem i in propsmenuitems)
 				General.Interface.AddMenu(i, MenuSection.EditCopyPaste);
+
+			// Enabled only in the classic modes the action runs in
+			General.Interface.AddMenu(simplifyitem, MenuSection.EditGeometry);
+			ToolStripMenuItem editmenu = simplifyitem.OwnerItem as ToolStripMenuItem;
+			if(editmenu != null) editmenu.DropDownOpening += EnableSimplifyItem;
 		}
 
 		// This unregisters from the core
@@ -219,6 +226,16 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			//mxd. Copy-paste propserties items
 			foreach(ToolStripItem i in propsmenuitems)
 				General.Interface.RemoveMenu(i);
+
+			ToolStripMenuItem editmenu = simplifyitem.OwnerItem as ToolStripMenuItem;
+			if(editmenu != null) editmenu.DropDownOpening -= EnableSimplifyItem;
+			General.Interface.RemoveMenu(simplifyitem);
+		}
+
+		private void EnableSimplifyItem(object sender, EventArgs e)
+		{
+			EditMode mode = General.Editing.Mode;
+			simplifyitem.Enabled = mode is VerticesMode || mode is LinedefsMode || mode is SectorsMode || mode is ThingsMode;
 		}
 
 		// The item is on the menu bar while the button is on a toolbar, and shows a toggle button's state

@@ -1,0 +1,73 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en">
+<head>
+
+	<title>Simplify Geometry</title>
+
+	<meta http-equiv="content-type" content="text/html; charset=iso-8859-1" />
+	<link rel="stylesheet" type="text/css" href="../../../default.css" media="screen" title="Default" />
+</head>
+<body>
+
+	<object type="application/x-oleobject" classid="clsid:1e2a7bd0-dab9-11d0-b93a-00c04fc99f9e">
+	<param name="keyword" value="Simplify Geometry">
+	</object>
+
+	<div id="gz_title"><h1>Simplify Geometry</h1></div>
+
+	<div id="contents">
+	<p>
+		<b>Menu path:</b> Edit -&gt; Simplify Geometry...<br>
+		<b>Action:</b> "Simplify Geometry" (Edit category). It has no default key; you can bind one in Preferences -&gt; Controls.<br>
+		<b>Modes:</b> Vertices, Linedefs, Sectors and Things.<br>
+		<br>
+		Finds geometry that does nothing and removes it, on the selection or the whole map, after showing exactly how many vertices, linedefs, sidedefs and sectors would go. This helps after heavy editing, and on maps that run close to the vanilla limits. The whole change is one undo step.
+	</p>
+
+	<h2>The dialog</h2>
+	<ul>
+		<li><b>Work on:</b> <b>Selection</b> covers the selected vertices and lines, the vertices of selected lines and sectors, and the lines between two selected sectors. It is disabled when nothing is selected.</li>
+		<li><b>Dissolve vertices on straight lines:</b> a vertex in the middle of a straight wall goes, and its two lines become one.</li>
+		<li><b>Join identical adjacent sectors:</b> the lines between two identical sectors go, and the sectors become one.</li>
+		<li><b>Keep vertices where texture offsets do not line up:</b> on by default. A vertex stays when the second line's texture does not continue the first one's (within 1 unit, allowing for the texture's width).</li>
+		<li><b>Longest line to make:</b> a vertex stays when the merged line would be longer. 0 means no limit. Very long walls can wobble in the vanilla software renderer, which is why some maps split them on purpose.</li>
+		<li>The line below the options shows the counts, and changes as you change the options.</li>
+		<li><b>Apply</b> makes the change. <b>Select</b> changes nothing and selects what would change, as the current mode's element type: vertices to dissolve, lines to remove or sectors to join (not available in Things mode).</li>
+	</ul>
+
+	<h2>When a vertex is dissolved</h2>
+	<p>
+		A vertex goes only when all of these hold:
+	</p>
+	<ul>
+		<li>exactly two lines meet there, and it lies on the straight line between their far ends (nothing is moved, so nearly straight walls are kept);</li>
+		<li>the two lines have no action and the same flags, tags, arguments, activation and UDMF fields;</li>
+		<li>on each side, both sidedefs face the same sector with the same textures, Y offset, flags and fields, or neither line has a sidedef there. A texture change at the vertex always keeps it;</li>
+		<li>it has no vertex height or fields, and no sector beside it has a vertex height (removing it could turn a sector into a triangle and switch its vertex slope on);</li>
+		<li>its far ends are not already joined by a line.</li>
+	</ul>
+	<p>
+		The merged line keeps the X offset of whichever line started the texture on each side.
+	</p>
+
+	<h2>When sectors are joined</h2>
+	<p>
+		Two sectors are joined only when everything about them matches: heights, flats, brightness, flags, slopes and all UDMF fields. On top of that:
+	</p>
+	<ul>
+		<li>neither has a sector effect, a tag, the secret flag, a vertex height, or a line with an action on its boundary (doors, lifts, slope and 3D floor lines and other specials act per sector);</li>
+		<li>every line between them is two-sided with no action, tag or fields, carries no textures, and has no flags other than two-sided, upper and lower unpegged and not shown on automap. Lines that block sound, block monsters, are impassable or secret, for example, are kept on purpose and so keep both sectors apart.</li>
+	</ul>
+	<p>
+		A pair is joined whole or not at all. When three or more sectors match, they become one, and the one with the lowest index is kept.
+	</p>
+
+	<h2>Known limits</h2>
+	<ul>
+		<li>Sectors that only differ once the game moves them count as identical when the lines between them carry no textures. The usual case is an unraised staircase whose riser textures were removed by the editor's unused-texture clearing. Use <b>Select</b> to see what would be joined, or work on a selection.</li>
+		<li>Sector-bound things (sector actions, colour setters, sky pickers and similar) are not looked at: after a join they apply to the whole joined sector.</li>
+		<li>Nearly straight walls are kept, since nothing is moved.</li>
+	</ul>
+	</div>
+</body>
+</html>

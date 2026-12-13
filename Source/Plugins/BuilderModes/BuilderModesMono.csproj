@@ -459,6 +459,10 @@
     <Compile Include="General\ExtrudePath.cs" />
     <Compile Include="General\RoughenPath.cs" />
     <Compile Include="General\OutlineRings.cs" />
+    <Compile Include="General\GeometrySimplifier.cs" />
+    <Compile Include="Interface\SimplifyGeometryForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="General\LinedefSplit.cs" />
     <Compile Include="General\CameraFall.cs" />
     <Compile Include="General\TerrainSculpt.cs" />
