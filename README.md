@@ -1,6 +1,6 @@
 # Ultimate Doom Builder
 
-> **About this fork:** a fork of [UltimateDoomBuilder/UltimateDoomBuilder](https://github.com/UltimateDoomBuilder/UltimateDoomBuilder) primarily for Linux fixes, and maybe with some extra spices. Works on my machine 😎. See [CHANGELOG.md](CHANGELOG.md).
+> **About this fork:** a fork of [UltimateDoomBuilder/UltimateDoomBuilder](https://github.com/UltimateDoomBuilder/UltimateDoomBuilder) primarily for Linux fixes, and maybe with some extra spices. Works on my machine 😎.
 
 ## Download
 
@@ -10,15 +10,15 @@ Portable builds are published on the fork's [Releases](https://github.com/Combin
 
 ![Visual mode in the dark theme, with the radial menu open on a wall and the minimap in the corner](.github/readme/visual-radial.jpg)
 
-The biggest changes; [CHANGELOG.md](CHANGELOG.md) has the full list and marks the ones still being tested as experimental.
+Highlights below; the full list is in [CHANGELOG.md](CHANGELOG.md).
 
-- **Linux as a first-class platform:** builds with `make linux` and runs under Mono or as an AppImage that bundles it, with GTK file pickers and many Mono UI, crash and freeze fixes.
-- **New editing modes:** Place Things (brush, line, shape and fill placement with a live preview) and Measure (rulers with length, angle and floor difference).
-- **Geometry tools:** Extrude and Roughen Linedefs, Simplify Geometry, Inset Outline, Array Duplicate, Draw Grid, Find and Replace, and Edit > Convert Map Format between Doom, Hexen and UDMF.
-- **Visual mode:** UZDoom-style lighting and fog, GLDEFS materials and shaders, models, animation, terrain sculpting, a minimap, and occlusion culling for big maps.
-- **Baked lightmaps:** Tools > Bake Lightmaps runs ZDRay on UDMF maps for UZDoom, and the editor keeps the baked lump through saves that don't change the map.
-- **Workflow:** macros, view bookmarks, a radial menu, clipboard and texture history, comments in every map format, and a map statistics window.
-- **Interface:** a dark theme, movable toolbars, menu entries for toolbar-only and key-only actions, and settings export and import.
+- **Linux:** runs under Mono or as a self-contained AppImage, with many stability fixes
+- **New modes:** Place Things, Measure, Extrude, Roughen, Inset Outline, Array Duplicate
+- **Map tools:** format conversion, Simplify Geometry, Find and Replace, Map Statistics
+- **Visual mode:** UZDoom lighting, materials, terrain sculpting, minimap
+- **Lightmaps:** bake with ZDRay and preview the result in Visual mode
+- **Workflow:** radial menu, macros, bookmarks, clipboard and texture history
+- **Interface:** dark themes, movable toolbars, menu entries for key-only actions
 
 ![Measure mode rulers across rooms at different floor heights](.github/readme/measure-rulers.jpg)
 
