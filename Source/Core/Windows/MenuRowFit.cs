@@ -58,7 +58,9 @@ namespace CodeImp.DoomBuilder.Windows
 				Size max = new Size(room, 0);
 				if((room > 0) && (strip.MaximumSize != max)) strip.MaximumSize = max;
 
-				int wanted = (strip.Visible && strip.Top > 0) ? strip.Bottom + strip.Margin.Bottom : baseheight;
+				// Windows' flow layout squeezes a wrapped strip to the room left in the row, so grow from its preferred height
+				int height = Math.Max(strip.Height, strip.PreferredSize.Height);
+				int wanted = (strip.Visible && strip.Top > 0) ? strip.Top + height + strip.Margin.Bottom : baseheight;
 				if(row.Height != wanted) row.Height = wanted;
 #if MONO_WINFORMS
 				ToolbarDock.RepairOverflowBounds(strip);

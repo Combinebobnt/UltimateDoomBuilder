@@ -392,6 +392,9 @@ namespace Builder.Tests
 				.Where(field => field.FieldType == typeof(OpCode)).Select(field => (OpCode)field.GetValue(null)).ToDictionary(op => op.Value);
 			var result = new List<KeyValuePair<int, MethodBase>>();
 			byte[] code = method.GetMethodBody().GetILAsByteArray();
+			// .NET needs the generic context to resolve a token inside a generic method; Mono doesn't
+			Type[] typeargs = (method.DeclaringType != null && method.DeclaringType.IsGenericType) ? method.DeclaringType.GetGenericArguments() : null;
+			Type[] methodargs = method.IsGenericMethod ? method.GetGenericArguments() : null;
 			for(int i = 0; i < code.Length;)
 			{
 				int offset = i;
@@ -399,7 +402,7 @@ namespace Builder.Tests
 				if(value == 0xFE) value = (short)(0xFE00 | code[i++]);
 				OpCode opcode = opcodes[value];
 				if(opcode.OperandType == OperandType.InlineMethod)
-					result.Add(new KeyValuePair<int, MethodBase>(offset, method.Module.ResolveMethod(BitConverter.ToInt32(code, i))));
+					result.Add(new KeyValuePair<int, MethodBase>(offset, method.Module.ResolveMethod(BitConverter.ToInt32(code, i), typeargs, methodargs)));
 				switch(opcode.OperandType)
 				{
 					case OperandType.InlineNone: break;

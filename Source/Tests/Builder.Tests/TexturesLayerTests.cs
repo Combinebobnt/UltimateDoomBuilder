@@ -43,12 +43,25 @@ namespace Builder.Tests
 			Set(General.Map, "config", new GameConfiguration(config));
 		}
 
-		// A logged warning updates the status bar's counter; give the fixture's bare window the two controls it touches
+		// A logged warning updates the status bar's counter; give the fixture's bare window the two controls it touches,
+		// and on .NET the unattached native window InvokeRequired reads (null on an uninitialized object; Mono has none)
 		private static void AllowLoggedWarnings()
 		{
 			object window = typeof(General).GetField("mainwindow", Static)!.GetValue(null);
 			Set(window, "blinkTimer", new System.Timers.Timer());
 			Set(window, "warnsLabel", new System.Windows.Forms.ToolStripStatusLabel());
+			FieldInfo native = typeof(System.Windows.Forms.Control).GetField("_window", Instance);
+			if(Type.GetType("Mono.Runtime") == null && native != null && native.GetValue(window) == null)
+				native.SetValue(window, Activator.CreateInstance(native.FieldType, Instance, null, new[] { window }, null));
+		}
+
+		// The same warning path without the window, where nothing else needs it
+		private static T WithoutWindow<T>(Func<T> work)
+		{
+			object window = typeof(General).GetField("mainwindow", Static)!.GetValue(null);
+			typeof(General).GetField("mainwindow", Static)!.SetValue(null, null);
+			try { return work(); }
+			finally { typeof(General).GetField("mainwindow", Static)!.SetValue(null, window); }
 		}
 
 		private static Bitmap Build(ImageData image, out List<ImageData.LogMessage> messages)
@@ -111,8 +124,7 @@ namespace Builder.Tests
 		[Fact]
 		public void ZandronumRoundsAlphaAndRefusesSpriteLayersWithAWarning()
 		{
-			AllowLoggedWarnings();
-			var parser = ParseText("Texture \"T\", 8, 8 { Patch \"A\", 0, 0 { Alpha 0.7 } Patch \"A\", 0, 0 { Alpha 0.3 } Sprite \"SPRTA0\", 0, 0 }\n", true);
+			var parser = WithoutWindow(() => ParseText("Texture \"T\", 8, 8 { Patch \"A\", 0, 0 { Alpha 0.7 } Patch \"A\", 0, 0 { Alpha 0.3 } Sprite \"SPRTA0\", 0, 0 }\n", true));
 			var patches = parser.Textures.Single().Patches.ToList();
 			Assert.Equal(45875, patches[0].AlphaFixed);
 			Assert.Equal(19661, patches[1].AlphaFixed); // rounded, where UZDoom truncates to 19660
