@@ -39,8 +39,8 @@ namespace CodeImp.DoomBuilder.Editing
 	{
 		#region ================== Constants
 
-		private const float SCALE_MAX = 90f;
-		private const float SCALE_MIN = 0.01f;
+		internal const float SCALE_MAX = 90f;
+		internal const float SCALE_MIN = 0.01f;
 		private const float SELECTION_BORDER_SIZE = 2f;
 		private const int SELECTION_ALPHA = 200;
 		private const float CENTER_VIEW_PADDING = 0.06f;
