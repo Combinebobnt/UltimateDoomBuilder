@@ -20,6 +20,7 @@ namespace Builder.Tests
 		private sealed class Rig : IDisposable
 		{
 			public readonly Form Form;
+			public readonly Panel Host;
 			public readonly FlowLayoutPanel Row;
 			public readonly MenuStrip Menu;
 			public readonly ToolStrip Strip;
@@ -29,14 +30,17 @@ namespace Builder.Tests
 
 			public Rig(int pairs)
 			{
-				Form = new Form { ClientSize = new Size(WIDE, 400), StartPosition = FormStartPosition.Manual, Location = new Point(0, 0) };
+				// Windows clamps a top-level window to the screen, so the row's width comes from a child panel
+				Form = new Form { ClientSize = new Size(600, 400), StartPosition = FormStartPosition.Manual, Location = new Point(0, 0) };
+				Host = new Panel { Location = new Point(0, 0), Size = new Size(WIDE, 300) };
 				Row = new FlowLayoutPanel { Dock = DockStyle.Top, Size = new Size(WIDE, 24) };
 				Menu = new MenuStrip { Dock = DockStyle.None };
 				foreach(string s in new[] { "File", "Edit", "View", "Mode", "Prefabs", "Tools", "Help" }) Menu.Items.Add(s);
 				Strip = new ToolStrip { Dock = DockStyle.None, Visible = false };
 				Row.Controls.Add(Menu);
 				Row.Controls.Add(Strip);
-				Form.Controls.Add(Row);
+				Host.Controls.Add(Row);
+				Form.Controls.Add(Host);
 				Fit = new MenuRowFit(Row, Strip);
 				Form.Show();
 				Pump(100);
@@ -57,7 +61,7 @@ namespace Builder.Tests
 
 			public void SetWidth(int width)
 			{
-				Form.ClientSize = new Size(width, 400);
+				Host.Width = width;
 				Pump(150);
 			}
 
