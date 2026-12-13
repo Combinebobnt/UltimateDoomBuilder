@@ -55,6 +55,12 @@ namespace CodeImp.DoomBuilder.ZDoom
 		public int Line;
 	}
 
+	internal sealed class AnimdefsSwitch
+	{
+		public string Game; // null for any or none
+		public readonly List<string> Names = new List<string>();
+	}
+
 	internal sealed class AnimdefsParser : ZDTextParser
 	{
 		#region ================== Variables
@@ -62,6 +68,7 @@ namespace CodeImp.DoomBuilder.ZDoom
 		private readonly Dictionary<string, CameraTextureData> cameratextures;
 		private readonly List<AnimdefsAnimation> animations = new List<AnimdefsAnimation>();
 		private readonly List<AnimdefsWarp> warps = new List<AnimdefsWarp>();
+		private readonly List<AnimdefsSwitch> switches = new List<AnimdefsSwitch>();
 		private long tokenposition;
 		private static readonly HashSet<string> topkeywords = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
 		{ "texture", "flat", "warp", "warp2", "cameratexture", "switch", "animateddoor", "skyoffset", "canvastexture", "firetexture" };
@@ -75,6 +82,7 @@ namespace CodeImp.DoomBuilder.ZDoom
 		public Dictionary<string, CameraTextureData> CameraTextures { get { return cameratextures; } }
 		internal IList<AnimdefsAnimation> Animations { get { return animations; } }
 		internal IList<AnimdefsWarp> Warps { get { return warps; } }
+		internal IList<AnimdefsSwitch> Switches { get { return switches; } }
 
 		#endregion
 
@@ -114,7 +122,7 @@ namespace CodeImp.DoomBuilder.ZDoom
 						{
 							case "texture": case "flat": ParseAnimation(token.Equals("texture", StringComparison.OrdinalIgnoreCase)); break;
 							case "warp": case "warp2": ParseWarp(token.Equals("warp2", StringComparison.OrdinalIgnoreCase) ? 2 : 1); break;
-							case "switch": SkipSwitch(); break;
+							case "switch": ParseSwitch(); break;
 							case "animateddoor": SkipDoor(); break;
 							case "skyoffset": Required(); Required(); break;
 							case "canvastexture": SkipCanvas(); break;
@@ -344,27 +352,35 @@ namespace CodeImp.DoomBuilder.ZDoom
 				if(topkeywords.Contains(token)) { Unread(); return; }
 		}
 
-		private void SkipSwitch()
+		private void ParseSwitch()
 		{
-			string name = Required().ToLowerInvariant();
-			if(name == "doom")
+			var block = new AnimdefsSwitch();
+			string name = Required();
+			string game = name.ToLowerInvariant();
+			if(game == "doom")
 			{
 				int number;
 				string token = Next();
 				if(!int.TryParse(token, out number)) Unread();
-				Required();
+				block.Game = game;
+				name = Required();
 			}
-			else if(name == "heretic" || name == "hexen" || name == "strife" || name == "any") Required();
+			else if(game == "heretic" || game == "hexen" || game == "strife") { block.Game = game; name = Required(); }
+			else if(game == "any") name = Required();
+			block.Names.Add(name.ToUpperInvariant());
+			bool on = false;
 			for(string token = Next(); token.Length > 0; token = Next())
 			{
 				switch(token.ToLowerInvariant())
 				{
-					case "quest": case "on": case "off": break;
+					case "quest": case "off": break;
+					case "on": on = true; break;
 					case "sound": Required(); break;
-					case "pic": Required(); SkipTime(); break;
-					default: Unread(); return;
+					case "pic": block.Names.Add(Required().ToUpperInvariant()); SkipTime(); break;
+					default: Unread(); if(on) switches.Add(block); return;
 				}
 			}
+			if(on) switches.Add(block);
 		}
 
 		private void SkipDoor()

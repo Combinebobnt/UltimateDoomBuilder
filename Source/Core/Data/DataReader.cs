@@ -272,6 +272,7 @@ namespace CodeImp.DoomBuilder.Data
 		//mxd. When implemented, this returns generic text lump data
 		public abstract IEnumerable<TextResourceData> GetTextLumpData(ScriptType scripttype, bool singular, bool partialtitlematch);
 		public virtual Stream GetAnimatedData() { return null; }
+		public virtual Stream GetSwitchesData() { return null; }
 		internal List<ImageData> AnimationTextures { get; set; }
 		internal List<ImageData> AnimationFlats { get; set; }
 

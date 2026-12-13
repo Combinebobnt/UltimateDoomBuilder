@@ -1040,6 +1040,7 @@
     </EmbeddedResource>
     <EmbeddedResource Include="Resources\Actions.cfg" />
     <EmbeddedResource Include="Resources\DefaultAnimated.cfg" />
+    <EmbeddedResource Include="Resources\DefaultSwitches.cfg" />
     <EmbeddedResource Include="Resources\ThingTexture2D.png" />
   </ItemGroup>
   <ItemGroup>
@@ -1479,6 +1480,7 @@
     <Compile Include="ZDoom\ActorStructure.cs" />
     <Compile Include="ZDoom\AnimdefsParser.cs" />
     <Compile Include="ZDoom\AnimatedLump.cs" />
+    <Compile Include="ZDoom\SwitchesLump.cs" />
     <Compile Include="ZDoom\EmitdefsParser.cs" />
     <Compile Include="ZDoom\CvarInfoParser.cs" />
     <Compile Include="ZDoom\PatchStructure.cs" />

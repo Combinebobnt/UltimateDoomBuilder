@@ -101,6 +101,26 @@ namespace Builder.Tests
 			Assert.Equal(1, parser.CameraTextures.Count);
 			Assert.Equal(2.0f, parser.CameraTextures["CAMERA"].ScaleX);
 			Assert.True(parser.CameraTextures["CAMERA"].WorldPanning);
+			Assert.Equal(3, parser.Switches.Count);
+			Assert.Null(parser.Switches[0].Game);
+			Assert.Equal(new[] { "SW1", "SW2" }, parser.Switches[0].Names.ToArray());
+			Assert.Null(parser.Switches[1].Game);
+			Assert.Equal(new[] { "SW3", "SW4", "SW3" }, parser.Switches[1].Names.ToArray());
+			Assert.Equal("heretic", parser.Switches[2].Game);
+			Assert.Equal(new[] { "SW5", "SW6" }, parser.Switches[2].Names.ToArray());
+		}
+
+		[Fact]
+		public void SwitchGameFilterAndBlocksWithoutAnOnStateAreIgnored()
+		{
+			var parser = Parse("switch doom 1 SW1A on sound switches/normbutn pic SW2A tics 0\n"
+				+ "switch strife DORWS04 on sound switches/bolt pic DORWS05 tics 0 off sound switches/boltback pic DORWS04 tics 0\n"
+				+ "switch hexen NOON off pic NOON2 tics 0\ntexture A range B tics 4");
+			Assert.Equal(2, parser.Switches.Count);
+			Assert.Equal("doom", parser.Switches[0].Game);
+			Assert.Equal(new[] { "SW1A", "SW2A" }, parser.Switches[0].Names.ToArray());
+			Assert.Equal("strife", parser.Switches[1].Game);
+			Assert.Equal(1, parser.Animations.Count);
 		}
 
 		[Fact]

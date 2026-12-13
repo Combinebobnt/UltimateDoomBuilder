@@ -854,6 +854,18 @@ namespace CodeImp.DoomBuilder.Data
 			return string.IsNullOrEmpty(name) ? null : LoadFile(name);
 		}
 
+		public override Stream GetSwitchesData()
+		{
+			if(issuspended) throw new Exception("Data reader is suspended");
+			for(int i = wads.Count - 1; i >= 0; i--)
+			{
+				Stream data = wads[i].GetSwitchesData();
+				if(data != null) return data;
+			}
+			string name = FindFirstFile("SWITCHES", false);
+			return string.IsNullOrEmpty(name) ? null : LoadFile(name);
+		}
+
 		#endregion
 
 		#region ================== Methods

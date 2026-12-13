@@ -91,6 +91,7 @@ namespace CodeImp.DoomBuilder.Data
 		private TextureAnimationOrder animationorder;
 		private Dictionary<int, ImageData> animationimages;
 		private Dictionary<ImageData, int> animationkeys;
+		private readonly HashSet<string> switchtextures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 		private EmissiveTable emissivetable = EmissiveTable.Empty;
 		private struct MaterialImageRegistration
 		{
@@ -639,6 +640,7 @@ namespace CodeImp.DoomBuilder.Data
 			AnimdefsParser animdefs = LoadAnimdefs();
 			SplitMaterialImageIdentities();
 			LoadAnimations(animdefs);
+			LoadSwitches(animdefs);
 			foreach(int key in animator.FrameKeys) animationimages[key].IsReadyFor(true);
 
 			//mxd
@@ -775,6 +777,7 @@ namespace CodeImp.DoomBuilder.Data
 			foreach(ImageData image in animationimages.Values) image.Dispose();
 			animationimages.Clear();
 			animationkeys.Clear();
+			switchtextures.Clear();
 			materialregistrations.Clear();
 			warps.Clear();
 			animator = null;
@@ -4026,6 +4029,34 @@ namespace CodeImp.DoomBuilder.Data
 			int key;
 			return image != null && animator != null && animationkeys.TryGetValue(image, out key) && animator.SequenceOf(key) != null;
 		}
+
+		// Switch textures as the engine finds them: its own list for the base game, matching ANIMDEFS switch blocks and the last SWITCHES lump
+		private void LoadSwitches(AnimdefsParser parser)
+		{
+			switchtextures.Clear();
+			string game = General.Map.Config.BaseGame == GameType.CHEX ? GameType.DOOM : General.Map.Config.BaseGame;
+			switchtextures.UnionWith(SwitchesLump.LoadDefaults(game));
+			if(parser != null)
+				foreach(AnimdefsSwitch block in parser.Switches)
+					if(block.Game == null || block.Game == game) switchtextures.UnionWith(block.Names);
+			List<string> lump = null;
+			foreach(DataReader reader in containers)
+			{
+				using(Stream stream = reader.GetSwitchesData())
+				{
+					if(stream == null) continue;
+					using(var data = new MemoryStream())
+					{
+						stream.CopyTo(data);
+						lump = SwitchesLump.Parse(data.ToArray(), message => General.ErrorLogger.Add(ErrorType.Warning, reader.Location.GetDisplayName() + ": " + message));
+					}
+				}
+			}
+			if(lump != null) switchtextures.UnionWith(lump);
+		}
+
+		// True when the engine treats a wall texture of this name as a switch
+		internal bool IsSwitchTexture(string name) { return !string.IsNullOrEmpty(name) && switchtextures.Contains(name); }
 
 		private void ReplaceAnimationImage(ImageData original, ImageData replacement)
 		{

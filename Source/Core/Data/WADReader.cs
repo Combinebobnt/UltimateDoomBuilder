@@ -1210,6 +1210,13 @@ namespace CodeImp.DoomBuilder.Data
 			return index >= 0 ? file.Lumps[index].GetSafeStream() : null;
 		}
 
+		public override Stream GetSwitchesData()
+		{
+			if(issuspended) throw new Exception("Data reader is suspended");
+			int index = file.FindLastLumpIndex("SWITCHES");
+			return index >= 0 ? file.Lumps[index].GetSafeStream() : null;
+		}
+
 		//mxd
 		private IEnumerable<TextResourceData> GetFirstLumpData(string name)
 		{
