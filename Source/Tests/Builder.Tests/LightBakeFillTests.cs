@@ -291,6 +291,37 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void AnUnlitSwitchInALitSectorIsNotFilledAndAnEarlierFillGoesBack()
+		{
+			CloneablePresets();
+			var w = new Row(96, 0, 128, 384, 512);
+			w.Light(0);
+			Sidedef switchwall = w.South[0].Front;
+			Rooms.Texture(switchwall, "SWITCH", "-", "-");
+			Set(w.South[0], "action", 80);
+			w.Rules.SwitchTexture = n => n == "SWITCH";
+
+			// The session test's counts with one fill fewer: the switch is refused, counted as left unlit
+			var (plan, write, _) = w.Bake();
+			Assert.Equal(LightTexturePlanner.Switch, plan.Groups.Single(g => g.Sidedef != null && g.Sidedef.Line.Index == w.South[0].Index).Refusal);
+			Assert.Equal((3, 4, 6), (write.FilledPlanes, write.FilledSidedefs, write.Unlit));
+			Assert.Equal(0, write.SwitchRestored);
+			Assert.Equal("SWITCH", switchwall.MiddleTexture);
+
+			// Filled by a version that didn't know switches, then rebaked
+			w.Rules.SwitchTexture = n => false;
+			w.Bake();
+			Assert.StartsWith("LB", switchwall.MiddleTexture);
+			w.Rules.SwitchTexture = n => n == "SWITCH";
+			var (_, restored, _) = w.Bake();
+			Assert.Equal(1, restored.SwitchRestored);
+			Assert.Equal("SWITCH", switchwall.MiddleTexture);
+			Assert.False(switchwall.IsFlagSet("nofakecontrast"));
+			Assert.False(switchwall.Fields.ContainsKey("light") || switchwall.Fields.ContainsKey("lightabsolute"));
+			Assert.StartsWith("LB", w.South[1].Front.MiddleTexture);
+		}
+
+		[Fact]
 		public void WithFillOffABakeLeavesUnlitSurfacesOut()
 		{
 			CloneablePresets();

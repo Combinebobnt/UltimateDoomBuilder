@@ -98,6 +98,8 @@ namespace CodeImp.DoomBuilder.Data
 		internal Func<int, int, bool> SectorTagArgument = (action, arg) => false;
 		// GLDEFS gives the sector's floor or ceiling flat a glow
 		internal Func<Sector, bool, bool> GldefsGlow = (s, ceiling) => false;
+		// The engine finds a switch by its texture name, so a light-baked copy never flips
+		internal Func<string, bool> SwitchTexture = name => false;
 
 		internal static LightBakeMapRules FromMap(MapManager map)
 		{
@@ -118,6 +120,7 @@ namespace CodeImp.DoomBuilder.Data
 					return ai != null && arg < ai.Args.Length && ai.Args[arg].Used && ai.Args[arg].Type == (int)Types.UniversalType.SectorTag;
 				},
 				GldefsGlow = (s, ceiling) => map.Data.GlowingFlats != null && map.Data.GlowingFlats.ContainsKey(ceiling ? s.LongCeilTexture : s.LongFloorTexture),
+				SwitchTexture = map.Data.IsSwitchTexture,
 			};
 		}
 	}
@@ -133,7 +136,8 @@ namespace CodeImp.DoomBuilder.Data
 			HeightTransfer = "height transfer", Moved = "changed by a special", MaskedMiddle = "masked middle",
 			ScaledPart = "scaled wall part", WallLightTransfer = "wall light transfer target", NoSize = "no destination size",
 			TooLarge = "over 4096 texels", OverBudget = "over the memory budget", Scrolled = "scrolled", Polyobject = "polyobject",
-			TooManyTiles = "over 4096 base tiles", NoRecord = "baked before, record missing", TextureSpaceShader = "texture-space shader";
+			TooManyTiles = "over 4096 base tiles", NoRecord = "baked before, record missing", TextureSpaceShader = "texture-space shader",
+			Switch = "switch texture";
 		internal const int MaxTiles = 4096;
 
 		private static readonly HashSet<int> lightspecials = new HashSet<int> { 1, 2, 3, 4, 65, 66, 67, 68, 72, 76, 77, 81, 197, 198, 199 };
@@ -529,9 +533,9 @@ namespace CodeImp.DoomBuilder.Data
 			}
 		}
 
-		// Sidedefs whose light, mapping or position a special changes: Transfer_WallLight, wall scrollers and
-		// offset or scale setters by line ID, and polyobject lines (UZDoom's maploader/specials.cpp, polyobj.cpp).
-		internal static Dictionary<Sidedef, string> SidedefRefusals(MapSet map)
+		// Sidedefs whose light, mapping, position or texture a special changes: Transfer_WallLight, wall scrollers, offset or scale
+		// setters by line ID, polyobject lines (UZDoom's maploader/specials.cpp, polyobj.cpp) and switches that can flip.
+		internal static Dictionary<Sidedef, string> SidedefRefusals(MapSet map, LightBakeMapRules rules)
 		{
 			Dictionary<Sidedef, string> result = new Dictionary<Sidedef, string>();
 			Dictionary<int, List<Linedef>> byid = new Dictionary<int, List<Linedef>>();
@@ -592,6 +596,15 @@ namespace CodeImp.DoomBuilder.Data
 				}
 			}
 			foreach(Thing t in map.Things) runtime(t.Action, t.Args);
+
+			// Switches that can flip: the front of a line with an action or ID (ACS can add a special), and GlassBreak's back
+			Func<Sidedef, bool> showsswitch = sd => sd != null && (rules.SwitchTexture(sd.HighTexture) || rules.SwitchTexture(sd.MiddleTexture) || rules.SwitchTexture(sd.LowTexture));
+			foreach(Linedef l in map.Linedefs)
+			{
+				if(l.Action == 0 && !l.Tags.Any(tag => tag != 0)) continue;
+				if(showsswitch(l.Front) && !result.ContainsKey(l.Front)) result.Add(l.Front, Switch);
+				if(l.Action == 49 && showsswitch(l.Back) && !result.ContainsKey(l.Back)) result.Add(l.Back, Switch); // GlassBreak
+			}
 			return result;
 		}
 
@@ -600,7 +613,7 @@ namespace CodeImp.DoomBuilder.Data
 			ILightBakeSource source, LightBakeBaseResolver resolve, LightBakeMapRules rules)
 		{
 			Dictionary<Sector, SectorRefusal> refusals = SectorRefusals(map, rules);
-			Dictionary<Sidedef, string> siderefusals = SidedefRefusals(map);
+			Dictionary<Sidedef, string> siderefusals = SidedefRefusals(map, rules);
 			List<LightBakeGroup> groups = new List<LightBakeGroup>();
 			foreach(Sector s in floors) Add(groups, PlanPlane(s, false, source, resolve, rules, refusals));
 			foreach(Sector s in ceilings) Add(groups, PlanPlane(s, true, source, resolve, rules, refusals));

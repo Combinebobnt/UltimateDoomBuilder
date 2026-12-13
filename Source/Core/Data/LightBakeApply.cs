@@ -241,8 +241,10 @@ namespace CodeImp.DoomBuilder.Data
 		internal readonly SortedSet<string> ShaderTextures = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 		internal readonly SortedSet<string> StretchedTextures = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 		internal int ShaderRestored;
-		// A restore alone is worth an Apply: it gives a refused surface its base's shader back
-		internal bool HasChanges { get { return Edits.Count > 0 || ShaderRestored > 0; } }
+		// Switch sidedefs that showed a light-baked texture and go back to their base so the engine finds the switch
+		internal int SwitchRestored;
+		// A restore alone is worth an Apply: it gives a refused surface its base's shader back, or a switch its texture
+		internal bool HasChanges { get { return Edits.Count > 0 || ShaderRestored > 0 || SwitchRestored > 0; } }
 	}
 
 	internal static class LightBakeWriter
@@ -267,12 +269,16 @@ namespace CodeImp.DoomBuilder.Data
 				LightBakeGroup group = item.Key;
 				Sector realsector = map.GetSectorByIndex(group.Sector.Index);
 				Sidedef realside = group.Sidedef != null ? map.GetSidedefByIndex(sides[group.Sidedef.Index]) : null;
+				// A switch never keeps an earlier bake, lit or not, so it flips again
+				bool isswitch = group.Refusal == LightTexturePlanner.Switch;
+				if(isswitch && ShowsLightBake(manifest, realsector, group.Ceiling, realside, light => true)) write.SwitchRestored++;
 				// A refused unlit surface stays native, as one the planner left out: counted, never kept on an earlier bake
 				if(group.Refusal != null && group.Unlit) { write.Unlit++; continue; }
 				if(group.Refusal != null)
 				{
 					write.Refused[group.Refusal] = (write.Refused.TryGetValue(group.Refusal, out int n) ? n : 0) + 1;
-					if(ShaderRefusal(group.Refusal) && ShowsShaderlessBake(manifest, realsector, group.Ceiling, realside)) write.ShaderRestored++;
+					if(isswitch) continue;
+					if(ShaderRefusal(group.Refusal) && ShowsLightBake(manifest, realsector, group.Ceiling, realside, light => light.Shader.Length == 0)) write.ShaderRestored++;
 					else if(realside != null) write.KeptSidedefs.Add(realside);
 					else write.KeptPlanes.Add(new KeyValuePair<Sector, bool>(realsector, group.Ceiling));
 					continue;
@@ -358,8 +364,8 @@ namespace CodeImp.DoomBuilder.Data
 			return refusal == LightTexturePlanner.TextureSpaceShader || refusal == LightBakeBases.ShaderNotFound;
 		}
 
-		// The surface shows a light-baked texture from before shaders were carried: keeping it would keep the base's shader off
-		private static bool ShowsShaderlessBake(GeneratedManifest manifest, Sector sector, bool ceiling, Sidedef side)
+		// The surface shows a light-baked texture that match accepts (for a shader refusal: one from before shaders were carried)
+		private static bool ShowsLightBake(GeneratedManifest manifest, Sector sector, bool ceiling, Sidedef side, Func<GeneratedLight, bool> match)
 		{
 			IEnumerable<string> names = side != null
 				? new[] { LightBakeSurface.Upper, LightBakeSurface.Middle, LightBakeSurface.Lower }.Select(p => LightBakeRestore.Texture(side, p))
@@ -367,7 +373,7 @@ namespace CodeImp.DoomBuilder.Data
 			return names.Any(name =>
 			{
 				GeneratedEntry entry = string.IsNullOrEmpty(name) ? null : manifest.Find(name);
-				return entry != null && entry.Light != null && entry.Light.Shader.Length == 0;
+				return entry != null && entry.Light != null && match(entry.Light);
 			});
 		}
 

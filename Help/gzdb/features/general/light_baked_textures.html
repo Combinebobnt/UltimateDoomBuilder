@@ -117,9 +117,10 @@
 		<li><i>Refused, left as they are:</i> followed by a count per reason (table below).</li>
 		<li><i>Light bake sources that spawn in game, skill flags cleared: N.</i> How many sources Apply will clear.</li>
 		<li><i>Kept the hardware shader on N texture(s) (M stretched).</i> and <i>Restored to keep their shader: N plane(s) and sidedef(s).</i> See <a href="#shaders">Textures with hardware shaders</a>.</li>
+		<li><i>Restored so their switch flips: N sidedef(s).</i> Switch walls an earlier bake had given a light texture, put back to their switch texture on Apply (see <i>switch texture</i> below).</li>
 	</ul>
 	<p>
-		A refused surface keeps its texture, and if it was baked before, it keeps that earlier bake (except an earlier bake without its shader, see <a href="#shaders">Textures with hardware shaders</a>). The reasons:
+		A refused surface keeps its texture, and if it was baked before, it keeps that earlier bake (except an earlier bake without its shader, see <a href="#shaders">Textures with hardware shaders</a>, and a switch, which goes back to its switch texture). The reasons:
 	</p>
 	<table border="1" cellpadding="5" cellspacing="0">
 		<tr>
@@ -141,6 +142,7 @@
 		<tr><td>changed by a special</td><td>A line or thing special that acts on the sector by tag (a door, lift, light change and so on), or a sector type, can move or relight it, or a special changes the wall's offset or scale.</td></tr>
 		<tr><td>scrolled</td><td>The floor, ceiling or wall texture scrolls.</td></tr>
 		<tr><td>polyobject</td><td>The wall belongs to a polyobject.</td></tr>
+		<tr><td>switch texture</td><td>The wall shows a switch texture (from a SWITCHES lump, an ANIMDEFS <i>switch</i> block or the engine's own list) on a line with an action or line ID, or on the back of a GlassBreak line. The engine finds a switch by its texture name, so a light-baked copy would never flip and never play its sound. Unlike other refusals, such a wall goes back to its texture when it was baked before. It keeps the engine's own sector lighting, so in a dark room it stays dark beside baked light. A switch texture on a line with no action or ID can't flip, and bakes.</td></tr>
 		<tr><td>masked middle</td><td>A two-sided line has a middle texture.</td></tr>
 		<tr><td>scaled wall part</td><td>The wall part has its own scale fields.</td></tr>
 		<tr><td>missing texture, animated, scaled texture, glowing texture, brightmapped texture, unreadable texture, translucent texture</td><td>The surface's texture can't be the base of a light texture for that reason.</td></tr>

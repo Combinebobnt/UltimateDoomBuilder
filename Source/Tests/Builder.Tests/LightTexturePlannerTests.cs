@@ -392,6 +392,13 @@ namespace Builder.Tests
 				("8x8 base tiled past the cap", r => { Set(r.A, "floortexname", "TINY"); r.Source.Square(r.A, false, 0, 0, 1024, 1024); }, r => r.Group(r.A, false), LightTexturePlanner.TooManyTiles),
 				("8x8 base under the cap", r => { Set(r.A, "floortexname", "TINY"); r.Source.Square(r.A, false, 0, 0, 512, 512); }, r => r.Group(r.A, false), null),
 				("72-high base on a wrapping wall", r => { Rooms.Texture(r.West.Front, "TALL", "-", "-"); Set(r.West.Front, "offsety", 20); }, r => r.Group(r.West.Front), LightTexturePlanner.NoSize),
+				("switch on an action line", r => { SwitchOn(r, r.South.Front, "SWITCH", "-"); Set(r.South, "action", 80); }, r => r.Group(r.South.Front), LightTexturePlanner.Switch),
+				("switch on a line with only an ID", r => { SwitchOn(r, r.South.Front, "SWITCH", "-"); r.South.Tags = new List<int> { 7 }; }, r => r.Group(r.South.Front), LightTexturePlanner.Switch),
+				("switch with no action or ID bakes", r => SwitchOn(r, r.South.Front, "SWITCH", "-"), r => r.Group(r.South.Front), null),
+				("back of a switch line with an action bakes", r => { BackSwitch(r); Set(r.Shared, "action", 80); }, r => r.Group(r.Shared.Back), null),
+				("back of a GlassBreak switch", r => { BackSwitch(r); Set(r.Shared, "action", 49); }, r => r.Group(r.Shared.Back), LightTexturePlanner.Switch),
+				("switch in an undrawn upper of a one-sided wall", r => { SwitchOn(r, r.South.Front, "WALL", "SWITCH"); Set(r.South, "action", 80); }, r => r.Group(r.South.Front), LightTexturePlanner.Switch),
+				("action line without a switch texture bakes", r => { r.Rules.SwitchTexture = n => n == "SWITCH"; Set(r.South, "action", 80); }, r => r.Group(r.South.Front), null),
 			};
 			var failures = new List<string>();
 			foreach(var c in cases)
@@ -741,6 +748,70 @@ namespace Builder.Tests
 			LightBakeWrite keepshader = bake(Shaded(r, ("FLOOR", 64, 64, LightBakeShaderSpace.Texture)));
 			Assert.Equal(0, keepshader.ShaderRestored);
 			Assert.Equal(name, r.A.FloorTexture);
+		}
+
+		// SWITCH is the only switch texture
+		private static void SwitchOn(Rooms r, Sidedef sd, string mid, string high)
+		{
+			r.Rules.SwitchTexture = n => n == "SWITCH";
+			Rooms.Texture(sd, mid, high, "-");
+		}
+
+		// B spans past A on both sides, so the shared line's back draws an upper and a lower; its upper is a switch
+		private static void BackSwitch(Rooms r)
+		{
+			Set(r.B, "floorheight", -32);
+			Set(r.B, "ceilheight", 160);
+			r.Rules.SwitchTexture = n => n == "SWITCH";
+			Rooms.Texture(r.Shared.Back, "-", "SWITCH", "LOWER");
+		}
+
+		[Fact]
+		public void ASwitchRefusalPutsAnEarlierBakeBackToItsBase()
+		{
+			CloneablePresets();
+			var r = new Rooms();
+			Sidedef side = r.South.Front;
+			r.Source.Wall(side, LightmapWallPart.Middle);
+			r.Source.Light = (layer, uv) => new Vector3f(0.3f * (float)uv.x, 0.3f * (float)uv.x, 0.3f * (float)uv.x);
+			Rooms.Texture(side, "SWITCH", "-", "-");
+			Set(r.South, "action", 80);
+			GeneratedPack pack = GeneratedPack.Open(Path.Combine(Path.GetTempPath(), "udb-switchbake-" + Guid.NewGuid().ToString("N") + ".wad"));
+			GeneratedManifest manifest = new GeneratedManifest();
+			GeneratedUser user = new GeneratedUser("/maps/m.wad", "MAP01");
+			var options = new LightTextureBakeOptions { Floors = false, Ceilings = false };
+			Func<LightBakeWrite> bake = () =>
+			{
+				LightBakeScope scope = LightTextureBakeSession.Scope(options, new HashSet<int>(), new HashSet<int>());
+				LightTextureBakePlan plan = LightTextureBakeSession.Plan(r.Map, r.Source, manifest, user, scope, r.Resolve, r.Rules);
+				LightTextureBakeSession.Bake(plan, Linear, CancellationToken.None, null);
+				LightBakeWrite w = LightBakeWriter.Prepare(pack, manifest, r.Map, plan.Planned, plan.Baked, user, "bake", "linear", r.Rules, n => false, "");
+				LightBakeWriter.Apply(w, r.Map, manifest, user, "F_SKY1", scope);
+				return w;
+			};
+			Func<string> fields = () => string.Join(";", side.Fields.Keys.OrderBy(k => k).Select(k => k + "=" + side.Fields[k].Value)) + " nofakecontrast " + side.IsFlagSet("nofakecontrast");
+			string before = fields();
+
+			// Baked by a version that didn't know switches
+			bake();
+			Assert.StartsWith("LB", side.MiddleTexture);
+			Assert.NotEqual(before, fields());
+
+			r.Rules.SwitchTexture = n => n == "SWITCH";
+			LightBakeWrite restored = bake();
+			Assert.Equal(1, restored.Refused[LightTexturePlanner.Switch]);
+			Assert.Equal(1, restored.SwitchRestored);
+			Assert.Empty(restored.Edits);
+			Assert.True(restored.HasChanges); // the dialog offers Apply for a restore alone
+			Assert.Equal("SWITCH", side.MiddleTexture);
+			Assert.Equal(before, fields());
+			Assert.Contains("Restored so their switch flips: 1 sidedef(s).", LightTextureBakeSession.Summary(restored, 0));
+
+			LightBakeWrite again = bake();
+			Assert.Equal(0, again.SwitchRestored);
+			Assert.False(again.HasChanges);
+			Assert.Equal("SWITCH", side.MiddleTexture);
+			Assert.DoesNotContain("Restored so their switch flips", LightTextureBakeSession.Summary(again, 0));
 		}
 
 		private static Linedef EastOfB(Rooms r) { return r.Map.Linedefs.Single(l => l.Start.Position.x == 256 && l.End.Position.x == 256); }

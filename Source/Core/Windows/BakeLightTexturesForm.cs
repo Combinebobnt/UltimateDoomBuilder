@@ -522,6 +522,7 @@ namespace CodeImp.DoomBuilder.Windows
 			Result = "Baked light into " + (write.Edits.Count - filled) + " plane(s) and sidedef(s)"
 				+ (filled > 0 ? ", filled " + filled + " unlit one(s) at their own level" : "") + ", " + write.NewTextures.Count + " new texture(s)"
 				+ (write.ShaderRestored > 0 ? ", restored " + write.ShaderRestored + " to keep their shader" : "")
+				+ (write.SwitchRestored > 0 ? ", restored " + write.SwitchRestored + " so their switch flips" : "")
 				+ (sources.Count > 0 ? ", cleared the skill flags of " + sources.Count + " light bake source(s)" : "") + ".";
 			General.WriteLogLine(Result);
 			DialogResult = DialogResult.OK;

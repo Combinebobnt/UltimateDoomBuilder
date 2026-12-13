@@ -207,6 +207,7 @@ namespace CodeImp.DoomBuilder.Data
 				foreach(var r in write.Refused) sb.AppendLine("  " + r.Key + ": " + r.Value);
 			}
 			if(write.ShaderRestored > 0) sb.AppendLine("Restored to keep their shader: " + write.ShaderRestored + " plane(s) and sidedef(s).");
+			if(write.SwitchRestored > 0) sb.AppendLine("Restored so their switch flips: " + write.SwitchRestored + " sidedef(s).");
 			if(write.ShaderTextures.Count > 0)
 			{
 				sb.AppendLine("Kept the hardware shader on " + write.ShaderTextures.Count + " texture(s)"
