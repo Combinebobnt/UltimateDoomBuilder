@@ -4494,11 +4494,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			List<Thing> changed = ThingTypePalette.Retype(targets.Select(vt => vt.Thing), type);
 			if(changed.Count > 0)
 			{
-				// A retype to or from a slope or vertex height thing changes sector data and geometry, as an undo can
+				// A retype to or from a slope or vertex height thing changes sector planes, and so the things standing on them
 				RebuildElementData();
-				foreach(VisualSector vs in visiblesectors) ((BaseVisualSector)vs).Rebuild();
+				foreach(VisualSector vs in visiblesectors) vs.UpdateSectorGeometry(false);
 				foreach(BaseVisualThing vt in targets)
-					if(changed.Contains(vt.Thing)) vt.Rebuild();
+					if(changed.Contains(vt.Thing)) vt.Changed = true;
 			}
 			PostAction();
 		}
