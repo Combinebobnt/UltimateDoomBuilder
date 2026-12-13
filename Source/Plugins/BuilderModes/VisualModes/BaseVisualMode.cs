@@ -4458,6 +4458,75 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			PostAction();
 		}
 
+		[BeginAction("thingtypepalette")]
+		public void ShowThingTypePalette()
+		{
+			// Captured now: the ring's pick can come after this action returned. No PreAction, which may clear the selection
+			PickTargetUnlocked();
+			List<BaseVisualThing> targets = selectedobjects.OfType<BaseVisualThing>().ToList();
+			// The aimed thing counts while only walls or floors are selected, unlike in GetSelectedObjects
+			BaseVisualThing aimed = target.picked as BaseVisualThing;
+			if(targets.Count == 0 && aimed != null) targets.Add(aimed);
+			bool retype = (targets.Count > 0);
+			Vector2D hitpos = GetHitPosition();
+			if(!retype && !hitpos.IsFinite())
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "Cannot insert thing here!");
+				return;
+			}
+
+			ThingTypePalette.Show(retype ? targets[0].Thing.Type : General.Settings.DefaultThingType, type =>
+			{
+				if(General.Editing.Mode != this) return;
+				if(retype) RetypeThings(targets, type);
+				else InsertThingOfType(hitpos, type);
+			});
+		}
+
+		private void RetypeThings(List<BaseVisualThing> targets, int type)
+		{
+			targets.RemoveAll(vt => vt.IsDisposed || vt.Thing == null || vt.Thing.IsDisposed);
+			if(targets.Count == 0) return;
+
+			PreActionNoChange();
+			List<Thing> changed = ThingTypePalette.Retype(targets.Select(vt => vt.Thing), type);
+			if(changed.Count > 0)
+			{
+				// A retype to or from a slope, vertex height or light thing changes sector data
+				RebuildElementData();
+				foreach(BaseVisualThing vt in targets)
+					if(changed.Contains(vt.Thing)) vt.Rebuild();
+				UpdateChangedObjects();
+				ShowTargetInfo();
+			}
+			PostAction();
+		}
+
+		// InsertThing without the edit dialog: the palette's pick was the edit
+		private void InsertThingOfType(Vector2D hitpos, int type)
+		{
+			ClearSelection();
+			PreActionNoChange();
+			General.Map.UndoRedo.ClearAllRedos();
+			General.Map.UndoRedo.CreateUndo("Insert thing");
+
+			Thing t = CreateThing(new Vector2D(hitpos.x, hitpos.y));
+			if(t == null)
+			{
+				General.Map.UndoRedo.WithdrawUndo();
+				return;
+			}
+			if(t.Type != type)
+			{
+				t.Type = type;
+				t.UpdateConfiguration();
+			}
+
+			blockmap.AddThing(t);
+			General.Interface.DisplayStatus(StatusType.Action, "Inserted a new thing: " + ThingTypePalette.Title(type) + ".");
+			PostAction();
+		}
+
 		[BeginAction("splitlinedefsvisualmode")] 
 		public void SplitLinedefsVisualMode()
 		{

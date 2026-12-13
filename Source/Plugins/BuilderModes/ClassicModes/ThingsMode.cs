@@ -1366,6 +1366,57 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			return t;
 		}
 
+		[BeginAction("thingtypepalette")]
+		public void ShowThingTypePalette()
+		{
+			// Captured now: the ring's pick can come after this action returned
+			List<Thing> targets = new List<Thing>(General.Map.Map.GetSelectedThings(true));
+			if((targets.Count == 0) && (highlighted != null) && !highlighted.IsDisposed) targets.Add(highlighted);
+			bool retype = (targets.Count > 0);
+			Vector2D insertpos = mousemappos;
+			if(!retype && !mouseinside)
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "Point at the map or select things first.");
+				return;
+			}
+
+			ThingTypePalette.Show(retype ? targets[0].Type : General.Settings.DefaultThingType, type =>
+			{
+				if(General.Editing.Mode != this) return;
+				if(retype)
+				{
+					if(ThingTypePalette.Retype(targets, type).Count == 0) return;
+					UpdateHelperObjects();
+					UpdateSelectionInfo();
+					General.Interface.RefreshInfo();
+					General.Interface.RedrawDisplay();
+				}
+				else InsertThingOfType(insertpos, type);
+			});
+		}
+
+		// The palette's pick was the edit: no edit dialog, even with "edit new thing" on
+		private void InsertThingOfType(Vector2D pos, int type)
+		{
+			General.Map.UndoRedo.CreateUndo("Insert thing");
+			Thing t = InsertThing(pos);
+			if(t == null)
+			{
+				General.Map.UndoRedo.WithdrawUndo();
+				return;
+			}
+			if(t.Type != type)
+			{
+				t.Type = type;
+				t.UpdateConfiguration();
+			}
+
+			General.Interface.DisplayStatus(StatusType.Action, "Inserted a new thing: " + ThingTypePalette.Title(type) + ".");
+			General.Map.ThingsFilter.Update();
+			UpdateHelperObjects();
+			General.Interface.RedrawDisplay();
+		}
+
 		[BeginAction("deleteitem", BaseAction = true)]
 		public void DeleteItem()
 		{

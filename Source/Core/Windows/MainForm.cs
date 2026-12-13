@@ -5188,6 +5188,23 @@ namespace CodeImp.DoomBuilder.Windows
 			return ThingBrowserForm.BrowseThing(owner, initialvalue);
 		}
 
+		// This browses thing types; false when cancelled. Also for callers in mouse look
+		public bool TryBrowseThingType(IWin32Window owner, int initialvalue, out int type)
+		{
+			IDisposable suspend = SuspendProcessing();
+			BreakExclusiveMouseInput();
+			try
+			{
+				ReleaseAllKeys();
+				return ThingBrowserForm.TryBrowseThing(owner, initialvalue, out type);
+			}
+			finally
+			{
+				ResumeExclusiveMouseInput();
+				suspend.Dispose();
+			}
+		}
+
 		//mxd
 		public DialogResult ShowEditVertices(ICollection<Vertex> vertices) 
 		{

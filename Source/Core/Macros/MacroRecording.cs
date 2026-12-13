@@ -71,7 +71,7 @@ namespace CodeImp.DoomBuilder.Macros
 			"builder_viewmapstatistics", "builder_showerrors", "builder_thingsfilterssetup",
 			"builder_linedefcolorssetup", "builder_gridsetup", "builder_toggleinfopanel",
 			"buildermodes_exporttoobj", "buildermodes_exporttoimage", "buildermodes_exporttoidstudio",
-			"builder_createprefab", "builder_insertprefabfile",
+			"builder_createprefab", "builder_insertprefabfile", "buildermodes_thingtypepalette",
 			"buildereffects_importobjasterrain", "colorpicker_togglelightpannel",
 			"rejectexplorer_rejectexplorercolorconfiguration",
 			"soundpropagationmode_soundpropagationcolorconfiguration", "usdf_opendialogeditor",

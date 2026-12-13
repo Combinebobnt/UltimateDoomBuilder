@@ -294,13 +294,15 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			int index = thingsmenu.DropDownItems.IndexOf(pointAtCursorItem) + 1;
 			ToolStripItem[] thingitems = { ActionItem("Rotate Clockwise", "rotateclockwise"),
-				ActionItem("Rotate Counterclockwise", "rotatecounterclockwise") };
+				ActionItem("Rotate Counterclockwise", "rotatecounterclockwise"),
+				ActionItem("Thing Type Palette...", "thingtypepalette") };
 			thingsmenu.DropDownItems.Insert(index, thingitems[0]);
 			thingsmenu.DropDownItems.Insert(index + 1, thingitems[1]);
+			thingsmenu.DropDownItems.Insert(index + 2, thingitems[2]);
 			EnableInMode(thingsmenu, typeof(ThingsMode), thingitems);
 
 			// Place Things mode's tools, from any mode
-			thingsmenu.DropDownItems.Insert(index + 2, Submenu("&Place Things",
+			thingsmenu.DropDownItems.Insert(index + 3, Submenu("&Place Things",
 				ActionItem("&Place", "placethingstool_place"),
 				ActionItem("&Brush", "placethingstool_brush"),
 				ActionItem("&Line", "placethingstool_line"),
@@ -469,6 +471,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				ActionItem("Roll Clockwise", "rollclockwise"),
 				ActionItem("Roll Counterclockwise", "rollcounterclockwise"),
 				new ToolStripSeparator(),
+				ActionItem("Thing Type Palette...", "thingtypepalette"),
 				ActionItem("Look Through Selection", "lookthroughthing"),
 				ActionItem("Apply Camera Rotation to Things", "applycamerarotationtothings"));
 

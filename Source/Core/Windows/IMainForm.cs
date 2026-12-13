@@ -141,6 +141,12 @@ namespace CodeImp.DoomBuilder.Windows
 		/// </summary>
 		/// <returns>Returns the new thing type or the same thing type when cancelled</returns>
 		int BrowseThingType(IWin32Window owner, int initialvalue);
+
+		/// <summary>
+		/// This browses for a thing type and tells a cancel from picking the same type
+		/// </summary>
+		/// <returns>Returns false when cancelled</returns>
+		bool TryBrowseThingType(IWin32Window owner, int initialvalue, out int type);
 		
 		/// <summary>
 		/// This adds a menu to the Doom Builder menu strip.

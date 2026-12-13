@@ -53,6 +53,17 @@ namespace CodeImp.DoomBuilder.Windows
 			return type;
 		}
 		
+		// This browses for a thing type; false when cancelled, which an unchanged type can't tell
+		public static bool TryBrowseThing(IWin32Window owner, int initialtype, out int type)
+		{
+			using(ThingBrowserForm f = new ThingBrowserForm(initialtype))
+			{
+				bool accepted = (f.ShowDialog(owner) == DialogResult.OK);
+				type = accepted ? f.SelectedType : initialtype;
+				return accepted;
+			}
+		}
+
 		// OK clicked
 		private void apply_Click(object sender, EventArgs e)
 		{
