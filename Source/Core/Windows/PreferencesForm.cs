@@ -77,6 +77,8 @@ namespace CodeImp.DoomBuilder.Windows
 			// Initialize
 			InitializeComponent();
 			if(UITiming.Enabled) UITiming.Mark(this, "initialize-component");
+			actionkey.MouseWheel += actionkey_MouseWheel;
+			alternateactionkey.MouseWheel += actionkey_MouseWheel;
 
 			// Beside the short last entry of the designer's second column; the long top rows fill the box
 			toolbar_macros = new CheckBox { AutoSize = true, Name = "toolbar_macros", Text = "Macros", UseVisualStyleBackColor = true };
@@ -993,6 +995,22 @@ namespace CodeImp.DoomBuilder.Windows
 			UpdateKeyUsedActions();
 			UpdateKeyEditButtons();
 			allowapplycontrol = true;
+		}
+
+		// Wheel over the focused key box picks the matching scroll entry, so only bindable combinations apply
+		private void actionkey_MouseWheel(object sender, MouseEventArgs e)
+		{
+			TextBox box = (TextBox)sender;
+			if(!box.Focused || e.Delta == 0) return;
+			if(e is HandledMouseEventArgs) ((HandledMouseEventArgs)e).Handled = true;
+			ComboBox control = (box == alternateactionkey ? alternateactioncontrol : actioncontrol);
+			int key = (int)(e.Delta > 0 ? SpecialKeys.MScrollUp : SpecialKeys.MScrollDown) | (int)Control.ModifierKeys;
+			for(int i = 0; i < control.Items.Count; i++)
+			{
+				if(((KeyControl)control.Items[i]).key != key) continue;
+				control.SelectedIndex = i;
+				return;
+			}
 		}
 
 		// Special key selected
