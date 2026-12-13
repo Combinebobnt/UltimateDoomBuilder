@@ -8,6 +8,8 @@ using System.Runtime.CompilerServices;
 
 namespace Builder.Tests
 {
+	// Other tests in this collection swap General.Map in and out
+	[Collection("GeneralStatics")]
 	public class DecorateCustomArgumentTests
 	{
 		private static DecorateParser Parse(string source, out bool result)

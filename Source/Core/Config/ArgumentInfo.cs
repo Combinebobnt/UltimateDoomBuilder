@@ -282,7 +282,7 @@ namespace CodeImp.DoomBuilder.Config
 				argtitlestr = "Argument " + (i + 1);
 
 			string actorname = actor.ClassName;
-            // No map is open when a resource is only scanned, so there are no config enums to match
+            // No map is open when a resource is only scanned, and enums are left out then
             IDictionary<string, EnumList> enums = (General.Map != null) ? General.Map.Config.Enums : null;
             
 			this.used = true;
