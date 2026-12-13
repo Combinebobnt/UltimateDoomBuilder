@@ -1218,14 +1218,22 @@ namespace CodeImp.DoomBuilder.Rendering
 			PixelColor major = General.Colors.Grid64;
 
 			// Rings: drawn spacing doubled while under 6 pixels; chords about 8 pixels, longer when there would be too many
+			// Doubled even with dynamic grid size on, since every ring costs chords
 			double ring = pg.Ring;
 			while(ring * scale <= 6f) ring *= 2;
-			int k0 = Math.Max(1, (int)Math.Ceiling(rmin / ring));
-			int k1 = (int)Math.Min(Math.Floor(rmax / ring), k0 + 100000);
-			double totalpx = 0;
-			for(int k = k0; k <= k1; k++) totalpx += k * ring * scale * span;
-			double chordpx = Math.Max(8.0, totalpx / POLAR_MAX_CHORDS);
 			int minchords = Math.Max(1, (int)Math.Ceiling(12 * span / Angle2D.PI2));
+
+			// Chords stay within half a pixel of the circle; over the budget, every second ring is dropped instead
+			int k0 = 1, k1 = 0;
+			for(int tries = 0; tries < 32; tries++)
+			{
+				k0 = Math.Max(1, (int)Math.Ceiling(rmin / ring));
+				k1 = (int)Math.Min(Math.Floor(rmax / ring), k0 + 100000);
+				long total = 0;
+				for(int k = k0; k <= k1 && total <= POLAR_MAX_CHORDS; k++) total += RingChords(k * ring * scale, span, minchords);
+				if(total <= POLAR_MAX_CHORDS) break;
+				ring *= 2;
+			}
 			bool majorrings = ring < 64;
 
 			for(int pass = 0; pass < 2; pass++)
@@ -1236,7 +1244,7 @@ namespace CodeImp.DoomBuilder.Rendering
 					bool ismajor = majorrings && Math.Abs(r / 64 - Math.Round(r / 64)) < 1e-9;
 					if(ismajor != (pass == 1)) continue;
 
-					int n = Math.Max(minchords, (int)Math.Ceiling(r * scale * span / chordpx));
+					int n = RingChords(r * scale, span, minchords);
 					Vector2D prev = PolarPoint(pg.Center, r, amin);
 					for(int i = 1; i <= n; i++)
 					{
@@ -1270,6 +1278,14 @@ namespace CodeImp.DoomBuilder.Rendering
 					DrawClipped(PolarPoint(pg.Center, rmin, a), PolarPoint(pg.Center, rmax, a), bounds, ismajor ? major : normal, mask, gridplotter);
 				}
 			}
+		}
+
+		// Chords for a ring of rpx pixels radius over span radians, each within half a pixel of the arc
+		private static int RingChords(double rpx, double span, int minchords)
+		{
+			if(rpx <= 0.5) return minchords;
+			double step = 2 * Math.Acos(1 - 0.5 / rpx);
+			return Math.Max(minchords, (int)Math.Min(1e6, Math.Ceiling(span / step)));
 		}
 
 		private static Vector2D PolarPoint(Vector2D centre, double r, double a)

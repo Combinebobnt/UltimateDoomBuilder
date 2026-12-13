@@ -453,7 +453,7 @@ functions
 	{
 		vec2 d = p - gridtransform.xy;
 		vec2 r = vec2(gridtransform.z * d.x - gridtransform.w * d.y, gridtransform.w * d.x + gridtransform.z * d.y);
-		return vec2(length(d) * gridparams.x, atan(r.y, r.x) * -gridparams.z / 6.2831853);
+		return vec2(length(d) * gridparams.x, atan(r.y, r.x + 1e-12) * -gridparams.z / 6.2831853);
 	}
 
 	// Rings and spokes with their own widths (fwidth of atan spikes along its seam), each set fading by its own width; on picks the sets

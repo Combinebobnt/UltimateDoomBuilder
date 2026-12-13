@@ -41,8 +41,8 @@ namespace CodeImp.DoomBuilder.Windows
 
 			// Show grid size
 			gridsize.Text = General.Map.Grid.GridSizeF.ToString();
-			gridsizey.Text = General.Map.Grid.GridSizeYF.ToString();
-			gridsizeydiff.Checked = !General.Map.Grid.IsSquare;
+			gridsizey.Text = General.Map.Grid.GridSizeYUnclamped.ToString();
+			gridsizeydiff.Checked = General.Map.Grid.HasSizeRatio;
 
 			// Polar grid
 			polar.Checked = General.Map.Grid.Polar;
@@ -158,8 +158,8 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			//mxd. Apply
 			double newgridsize = gridsize.GetResultFloat(General.Map.Grid.GridSizeF);
-			double newgridsizey = (gridsizeydiff.Checked ? gridsizey.GetResultFloat(General.Map.Grid.GridSizeYF) : newgridsize);
-			if(newgridsize != General.Map.Grid.GridSizeF || newgridsizey != General.Map.Grid.GridSizeYF)
+			double newgridsizey = (gridsizeydiff.Checked ? gridsizey.GetResultFloat(General.Map.Grid.GridSizeYUnclamped) : newgridsize);
+			if(newgridsize != General.Map.Grid.GridSizeF || newgridsizey != General.Map.Grid.GridSizeYUnclamped)
 			{
 				//Disable automatic grid resizing
 				General.MainWindow.DisableDynamicGridResize();

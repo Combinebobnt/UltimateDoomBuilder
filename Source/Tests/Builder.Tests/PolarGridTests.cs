@@ -138,7 +138,7 @@ namespace Builder.Tests
 		{
 			PolarGrid g = new PolarGrid(new Vector2D(0, 0), 0.125, 360, 0, 3);
 			List<Vector2D> pts = g.LineIntersections(new Vector2D(-30000, 1), new Vector2D(30000, 1));
-			Assert.True(pts.Count <= PolarGrid.MAX_INTERSECTIONS, "count " + pts.Count);
+			Assert.Equal(PolarGrid.MAX_INTERSECTIONS, pts.Count);
 		}
 
 		[Fact]

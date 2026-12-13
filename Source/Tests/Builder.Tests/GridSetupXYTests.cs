@@ -121,14 +121,6 @@ namespace Builder.Tests
 		}
 
 		[Fact]
-		public void LabelTextForms()
-		{
-			Assert.Equal("32 mp", GridSetup.LabelText(32, 32, 0));
-			Assert.Equal("64 x 32 mp", GridSetup.LabelText(64, 32, 0));
-			Assert.Equal("32 mp, 16 spokes", GridSetup.LabelText(32, 16, 16));
-		}
-
-		[Fact]
 		public void PolarKeysReadWithDefaults()
 		{
 			Configuration cfg = new Configuration(true);

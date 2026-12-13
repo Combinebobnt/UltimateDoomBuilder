@@ -84,6 +84,8 @@ namespace CodeImp.DoomBuilder.Editing
 		public int GridSizeY { get { return (int)Math.Max(1, Math.Round(gridsizeyf)); } }
 		public double GridSizeYF { get { return gridsizeyf; } }
 		public bool IsSquare { get { return gridsizeyf == gridsizef; } }
+		internal bool HasSizeRatio { get { return gridyratio != 1.0; } }
+		internal double GridSizeYUnclamped { get { return (gridyratio == 1.0 ? gridsizef : Math.Round(gridsizef * gridyratio, 6)); } }
 		public bool IsUniform { get { return IsSquare && !PolarActive; } }
 		public bool Polar { get { return polar; } }
 		public bool PolarActive { get { return polar && cursor != null && cursor.IsSet; } }
