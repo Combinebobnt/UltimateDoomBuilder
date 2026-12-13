@@ -5124,6 +5124,8 @@ namespace CodeImp.DoomBuilder.Windows
 					{
 						Activate();
 						FocusDisplay();
+						// The popup's MouseLeave cleared the pointed surface; bring it back so the next action doesn't hit the crosshair
+						if(VisualCursorFree) RestoreDisplayPointer();
 					}
 				}
 			}

@@ -6,17 +6,20 @@ using CodeImp.DoomBuilder.Windows;
 
 namespace CodeImp.DoomBuilder.BuilderModes
 {
+	// Pointer: 2D modes. Crosshair: Visual mode in mouse look. FreePointer: Visual mode, cursor unlocked over the view
+	internal enum PaletteAnchor { Pointer, Crosshair, FreePointer }
+
 	internal partial class TexturePaletteForm : CursorPopupForm
 	{
-		private readonly bool visual;
+		private readonly PaletteAnchor anchor;
 		private readonly Point cursororigin;
 		internal TextureHistoryClickEventArgs Pick { get; private set; }
 
-		internal TexturePaletteForm(bool showtextures, bool showflats, bool visual)
+		internal TexturePaletteForm(bool showtextures, bool showflats, PaletteAnchor anchor)
 		{
 			InitializeComponent();
 			HelpRequested += (s, e) => { General.ShowHelp("gzdb/features/all_modes/texture_palette.html"); e.Handled = true; };
-			this.visual = visual;
+			this.anchor = anchor;
 			cursororigin = Cursor.Position;
 			view.SetEntries(General.Map.TextureHistory, showtextures, showflats);
 			view.EntryClicked += (sender, e) =>
@@ -36,15 +39,16 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				empty.BringToFront();
 			}
 			Size preferred = view.EntryCount == 0 ? new Size(280, 100) : view.GetPaletteSize(6);
-			Point origin = visual ? DisplayCentre() : cursororigin;
+			bool crosshair = anchor == PaletteAnchor.Crosshair;
+			Point origin = crosshair ? DisplayCentre() : cursororigin;
 			Rectangle screen = Screen.FromPoint(origin).WorkingArea;
 			ClientSize = new Size(Math.Min(screen.Width, preferred.Width + Padding.Horizontal), Math.Min(screen.Height, preferred.Height + Padding.Vertical));
-			Location = visual ? VisualLocation(origin, Size, screen) : ClampToScreen(origin, Size, screen);
+			Location = crosshair ? VisualLocation(origin, Size, screen) : ClampToScreen(origin, Size, screen);
 		}
 
-		internal static TextureHistoryClickEventArgs Choose(bool showtextures, bool showflats, bool visual)
+		internal static TextureHistoryClickEventArgs Choose(bool showtextures, bool showflats, PaletteAnchor anchor)
 		{
-			using(TexturePaletteForm form = new TexturePaletteForm(showtextures, showflats, visual))
+			using(TexturePaletteForm form = new TexturePaletteForm(showtextures, showflats, anchor))
 				return form.ShowPopup() == DialogResult.OK ? form.Pick : null;
 		}
 
@@ -53,7 +57,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			base.OnShown(e);
 			if(view.EntryCount > 0)
 			{
-				if(visual) Cursor.Position = view.PointToScreen(view.FirstEntryLocation);
+				if(anchor == PaletteAnchor.Crosshair) Cursor.Position = view.PointToScreen(view.FirstEntryLocation);
 				else
 				{
 					Point offset = PointToClient(view.PointToScreen(view.FirstEntryLocation));
@@ -71,6 +75,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		protected override bool OwnsInput(IntPtr hwnd) { return view.OwnsContextMenuInput(hwnd); }
 
-		protected override void OnPopupClosed() { view.CloseContextMenu(); }
+		protected override void OnPopupClosed()
+		{
+			view.CloseContextMenu();
+			// Back onto the picked surface; never after a cancel, which may be a lost focus to another app
+			if(anchor == PaletteAnchor.FreePointer && DialogResult == DialogResult.OK) Cursor.Position = cursororigin;
+		}
 	}
 }

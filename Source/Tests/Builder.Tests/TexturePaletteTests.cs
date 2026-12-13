@@ -108,6 +108,17 @@ namespace Builder.Tests
 			Assert.True(Offset(calls, "Choose") < Offset(calls, "ApplyPick"));
 			Assert.True(InFinally(method, Offset(calls, "PostAction")));
 			Assert.Equal(1, calls.Count(call => call.Value.Name == "GetSelectedObjects"));
+			// The popup opens at the free pointer exactly when picking follows it
+			Assert.True(Offset(calls, "get_PointerPicking") < Offset(calls, "Choose"));
+		}
+
+		// Without the restore, a free-pointer pick leaves the pointer on the closed popup; after a cancel it could warp under another app
+		[Fact]
+		public void FreePointerPaletteRestoresThePointerOnlyAfterAPick()
+		{
+			Type popup = typeof(BuilderPlug).Assembly.GetType("CodeImp.DoomBuilder.BuilderModes.TexturePaletteForm");
+			var closed = Calls(popup.GetMethod("OnPopupClosed", Methods));
+			Assert.True(Offset(closed, "get_DialogResult") < Offset(closed, "set_Position"));
 		}
 
 		[Fact]
@@ -121,15 +132,14 @@ namespace Builder.Tests
 		}
 
 		[Fact]
-		public void DockerPickInVisualModeAlwaysPostActionsThenResumesMouseLook()
+		public void DockerPickInVisualModeAlwaysPostActionsAndLeavesTheCursorUnlocked()
 		{
 			MethodInfo method = typeof(BaseVisualMode).GetMethod("ApplyFromPalette", Methods);
 			var calls = Calls(method);
 			Assert.True(Offset(calls, "PreAction") < Offset(calls, "GetSelectedObjects"));
 			Assert.True(Offset(calls, "GetSelectedObjects") < Offset(calls, "ApplyPick"));
 			Assert.True(InFinally(method, Offset(calls, "PostAction")));
-			Assert.True(InFinally(method, Offset(calls, "InvokeAction")));
-			Assert.True(Offset(calls, "PostAction") < Offset(calls, "InvokeAction"));
+			Assert.False(calls.Any(call => call.Value.Name == "InvokeAction"));
 			Assert.True(Calls(typeof(TextureHistoryPanel).GetMethod("EntryClicked", Methods))
 				.Any(call => call.Value.Name == "ApplyFromPalette" && call.Value.DeclaringType == typeof(BaseVisualMode)));
 		}
@@ -171,6 +181,9 @@ namespace Builder.Tests
 			Assert.True(InFinally(method, Offset(calls, "Activate")));
 			Assert.True(Offset(calls, "ResumeExclusiveMouseInput") < Offset(calls, "Activate"));
 			Assert.True(Offset(calls, "Activate") < Offset(calls, "FocusDisplay"));
+			// A cancelled popup's MouseLeave dropped the pointed surface; the next action must not fall back to the crosshair
+			Assert.True(Offset(calls, "FocusDisplay") < Offset(calls, "RestoreDisplayPointer"));
+			Assert.True(Offset(calls, "get_VisualCursorFree") < Offset(calls, "RestoreDisplayPointer"));
 			Assert.True(Offset(calls, "add_Deactivate") < Offset(calls, "ShowDialog"));
 			Assert.True(InFinally(method, Offset(calls, "remove_Deactivate")));
 			// The opening key's release is watched during the popup, so a key still held at close doesn't reopen it

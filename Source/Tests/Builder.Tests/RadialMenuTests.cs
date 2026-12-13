@@ -252,6 +252,7 @@ namespace Builder.Tests
 			Assert.True(Offset(calls, "BreakExclusiveMouseInput") < Offset(calls, "Choose"));
 			Assert.True(InFinally(handler, Offset(calls, "ResumeExclusiveMouseInput")));
 			Assert.True(Offset(calls, "Choose") < Offset(calls, "BeginInvoke"));
+			Assert.True(Offset(calls, "set_Position") < Offset(calls, "RestoreDisplayPointer"));
 			Assert.False(calls.Any(call => call.Value.Name == "InvokeUserAction" || call.Value.Name == "InvokeAction"));
 
 			MethodInfo run = typeof(MainForm).GetMethod("RunRadialPick", Methods);

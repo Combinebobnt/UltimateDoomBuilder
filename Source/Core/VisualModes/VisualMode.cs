@@ -121,8 +121,11 @@ namespace CodeImp.DoomBuilder.VisualModes
 		public HashSet<VisualSlope> UsedSlopeHandles { get { return usedslopehandles; } }
 		public bool CursorUnlocked { get { return cursorunlocked; } }
 
+		// Picking follows the pointer: cursor unlocked and the pointer over the 3D view
+		public bool PointerPicking { get { return cursorunlocked && mouseworlddir.IsFinite(); } }
+
 		public Vector3D PickingDir =>
-			cursorunlocked && mouseworlddir.IsFinite() ?
+			PointerPicking ?
 				mouseworlddir :
 				General.Map.VisualCamera.Target - General.Map.VisualCamera.Position;
 

@@ -56,7 +56,7 @@
 	</p>
 	<ol>
 		<li>Select the surfaces to change, or just point at one. In Visual mode that is the selected walls, floors and ceilings, or the highlighted one when nothing is selected; things and vertex or slope handles don't count. In Linedefs mode it is the selected linedefs, or the highlighted linedef; in Sectors mode the selected sectors, or the highlighted sector.</li>
-		<li>Press the key (or use the menu entry). In Visual mode the palette opens just below the crosshair (above it, or centered on it, when there is no room) and the mouse pointer jumps onto its first entry. In Linedefs and Sectors modes it opens at the mouse pointer, with the first entry under it.</li>
+		<li>Press the key (or use the menu entry). In Visual mode the palette opens just below the crosshair (above it, or centered on it, when there is no room) and the mouse pointer jumps onto its first entry. With the cursor unlocked (<b>Unlock Cursor</b>, default key Z) and the pointer on the 3D view, it opens at the pointer instead, with the first entry under it, and applies to the surface under the pointer; after a pick the pointer goes back where it was and the cursor stays unlocked. From the menu the pointer is on the menu, so the palette opens at the crosshair. In Linedefs and Sectors modes it opens at the mouse pointer, with the first entry under it.</li>
 		<li>Click an entry. You can also press <b>1</b> to <b>9</b> to pick one of the first nine entries, counted in reading order across the groups: pinned entries first, then recent ones, left to right and top to bottom.</li>
 	</ol>
 	<p>
@@ -92,7 +92,7 @@
 	<ul>
 		<li><b>Linedefs mode:</b> every click sets the texture brush. A left click on a texture also applies it to the <b>selected</b> linedefs only (the highlight is not used), as described above. A right click only sets the brush.</li>
 		<li><b>Sectors mode:</b> every click sets the texture brush. A left click on a flat also sets the floors of the selected sectors, a right click their ceilings. A left click on a texture applies it to the walls of the selected sectors, on the parts each wall uses, as in Linedefs mode; a right click on a texture only sets the brush. In a configuration that mixes textures and flats, every entry is treated as a flat here.</li>
-		<li><b>Visual mode:</b> free the mouse with <b>Unlock Cursor</b> (Visual menu, default key Z) to reach the panel. A left or right click applies the entry to the selection, or, with nothing selected, to the surface under the crosshair (the pointer is outside the 3D view, so the crosshair decides), as a palette pick does, and sets the brush. Either way the mouse then goes back into mouse look. With no surface to change the status bar says <i>Highlight or select a surface first.</i> and the brush is not changed.</li>
+		<li><b>Visual mode:</b> free the mouse with <b>Unlock Cursor</b> (Visual menu, default key Z) to reach the panel. A left or right click applies the entry to the selection, or, with nothing selected, to the surface under the crosshair (the pointer is outside the 3D view, so the crosshair decides), as a palette pick does, and sets the brush. The cursor stays unlocked, so you can keep selecting surfaces and clicking entries; press Z or Escape to go back to mouse look. To pick once and return to mouse look, hold Z while you click and let go after. With no surface to change the status bar says <i>Highlight or select a surface first.</i> and the brush is not changed.</li>
 		<li><b>Other modes:</b> a click only sets the brush.</li>
 	</ul>
 	<p>
@@ -119,7 +119,7 @@
 		The strip shows compact rows of pinned and then recent entries, as many as fit the width: one row of textures and one of flats, or a single row when textures and flats are mixed. A name that is both pinned and recent is shown once. It takes at most about a third of the 3D view's height. With nothing to show it reads <i>No recent textures. Choose or copy a texture first.</i> or <i>Recent textures are off (Preferences &gt; Advanced, Recent textures kept is 0)</i>.
 	</p>
 	<p>
-		To use the strip, free the mouse with <b>Unlock Cursor</b> (default key Z) and click an entry. It applies to the selection, or to the surface under the crosshair when nothing is selected, exactly like a side panel click in Visual mode; the mouse then goes back into mouse look. The "Texture palette" key still opens the popup palette while the strip is shown.
+		To use the strip, free the mouse with <b>Unlock Cursor</b> (default key Z) and click an entry. It applies to the selection, or to the surface under the crosshair when nothing is selected, exactly like a side panel click in Visual mode. The cursor stays unlocked: click walls to select them and entries to apply, then press Z or Escape for mouse look. Holding Z while you click and letting go gives a one-shot pick. The "Texture palette" key still opens the popup palette while the strip is shown.
 	</p>
 
 	<h2>Select Texture</h2>

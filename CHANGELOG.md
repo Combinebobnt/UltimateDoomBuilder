@@ -31,7 +31,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 - **Simplify Geometry:** Edit > Simplify Geometry removes vertices in the middle of straight walls and joins identical adjacent sectors, leaving anything with behaviour alone.
 - **Split Linedefs in Middle:** splits the selected or highlighted linedefs at their halfway points, in Linedefs and Visual mode.
 - **Clipboard history:** a side panel keeps recently copied geometry for reuse across maps without touching the system clipboard.
-- **Texture history:** a recent-textures panel and a bindable texture palette, and Edit > Paste Textures pastes only a copied line's or sector's textures.
+- **Texture history:** a recent-textures panel and a bindable texture palette (opens at the pointer with Visual mode's cursor unlocked), and Edit > Paste Textures pastes only a copied line's or sector's textures.
 - **Radial menu:** Tools > Radial Menu (default key R) opens a ring of up to 12 actions at the pointer or crosshair, with separate rings for walls, floors, things and empty space. Thing Type Palette and Insert Recent Prefab rings come with it.
 - **Texture selection:** fuzzy and regex search, size and colour sorting, colour and transparency filters, and per-configuration pinned favourites.
 - **Editing:** a discarded redo branch stays restorable, failed or cancelled edits leave an unchanged map unchanged, and pasting from another program no longer hangs.
@@ -41,7 +41,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 
 - **Lighting and fog:** UZDoom light modes per pixel, distance darkening, coloured fog with the engine's density rules, and floor glow on things.
 - **Classic rendering:** sectors show their light colour, fade and desaturation as the software renderer draws them.
-- **Quick menu:** an optional strip under the 3D view with pinned and recent textures, clickable with the cursor unlocked.
+- **Quick menu:** an optional strip under the 3D view with pinned and recent textures, clickable with the cursor unlocked, which stays unlocked for further picks.
 - **Materials:** GLDEFS brightmaps, hardware shaders and, in GZDoom-family configurations, normal, specular and PBR layers lit by dynamic lights.
 - **Material editing:** Tools > Edit Material of Target opens a surface's GLDEFS block and shader in the script editor with live preview, error marks at your lines and crash-safe drafts.
 - **Animation:** ANIMDEFS and ANIMATED textures and flats cycle, including warp and swirl effects.

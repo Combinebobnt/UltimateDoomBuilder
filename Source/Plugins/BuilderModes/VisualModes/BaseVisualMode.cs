@@ -3820,14 +3820,15 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					General.Interface.DisplayStatus(StatusType.Info, "Highlight or select a surface first.");
 					return;
 				}
-				var pick = TexturePaletteForm.Choose(targets.Any(i => i is BaseVisualGeometrySidedef), targets.Any(i => i is BaseVisualGeometrySector), true);
+				var pick = TexturePaletteForm.Choose(targets.Any(i => i is BaseVisualGeometrySidedef), targets.Any(i => i is BaseVisualGeometrySector),
+					PointerPicking ? PaletteAnchor.FreePointer : PaletteAnchor.Crosshair);
 				if(pick == null) return;
 				ApplyPick(pick, targets);
 			}
 			finally { PostAction(); }
 		}
 
-		// A pick from the Textures docker or the quick menu strip, made with the cursor freed
+		// A pick from the Textures docker or the quick menu strip, made with the cursor freed; it stays free
 		internal void ApplyFromPalette(CodeImp.DoomBuilder.Controls.TextureHistoryClickEventArgs pick)
 		{
 			PreAction(UndoGroup.None);
@@ -3841,11 +3842,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				}
 				ApplyPick(pick, targets);
 			}
-			finally
-			{
-				PostAction();
-				if(General.Interface.VisualCursorFree) General.Actions.InvokeAction("builder_unlockcursor");
-			}
+			finally { PostAction(); }
 		}
 
 		private void ApplyPick(CodeImp.DoomBuilder.Controls.TextureHistoryClickEventArgs pick, List<IVisualEventReceiver> targets)

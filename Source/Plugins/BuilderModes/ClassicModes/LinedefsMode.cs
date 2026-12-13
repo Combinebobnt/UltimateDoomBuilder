@@ -96,7 +96,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				General.Interface.DisplayStatus(StatusType.Info, "Highlight or select a surface first.");
 				return;
 			}
-			var pick = TexturePaletteForm.Choose(true, false, false);
+			var pick = TexturePaletteForm.Choose(true, false, PaletteAnchor.Pointer);
 			if(pick == null) return;
 			TexturePalette.SetBrush(pick.Name, pick.Kind);
 			ApplyFromPalette(pick.Name, targets);

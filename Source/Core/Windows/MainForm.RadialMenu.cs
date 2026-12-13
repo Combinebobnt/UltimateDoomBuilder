@@ -84,7 +84,12 @@ namespace CodeImp.DoomBuilder.Windows
 			try
 			{
 				string pick = RadialMenuForm.Choose(kind, shown, centre, trigger, General.Settings.RadialMenuReleasePick);
-				if(!mouselook) Cursor.Position = pointer;
+				if(!mouselook)
+				{
+					Cursor.Position = pointer;
+					// ShowPopupDialog's restore ran with the pointer still on the ring
+					RestoreDisplayPointer();
+				}
 				if(pick != null)
 				{
 					// Posted, so the pick runs as its own user action rather than nested in this one
