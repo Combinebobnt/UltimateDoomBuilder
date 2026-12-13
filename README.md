@@ -10,9 +10,9 @@ Portable builds are published on the fork's [Releases](https://github.com/Combin
 
 ![Visual mode in the dark theme, with the radial menu open on a wall and the minimap in the corner](.github/readme/visual-radial.jpg)
 
-The biggest changes; [CHANGELOG.md](CHANGELOG.md) has the full list.
+The biggest changes; [CHANGELOG.md](CHANGELOG.md) has the full list and marks the ones still being tested as experimental.
 
-- **Linux as a first-class platform:** `make linux` builds and runs under Mono, a bundled AppImage, native GTK file pickers, and many Mono UI, crash and freeze fixes.
+- **Linux as a first-class platform:** builds with `make linux` and runs under Mono or as an AppImage that bundles it, with GTK file pickers and many Mono UI, crash and freeze fixes.
 - **New editing modes:** Place Things (brush, line, shape and fill placement with a live preview) and Measure (rulers with length, angle and floor difference).
 - **Geometry tools:** Extrude and Roughen Linedefs, Simplify Geometry, Inset Outline, Array Duplicate, Draw Grid, Find and Replace, and Edit > Convert Map Format between Doom, Hexen and UDMF.
 - **Visual mode:** UZDoom-style lighting and fog, GLDEFS materials and shaders, models, animation, terrain sculpting, a minimap, and occlusion culling for big maps.
