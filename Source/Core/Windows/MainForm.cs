@@ -503,6 +503,8 @@ namespace CodeImp.DoomBuilder.Windows
 			toolbardock.Install(display, dockersspace, flowLayoutPanel, panelinfo);
 			menurowfit = new MenuRowFit(flowLayoutPanel, modecontrolsloolbar);
 			toolbardock.EdgesResized += delegate { PlaceDockers(); };
+			// A taller menu row moves the space down without resizing an edge
+			dockersspace.LocationChanged += delegate { PlaceDockers(); };
 			toolbardrag = new ToolbarDragController(this, toolbardock);
 			toolbardock.SetAllowed(ToolbarLayoutModel.MODES, false);
 			toolbardock.PerformLayout();

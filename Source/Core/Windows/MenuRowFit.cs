@@ -53,8 +53,10 @@ namespace CodeImp.DoomBuilder.Windows
 			busy = true;
 			try
 			{
-				Size max = new Size(Math.Max(0, row.ClientSize.Width - strip.Margin.Horizontal), 0);
-				if(strip.MaximumSize != max) strip.MaximumSize = max;
+				// A zero width would mean no limit, so a collapsed row keeps the last cap
+				int room = row.ClientSize.Width - strip.Margin.Horizontal;
+				Size max = new Size(room, 0);
+				if((room > 0) && (strip.MaximumSize != max)) strip.MaximumSize = max;
 
 				int wanted = (strip.Visible && strip.Top > 0) ? strip.Bottom + strip.Margin.Bottom : baseheight;
 				if(row.Height != wanted) row.Height = wanted;
