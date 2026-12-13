@@ -828,6 +828,12 @@ namespace CodeImp.DoomBuilder.Controls
 			UpdateInterface(false);
 		}
 		
+		// For a tab whose read-only state changed
+		internal void RefreshInterface()
+		{
+			UpdateInterface(true);
+		}
+
 		// This updates the toolbar for the current status
 		private void UpdateInterface(bool focuseditor)
 		{

@@ -33,6 +33,38 @@ namespace Builder.Tests
 			}
 		}
 
+		// A non-empty BEHAVIOR with no SCRIPTS text beside it locks the SCRIPTS tab; scripts is null for no SCRIPTS lump
+		[Theory]
+		[InlineData("UZDoom_DoomUDMF.cfg", 100, null, true)]
+		[InlineData("UZDoom_DoomUDMF.cfg", 100, "", true)]
+		[InlineData("UZDoom_DoomUDMF.cfg", 100, " \t\r\n \r\n", true)]
+		[InlineData("UZDoom_DoomUDMF.cfg", 100, "\n#include \"zcommon.acs\"\n", false)]
+		[InlineData("UZDoom_DoomUDMF.cfg", 0, null, false)]
+		[InlineData("UZDoom_DoomUDMF.cfg", -1, null, false)]
+		[InlineData("Doom_Doom2Doom.cfg", 100, null, false)]
+		public void HasExternalBehavior(string configname, int behaviorlength, string scripts, bool expected)
+		{
+			using(var wad = new WAD(Path.Combine(directory, Guid.NewGuid().ToString("N") + ".wad")))
+			{
+				wad.Insert("TEMPMAP", wad.Lumps.Count, 0);
+				wad.Insert("TEXTMAP", wad.Lumps.Count, 0);
+				if(behaviorlength >= 0)
+				{
+					byte[] behavior = new byte[behaviorlength];
+					for(int i = 0; i < behavior.Length; i++) behavior[i] = (byte)(i + 1);
+					wad.Insert("BEHAVIOR", wad.Lumps.Count, behavior.Length).Stream.Write(behavior, 0, behavior.Length);
+				}
+				if(scripts != null)
+				{
+					byte[] text = System.Text.Encoding.ASCII.GetBytes(scripts);
+					wad.Insert("SCRIPTS", wad.Lumps.Count, text.Length).Stream.Write(text, 0, text.Length);
+				}
+				wad.Insert("ENDMAP", wad.Lumps.Count, 0);
+				Dictionary<string, MapLumpInfo> lumps = LightmapRetentionTests.MapLumps(configname);
+				Assert.Equal(expected, MapManager.HasExternalBehavior(lumps.Values, wad));
+			}
+		}
+
 		// Save Map's warning for a compile that ran but failed
 		[Fact]
 		public void LumpNameDropsQuestionMarkAndLineIsOneBased()

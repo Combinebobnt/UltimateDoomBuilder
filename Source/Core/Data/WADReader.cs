@@ -1388,6 +1388,13 @@ namespace CodeImp.DoomBuilder.Data
 			// Determine source file
 			string sourcefile = (General.Map.FilePathName.Length > 0 ? General.Map.FilePathName : file.Filename);
 
+			// Backstop for the locked SCRIPTS tab: its output would replace a BEHAVIOR that has no source here
+			if(scriptconfig.ScriptType == ScriptType.ACS && lumpname == "SCRIPTS" && this == General.Map.TemporaryMapFile && General.Map.ExternalBehaviorLocked)
+			{
+				errors.Add(new CompilerError("SCRIPTS not compiled: this map's BEHAVIOR was compiled outside the editor. Use \"Write SCRIPTS here...\" on the SCRIPTS tab to replace it.", "?SCRIPTS"));
+				return true;
+			}
+
 			// Initialize compiler
 			try
 			{

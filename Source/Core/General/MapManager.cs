@@ -66,6 +66,8 @@ namespace CodeImp.DoomBuilder
 		// Status
 		private bool changed;
 		private bool scriptschanged;
+		private bool externalbehaviorlocked; // BEHAVIOR came from outside the editor; SCRIPTS isn't compiled over it
+		private int externalbehaviorlength;
 		private bool maploading; //mxd
 		private volatile bool issaving;
 		private bool lightmapdropped; // A rewrite removed the baked LIGHTMAP; the next real save reports it
@@ -158,6 +160,9 @@ namespace CodeImp.DoomBuilder
 		// The map data alone, without the scripts and archive commit IsChanged also reports
 		internal bool MapDataChanged { get { return changed; } }
 		public bool IsDisposed { get { return isdisposed; } }
+		// Set at load from HasExternalBehavior; only UnlockExternalBehavior clears it
+		internal bool ExternalBehaviorLocked { get { return externalbehaviorlocked; } }
+		internal int ExternalBehaviorLength { get { return externalbehaviorlength; } }
 
 		internal long LightmapSourceVersion { get { return lightmapsourceversion; } }
 		// The bake Visual mode draws, or null: no bake, the preview is off, or the map changed since the last check
@@ -766,6 +771,7 @@ namespace CodeImp.DoomBuilder
 
 			// Close the map file
 			mapwad.Dispose();
+			DetectExternalBehavior();
 
 			//mxd. Create MapSet
 			bool maprestored;
@@ -893,6 +899,7 @@ namespace CodeImp.DoomBuilder
 
 			// Close the map file
 			mapwad.Dispose();
+			DetectExternalBehavior();
 
 			// Create MapSet
 			bool maprestored;
@@ -4074,6 +4081,12 @@ namespace CodeImp.DoomBuilder
 				//mxd. Is this ACS script?
 				else if(lumpinfo.ScriptBuild)
 				{
+					if(externalbehaviorlocked && lumpinfo.Name == "SCRIPTS")
+					{
+						General.WriteLogLine("SCRIPTS not compiled: BEHAVIOR was compiled outside the editor");
+						continue;
+					}
+
 					// Compile it using selected script compiler
 					ScriptConfiguration cfg = General.GetScriptConfiguration(ScriptType.ACS);
 					if(cfg != null)
@@ -4550,6 +4563,40 @@ namespace CodeImp.DoomBuilder
 			foreach(MapLumpInfo info in maplumps)
 				if(info.ScriptBuild && wad.FindLumpIndex(info.Name) != -1) return true;
 			return false;
+		}
+
+		// A compiled BEHAVIOR with no SCRIPTS source beside it came from outside the editor
+		internal static bool HasExternalBehavior(IEnumerable<MapLumpInfo> maplumps, WAD wad)
+		{
+			bool buildsscripts = false;
+			foreach(MapLumpInfo info in maplumps)
+				if(info.ScriptBuild && info.Name == "SCRIPTS") { buildsscripts = true; break; }
+			if(!buildsscripts) return false;
+
+			Lump behavior = wad.FindLump("BEHAVIOR");
+			if(behavior == null || behavior.Length == 0) return false;
+
+			Lump scripts = wad.FindLump("SCRIPTS");
+			if(scripts == null) return true;
+			scripts.Stream.Seek(0, SeekOrigin.Begin);
+			foreach(byte b in scripts.Stream.ReadAllBytes())
+				if(b != 0x09 && b != 0x0A && b != 0x0D && b != 0x20) return false;
+			return true;
+		}
+
+		private void DetectExternalBehavior()
+		{
+			WAD wad = tempwadreader.WadFile;
+			externalbehaviorlocked = HasExternalBehavior(config.MapLumps.Values, wad);
+			externalbehaviorlength = externalbehaviorlocked ? wad.FindLump("BEHAVIOR").Length : 0;
+			if(externalbehaviorlocked) General.WriteLogLine("SCRIPTS locked: BEHAVIOR (" + externalbehaviorlength + " bytes) was compiled outside the editor");
+		}
+
+		internal void UnlockExternalBehavior()
+		{
+			if(!externalbehaviorlocked) return;
+			externalbehaviorlocked = false;
+			General.WriteLogLine("Unlocked SCRIPTS: the next compile replaces the external BEHAVIOR (" + externalbehaviorlength + " bytes)");
 		}
 
 		// Game Configuration action

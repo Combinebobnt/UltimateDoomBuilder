@@ -16,11 +16,14 @@
 
 #region ================== Namespaces
 
+using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
 using CodeImp.DoomBuilder.Compilers;
 using CodeImp.DoomBuilder.Config;
+using CodeImp.DoomBuilder.Windows;
 
 #endregion
 
@@ -30,12 +33,18 @@ namespace CodeImp.DoomBuilder.Controls
 	{
 		#region ================== Constants
 		
+		private const int EDITOR_BORDER = 4; // ScriptDocumentTab's editor border
+		private const int EDITOR_STRIP_GAP = 4;
+
 		#endregion
 
 		#region ================== Variables
 
 		private readonly string lumpname;
 		private readonly bool ismapheader;
+		private Panel lockstrip; // Null unless the SCRIPTS tab is locked over an external BEHAVIOR
+		private Button lockbutton;
+		private Label locknotice;
 		
 		#endregion
 		
@@ -45,6 +54,7 @@ namespace CodeImp.DoomBuilder.Controls
 		public override bool IsSaveAsRequired { get { return false; } }
 		public override bool IsClosable { get { return false; } }
 		public override bool IsReconfigurable { get { return false; } }
+		public override bool IsReadOnly { get { return lumpname == "SCRIPTS" && General.Map != null && General.Map.ExternalBehaviorLocked; } }
 		public override string Filename { get { return lumpname; } } //mxd
 		
 		#endregion
@@ -78,8 +88,103 @@ namespace CodeImp.DoomBuilder.Controls
 
 			// Set title
 			SetTitle(ismapheader ? General.Map.Options.CurrentName : this.lumpname.ToUpper());
+
+			if(IsReadOnly)
+			{
+				editor.Scintilla.ReadOnly = true;
+				AddLockStrip();
+			}
 		}
 		
+		#endregion
+
+		#region ================== External BEHAVIOR lock
+
+		private void AddLockStrip()
+		{
+			lockstrip = new Panel
+			{
+				BorderStyle = BorderStyle.FixedSingle,
+				BackColor = UITheme.Pick(Color.FromArgb(255, 243, 205), Color.FromArgb(72, 60, 30)),
+			};
+
+			lockbutton = new Button
+			{
+				Text = "Write SCRIPTS here...",
+				AutoSize = true,
+				AutoSizeMode = AutoSizeMode.GrowAndShrink,
+				BackColor = SystemColors.Control,
+				UseVisualStyleBackColor = true,
+			};
+			lockbutton.Click += unlock_Click;
+
+			locknotice = new Label
+			{
+				Text = "This map's BEHAVIOR (" + General.Map.ExternalBehaviorLength.ToString("N0") + " bytes) was compiled outside the editor and the map has no "
+					+ "SCRIPTS source. A compile would replace it, so this tab is read-only.",
+				AutoSize = false,
+				TextAlign = ContentAlignment.MiddleLeft,
+				ForeColor = UITheme.Warning(Color.FromArgb(64, 48, 0)),
+				BackColor = Color.Transparent,
+			};
+
+			lockstrip.Controls.Add(lockbutton);
+			lockstrip.Controls.Add(locknotice);
+			lockstrip.Resize += lockstrip_Resize;
+			this.Controls.Add(lockstrip);
+			LayoutLockStrip();
+		}
+
+		// Laid out by hand: anchors set up while the tab is still at its small default size go wrong at high DPI
+		private void LayoutLockStrip()
+		{
+			int width = Math.Max(0, this.ClientSize.Width - EDITOR_BORDER * 2);
+			int height = this.Font.Height * 2 + (int)Math.Round(12 * MainForm.DPIScaler.Height);
+			lockstrip.SetBounds(EDITOR_BORDER, EDITOR_BORDER, width, height);
+			int top = EDITOR_BORDER + height + EDITOR_STRIP_GAP;
+			editor.SetBounds(EDITOR_BORDER, top, width, Math.Max(0, this.ClientSize.Height - top - EDITOR_BORDER));
+		}
+
+		private void lockstrip_Resize(object sender, EventArgs e)
+		{
+			int margin = (int)Math.Round(6 * MainForm.DPIScaler.Width);
+			Size inner = lockstrip.ClientSize;
+			Size button = lockbutton.PreferredSize;
+			lockbutton.SetBounds(Math.Max(0, inner.Width - button.Width - margin), Math.Max(0, (inner.Height - button.Height) / 2), button.Width, button.Height);
+			locknotice.SetBounds(margin, 0, Math.Max(0, lockbutton.Left - margin * 2), inner.Height);
+		}
+
+		protected override void OnLayout(LayoutEventArgs e)
+		{
+			base.OnLayout(e);
+			if(lockstrip != null) LayoutLockStrip();
+		}
+
+		// The SCRIPTS tab's half of the unlock; MapManager.UnlockExternalBehavior clears the lock itself
+		internal void RemoveLock()
+		{
+			if(lockstrip == null || IsReadOnly) return;
+			this.Controls.Remove(lockstrip);
+			lockstrip.Dispose();
+			lockstrip = null;
+			lockbutton = null;
+			locknotice = null;
+			editor.Scintilla.ReadOnly = false;
+			editor.SetBounds(EDITOR_BORDER, EDITOR_BORDER, Math.Max(0, this.ClientSize.Width - EDITOR_BORDER * 2), Math.Max(0, this.ClientSize.Height - EDITOR_BORDER * 2));
+			panel.RefreshInterface();
+		}
+
+		private void unlock_Click(object sender, EventArgs e)
+		{
+			string message = "Compiling SCRIPTS replaces this map's BEHAVIOR (" + General.Map.ExternalBehaviorLength.ToString("N0") + " bytes, compiled outside the "
+				+ "editor) with the compiler's output. Its current scripts are gone from this map unless you rebuild them from their own source. "
+				+ "Unlock the SCRIPTS tab?";
+			if(General.ShowWarningMessage(message, MessageBoxButtons.YesNo, MessageBoxDefaultButton.Button2, false) != DialogResult.Yes) return;
+			General.Map.UnlockExternalBehavior();
+			RemoveLock();
+			editor.Focus();
+		}
+
 		#endregion
 		
 		#region ================== Methods
@@ -109,7 +214,7 @@ namespace CodeImp.DoomBuilder.Controls
 		// Implicit save
 		public override bool Save()
 		{
-			if (!editor.IsChanged) return false;
+			if (IsReadOnly || !editor.IsChanged) return false;
 
             // [ZZ] remove trailing whitespace
             RemoveTrailingWhitespace();
