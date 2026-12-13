@@ -5076,6 +5076,8 @@ namespace CodeImp.DoomBuilder.Windows
 				form.Deactivate += ondeactivate;
 				// ReleaseAllKeys forgets the opening key, so if it is still held at close its auto-repeats would reopen the popup
 				Keys watchkey = form.KeyPreview ? General.Actions.CurrentTriggerKey() : Keys.None;
+				// A popup opened from another popup's pick: the first one's opening key may still be held
+				if(form.KeyPreview && watchkey == Keys.None) watchkey = popupheldkey;
 				popupwatchkey = watchkey;
 				popupwatchreleased = false;
 				KeyEventHandler onkeydown = (sender, e) => { if(e.KeyCode == watchkey) popupwatchreleased = false; };

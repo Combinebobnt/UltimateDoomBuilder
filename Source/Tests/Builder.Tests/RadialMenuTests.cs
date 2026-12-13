@@ -257,8 +257,9 @@ namespace Builder.Tests
 			MethodInfo run = typeof(MainForm).GetMethod("RunRadialPick", Methods);
 			var runcalls = TexturePaletteTests.Calls(run);
 			Assert.True(InFinally(run, Offset(runcalls, "ResumeExclusiveMouseInput")));
-			Assert.True(Offset(runcalls, "display_MouseEnter") < Offset(runcalls, "display_MouseMove"));
-			Assert.True(Offset(runcalls, "display_MouseMove") < Offset(runcalls, "get_HighlightedObject"));
+			Assert.True(Offset(runcalls, "RestoreDisplayPointer") < Offset(runcalls, "get_HighlightedObject"));
+			var restore = TexturePaletteTests.Calls(typeof(MainForm).GetMethod("RestoreDisplayPointer", Methods));
+			Assert.True(Offset(restore, "display_MouseEnter") < Offset(restore, "display_MouseMove"));
 			Assert.True(Offset(runcalls, "get_HighlightedObject") < Offset(runcalls, "InvokeUserAction"));
 			Assert.True(Offset(runcalls, "BeginAmbient") < Offset(runcalls, "InvokeUserAction"));
 			Assert.True(InFinally(run, Offset(runcalls, "EndAmbient")));
@@ -269,6 +270,54 @@ namespace Builder.Tests
 			IEnumerable<MethodInfo> lambdas = typeof(MainForm).GetMethods(Methods).Concat(nested.SelectMany(t => t.GetMethods(Methods)))
 				.Where(m => m.Name.Contains("OpenRadialMenu") && m != handler && m.GetMethodBody() != null);
 			Assert.Contains(lambdas, m => TexturePaletteTests.Calls(m).Any(call => call.Value.Name == "RunRadialPick"));
+		}
+
+		// A ring opened by a radial pick waiting 150 ms, or reading the disposed mouse input, would show late or at a stale pointer;
+		// a callback run before the pointer is restored pastes at the view centre
+		[Fact]
+		public void ChoiceRingOpensAtOnceInsideARadialPickAndRestoresThePointerBeforeItsCallback()
+		{
+			MethodInfo run = typeof(MainForm).GetMethod("RunRadialPick", Methods);
+			var runcalls = TexturePaletteTests.Calls(run);
+			Assert.True(Offset(runcalls, "set_InRadialPick") < Offset(runcalls, "InvokeUserAction"));
+			Assert.True(Offset(runcalls, "set_RadialPickMouseLook") < Offset(runcalls, "InvokeUserAction"));
+			Assert.Contains(runcalls, call => call.Value.Name == "set_InRadialPick" && InFinally(run, call.Key));
+
+			MethodInfo show = typeof(MainForm).GetMethod("ShowChoiceRing", Methods);
+			var showcalls = TexturePaletteTests.Calls(show);
+			Assert.True(Offset(showcalls, "CurrentHasTrigger") < Offset(showcalls, "OpenChoiceRing"));
+			Assert.True(Offset(showcalls, "get_InRadialPick") < Offset(showcalls, "OpenChoiceRing"));
+			Assert.True(Offset(showcalls, "OpenChoiceRing") < Offset(showcalls, "OpenRingAfterDropdown"));
+			Assert.DoesNotContain(showcalls, call => call.Value.Name == "ChooseIndex" || call.Value.Name == "Invoke");
+
+			var open = TexturePaletteTests.Calls(typeof(MainForm).GetMethod("OpenChoiceRing", Methods));
+			Assert.True(Offset(open, "get_InRadialPick") < Offset(open, "ChooseIndex"));
+			Assert.True(Offset(open, "get_RadialPickMouseLook") < Offset(open, "ChooseIndex"));
+			Assert.True(Offset(open, "ChooseIndex") < Offset(open, "RestoreDisplayPointer"));
+			Assert.True(Offset(open, "RestoreDisplayPointer") < Offset(open, "Invoke"));
+			Assert.DoesNotContain(open, call => call.Value.Name == "BreakExclusiveMouseInput" || call.Value.Name == "ResumeExclusiveMouseInput");
+		}
+
+		[Fact]
+		public void ChoiceRingRefusesMoreLabelsThanARingHolds()
+		{
+			MainForm form = Uninitialized.Create<MainForm>();
+			string[] labels = Enumerable.Range(0, RadialMenuSettings.MAX_SLICES + 1).Select(i => "L" + i).ToArray();
+			Assert.Throws<ArgumentException>(() => form.ShowChoiceRing("Too many", labels, i => { }));
+		}
+
+		// The menu ring is a choice ring of its slice labels: the picked index must map back to that slice's action
+		[Fact]
+		public void PickedIndexMapsBackToTheSliceAction()
+		{
+			var slices = new List<RadialSlice> { new RadialSlice("builder_undo"), new RadialSlice("builder_redo", "Again"), new RadialSlice("builder_zoomin") };
+			Assert.Equal("builder_undo", RadialMenuForm.ActionAt(slices, 0));
+			Assert.Equal("builder_zoomin", RadialMenuForm.ActionAt(slices, 2));
+			Assert.Null(RadialMenuForm.ActionAt(slices, -1));
+			Assert.Null(RadialMenuForm.ActionAt(slices, 3));
+			var choose = TexturePaletteTests.Calls(typeof(RadialMenuForm).GetMethod("Choose", Methods));
+			Assert.True(Offset(choose, "SliceLabel") < Offset(choose, "ChooseIndex"));
+			Assert.True(Offset(choose, "ChooseIndex") < Offset(choose, "ActionAt"));
 		}
 
 		[Fact]

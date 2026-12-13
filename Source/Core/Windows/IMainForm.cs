@@ -122,6 +122,15 @@ namespace CodeImp.DoomBuilder.Windows
 		DialogResult ShowPopupDialog(Form form);
 
 		/// <summary>
+		/// This shows a ring of choices at the cursor (the display centre in mouse look or from a menu).
+		/// A wedge is picked by a click, its number key or a release of the opening key over it.
+		/// </summary>
+		/// <param name="centretext">The text in the middle of the ring.</param>
+		/// <param name="labels">The wedge labels, clockwise from 12 o'clock; at most 12.</param>
+		/// <param name="picked">Gets the picked label's index. Not called on cancel. May run after the calling action returned.</param>
+		void ShowChoiceRing(string centretext, IList<string> labels, Action<int> picked);
+
+		/// <summary>
 		/// This browses for a flat
 		/// </summary>
 		/// <returns>Returns the new flat name or the same flat name when cancelled</returns>

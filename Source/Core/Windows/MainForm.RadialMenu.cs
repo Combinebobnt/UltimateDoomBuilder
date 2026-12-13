@@ -39,8 +39,12 @@ namespace CodeImp.DoomBuilder.Windows
 				OpenRadialMenu(false);
 				return;
 			}
+			OpenRingAfterDropdown(() => OpenRadialMenu(true));
+		}
 
-			// From a menu or the command palette: let the dropdown close and the display repaint so the backdrop snapshot is clean
+		// From a menu or the command palette: let the dropdown close and the display repaint so the backdrop snapshot is clean
+		private void OpenRingAfterDropdown(System.Action open)
+		{
 			System.Windows.Forms.Timer delay = new System.Windows.Forms.Timer { Interval = 150 };
 			delay.Tick += (s, e) =>
 			{
@@ -49,7 +53,7 @@ namespace CodeImp.DoomBuilder.Windows
 				if(General.Map == null || General.Editing.Mode == null) return;
 				RedrawDisplay();
 				Update();
-				OpenRadialMenu(true);
+				open();
 			};
 			delay.Start();
 		}
@@ -100,15 +104,9 @@ namespace CodeImp.DoomBuilder.Windows
 			{
 				if(General.Map == null || General.Editing.Mode == null) return;
 
-				// The popup's MouseLeave cleared the mode's highlight and pointer; restore them where the pointer is
 				if(!mouselook)
 				{
-					Point client = display.PointToClient(Cursor.Position);
-					if(display.ClientRectangle.Contains(client))
-					{
-						display_MouseEnter(display, EventArgs.Empty);
-						display_MouseMove(display, new MouseEventArgs(MouseButtons.None, 0, client.X, client.Y, 0));
-					}
+					RestoreDisplayPointer();
 					if(!ReferenceEquals(General.Editing.Mode.HighlightedObject, highlighted))
 					{
 						DisplayStatus(StatusType.Warning, "Radial menu: the target changed, nothing was run.");
@@ -117,13 +115,75 @@ namespace CodeImp.DoomBuilder.Windows
 				}
 
 				string ilogprevious = InteractionLog.BeginAmbient("radial");
+				InRadialPick = true;
+				RadialPickMouseLook = mouselook;
 				try { General.Actions.InvokeUserAction(pick); }
-				finally { InteractionLog.EndAmbient(ilogprevious); }
+				finally
+				{
+					InRadialPick = false;
+					InteractionLog.EndAmbient(ilogprevious);
+				}
 			}
 			finally
 			{
 				ResumeExclusiveMouseInput();
 			}
+		}
+
+		// A popup's MouseLeave cleared the mode's highlight and pointer; restore them where the pointer is
+		private void RestoreDisplayPointer()
+		{
+			Point client = display.PointToClient(Cursor.Position);
+			if(!display.ClientRectangle.Contains(client)) return;
+			display_MouseEnter(display, EventArgs.Empty);
+			display_MouseMove(display, new MouseEventArgs(MouseButtons.None, 0, client.X, client.Y, 0));
+		}
+
+		#endregion
+
+		#region ================== Choice ring
+
+		// Set while a radial pick's action runs: a choice ring it opens shows at once, with the menu's mouse look state
+		private bool InRadialPick { get; set; }
+		private bool RadialPickMouseLook { get; set; }
+
+		public void ShowChoiceRing(string centretext, IList<string> labels, Action<int> picked)
+		{
+			if(labels != null && labels.Count > RadialMenuSettings.MAX_SLICES)
+				throw new ArgumentException("A choice ring takes at most " + RadialMenuSettings.MAX_SLICES + " labels.", "labels");
+			if(General.Map == null || General.Editing.Mode == null || labels == null || labels.Count == 0 || picked == null) return;
+			List<string> shown = new List<string>(labels);
+			if(General.Actions.CurrentHasTrigger() || InRadialPick)
+			{
+				OpenChoiceRing(centretext, shown, picked, false);
+				return;
+			}
+			Editing.EditMode mode = General.Editing.Mode;
+			OpenRingAfterDropdown(() => { if(General.Editing.Mode == mode) OpenChoiceRing(centretext, shown, picked, true); });
+		}
+
+		// fromcommand: opened without an input key, so the ring goes to the display centre
+		private void OpenChoiceRing(string centretext, List<string> labels, Action<int> picked, bool fromcommand)
+		{
+			bool inpick = InRadialPick;
+			// The radial menu's break already dropped the mouse input object, so the field can't tell mouse look here
+			bool mouselook = inpick ? RadialPickMouseLook : (mouseinput != null);
+			// A posted pick runs before the window repainted where the first ring was, and the backdrop is a screen snapshot
+			if(inpick)
+			{
+				RedrawDisplay();
+				Update();
+			}
+
+			Point pointer = Cursor.Position;
+			Rectangle displayrect = display.RectangleToScreen(display.ClientRectangle);
+			Point centre = (mouselook || fromcommand || !displayrect.Contains(pointer)) ? CursorPopupForm.DisplayCentre() : pointer;
+			int trigger = (fromcommand || inpick) ? 0 : General.Actions.CurrentTrigger();
+			int index = RadialMenuForm.ChooseIndex(centretext, labels, centre, trigger, General.Settings.RadialMenuReleasePick);
+			if(!mouselook) Cursor.Position = pointer;
+			if(index < 0) return;
+			if(!mouselook) RestoreDisplayPointer();
+			picked(index);
 		}
 
 		#endregion

@@ -12,7 +12,7 @@ using CodeImp.DoomBuilder.Controls;
 
 namespace CodeImp.DoomBuilder.Windows
 {
-	// One ring of the radial menu: click a wedge, press its number or release the held opening input over it to pick; Escape or the centre cancels
+	// One ring of labelled wedges (the radial menu, or a choice ring of data): click a wedge, press its number or release the held opening input over it to pick; Escape or the centre cancels
 	internal sealed class RadialMenuForm : CursorPopupForm
 	{
 		#region ================== Constants
@@ -76,8 +76,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 		#region ================== Variables
 
-		private readonly RadialTargetKind kind;
-		private readonly List<RadialSlice> slices;
+		private readonly string centretext;
 		private readonly List<string> labels;
 		private readonly int innerradius;
 		private readonly int trigger;
@@ -92,21 +91,21 @@ namespace CodeImp.DoomBuilder.Windows
 
 		#region ================== Properties
 
-		internal string Pick { get; private set; }
+		// The picked wedge, -1 when cancelled
+		internal int PickIndex { get; private set; }
 
 		#endregion
 
 		#region ================== Constructor / Disposer
 
 		// trigger: the key or mouse button that opened the menu (ActionManager.CurrentTrigger), 0 for none
-		internal RadialMenuForm(RadialTargetKind kind, IList<RadialSlice> slices, Point centre, int trigger, bool releasepick)
+		internal RadialMenuForm(string centretext, IList<string> labels, Point centre, int trigger, bool releasepick)
 		{
-			this.kind = kind;
+			this.centretext = centretext;
 			this.trigger = trigger;
 			this.releasepick = releasepick;
-			this.slices = new List<RadialSlice>(slices);
-			labels = new List<string>();
-			foreach(RadialSlice s in this.slices) labels.Add(SliceLabel(s));
+			this.labels = new List<string>(labels);
+			PickIndex = -1;
 			Name = "RadialMenuForm";
 			Text = "Radial menu";
 			DoubleBuffered = true;
@@ -161,8 +160,21 @@ namespace CodeImp.DoomBuilder.Windows
 		// The picked action's full name, or null when cancelled
 		internal static string Choose(RadialTargetKind kind, IList<RadialSlice> slices, Point centre, int trigger, bool releasepick)
 		{
-			using(RadialMenuForm form = new RadialMenuForm(kind, slices, centre, trigger, releasepick))
-				return form.ShowPopup() == DialogResult.OK ? form.Pick : null;
+			List<string> labels = new List<string>();
+			foreach(RadialSlice s in slices) labels.Add(SliceLabel(s));
+			return ActionAt(slices, ChooseIndex(RadialMenuSettings.DisplayName(kind), labels, centre, trigger, releasepick));
+		}
+
+		// The picked label's index, or -1 when cancelled
+		internal static int ChooseIndex(string centretext, IList<string> labels, Point centre, int trigger, bool releasepick)
+		{
+			using(RadialMenuForm form = new RadialMenuForm(centretext, labels, centre, trigger, releasepick))
+				return form.ShowPopup() == DialogResult.OK ? form.PickIndex : -1;
+		}
+
+		internal static string ActionAt(IList<RadialSlice> slices, int index)
+		{
+			return (index >= 0 && index < slices.Count) ? slices[index].Action : null;
 		}
 
 		// True when the message is the release of the trigger key or mouse button
@@ -213,12 +225,12 @@ namespace CodeImp.DoomBuilder.Windows
 
 		private Point RingCentre { get { return new Point(ClientSize.Width / 2, ClientSize.Height / 2); } }
 
-		private int SliceAtCursor() { return RadialMenuLayout.SliceAt(RingCentre, PointToClient(Cursor.Position), slices.Count, innerradius); }
+		private int SliceAtCursor() { return RadialMenuLayout.SliceAt(RingCentre, PointToClient(Cursor.Position), labels.Count, innerradius); }
 
 		private void PickSlice(int index)
 		{
-			if(!Ready || index < 0 || index >= slices.Count || DialogResult == DialogResult.OK) return;
-			Pick = slices[index].Action;
+			if(!Ready || index < 0 || index >= labels.Count || DialogResult == DialogResult.OK) return;
+			PickIndex = index;
 			DialogResult = DialogResult.OK;
 			Close();
 		}
@@ -289,13 +301,13 @@ namespace CodeImp.DoomBuilder.Windows
 		protected override void OnPaint(PaintEventArgs e)
 		{
 			base.OnPaint(e);
-			RadialMenuLayout.Draw(e.Graphics, ClientRectangle, labels, hover, RadialMenuSettings.DisplayName(kind), Font);
+			RadialMenuLayout.Draw(e.Graphics, ClientRectangle, labels, hover, centretext, Font);
 		}
 
 		protected override void OnMouseMove(MouseEventArgs e)
 		{
 			base.OnMouseMove(e);
-			SetHover(RadialMenuLayout.SliceAt(RingCentre, e.Location, slices.Count, innerradius));
+			SetHover(RadialMenuLayout.SliceAt(RingCentre, e.Location, labels.Count, innerradius));
 		}
 
 		protected override void OnMouseLeave(EventArgs e)
@@ -315,7 +327,7 @@ namespace CodeImp.DoomBuilder.Windows
 			base.OnMouseUp(e);
 			// The release of a mouse button that opened the menu was pressed elsewhere: ignore it
 			if(!TakeMatchedRelease(e.Button)) return;
-			int index = RadialMenuLayout.SliceAt(RingCentre, e.Location, slices.Count, innerradius);
+			int index = RadialMenuLayout.SliceAt(RingCentre, e.Location, labels.Count, innerradius);
 			if(index < 0) Cancel();
 			else PickSlice(index);
 		}
