@@ -49,6 +49,8 @@ namespace CodeImp.DoomBuilder.Windows
 			this.tooltip = new System.Windows.Forms.ToolTip(this.components);
 			this.label5 = new System.Windows.Forms.Label();
 			this.prepostcommands = new System.Windows.Forms.Button();
+			this.filepathlabel = new System.Windows.Forms.Label();
+			this.filepath = new System.Windows.Forms.TextBox();
 			label3 = new System.Windows.Forms.Label();
 			label2 = new System.Windows.Forms.Label();
 			label1 = new System.Windows.Forms.Label();
@@ -90,6 +92,8 @@ namespace CodeImp.DoomBuilder.Windows
 			// 
 			panelsettings.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) 
             | System.Windows.Forms.AnchorStyles.Right)));
+			panelsettings.Controls.Add(this.filepath);
+			panelsettings.Controls.Add(this.filepathlabel);
 			panelsettings.Controls.Add(this.examplelabel);
 			panelsettings.Controls.Add(this.scriptcompiler);
 			panelsettings.Controls.Add(this.scriptcompilerlabel);
@@ -100,7 +104,7 @@ namespace CodeImp.DoomBuilder.Windows
 			panelsettings.Controls.Add(label1);
 			panelsettings.Location = new System.Drawing.Point(12, 12);
 			panelsettings.Name = "panelsettings";
-			panelsettings.Size = new System.Drawing.Size(397, 112);
+			panelsettings.Size = new System.Drawing.Size(397, 138);
 			panelsettings.TabIndex = 0;
 			panelsettings.TabStop = false;
 			panelsettings.Text = " Settings ";
@@ -113,7 +117,25 @@ namespace CodeImp.DoomBuilder.Windows
 			this.examplelabel.Size = new System.Drawing.Size(42, 13);
 			this.examplelabel.TabIndex = 12;
 			this.examplelabel.Text = "MAP01";
-			// 
+			//
+			// filepathlabel
+			//
+			this.filepathlabel.AutoSize = true;
+			this.filepathlabel.Location = new System.Drawing.Point(97, 109);
+			this.filepathlabel.Name = "filepathlabel";
+			this.filepathlabel.Size = new System.Drawing.Size(26, 13);
+			this.filepathlabel.TabIndex = 13;
+			this.filepathlabel.Text = "File:";
+			this.filepathlabel.TextAlign = System.Drawing.ContentAlignment.TopRight;
+			//
+			// filepath
+			//
+			this.filepath.Location = new System.Drawing.Point(129, 106);
+			this.filepath.Name = "filepath";
+			this.filepath.ReadOnly = true;
+			this.filepath.Size = new System.Drawing.Size(254, 20);
+			this.filepath.TabIndex = 14;
+			//
 			// scriptcompiler
 			// 
 			this.scriptcompiler.DropDownHeight = 206;
@@ -171,7 +193,7 @@ namespace CodeImp.DoomBuilder.Windows
 			// apply
 			// 
 			this.apply.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
-			this.apply.Location = new System.Drawing.Point(179, 429);
+			this.apply.Location = new System.Drawing.Point(179, 455);
 			this.apply.Name = "apply";
 			this.apply.Size = new System.Drawing.Size(112, 25);
 			this.apply.TabIndex = 2;
@@ -183,7 +205,7 @@ namespace CodeImp.DoomBuilder.Windows
 			// 
 			this.cancel.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
 			this.cancel.DialogResult = System.Windows.Forms.DialogResult.Cancel;
-			this.cancel.Location = new System.Drawing.Point(297, 429);
+			this.cancel.Location = new System.Drawing.Point(297, 455);
 			this.cancel.Name = "cancel";
 			this.cancel.Size = new System.Drawing.Size(112, 25);
 			this.cancel.TabIndex = 3;
@@ -200,7 +222,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.panelres.Controls.Add(this.strictpatches);
 			this.panelres.Controls.Add(this.datalocations);
 			this.panelres.Controls.Add(label4);
-			this.panelres.Location = new System.Drawing.Point(12, 130);
+			this.panelres.Location = new System.Drawing.Point(12, 156);
 			this.panelres.Name = "panelres";
 			this.panelres.Size = new System.Drawing.Size(397, 259);
 			this.panelres.TabIndex = 1;
@@ -246,7 +268,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.label5.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left) 
             | System.Windows.Forms.AnchorStyles.Right)));
 			this.label5.BorderStyle = System.Windows.Forms.BorderStyle.Fixed3D;
-			this.label5.Location = new System.Drawing.Point(13, 423);
+			this.label5.Location = new System.Drawing.Point(13, 449);
 			this.label5.Name = "label5";
 			this.label5.Size = new System.Drawing.Size(396, 2);
 			this.label5.TabIndex = 21;
@@ -254,7 +276,7 @@ namespace CodeImp.DoomBuilder.Windows
 			// prepostcommands
 			// 
 			this.prepostcommands.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
-			this.prepostcommands.Location = new System.Drawing.Point(247, 395);
+			this.prepostcommands.Location = new System.Drawing.Point(247, 421);
 			this.prepostcommands.Name = "prepostcommands";
 			this.prepostcommands.Size = new System.Drawing.Size(162, 25);
 			this.prepostcommands.TabIndex = 20;
@@ -268,7 +290,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
 			this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
 			this.CancelButton = this.cancel;
-			this.ClientSize = new System.Drawing.Size(421, 466);
+			this.ClientSize = new System.Drawing.Size(421, 492);
 			this.Controls.Add(this.label5);
 			this.Controls.Add(this.prepostcommands);
 			this.Controls.Add(this.panelres);
@@ -309,5 +331,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private System.Windows.Forms.ToolTip tooltip;
 		private System.Windows.Forms.Label label5;
 		private System.Windows.Forms.Button prepostcommands;
+		private System.Windows.Forms.Label filepathlabel;
+		private System.Windows.Forms.TextBox filepath;
 	}
 }

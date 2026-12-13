@@ -54,7 +54,8 @@ namespace CodeImp.DoomBuilder.Windows
 
 			// Initialize
 			InitializeComponent();
-			warningresize = new ResourceWarningResize(this, panelres, datalocations, apply);
+			ShowFilePath(newmap || General.Map == null ? null : General.Map.SourcePathName);
+			warningresize =new ResourceWarningResize(this, panelres, datalocations, apply);
 
 			// Keep settings
 			this.options = options;
@@ -133,6 +134,24 @@ namespace CodeImp.DoomBuilder.Windows
 			datalocations.EditResourceLocationList(options.Resources);
 
 			//reloadresourceprecmd.Text = options.ReloadResourcePreCommand;
+		}
+
+		// The open map's WAD or PK3; with none the row is removed and the form shrinks by its height
+		private void ShowFilePath(string path)
+		{
+			if(!string.IsNullOrEmpty(path))
+			{
+				filepath.Text = path;
+				tooltip.SetToolTip(filepath, path);
+				return;
+			}
+
+			int dy = filepath.Bottom - levelname.Bottom;
+			filepath.Visible = false;
+			filepathlabel.Visible = false;
+			filepath.Parent.Height -= dy;
+			ClientSize = new System.Drawing.Size(ClientSize.Width, ClientSize.Height - dy);
+			panelres.SetBounds(panelres.Left, panelres.Top - dy, panelres.Width, panelres.Height + dy);
 		}
 
 		// "Add..." right of the script compiler combo; enabled with the combo
