@@ -27,7 +27,6 @@ namespace CodeImp.DoomBuilder.Editing
 	{
 		public Vector2D Position;
 		public float Size;
-		public double Angle;
 	}
 
 	// A selection captured by CopyPasteManager.CaptureSelection: its payload, element counts and what a preview draws

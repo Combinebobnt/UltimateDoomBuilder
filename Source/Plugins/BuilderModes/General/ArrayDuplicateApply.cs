@@ -64,47 +64,21 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			HashSet<Sector> oldsectors = new HashSet<Sector>(map.Sectors);
 			HashSet<Thing> oldthings = new HashSet<Thing>(map.Things);
 
+			Vector2D reference = source.Points[0];
 			foreach(ArrayPlacement p in placements)
 			{
-				if(!CopyPasteManager.InsertCaptured(source.Payload))
+				bool placed;
+				try
 				{
-					Fail();
-					return false;
+					placed = PlaceCopy(source.Payload, p, options, reference, decimals, doomangles);
+				}
+				catch(Exception e)
+				{
+					General.ErrorLogger.Add(ErrorType.Error, "Array duplicate failed on copy " + p.Index + ": " + e.Message);
+					placed = false;
 				}
 
-				foreach(Vertex v in map.GetMarkedVertices(true))
-					v.Move(Rounded(p.Apply(v.Position), decimals));
-
-				double degrees = Angle2D.RadToDeg(p.Rotation);
-				foreach(Thing t in map.GetMarkedThings(true))
-				{
-					t.Move(Rounded(p.Apply(t.Position), decimals));
-					if(p.Rotation == 0.0) continue;
-					ThingTypeInfo info = General.Map.Data.GetThingInfo(t.Type);
-					if(info != null && info.FixedRotation) continue;
-					int angle = (int)Math.Round(t.AngleDoom + degrees);
-					if(doomangles) angle = (int)Math.Round(angle / 45.0) * 45;
-					t.Rotate(((angle % 360) + 360) % 360);
-				}
-
-				if(options.FloorStep != 0 || options.CeilingStep != 0)
-				{
-					foreach(Sector s in map.GetMarkedSectors(true))
-					{
-						if(s.Fields.ContainsKey(MapSet.VirtualSectorField)) continue;
-						s.FloorHeight += p.Index * options.FloorStep;
-						s.CeilHeight += p.Index * options.CeilingStep;
-					}
-				}
-
-				if(options.ChangeTags == PasteOptions.TAGS_REMOVE) Tools.RemoveMarkedTags();
-				if(options.ChangeTags == PasteOptions.TAGS_RENUMBER) Tools.RenumberMarkedTags();
-				if(options.RemoveActions) Tools.RemoveMarkedActions();
-
-				map.Update(true, true);
-				int floor, ceiling;
-				PastedGeometry.JoinVirtualSides(out floor, out ceiling);
-				if(!PastedGeometry.Stitch(General.Map.UDMF && options.PrecisePosition))
+				if(!placed)
 				{
 					Fail();
 					return false;
@@ -127,6 +101,68 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			CopyPasteManager.NotifyInserted(notify);
 			General.Map.IsChanged = true;
 			General.Interface.DisplayStatus(StatusType.Action, "Added " + placements.Count + (placements.Count == 1 ? " copy." : " copies."));
+			return true;
+		}
+
+		// Inserts one copy, moves it into place and merges it; false when the insert or the stitch fails
+		private static bool PlaceCopy(byte[] payload, ArrayPlacement p, ArrayDuplicateOptions options, Vector2D reference, int decimals, bool doomangles)
+		{
+			MapSet map = General.Map.Map;
+			if(!CopyPasteManager.InsertCaptured(payload)) return false;
+
+			foreach(Vertex v in map.GetMarkedVertices(true))
+				v.Move(Rounded(p.Apply(v.Position), decimals));
+
+			double degrees = Angle2D.RadToDeg(p.Rotation);
+			foreach(Thing t in map.GetMarkedThings(true))
+			{
+				t.Move(Rounded(p.Apply(t.Position), decimals));
+				if(p.Rotation == 0.0) continue;
+				ThingTypeInfo info = General.Map.Data.GetThingInfo(t.Type);
+				if(info != null && info.FixedRotation) continue;
+				int angle = (int)Math.Round(t.AngleDoom + degrees);
+				if(doomangles) angle = (int)Math.Round(angle / 45.0) * 45;
+				t.Rotate(((angle % 360) + 360) % 360);
+			}
+
+			foreach(Sector s in map.GetMarkedSectors(true))
+			{
+				if(s.Fields.ContainsKey(MapSet.VirtualSectorField)) continue;
+				int floorstep = p.Index * options.FloorStep;
+				int ceilstep = p.Index * options.CeilingStep;
+				if(floorstep != 0) s.FloorHeight += floorstep;
+				if(ceilstep != 0) s.CeilHeight += ceilstep;
+
+				// Slope planes are in map space, so they move and turn with the copy
+				Vector3D normal = s.FloorSlope;
+				double offset = s.FloorSlopeOffset;
+				if(MovePlane(ref normal, ref offset, p, reference, floorstep)) { s.FloorSlope = normal; s.FloorSlopeOffset = offset; }
+				normal = s.CeilSlope;
+				offset = s.CeilSlopeOffset;
+				if(MovePlane(ref normal, ref offset, p, reference, ceilstep)) { s.CeilSlope = normal; s.CeilSlopeOffset = offset; }
+			}
+
+			if(options.ChangeTags == PasteOptions.TAGS_REMOVE) Tools.RemoveMarkedTags();
+			if(options.ChangeTags == PasteOptions.TAGS_RENUMBER) Tools.RenumberMarkedTags();
+			if(options.RemoveActions) Tools.RemoveMarkedActions();
+
+			map.Update(true, true);
+			int floor, ceiling;
+			PastedGeometry.JoinVirtualSides(out floor, out ceiling);
+			return PastedGeometry.Stitch(General.Map.UDMF && options.PrecisePosition);
+		}
+
+		// Moves a sloped plane through the placement and raises it by step; false for a flat plane
+		internal static bool MovePlane(ref Vector3D normal, ref double offset, ArrayPlacement p, Vector2D reference, double step)
+		{
+			if(normal.GetLengthSq() <= 0 || double.IsNaN(offset / normal.z)) return false;
+			Plane old = new Plane(normal, offset);
+			Vector2D moved = p.Apply(reference);
+			Vector3D point = new Vector3D(moved.x, moved.y, old.GetZ(reference) + step);
+			Vector2D turned = new Vector2D(normal.x, normal.y);
+			if(p.Rotation != 0.0) turned = PivotMath.RotatedAbout(turned, new Vector2D(), p.Rotation);
+			normal = new Vector3D(turned.x, turned.y, normal.z);
+			offset = -Vector3D.DotProduct(normal, point);
 			return true;
 		}
 

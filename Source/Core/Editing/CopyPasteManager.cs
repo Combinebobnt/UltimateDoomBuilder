@@ -366,9 +366,12 @@ namespace CodeImp.DoomBuilder.Editing
 		public static CapturedSelection CaptureSelection()
 		{
 			if(!General.Editing.Mode.Attributes.AllowCopyPaste || !General.Plugins.OnCopyBegin()) return null;
+
+			// A mode that marks nothing must not hand over marks left by an earlier copy
+			MapSet map = General.Map.Map;
+			map.ClearAllMarks(false);
 			if(!General.Editing.Mode.OnCopyBegin()) return null;
 
-			MapSet map = General.Map.Map;
 			CapturedSelection result = new CapturedSelection();
 			foreach(Linedef ld in map.Linedefs)
 				if(ld.Marked) result.Lines.Add(new Line2D(ld.Start.Position, ld.End.Position));
@@ -377,7 +380,7 @@ namespace CodeImp.DoomBuilder.Editing
 			foreach(Thing t in map.Things)
 			{
 				if(!t.Marked) continue;
-				result.Things.Add(new CapturedThing { Position = (Vector2D)t.Position, Size = t.Size, Angle = t.Angle });
+				result.Things.Add(new CapturedThing { Position = (Vector2D)t.Position, Size = t.Size });
 				result.Points.Add((Vector2D)t.Position);
 			}
 

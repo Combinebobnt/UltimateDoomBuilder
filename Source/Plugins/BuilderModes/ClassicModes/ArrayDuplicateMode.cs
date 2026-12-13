@@ -151,7 +151,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			base.OnDisengage();
 			General.Map.Cursor2D.Changed -= OnCursorChanged;
 			panel.OnValueChanged -= OnValuesChanged;
-			General.Settings.WritePluginSetting("arrayduplicate.radial", panel.Radial);
+			General.Settings.WritePluginSetting("arrayduplicate.radial", panel.ChosenRadial);
 			General.Settings.WritePluginSetting("arrayduplicate.copies", panel.Copies);
 			General.Settings.WritePluginSetting("arrayduplicate.offsetx", panel.OffsetX);
 			General.Settings.WritePluginSetting("arrayduplicate.offsety", panel.OffsetY);
@@ -199,10 +199,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		// BaseClassicMode turns a double left-click into an edit click, which would cancel here
 		public override void OnMouseDoubleClick(MouseEventArgs e) { }
 
-		public override void OnMouseDown(MouseEventArgs e)
+		// The drag follows the Select binding, whichever button that is
+		protected override void OnSelectBegin()
 		{
-			base.OnMouseDown(e);
-			if(e.Button != MouseButtons.Left || !mouseinside) return;
+			base.OnSelectBegin();
+			if(!mouseinside) return;
 			dragging = true;
 			dragstart = mousemappos;
 			dragoffsetx = panel.OffsetX;
@@ -210,21 +211,16 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			dragangle = panel.EffectiveAngleStep;
 		}
 
-		public override void OnMouseUp(MouseEventArgs e)
+		protected override void OnSelectEnd()
 		{
-			base.OnMouseUp(e);
-			if(e.Button == MouseButtons.Left) dragging = false;
+			base.OnSelectEnd();
+			dragging = false;
 		}
 
 		public override void OnMouseMove(MouseEventArgs e)
 		{
 			base.OnMouseMove(e);
 			if(!dragging || panning) return;
-			if(e.Button != MouseButtons.Left)
-			{
-				dragging = false;
-				return;
-			}
 
 			bool snap = General.Interface.ShiftState ^ General.Interface.SnapToGrid;
 			if(panel.Radial && General.Map.Cursor2D.IsSet)

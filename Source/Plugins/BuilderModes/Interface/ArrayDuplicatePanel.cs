@@ -45,6 +45,8 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 
 		private ToolStripMenuItem menu;
 		private bool blockevents;
+		private bool chosenradial; // The layout the user picked, kept while no 2D cursor forces Along an Offset
+		private double typedangle; // The user's angle, kept while Fill circle shows its own split
 
 		#endregion
 
@@ -54,7 +56,8 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 		public int Copies { get { return (int)copies.Value; } }
 		public int OffsetX { get { return (int)offsetx.Value; } }
 		public int OffsetY { get { return (int)offsety.Value; } }
-		public double AngleStep { get { return (double)angle.Value; } }
+		public bool ChosenRadial { get { return chosenradial; } }
+		public double AngleStep { get { return typedangle; } }
 		public bool FillCircle { get { return fillcircle.Checked; } }
 		public bool RotateCopies { get { return rotate.Checked; } }
 		public int FloorStep { get { return (int)floorstep.Value; } }
@@ -73,8 +76,8 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 		{
 			linear = new ToolStripButton("Along an Offset") { DisplayStyle = ToolStripItemDisplayStyle.Text, ToolTipText = "Place the copies in a row, each one offset further than the last" };
 			radial = new ToolStripButton("Around the 2D Cursor") { DisplayStyle = ToolStripItemDisplayStyle.Text };
-			linear.Click += delegate { SetLayout(false); };
-			radial.Click += delegate { SetLayout(true); };
+			linear.Click += delegate { chosenradial = false; SetLayout(false); };
+			radial.Click += delegate { chosenradial = true; SetLayout(true); };
 			separator1 = new ToolStripSeparator();
 
 			copieslabel = new ToolStripLabel("Copies:");
@@ -104,6 +107,7 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 			apply.Click += delegate { General.Editing.AcceptMode(); };
 			cancel.Click += delegate { General.Editing.CancelMode(); };
 
+			angle.ValueChanged += delegate { if(!blockevents && !fillcircle.Checked) typedangle = (double)angle.Value; };
 			foreach(ToolStripNumericUpDown n in new[] { copies, offsetx, offsety, angle, floorstep, ceilstep }) n.ValueChanged += Changed;
 			fillcircle.CheckedChanged += Changed;
 			rotate.CheckedChanged += Changed;
@@ -129,7 +133,9 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 			this.copies.Value = General.Clamp(copies, 1, ArrayDuplicate.MAX_COPIES);
 			offsetx.Value = General.Clamp(x, -32768, 32768);
 			offsety.Value = General.Clamp(y, -32768, 32768);
-			angle.Value = (decimal)Math.Max(-360.0, Math.Min(360.0, Math.Round(anglestep, 2)));
+			typedangle = Math.Max(-360.0, Math.Min(360.0, Math.Round(anglestep, 2)));
+			angle.Value = (decimal)typedangle;
+			chosenradial = radiallayout;
 			fillcircle.Checked = fill;
 			rotate.Checked = rotatecopies;
 			floorstep.Value = General.Clamp(floor, -1024, 1024);
@@ -154,7 +160,8 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 		{
 			blockevents = true;
 			fillcircle.Checked = false;
-			angle.Value = (decimal)Math.Max(-360.0, Math.Min(360.0, Math.Round(degrees, 2)));
+			typedangle = Math.Max(-360.0, Math.Min(360.0, Math.Round(degrees, 2)));
+			angle.Value = (decimal)typedangle;
 			blockevents = false;
 			Changed(this, EventArgs.Empty);
 		}
@@ -166,7 +173,7 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 			radial.Enabled = set;
 			radial.ToolTipText = set ? "Turn the copies around the 2D cursor at equal angles"
 									 : "Place the 2D cursor first (Edit > 2D Cursor > Place by Click) to turn copies around it";
-			if(!set && radial.Checked) SetLayout(false);
+			if(radial.Checked != (set && chosenradial)) SetLayout(set && chosenradial);
 		}
 
 		private void SetLayout(bool radiallayout)
@@ -184,10 +191,11 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 		private void ShowFillStep()
 		{
 			angle.Enabled = !fillcircle.Checked;
-			if(!fillcircle.Checked) return;
+			decimal shown = (decimal)(fillcircle.Checked ? Math.Round(ArrayDuplicate.FillCircleStep(Copies), 2) : typedangle);
+			if(angle.Value == shown) return;
 			bool old = blockevents;
 			blockevents = true;
-			angle.Value = (decimal)Math.Round(ArrayDuplicate.FillCircleStep(Copies), 2);
+			angle.Value = shown;
 			blockevents = old;
 		}
 
