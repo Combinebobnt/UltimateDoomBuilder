@@ -87,6 +87,20 @@ namespace Builder.Tests
 			Assert.Empty(ThingTypeHistory.WithMostUsed(new int[0], new int[0], 9));
 		}
 
+		// A map switch keeps the map manager, so each way of opening a map must load the history itself
+		[Fact]
+		public void EveryMapOpenLoadsTheHistoryAndTheMapSettingsSaveIt()
+		{
+			const System.Reflection.BindingFlags methods = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+			foreach(string name in new[] { "InitializeNewMapCore", "InitializeOpenMapCore", "InitializeSwitchMapCore" })
+				Assert.Contains(TexturePaletteTests.Calls(typeof(CodeImp.DoomBuilder.MapManager).GetMethod(name, methods)), call => call.Value.Name == "ApplyThingTypeHistory");
+			var apply = TexturePaletteTests.Calls(typeof(CodeImp.DoomBuilder.Map.MapOptions).GetMethod("ApplyThingTypeHistory", methods));
+			Assert.Contains(apply, call => call.Value.Name == "Load" && call.Value.DeclaringType == typeof(ThingTypeHistory));
+			Assert.False(apply.Any(call => call.Value.Name == "Record"));
+			var write = TexturePaletteTests.Calls(typeof(CodeImp.DoomBuilder.Map.MapOptions).GetMethod("WriteConfiguration", methods));
+			Assert.Contains(write, call => call.Value.Name == "Format" && call.Value.DeclaringType == typeof(ThingTypeHistory));
+		}
+
 		// Two wedges with the same text can't be told apart
 		[Fact]
 		public void LabelsNameUnknownTypesAndNumberRepeatedTitles()

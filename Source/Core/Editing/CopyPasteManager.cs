@@ -835,6 +835,14 @@ namespace CodeImp.DoomBuilder.Editing
 				return;
 			}
 
+			// Visual modes take no paste, so say so before a ring opens for nothing
+			if(General.Editing.Mode is VisualMode)
+			{
+				General.MessageBeep(MessageBeepType.Warning);
+				General.Interface.DisplayStatus(StatusType.Warning, "Prefabs can't be inserted in Visual mode.");
+				return;
+			}
+
 			List<string> paths = new List<string>(General.Settings.RecentPrefabs.Entries);
 			if(paths.Count == 0)
 			{
@@ -861,7 +869,7 @@ namespace CodeImp.DoomBuilder.Editing
 			{
 				General.MessageBeep(MessageBeepType.Warning);
 				General.Settings.RecentPrefabs.Remove(path);
-				General.Interface.DisplayStatus(StatusType.Warning, "Prefab file no longer exists: " + Path.GetFileName(path));
+				General.Interface.DisplayStatus(StatusType.Warning, "Prefab file no longer exists: " + RecentPrefabs.Labels(new[] { path })[0]);
 				General.MainWindow.UpdateInterface();
 				return false;
 			}

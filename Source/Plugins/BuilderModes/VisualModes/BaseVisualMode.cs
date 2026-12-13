@@ -4489,15 +4489,16 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(targets.Count == 0) return;
 
 			PreActionNoChange();
+			// This undo level never takes a later grouped action's changes
+			lastundogroup = UndoGroup.None;
 			List<Thing> changed = ThingTypePalette.Retype(targets.Select(vt => vt.Thing), type);
 			if(changed.Count > 0)
 			{
-				// A retype to or from a slope, vertex height or light thing changes sector data
+				// A retype to or from a slope or vertex height thing changes sector data and geometry, as an undo can
 				RebuildElementData();
+				foreach(VisualSector vs in visiblesectors) ((BaseVisualSector)vs).Rebuild();
 				foreach(BaseVisualThing vt in targets)
 					if(changed.Contains(vt.Thing)) vt.Rebuild();
-				UpdateChangedObjects();
-				ShowTargetInfo();
 			}
 			PostAction();
 		}
@@ -4507,6 +4508,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		{
 			ClearSelection();
 			PreActionNoChange();
+			lastundogroup = UndoGroup.None;
 			General.Map.UndoRedo.ClearAllRedos();
 			General.Map.UndoRedo.CreateUndo("Insert thing");
 
