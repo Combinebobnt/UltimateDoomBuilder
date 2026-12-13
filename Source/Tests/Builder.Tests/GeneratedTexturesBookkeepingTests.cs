@@ -282,5 +282,111 @@ namespace Builder.Tests
 			}
 			Assert.Empty(failures);
 		}
+
+		#region ================== Aligned flat terrain
+
+		private static readonly GeneratedUser OpenMap = new GeneratedUser("/maps/a.wad", "MAP01"), OtherMap = new GeneratedUser("/maps/b.wad", "MAP01");
+
+		private sealed class TerrainRow
+		{
+			internal string Name = "";
+			internal GeneratedOutputFormat Format = GeneratedOutputFormat.ZDoom;
+			internal string Stored = "";
+			internal GeneratedUser User = OpenMap;
+			internal bool Made, BaseLoaded = true, TerrainLoaded = true, Blocked;
+			// What TERRAIN maps FLOOR0_1 to now
+			internal string Mapping = "Water";
+			internal string Expected = "";
+			internal int Updated, Cleared;
+		}
+
+		private static readonly TerrainRow[] TerrainRows =
+		{
+			new TerrainRow { Name = "made by the bake takes its source's terrain", Made = true, Expected = "Water" },
+			new TerrainRow { Name = "Boom output carries nothing", Format = GeneratedOutputFormat.Boom, Made = true },
+			new TerrainRow { Name = "Vanilla output carries nothing", Format = GeneratedOutputFormat.Vanilla },
+			new TerrainRow { Name = "used by the open map, not in the bake, is updated", Expected = "Water", Updated = 1 },
+			new TerrainRow { Name = "a changed mapping is updated", Stored = "Lava", Expected = "Water", Updated = 1 },
+			new TerrainRow { Name = "an unchanged mapping is left", Stored = "Water", Expected = "Water" },
+			new TerrainRow { Name = "base not loaded keeps its terrain", Stored = "Lava", BaseLoaded = false, Mapping = null!, Expected = "Lava" },
+			new TerrainRow { Name = "only another map uses it", Stored = "Lava", User = OtherMap, Expected = "Lava" },
+			new TerrainRow { Name = "lost mapping clears with a mod mapping loaded", Stored = "Lava", Mapping = null!, Cleared = 1 },
+			new TerrainRow { Name = "lost mapping kept without a mod mapping", Stored = "Lava", Mapping = null!, TerrainLoaded = false, Expected = "Lava" },
+			new TerrainRow { Name = "a blocked pack carries nothing", Made = true, Blocked = true },
+			new TerrainRow { Name = "a blocked pack keeps a stored terrain", Stored = "Lava", Blocked = true, Expected = "Lava" },
+		};
+
+		private static GeneratedManifest TerrainRowManifest(TerrainRow row, out GeneratedEntry entry)
+		{
+			GeneratedManifest manifest = new GeneratedManifest();
+			entry = Entry("FLOOR_01", 8, row.Format, row.User);
+			entry.Terrain = row.Stored;
+			manifest.Entries.Add(entry);
+			// A texture named TERRAIN would collide with the derived lump
+			if(row.Blocked) manifest.Entries.Add(Entry(GeneratedManifest.TERRAIN, 16, row.Format, row.User));
+			return manifest;
+		}
+
+		private static GeneratedTerrainRefresh RefreshRow(TerrainRow row, GeneratedManifest manifest)
+		{
+			return GeneratedTerrain.Refresh(manifest, null, GeneratedTerrain.UsedBy(manifest.Entries, OpenMap),
+				row.Made ? new[] { "FLOOR_01" } : new string[0], n => n == "FLOOR0_1" ? row.Mapping : null, n => row.BaseLoaded, row.TerrainLoaded);
+		}
+
+		[Fact]
+		public void AlignedTerrainRefreshTable()
+		{
+			var failures = new List<string>();
+			foreach(TerrainRow row in TerrainRows)
+			{
+				GeneratedTerrainRefresh result = RefreshRow(row, TerrainRowManifest(row, out GeneratedEntry entry));
+				if(entry.Terrain != row.Expected) failures.Add(row.Name + ": terrain \"" + entry.Terrain + "\"");
+				if(result.Updated != row.Updated || result.Cleared != row.Cleared) failures.Add(row.Name + ": counts " + result.Updated + "," + result.Cleared);
+				bool withheld = row.Blocked && row.Format == GeneratedOutputFormat.ZDoom && row.Mapping != null;
+				if((result.Blocked != null) != withheld || result.Withheld.Contains(entry) != withheld) failures.Add(row.Name + ": blocked " + (result.Blocked ?? "null"));
+			}
+			Assert.Empty(failures);
+		}
+
+		// After a refresh no entry may stay stale for terrain, or Regenerate Stale would never settle
+		[Fact]
+		public void AStalenessCheckAfterARefreshIsCurrent()
+		{
+			var failures = new List<string>();
+			foreach(TerrainRow row in TerrainRows.Where(r => r.BaseLoaded))
+			{
+				GeneratedManifest manifest = TerrainRowManifest(row, out GeneratedEntry entry);
+				RefreshRow(row, manifest);
+				string terrain = GeneratedTerrain.For(n => row.Mapping, "FLOOR0_1", GeneratedEntryKind.Flat);
+				GeneratedEntryState state = GeneratedTexturesBookkeeping.Staleness(entry, "src", true, "pal", out string reason,
+					terrain, entry.Users.Contains(OpenMap), GeneratedTerrain.Block(null, manifest) != null, row.TerrainLoaded);
+				if(state != GeneratedEntryState.Current) failures.Add(row.Name + ": " + state + " " + reason);
+			}
+			Assert.Empty(failures);
+		}
+
+		[Fact]
+		public void AlignedTerrainStaleness()
+		{
+			GeneratedEntry zdoom = Entry("FLOOR_01", 8, GeneratedOutputFormat.ZDoom, OpenMap), boom = Entry("FLOOR_02", 8, GeneratedOutputFormat.Boom, OpenMap);
+			zdoom.Terrain = "Lava";
+			Func<GeneratedEntry, string, string, bool, bool, bool, string> state = (entry, hash, terrain, uses, blocked, loaded) =>
+			{
+				GeneratedEntryState s = GeneratedTexturesBookkeeping.Staleness(entry, hash, true, "pal", out string reason, terrain, uses, blocked, loaded);
+				return s + (reason == null ? "" : ":" + reason);
+			};
+			Assert.Equal("Stale:FLOOR0_1 terrain changed", state(zdoom, "src", "Water", true, false, true));
+			Assert.Equal("Stale:FLOOR0_1 terrain changed", state(zdoom, "src", "", true, false, true));
+			Assert.Equal("Current", state(zdoom, "src", "Lava", true, false, true));
+			Assert.Equal("Current", state(zdoom, "src", "Water", false, false, true));
+			Assert.Equal("Current", state(zdoom, "src", "Water", true, true, true));
+			Assert.Equal("Current", state(zdoom, "src", "", true, false, false));
+			Assert.Equal("Current", state(zdoom, "src", null!, true, false, true));
+			Assert.Equal("Current", state(boom, "src", "Water", true, false, true));
+			// A source change still wins over terrain
+			Assert.Equal("Stale:FLOOR0_1 changed", state(zdoom, "changed", "Water", true, false, true));
+		}
+
+		#endregion
 	}
 }

@@ -57,6 +57,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		// The baked flat name per target, once the form closed with OK
 		internal Dictionary<BakeAlignedFlatTarget, string> Results { get; private set; }
+		// The bake's TERRAIN status, leading space included; a warning when a mapping wasn't carried
+		internal string TerrainNote { get; private set; }
+		internal bool TerrainWarning { get; private set; }
 
 		#endregion
 
@@ -185,13 +188,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 
 			Dictionary<BakeAlignedFlatTarget, string> results;
+			string terrainnote;
+			bool terrainwarning;
 			using(BakeAlignedFlatForm form = new BakeAlignedFlatForm(targets, surfacechoice))
 			{
 				if(form.ShowDialog(General.Interface) != DialogResult.OK) return false;
 				results = form.Results;
+				terrainnote = form.TerrainNote;
+				terrainwarning = form.TerrainWarning;
 			}
 			Apply(results, "Bake aligned flat");
-			General.Interface.DisplayStatus(StatusType.Info, "Baked " + results.Values.Distinct().Count() + " aligned flat(s) for " + results.Count + " surface(s).");
+			General.Interface.DisplayStatus(terrainwarning ? StatusType.Warning : StatusType.Info,
+				"Baked " + results.Values.Distinct().Count() + " aligned flat(s) for " + results.Count + " surface(s)." + terrainnote);
 			return true;
 		}
 
@@ -325,6 +333,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			Results = new Dictionary<BakeAlignedFlatTarget, string>();
 			foreach(BakeAlignedFlatTarget target in targets) Results[target] = unique[target.Flat].Result;
+			bool warning;
+			TerrainNote = AlignedFlatBaker.TerrainSummary(unique.Values, out warning);
+			TerrainWarning = warning;
 			DialogResult = DialogResult.OK;
 			Close();
 		}

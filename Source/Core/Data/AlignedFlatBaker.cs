@@ -34,6 +34,10 @@ namespace CodeImp.DoomBuilder.Data
 		public bool SkipRefused;
 		public string Result { get; internal set; }
 		public string Refusal { get; internal set; }
+		// The TERRAIN mapping the result carries after the bake, or null
+		public string Terrain { get; internal set; }
+		// Why the flat's TERRAIN mapping wasn't carried, or null
+		public string TerrainBlocked { get; internal set; }
 	}
 
 	// Bakes shifted, quarter-turned or mirrored flat copies into the map's generated texture pack, for map formats with no flat offsets
@@ -203,6 +207,8 @@ namespace CodeImp.DoomBuilder.Data
 			{
 				request.Result = null;
 				request.Refusal = null;
+				request.Terrain = null;
+				request.TerrainBlocked = null;
 				FlatSource source = Resolve(request, pack, out error);
 				BakedFlat baked = source == null ? null : Bake(source, request, format, out error);
 				if(baked == null)
@@ -248,15 +254,39 @@ namespace CodeImp.DoomBuilder.Data
 			if(baking == 0) return false;
 			error = null;
 
+			// The bake just made the open map a user of its entries, so they are among the candidates
+			DataManager data = General.Map.Data;
+			GeneratedTerrainRefresh terrain = GeneratedTerrain.Refresh(manifest, pack, GeneratedTerrain.UsedBy(manifest.Entries, user), lumps.Keys, data.FloorTerrain, data.GetFlatExists, data.HasModFloorTerrain);
+			foreach(AlignedFlatRequest request in requests)
+			{
+				GeneratedEntry entry = request.Result == null ? null : manifest.Find(request.Result);
+				if(entry == null) continue;
+				if(entry.Terrain.Length > 0) request.Terrain = entry.Terrain;
+				if(terrain.Withheld.Contains(entry)) request.TerrainBlocked = terrain.Blocked;
+			}
+
 			// Every bake already existed for this map and the pack is this map's, loaded: nothing to write
 			if(lumps.Count == 0 && manifest.ToText() == pack.Manifest.ToText() && HasPack
 				&& MaterialEditing.SamePath(MaterialEditing.FullPath(General.Map.Options.GeneratedTextures.PackPath), pack.Path)
 				&& General.Map.Data.IsLoadedResource(pack.Path)) return true;
 
 			if(!WritePack(pack, manifest, lumps.Values, out error)) return false;
-			General.WriteLogLine("Wrote " + lumps.Count + " generated flat(s) to \"" + pack.Path + "\"");
+			int kept = requests.Where(r => r.Terrain != null).Select(r => r.Result).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+			General.WriteLogLine("Wrote " + lumps.Count + " generated flat(s) to \"" + pack.Path + "\""
+				+ (kept > 0 ? ", TERRAIN kept on " + kept : "") + (terrain.Updated > 0 ? ", TERRAIN updated on " + terrain.Updated : "")
+				+ (terrain.Cleared > 0 ? ", TERRAIN removed from " + terrain.Cleared : ""));
 			LoadWrittenPack(pack);
 			return true;
+		}
+
+		// The TERRAIN part of a bake's status line, leading space included, or empty; warning when a mapping wasn't carried
+		public static string TerrainSummary(IEnumerable<AlignedFlatRequest> requests, out bool warning)
+		{
+			List<AlignedFlatRequest> done = requests.Where(r => r.Result != null).ToList();
+			int kept = done.Where(r => r.Terrain != null).Select(r => r.Result).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+			string blocked = done.Select(r => r.TerrainBlocked).FirstOrDefault(b => b != null);
+			warning = blocked != null;
+			return (kept > 0 ? " TERRAIN kept on " + kept + " flat(s)." : "") + (blocked != null ? " TERRAIN not kept: " + blocked + "." : "");
 		}
 
 		private static void LoadWrittenPack(GeneratedPack pack)
@@ -454,13 +484,15 @@ namespace CodeImp.DoomBuilder.Data
 			private LightBakeBaseResolver resolve;
 			private string sources;
 			private Dictionary<string, string> patchowners;
-			private bool terrainblocked, terrainloaded;
+			internal readonly bool TerrainBlocked, TerrainLoaded;
 
 			internal StatusContext(GeneratedPack pack)
 			{
 				Pack = pack;
 				PaletteHash = GeneratedManifest.PaletteHash(General.Map.Data.Palette);
 				TableStale = ClassicStaleReason(pack, General.Map.Data.Containers);
+				TerrainBlocked = GeneratedTerrain.Block(pack, pack.Manifest) != null;
+				TerrainLoaded = General.Map.Data.HasModFloorTerrain;
 			}
 
 			private void PrepareLight()
@@ -473,8 +505,6 @@ namespace CodeImp.DoomBuilder.Data
 				resolve = LightBakeBases.FromData(General.Map.Data, General.Map.Config.MixTexturesFlats);
 				sources = LightBakeSourceHash.Compute(General.Map.Map, General.Map.EmissiveDigest);
 				patchowners = Pack.Manifest.Entries.Where(e => e.Light != null).ToDictionary(e => e.Light.Patch, e => e.Name, StringComparer.OrdinalIgnoreCase);
-				terrainblocked = GeneratedTerrain.Block(Pack, Pack.Manifest) != null;
-				terrainloaded = General.Map.Data.HasModFloorTerrain;
 			}
 
 			internal GeneratedEntryState LightStatus(GeneratedEntry entry, out string reason)
@@ -483,7 +513,7 @@ namespace CodeImp.DoomBuilder.Data
 				LightBakeBase found = resolve(entry.Light.Base, entry.Light.BaseKind == GeneratedEntryKind.Flat, out string refusal);
 				shown.TryGetValue(entry.Name, out List<LightBakeShown> surfaces);
 				return GeneratedTexturesBookkeeping.LightStaleness(entry, found, refusal, surfaces, OpenMapUser, sources, out reason,
-					terrainblocked, terrainloaded);
+					TerrainBlocked, TerrainLoaded);
 			}
 
 			internal string PatchOwner(string name)
@@ -516,7 +546,10 @@ namespace CodeImp.DoomBuilder.Data
 				return GeneratedEntryState.NotChecked;
 			}
 			FlatSource source = LoadSource(entry.Recipe.SourceName, out string error);
-			GeneratedEntryState state = GeneratedTexturesBookkeeping.Staleness(entry, source == null ? null : source.Hash, source != null && source.Indices != null, context.PaletteHash, out reason);
+			string terrainbase = GeneratedTerrain.Base(entry);
+			string terrain = terrainbase == null ? null : GeneratedTerrain.For(General.Map.Data.FloorTerrain, terrainbase, GeneratedEntryKind.Flat);
+			GeneratedEntryState state = GeneratedTexturesBookkeeping.Staleness(entry, source == null ? null : source.Hash, source != null && source.Indices != null, context.PaletteHash, out reason,
+				terrain, entry.Users.Contains(OpenMapUser), context.TerrainBlocked, context.TerrainLoaded);
 			if(source == null && error != null) reason = error;
 			return state;
 		}
@@ -636,6 +669,9 @@ namespace CodeImp.DoomBuilder.Data
 				done.Add(name);
 			}
 			if(done.Count == 0) { stale.Clear(); return true; }
+			// Their LoadSource just succeeded, so the base is loaded; the next pass then sees them current
+			GeneratedTerrain.Refresh(manifest, pack, GeneratedTerrain.UsedBy(done.Select(manifest.Find), OpenMapUser), null,
+				General.Map.Data.FloorTerrain, n => true, context.TerrainLoaded);
 			if(!WritePack(pack, manifest, lumps, out error)) return false;
 			foreach(string name in done) if(!rebaked.Contains(name, StringComparer.OrdinalIgnoreCase)) rebaked.Add(name);
 			General.Map.ReloadChangedResources();

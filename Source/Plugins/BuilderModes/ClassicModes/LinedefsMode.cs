@@ -319,9 +319,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			int unrotated = requests.Count(p => p.Value.Result != null && !rotated[p.Key]);
 			int skipped = requests.Count - results.Count;
-			General.Interface.DisplayStatus(unrotated + skipped > 0 ? StatusType.Warning : StatusType.Info, "Baked aligned flats for " + results.Count + " sector(s), " + rest
+			bool terrainwarning;
+			string terrainnote = AlignedFlatBaker.TerrainSummary(requests.Values, out terrainwarning);
+			General.Interface.DisplayStatus(unrotated + skipped > 0 || terrainwarning ? StatusType.Warning : StatusType.Info, "Baked aligned flats for " + results.Count + " sector(s), " + rest
 				+ (unrotated > 0 ? ". " + unrotated + " sector(s) aligned to a line not at a multiple of 90 degrees: offset only, not rotated" : "")
-				+ (skipped > 0 ? ". Skipped " + skipped + " sector(s): " + requests.Values.First(r => r.Refusal != null).Refusal : "") + ".");
+				+ (skipped > 0 ? ". Skipped " + skipped + " sector(s): " + requests.Values.First(r => r.Refusal != null).Refusal : "") + "." + terrainnote);
 		}
 
 		//mxd

@@ -89,6 +89,9 @@
 	<p>
 		When the selected surfaces show different flats, each flat gets its own copy with the same settings, and the window says which flat the preview shows. Surfaces that end up with an identical result share one flat. Baking a surface that already shows an aligned flat adds the new settings to the old ones, working from the original flat, so baking twice never blurs or crops the image.
 	</p>
+	<p>
+		With ZDoom output, a copy of a flat that a TERRAIN lump maps to a terrain keeps that terrain (friction, footclip, damage and splash): the pack gets a TERRAIN lump with one <i>floor</i> line per copy, and since the pack loads after the mod, the mod's terrain definitions are there when the engine reads it. The status bar then ends <i>TERRAIN kept on N flat(s).</i> The terrain is taken from the loaded resources when you bake, so load the mod that defines it. Boom and Vanilla packs carry no terrain. A light-baked texture whose base is an aligned copy takes the copy's terrain from the pack's own TERRAIN lump, so when the copy's terrain changes, that light-baked texture turns stale and needs a new light bake.
+	</p>
 
 	<h2>Align Floor/Ceiling to Side in Doom and Hexen format</h2>
 	<p>
@@ -139,13 +142,13 @@
 		<li><b>Kind</b>: flat, patch, texture, composite or lightpatch.</li>
 		<li><b>Source</b>: the flat an aligned flat was made from.</li>
 		<li><b>Recipe</b>: for an aligned flat, its turn, mirror and offset (for example <i>turned 90, mirrored, offset 13,0 (boom)</i>, or <i>copy</i>); for a composite, <i>Layered TEXTURES definition</i> or <i>Flattened wall</i> / <i>Flattened flat</i> with its format.</li>
-		<li><b>State</b>: <i>current</i>; <i>stale: &lt;reason&gt;</i> when its source flat, a flattened composite's layer images, the palette or the source texture tables changed; <i>stale: waits on &lt;name&gt;</i> when it is built from another stale entry of the pack; <i>missing: &lt;reason&gt;</i> when its source isn't loaded, a flattened composite's layers don't render, or it is built from a missing entry (<i>missing: waits on &lt;name&gt;</i>); or <i>not checked</i> (for example layered TEXTURES definitions, aligned flats made from a texture, and a flattened composite with a layer named like itself; a light patch shows <i>light of &lt;name&gt;</i>). Stale and missing entries are shown in red.</li>
+		<li><b>State</b>: <i>current</i>; <i>stale: &lt;reason&gt;</i> when its source flat, a flattened composite's layer images, the palette or the source texture tables changed, or, for an aligned flat the open map uses, its source flat's TERRAIN mapping changed (<i>stale: &lt;flat&gt; terrain changed</i>); <i>stale: waits on &lt;name&gt;</i> when it is built from another stale entry of the pack; <i>missing: &lt;reason&gt;</i> when its source isn't loaded, a flattened composite's layers don't render, or it is built from a missing entry (<i>missing: waits on &lt;name&gt;</i>); or <i>not checked</i> (for example layered TEXTURES definitions, aligned flats made from a texture, and a flattened composite with a layer named like itself; a light patch shows <i>light of &lt;name&gt;</i>). Stale and missing entries are shown in red.</li>
 		<li><b>Users</b>: the maps that use the entry (file:map, <i>(this map)</i> for the open one), plus <i>open map (unsaved)</i>, <i>undo history</i> or <i>generated texture layer</i> when the open map, its undo history or another generated texture still needs it. Otherwise <i>unused</i>, shown in gray.</li>
 	</ul>
 	<p>The buttons are:</p>
 	<ul>
 		<li><b>Remove Unused...</b>: after a confirmation that lists them, removes every unused entry from the pack. Removed names are never given to another texture.</li>
-		<li><b>Regenerate Stale</b>: rebuilds stale aligned flats from their sources, flattens stale composites again from their layers, and rebuilds stale copies of the texture tables. An entry built from another stale entry of the pack follows in the same click. It does not rebuild light-baked textures.</li>
+		<li><b>Regenerate Stale</b>: rebuilds stale aligned flats from their sources (taking their source's current terrain for the flats the open map uses), flattens stale composites again from their layers, and rebuilds stale copies of the texture tables. An entry built from another stale entry of the pack follows in the same click. It does not rebuild light-baked textures.</li>
 		<li><b>Open Containing Folder</b>: shows the pack in the file manager.</li>
 		<li><b>Edit...</b>: opens the selected composite in the Composite Texture window. Only composites can be edited, and only while the pack can be written.</li>
 		<li><b>Close</b>.</li>
@@ -192,6 +195,7 @@
 		<li><i>&lt;name&gt; is already used by another flat in this bake.</i></li>
 		<li><i>Every &lt;prefix&gt;_NN name is taken. Type a name instead.</i></li>
 		<li>Align to Side: <i>None of the selected lines has a sector on that side.</i>; <i>... aligned to a line not at a multiple of 90 degrees: offset only, not rotated</i>; <i>Skipped N sector(s): &lt;reason&gt;</i>.</li>
+		<li><i>TERRAIN not kept: the pack has a texture named TERRAIN; rename it to carry terrain.</i> or <i>TERRAIN not kept: the pack has a TERRAIN lump UDB doesn't own; move it to another resource to carry terrain.</i> (a warning at the end of the status line): the flats were baked, without their terrain.</li>
 	</ul>
 	<p><b>Composite textures.</b> The status line shows the reason Save is unavailable:</p>
 	<ul>

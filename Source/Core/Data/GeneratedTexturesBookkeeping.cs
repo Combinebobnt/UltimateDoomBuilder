@@ -74,6 +74,12 @@ namespace CodeImp.DoomBuilder.Data
 			return null;
 		}
 
+		// The non-light entries a bake or regenerate on user's map may refresh: those user uses
+		internal static List<GeneratedEntry> UsedBy(IEnumerable<GeneratedEntry> entries, GeneratedUser user)
+		{
+			return entries.Where(e => e != null && e.Light == null && e.Users.Contains(user)).ToList();
+		}
+
 		// Sets the terrain of each candidate whose base is loaded: a map opened without its mod mustn't clear terrain.
 		// Callers pass only entries the open map's bake made or uses, so other maps' entries in a shared pack keep theirs.
 		// made: names new in this bake, which don't count as updated or cleared.
@@ -312,8 +318,10 @@ namespace CodeImp.DoomBuilder.Data
 		#region ================== Stale
 
 		// sourcehash is the source's current hash, or null when it isn't loaded. rawsource: the source is a raw
-		// Doom flat, whose indices are copied, so only a quantized bake depends on the palette.
-		internal static GeneratedEntryState Staleness(GeneratedEntry entry, string sourcehash, bool rawsource, string palettehash, out string reason)
+		// Doom flat, whose indices are copied, so only a quantized bake depends on the palette. terrain: the
+		// source's current TERRAIN mapping (GeneratedTerrain.For), or null when not checked.
+		internal static GeneratedEntryState Staleness(GeneratedEntry entry, string sourcehash, bool rawsource, string palettehash, out string reason,
+			string terrain = null, bool openmapuses = false, bool terrainblocked = false, bool terrainloaded = true)
 		{
 			reason = null;
 			if(sourcehash == null)
@@ -330,6 +338,12 @@ namespace CodeImp.DoomBuilder.Data
 			if(quantized && !string.Equals(palettehash ?? string.Empty, entry.PaletteHash ?? string.Empty, StringComparison.OrdinalIgnoreCase))
 			{
 				reason = "the palette changed";
+				return GeneratedEntryState.Stale;
+			}
+			// As for light entries, only the open map's own entries are refreshed, so only they go stale for terrain
+			if(terrain != null && openmapuses && !terrainblocked && GeneratedTerrain.Base(entry) != null && GeneratedTerrain.Changes(terrain, entry.Terrain, terrainloaded))
+			{
+				reason = entry.Recipe.SourceName + " terrain changed";
 				return GeneratedEntryState.Stale;
 			}
 			return GeneratedEntryState.Current;
