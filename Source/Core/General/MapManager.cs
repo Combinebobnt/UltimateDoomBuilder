@@ -4639,11 +4639,12 @@ namespace CodeImp.DoomBuilder
 			if(!externalbehaviorlocked) return;
 			externalbehaviorlocked = false;
 
-			// A recompile flagged while locked (e.g. a compiler change) has no SCRIPTS text to build. Kept when another compiled lump may need it.
-			bool othercompiled = false;
-			foreach(MapLumpInfo info in config.MapLumps.Values)
-				if(info.Name != "SCRIPTS" && (info.ScriptBuild || (info.Script != null && info.Script.Compiler != null)) && tempwadreader.WadFile.FindLumpIndex(info.Name) != -1) othercompiled = true;
-			if(!othercompiled) scriptschanged = false;
+			// A recompile flagged while locked (e.g. a compiler change) would build the empty SCRIPTS over BEHAVIOR; keep only the unsaved state
+			if(scriptschanged)
+			{
+				scriptschanged = false;
+				IsChanged = true;
+			}
 			General.WriteLogLine("Unlocked SCRIPTS: the next compile replaces the external BEHAVIOR (" + externalbehaviorlength + " bytes)");
 		}
 
