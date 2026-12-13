@@ -48,7 +48,7 @@ namespace CodeImp.DoomBuilder.Data
 
 		private sealed class KeyComparer : IEqualityComparer<object>
 		{
-			// Strings by value (lump keys), everything else by reference (ImageData overrides equality by name)
+			// Strings by value (lump keys), everything else by reference (ImageData hashes by name)
 			public new bool Equals(object a, object b) { return a is string sa && b is string sb ? string.Equals(sa, sb, StringComparison.Ordinal) : ReferenceEquals(a, b); }
 			public int GetHashCode(object o) { return o is string s ? StringComparer.Ordinal.GetHashCode(s) : RuntimeHelpers.GetHashCode(o); }
 		}

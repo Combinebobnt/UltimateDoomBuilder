@@ -161,6 +161,17 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void AnInnerWadsHelperBeatsItsParentPk3s()
+		{
+			// The engines load an embedded wad after the pk3 holding it
+			ConfigureLayers(false);
+			byte[] inner = File.ReadAllBytes(Wad(Helper));
+			var data = Load(Archive(Grays("patches/BASE.png"), new KeyValuePair<string, byte[]>("inner.wad", inner),
+				Text("TEXTURES", "Graphic \"H\", 4, 1 { Patch \"BASE\", 0, 0 { Blend \"#000000\" } }\n" + Variant)));
+			using(Bitmap v = Build(data.GetTextureImage("V"), out var messages)) { AssertRgb(v, VariantRgb); Assert.Empty(messages); }
+		}
+
+		[Fact]
 		public void AnUnresolvableLayerIsDroppedWithAWarningAndTheRestDraw()
 		{
 			ConfigureLayers(false);

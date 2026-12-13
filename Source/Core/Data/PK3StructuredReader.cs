@@ -251,6 +251,8 @@ namespace CodeImp.DoomBuilder.Data
 			
 			// Load TEXTURES lump files
 			imgset.Clear();
+			// The engines load embedded wads after their parent, so an inner wad's graphic definitions win
+			List<ImageData> owngraphics = new List<ImageData>();
 			string[] alltexturefiles = GetAllFilesWhichTitleStartsWith("", "TEXTURES", false); //mxd
 			foreach(string texturesfile in alltexturefiles)
 			{
@@ -265,16 +267,17 @@ namespace CodeImp.DoomBuilder.Data
 					foreach (TextureStructure t in cachedparsers[fullpath].WallTextures)
 						imgset.Add(t.MakeImage());
 
-					WADReader.AddGraphicDefinitions(cachedparsers[fullpath], GraphicDefinitions);
+					WADReader.AddGraphicDefinitions(cachedparsers[fullpath], owngraphics);
 				}
 				else
 				{
 					MemoryStream filedata = LoadFile(texturesfile);
 					TextResourceData data = new TextResourceData(this, filedata, texturesfile, true); //mxd
-					cachedparsers.Add(fullpath, WADReader.LoadTEXTURESTextures(data, ref imgset, GraphicDefinitions)); //mxd
+					cachedparsers.Add(fullpath, WADReader.LoadTEXTURESTextures(data, ref imgset, owngraphics)); //mxd
 					filedata.Dispose();
 				}
 			}
+			GraphicDefinitions.InsertRange(0, owngraphics);
 			
 			// Add images from TEXTURES lump file
 			AddImagesToList(images, imgset);

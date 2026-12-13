@@ -160,6 +160,7 @@ namespace CodeImp.DoomBuilder.Data
 			}
 
 			int missingpatches = 0; //mxd
+			bool completed = false;
 			loadingstack.Add(this);
 			try
 			{
@@ -181,10 +182,17 @@ namespace CodeImp.DoomBuilder.Data
 					ApplyBlend(pixels, p.BlendStyle, p.BlendColor);
 					CompositeLayer(canvas, width, height, pixels, lw, lh, p.X, p.Y, p.RenderStyle, p.AlphaFixed);
 				}
+				completed = true;
 			}
 			finally
 			{
 				loadingstack.RemoveAt(loadingstack.Count - 1);
+				// An exception must not leave cycle marks for a later load on this thread
+				if(!completed)
+				{
+					cyclemembers.Remove(this);
+					if(loadingstack.Count == 0) cyclemembers.Clear();
+				}
 			}
 
 			string through;
@@ -395,7 +403,7 @@ namespace CodeImp.DoomBuilder.Data
 			// The source's own messages travel with it, whether it was built now or earlier
 			if(!nulltexture)
 				foreach(LogMessage m in result.Messages)
-					messages.Add(new LogMessage(m.Type == ErrorType.Error ? ErrorType.Warning : m.Type, "Layer \"" + p.LumpName + "\" of texture \"" + Name + "\": " + m.Text, m.DroppedLayer));
+					messages.Add(new LogMessage(m.Type == ErrorType.Error ? ErrorType.Warning : m.Type, "Layer \"" + p.LumpName + "\" of texture \"" + Name + "\": " + m.Text, m.DroppedLayer && !optional));
 
 			if(result.Pixels == null)
 			{

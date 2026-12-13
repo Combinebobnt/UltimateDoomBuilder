@@ -311,8 +311,6 @@ namespace CodeImp.DoomBuilder.Windows
 			browse.Enabled = !saving && SameMap && string.IsNullOrEmpty(originalpack) && previousDefinition == null;
 			add.Enabled = !saving && SameMap;
 			packlabel.Text = "Pack: " + (string.IsNullOrEmpty(packpath) ? "(choose on Save)" : packpath);
-			bool approximate = model.Layers.Exists(l => !l.Hidden && (l.RenderStyle == TexturePathRenderStyle.COPY_ALPHA
-				|| l.RenderStyle == TexturePathRenderStyle.COPY_NEW_ALPHA || l.RenderStyle == TexturePathRenderStyle.OVERLAY));
 			bool classic = SameMap && General.Map.Config.GeneratedTextures != GeneratedOutputFormat.ZDoom;
 			status.Text = reason ?? message ?? "Select a layer and drag on the preview to move it.";
 			if(classic && reason == null)
@@ -326,9 +324,6 @@ namespace CodeImp.DoomBuilder.Windows
 					|| model.WorldPanning || model.XOffset != 0 || model.YOffset != 0)
 					status.Text += " Texture scale, offsets and WorldPanning are not exported.";
 			}
-			// On classic output the note joins the palette line, since the status row fits two lines
-			if(approximate) status.Text += (classic && reason == null ? " " : Environment.NewLine) + (classic ? "Overlay and copy-alpha styles are flattened as UDB's preview approximates them."
-				: "Overlay and copy-alpha styles are approximated in UDB's preview.");
 			// A disabled button may not receive mouse events; the visible status line carries the same reason.
 			tips.SetToolTip(save, reason ?? string.Empty);
 			if(tips.GetToolTip(status) != status.Text) tips.SetToolTip(status, status.Text);
