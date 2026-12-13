@@ -334,7 +334,9 @@ namespace Builder.Tests
 				OffsetX(lower.Back, 5);
 				FloatField(lower.Back, "offsetx_bottom", 3);
 				OffsetX(upper.Back, 40);
-				SimplifyPlan p = Run(g, Options());
+				SimplifyOptions o = Options();
+				o.TextureWidth = name => 0;
+				SimplifyPlan p = Run(g, o);
 				Assert.Equal(new[] { g.V(64, 32) }, p.VerticesToDissolve);
 				ApplyAndCheck(g.Map, p);
 				Assert.Equal(5, upper.Back.OffsetX);
@@ -346,7 +348,15 @@ namespace Builder.Tests
 				hu.Back.SetTextureLow("STEP");
 				hl.Back.SetTextureLow("STEP");
 				OffsetX(hu.Back, 40);
-				Assert.Empty(Run(h, Options()).VerticesToDissolve);
+				Assert.Empty(Run(h, o).VerticesToDissolve);
+
+				// Reversed direction would want 40 + 32 on the lower line: kept
+				var (r, ru, rl) = SplitSharedWall();
+				ru.Back.SetTextureLow("STEP");
+				rl.Back.SetTextureLow("STEP");
+				OffsetX(rl.Back, 72);
+				OffsetX(ru.Back, 40);
+				Assert.Empty(Run(r, o).VerticesToDissolve);
 			}
 		}
 
@@ -366,6 +376,28 @@ namespace Builder.Tests
 				Linedef kept = g.Map.Linedefs.First();
 				Assert.Equal(a, kept.Front.Sector);
 				Assert.Equal(b, kept.Back.Sector);
+
+				// Opposed lines with textures on both sides: each side takes its offsets from the line that starts its run
+				Geo t = new Geo();
+				Sector ta = t.Map.CreateSector(), tb = t.Map.CreateSector();
+				tb.FloorHeight = 16;
+				Linedef up = t.Line(t.V(64, 64), t.V(64, 32), ta, tb);
+				Linedef down = t.Line(t.V(64, 0), t.V(64, 32), tb, ta);
+				foreach(Sidedef sd in new[] { up.Front, up.Back, down.Front, down.Back }) sd.SetTextureLow("STEP");
+				// West side (ta) runs top to bottom: up.Front first. East side (tb) runs bottom to top: down.Front first.
+				OffsetX(up.Front, 7);
+				OffsetX(down.Back, 39);
+				OffsetX(down.Front, 11);
+				FloatField(down.Front, "offsetx_bottom", 2);
+				OffsetX(up.Back, 45);
+				SimplifyOptions wo = Options();
+				wo.TextureWidth = name => 0;
+				p = Run(t, wo);
+				Assert.Single(p.VerticesToDissolve);
+				ApplyAndCheck(t.Map, p);
+				Assert.Equal(7, up.Front.OffsetX);
+				Assert.Equal(11, up.Back.OffsetX);
+				Assert.Equal(2.0, up.Back.Fields.GetValue("offsetx_bottom", 0.0));
 
 				// Swapped sectors on the second line: the sides no longer match
 				Geo h = new Geo();
@@ -569,6 +601,47 @@ namespace Builder.Tests
 					Assert.Single(g.Map.Sectors);
 					Assert.Equal(4, g.Map.Linedefs.Count);
 				}
+			}
+		}
+
+		[Fact]
+		public void Sector_JoinThatLeavesADanglingVertex_Kept()
+		{
+			using(new FakeMap())
+			{
+				// A line inside the outer room hangs off an island corner, which would be left with one line
+				Geo g = new Geo();
+				Sector outer = g.Rect(0, 0, 256, 256);
+				Sector island = g.Rect(64, 64, 128, 128);
+				foreach(Linedef l in g.Map.Linedefs.Where(l => l.Front.Sector == island).ToList())
+				{
+					l.Front.SetTextureMid("-");
+					g.Map.CreateSidedef(l, false, outer);
+					Flag(l, "twosided");
+				}
+				g.Line(g.V(64, 64), g.V(32, 32), outer, outer);
+				Assert.Empty(Run(g, Options()).SectorGroups);
+			}
+		}
+
+		[Fact]
+		public void UnknownRawFlagBits_KeepLinesAndVertices()
+		{
+			using(new FakeMap())
+			{
+				SimplifyOptions o = Options();
+				o.KnownRawFlags = 4 | 8 | 16 | 128;
+				Geo g = new Geo();
+				g.Rect(0, 0, 64, 64);
+				g.Rect(64, 0, 128, 64);
+				SetField(g.Find(g.V(64, 0), g.V(64, 64))!, "rawflags", (ushort)(4 | 512));
+				Assert.Empty(Run(g, o).SectorGroups);
+
+				Geo v = SplitRoom();
+				SetField(v.Map.Linedefs.ElementAt(4), "rawflags", (ushort)1024);
+				Assert.Empty(Run(v, o).VerticesToDissolve);
+				SetField(v.Map.Linedefs.ElementAt(3), "rawflags", (ushort)1024);
+				Assert.Single(Run(v, o).VerticesToDissolve);
 			}
 		}
 

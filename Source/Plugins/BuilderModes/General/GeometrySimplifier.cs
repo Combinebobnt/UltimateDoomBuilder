@@ -25,6 +25,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		// Line flags that don't stop a line from being removed
 		public HashSet<string> NeutralLineFlags = new HashSet<string>();
 
+		// Binary formats: the raw flag bits the configuration names; a line with other bits keeps them. -1 = all (UDMF)
+		public int KnownRawFlags = -1;
+
 		// Texture width in map units, 0 when unknown or scaled
 		public Func<string, int> TextureWidth;
 	}
@@ -53,6 +56,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		internal List<Linedef[]> DissolvePairs = new List<Linedef[]>();
 
 		public IEnumerable<Linedef> LinesRemovedByDissolve { get { return DissolvePairs.Select(p => p[1]); } }
+
+		// Candidates Select can show for an element type
+		public bool HasVertices { get { return VerticesToDissolve.Count > 0; } }
+		public bool HasLines { get { return LinesToRemove.Count > 0 || DissolvePairs.Count > 0; } }
+		public bool HasSectors { get { return SectorGroups.Count > 0; } }
 
 		public bool IsEmpty { get { return RemovedVertices + RemovedLinedefs + RemovedSidedefs + RemovedSectors == 0; } }
 	}
@@ -201,6 +209,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					}
 				if(after.Values.Any(d => d == 1)) continue;
 
+				// A group with no wall outside the removed lines would lose its last sidedef and dispose itself
+				HashSet<Linedef> going = new HashSet<Linedef>(lines);
+				if(!g.Any(s => s.Sidedefs.Any(sd => !going.Contains(sd.Line)))) continue;
+
 				foreach(KeyValuePair<Vertex, int> a in after)
 				{
 					degree[a.Key] = a.Value;
@@ -232,6 +244,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(scope.Lines != null && !scope.Lines.Contains(l)) return false;
 			if(l.Action != 0 || l.Tags.Any(t => t != 0) || l.Fields.Count > 0) return false;
 			if(!l.IsFlagSet(options.DoubleSidedFlag)) return false;
+			if((l.RawFlags & ~options.KnownRawFlags) != 0) return false;
 			foreach(string f in l.GetEnabledFlags())
 				if(!options.NeutralLineFlags.Contains(f) && f != options.DoubleSidedFlag) return false;
 			foreach(Sidedef sd in new[] { l.Front, l.Back })
@@ -330,6 +343,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			Linedef k = keep.L, o = other.L;
 			if(k.Action != 0 || o.Action != 0 || k.Activate != o.Activate) return false;
 			if(!k.GetEnabledFlags().SetEquals(o.GetEnabledFlags())) return false;
+			if((k.RawFlags & ~options.KnownRawFlags) != (o.RawFlags & ~options.KnownRawFlags)) return false;
 			if(!k.Tags.SequenceEqual(o.Tags) || !k.Args.SequenceEqual(o.Args)) return false;
 			if(!UniFields.AllFieldsMatch(k.Fields, o.Fields)) return false;
 

@@ -25,7 +25,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private readonly Label resultlabel;
 		private readonly Button selectbutton;
 		private readonly Button applybutton;
-		private readonly bool canselect;
+		private readonly Func<SimplifyPlan, bool> canselect;
 
 		#endregion
 
@@ -41,8 +41,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		#region ================== Constructor
 
-		// selectionscope: null when nothing is selected. options is updated in place with the user's choices.
-		internal SimplifyGeometryForm(MapSet map, SimplifyScope selectionscope, SimplifyOptions options, bool canselect)
+		// selectionscope: null when nothing is selected. canselect: whether Select has anything to show in the current mode. options is updated in place with the user's choices.
+		internal SimplifyGeometryForm(MapSet map, SimplifyScope selectionscope, SimplifyOptions options, Func<SimplifyPlan, bool> canselect)
 		{
 			this.map = map;
 			this.selectionscope = selectionscope;
@@ -115,7 +115,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			Plan = GeometrySimplifier.Analyze(map, scope, options);
 			resultlabel.Text = "Removes " + Plan.RemovedVertices + " vertices, " + Plan.RemovedLinedefs + " linedefs, "
 				+ Plan.RemovedSidedefs + " sidedefs, " + Plan.RemovedSectors + " sectors.";
-			selectbutton.Enabled = canselect && !Plan.IsEmpty;
+			selectbutton.Enabled = canselect(Plan);
 			applybutton.Enabled = !Plan.IsEmpty;
 		}
 

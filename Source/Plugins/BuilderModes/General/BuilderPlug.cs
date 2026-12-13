@@ -1037,14 +1037,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			SimplifyPlan plan;
 			bool select;
-			using(SimplifyGeometryForm form = new SimplifyGeometryForm(map, SimplifySelectionScope(map), options, !(mode is ThingsMode)))
+			Func<SimplifyPlan, bool> canselect = p => mode is VerticesMode ? p.HasVertices : mode is LinedefsMode ? p.HasLines : mode is SectorsMode && p.HasSectors;
+			using(SimplifyGeometryForm form = new SimplifyGeometryForm(map, SimplifySelectionScope(map), options, canselect))
 			{
-				DialogResult result = form.ShowDialog(General.Interface);
+				if(form.ShowDialog(General.Interface) != DialogResult.OK || form.Plan.IsEmpty) return;
 				General.Settings.WritePluginSetting("simplify.vertices", options.Vertices);
 				General.Settings.WritePluginSetting("simplify.sectors", options.Sectors);
 				General.Settings.WritePluginSetting("simplify.alignedoffsets", options.RequireAlignedOffsets);
 				General.Settings.WritePluginSetting("simplify.maxlinelength", (int)options.MaxLineLength);
-				if(result != DialogResult.OK || form.Plan.IsEmpty) return;
 				plan = form.Plan;
 				select = form.SelectRequested;
 			}
@@ -1072,6 +1072,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Map.IsChanged = true;
 			General.Map.Renderer2D.UpdateExtraFloorFlag();
 			mode.OnScriptRunEnd();
+			mode.UpdateSelectionInfo();
 			General.Interface.DisplayStatus(StatusType.Action, "Removed " + plan.RemovedVertices + " vertices, "
 				+ plan.RemovedLinedefs + " linedefs, " + plan.RemovedSectors + " sectors.");
 		}
@@ -1083,6 +1084,17 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			options.DoubleSidedFlag = General.Map.Config.DoubleSidedFlag;
 			options.NeutralLineFlags = new HashSet<string> { General.Map.Config.DoubleSidedFlag,
 				General.Map.Config.UpperUnpeggedFlag, General.Map.Config.LowerUnpeggedFlag, General.Map.UDMF ? "dontdraw" : "128" };
+			if(!General.Map.UDMF)
+			{
+				int known = 0;
+				foreach(string flag in General.Map.Config.LinedefFlags.Keys)
+				{
+					int bit;
+					if(int.TryParse(flag, out bit)) known |= bit;
+				}
+				foreach(LinedefActivateInfo activate in General.Map.Config.LinedefActivates) known |= activate.Index;
+				options.KnownRawFlags = known;
+			}
 			options.TextureWidth = delegate(string name)
 			{
 				ImageData image = General.Map.Data.GetTextureImage(name);
@@ -1092,7 +1104,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			return options;
 		}
 
-		// Selected lines and lines between two selected sectors; selected vertices and every vertex of those, null when nothing is
+		// Selected lines (when no sector is, as a selected sector selects its whole boundary) and lines between two selected sectors;
+		// selected vertices and every vertex of those. Null when nothing is selected.
 		private static SimplifyScope SimplifySelectionScope(MapSet map)
 		{
 			ICollection<Vertex> vertices = map.GetSelectedVertices(true);
@@ -1100,7 +1113,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			ICollection<Sector> sectors = map.GetSelectedSectors(true);
 			if(vertices.Count + lines.Count + sectors.Count == 0) return null;
 
-			SimplifyScope scope = new SimplifyScope { Vertices = new HashSet<Vertex>(vertices), Lines = new HashSet<Linedef>(lines) };
+			SimplifyScope scope = new SimplifyScope { Vertices = new HashSet<Vertex>(vertices), Lines = new HashSet<Linedef>() };
+			if(sectors.Count == 0) scope.Lines.UnionWith(lines);
 			HashSet<Sector> selectedsectors = new HashSet<Sector>(sectors);
 			foreach(Sector s in sectors)
 			{

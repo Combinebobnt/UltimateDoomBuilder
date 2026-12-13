@@ -26,7 +26,7 @@
 
 	<h2>The dialog</h2>
 	<ul>
-		<li><b>Work on:</b> <b>Selection</b> covers the selected vertices and lines, the vertices of selected lines and sectors, and the lines between two selected sectors. It is disabled when nothing is selected.</li>
+		<li><b>Work on:</b> <b>Selection</b> covers the selected vertices and lines, the vertices of selected lines and sectors, and the lines between two selected sectors. When sectors are selected, a line on the selection's edge is not removed, so a selected sector is never joined to an unselected one. It is disabled when nothing is selected.</li>
 		<li><b>Dissolve vertices on straight lines:</b> a vertex in the middle of a straight wall goes, and its two lines become one.</li>
 		<li><b>Join identical adjacent sectors:</b> the lines between two identical sectors go, and the sectors become one.</li>
 		<li><b>Keep vertices where texture offsets do not line up:</b> on by default. A vertex stays when the second line's texture does not continue the first one's (within 1 unit, allowing for the texture's width).</li>
