@@ -880,7 +880,11 @@ namespace CodeImp.DoomBuilder.Editing
 			General.Editing.DisengageVolatileMode();
 
 			// Let the plugins know, then ask the editing mode to prepare selection for pasting
-			if(!General.Plugins.OnPasteBegin(options) || !General.Editing.Mode.OnPasteBegin(options)) return false;
+			if(!General.Plugins.OnPasteBegin(options) || !General.Editing.Mode.OnPasteBegin(options))
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "Prefabs can't be inserted in this mode.");
+				return false;
+			}
 
 			Cursor oldcursor = Cursor.Current;
 			FileStream stream = null;

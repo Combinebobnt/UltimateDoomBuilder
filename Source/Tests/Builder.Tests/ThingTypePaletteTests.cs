@@ -58,6 +58,17 @@ namespace Builder.Tests
 			Assert.True(Offset(calls, "CreateUndo") < Offset(calls, "WithdrawUndo"));
 		}
 
+		// A retype keeps the selection, so without its own level the next grouped action would merge into its undo
+		[Fact]
+		public void VisualRetypeAndInsertNeverShareAnUndoLevelWithTheNextAction()
+		{
+			Type mode = typeof(BuilderPlug).Assembly.GetType("CodeImp.DoomBuilder.BuilderModes.BaseVisualMode");
+			var retype = TexturePaletteTests.Calls(mode.GetMethod("RetypeThings", Methods));
+			Assert.True(Offset(retype, "PreActionForTool") < Offset(retype, "Retype"));
+			var insert = TexturePaletteTests.Calls(mode.GetMethod("InsertThingOfType", Methods));
+			Assert.True(Offset(insert, "PreActionForTool") < Offset(insert, "CreateUndo"));
+		}
+
 		// A chosen type becomes the history's head and the default insert type before it is applied
 		[Fact]
 		public void ChosenTypeIsRecordedAndMadeTheDefaultBeforeItIsApplied()

@@ -4483,22 +4483,42 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			});
 		}
 
+		// The thing classes RebuildElementData turns into sector slopes and vertex heights
+		private static readonly HashSet<string> planethingclasses = new HashSet<string>
+		{
+			"$copyfloorplane", "$copyceilingplane", "$slopefloorpointline", "$slopeceilingpointline",
+			"$setfloorslope", "$setceilingslope", "$vertexfloorz", "$vertexceilingz"
+		};
+
+		private static bool ShapesSectorPlanes(int type)
+		{
+			return General.Map.Config.ThingTypes.ContainsKey(type)
+				&& planethingclasses.Contains(General.Map.Config.ThingTypes[type].ClassName.ToLowerInvariant());
+		}
+
 		private void RetypeThings(List<BaseVisualThing> targets, int type)
 		{
 			targets.RemoveAll(vt => vt.IsDisposed || vt.Thing == null || vt.Thing.IsDisposed);
 			if(targets.Count == 0) return;
 
-			PreActionNoChange();
-			// This undo level never takes a later grouped action's changes
-			lastundogroup = UndoGroup.None;
+			// Its undo level never takes a later grouped action's changes
+			PreActionForTool();
+			// Read before the retype replaces the old types
+			bool planes = ShapesSectorPlanes(type) || targets.Any(vt => ShapesSectorPlanes(vt.Thing.Type));
 			List<Thing> changed = ThingTypePalette.Retype(targets.Select(vt => vt.Thing), type);
 			if(changed.Count > 0)
 			{
-				// A retype to or from a slope or vertex height thing changes sector planes, and so the things standing on them
-				RebuildElementData();
-				foreach(VisualSector vs in visiblesectors) vs.UpdateSectorGeometry(false);
 				foreach(BaseVisualThing vt in targets)
 					if(changed.Contains(vt.Thing)) vt.Changed = true;
+				if(planes)
+				{
+					// The reshaped sectors can be anywhere, also out of view: every built sector and thing follows
+					RebuildElementData();
+					foreach(KeyValuePair<Sector, VisualSector> vs in allsectors)
+						if(vs.Value != null) ((BaseVisualSector)vs.Value).Changed = true;
+					foreach(KeyValuePair<Thing, VisualThing> vt in allthings)
+						if(vt.Value != null) ((BaseVisualThing)vt.Value).Changed = true;
+				}
 			}
 			PostAction();
 		}
@@ -4507,8 +4527,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private void InsertThingOfType(Vector2D hitpos, int type)
 		{
 			ClearSelection();
-			PreActionNoChange();
-			lastundogroup = UndoGroup.None;
+			PreActionForTool();
 			General.Map.UndoRedo.ClearAllRedos();
 			General.Map.UndoRedo.CreateUndo("Insert thing");
 
