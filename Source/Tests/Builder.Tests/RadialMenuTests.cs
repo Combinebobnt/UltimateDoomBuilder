@@ -292,6 +292,83 @@ namespace Builder.Tests
 			Assert.False(probe.Release(MouseButtons.Left));
 		}
 
+		// The command palette's documented examples; both it and the Preferences pool search use this
+		[Theory]
+		[InlineData("le cl", "Toggle classic rendering", true)]
+		[InlineData("tore", "Toggle classic rendering", true)]
+		[InlineData("tcl", "Toggle classic rendering", true)]
+		[InlineData("tof", "Toggle Full Brightness", true)]
+		[InlineData("tof", "Align Floor Textures to Front Side", true)]
+		[InlineData("tof", "Reset Texture Offsets", true)]
+		[InlineData("op ma", "Open Map", true)]
+		[InlineData("op ma", "Open Command Palette", false)]
+		[InlineData("", "Anything", true)]
+		[InlineData("xyz", "Toggle classic rendering", false)]
+		public void ActionSearchMatchesWordPrefixes(string search, string title, bool expected)
+		{
+			Assert.Equal(expected, CodeImp.DoomBuilder.Actions.ActionSearch.Match(title, search));
+		}
+
+		// Editing must store only the touched ring, so untouched rings keep following the shipped defaults
+		[Fact]
+		public void RingsModelStoresOnlyEditedRingsAndResetGoesBackToDefaults()
+		{
+			var current = ProgramConfiguration.NewRadialRings();
+			current[RadialTargetKind.Thing] = new List<RadialSlice> { new RadialSlice("builder_undo", "U") };
+			var model = new RadialRingsModel(current);
+			Assert.Equal(RadialMenuSettings.Defaults(RadialTargetKind.Wall).Count, model.Ring(RadialTargetKind.Wall).Count);
+			Assert.False(model.IsStored(RadialTargetKind.Wall));
+			Assert.True(model.IsStored(RadialTargetKind.Thing));
+
+			// The model copies: editing doesn't touch the settings until applied
+			model.SetLabel(RadialTargetKind.Thing, 0, "Changed");
+			Assert.Equal("U", current[RadialTargetKind.Thing][0].Label);
+
+			Assert.True(model.Add(RadialTargetKind.None, "builder_redo"));
+			Assert.False(model.Add(RadialTargetKind.None, "builder_classicselect"));
+			Assert.False(model.Add(RadialTargetKind.None, "builder_radialmenu"));
+			int count = model.Ring(RadialTargetKind.None).Count;
+			Assert.Equal("builder_redo", model.Ring(RadialTargetKind.None)[count - 1].Action);
+			Assert.Equal(count - 2, model.Move(RadialTargetKind.None, count - 1, -1));
+			Assert.Equal("builder_redo", model.Ring(RadialTargetKind.None)[count - 2].Action);
+			Assert.Equal(0, model.Move(RadialTargetKind.None, 0, -1));
+			model.SetLabel(RadialTargetKind.None, 0, "   ");
+			Assert.Null(model.Ring(RadialTargetKind.None)[0].Label);
+			model.Remove(RadialTargetKind.None, 0);
+			Assert.Equal(count - 1, model.Ring(RadialTargetKind.None).Count);
+
+			var result = model.Result();
+			Assert.Null(result[RadialTargetKind.Wall]);
+			Assert.Null(result[RadialTargetKind.Flat]);
+			Assert.Equal("Changed", result[RadialTargetKind.Thing][0].Label);
+			Assert.Equal(count - 1, result[RadialTargetKind.None].Count);
+
+			model.Reset(RadialTargetKind.None);
+			Assert.Null(model.Result()[RadialTargetKind.None]);
+			Assert.Equal(RadialMenuSettings.Defaults(RadialTargetKind.None).Count, model.Ring(RadialTargetKind.None).Count);
+		}
+
+		[Fact]
+		public void RingsModelStopsAtTheSliceLimit()
+		{
+			var current = ProgramConfiguration.NewRadialRings();
+			current[RadialTargetKind.Wall] = new List<RadialSlice>();
+			var model = new RadialRingsModel(current);
+			for(int i = 0; i < RadialMenuSettings.MAX_SLICES; i++) Assert.True(model.Add(RadialTargetKind.Wall, "builder_undo"));
+			Assert.False(model.CanAdd(RadialTargetKind.Wall));
+			Assert.False(model.Add(RadialTargetKind.Wall, "builder_undo"));
+			Assert.Equal(RadialMenuSettings.MAX_SLICES, model.Ring(RadialTargetKind.Wall).Count);
+		}
+
+		[Fact]
+		public void PoolExcludesHeldInputAndTheMenuItself()
+		{
+			foreach(string held in MacroRecording.HeldInputActions) Assert.False(RadialRingsModel.IsPoolAction(held), held);
+			Assert.False(RadialRingsModel.IsPoolAction("builder_radialmenu"));
+			Assert.True(RadialRingsModel.IsPoolAction("builder_zoomin"));
+			Assert.True(RadialRingsModel.IsPoolAction("buildermodes_lookthroughthing"));
+		}
+
 		internal static IEnumerable<string> ActionNames(Assembly asm)
 		{
 			string res = asm.GetManifestResourceNames().Single(n => n.EndsWith(".Actions.cfg", StringComparison.OrdinalIgnoreCase));

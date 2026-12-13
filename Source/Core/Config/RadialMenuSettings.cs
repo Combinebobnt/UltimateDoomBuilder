@@ -214,4 +214,86 @@ namespace CodeImp.DoomBuilder.Config
 
 		#endregion
 	}
+
+	// The Preferences tab's working copy of the rings: editing a ring makes it stored, Reset makes it default again
+	public sealed class RadialRingsModel
+	{
+		private readonly Dictionary<RadialTargetKind, List<RadialSlice>> rings = new Dictionary<RadialTargetKind, List<RadialSlice>>();
+		private readonly Dictionary<RadialTargetKind, bool> stored = new Dictionary<RadialTargetKind, bool>();
+
+		public RadialRingsModel(IDictionary<RadialTargetKind, List<RadialSlice>> current)
+		{
+			foreach(RadialTargetKind kind in RadialMenuSettings.Kinds)
+			{
+				List<RadialSlice> ring;
+				bool has = current != null && current.TryGetValue(kind, out ring) && ring != null;
+				stored[kind] = has;
+				rings[kind] = has ? current[kind].ConvertAll(s => s.Clone()) : RadialMenuSettings.Defaults(kind);
+			}
+		}
+
+		// Actions that can sit in a ring: everything but held input and the menu itself
+		public static bool IsPoolAction(string name)
+		{
+			return !string.IsNullOrEmpty(name) && name != "builder_radialmenu" && !Macros.MacroRecording.HeldInputActions.Contains(name);
+		}
+
+		public IList<RadialSlice> Ring(RadialTargetKind kind) { return rings[kind].AsReadOnly(); }
+
+		public bool IsStored(RadialTargetKind kind) { return stored[kind]; }
+
+		public bool CanAdd(RadialTargetKind kind) { return rings[kind].Count < RadialMenuSettings.MAX_SLICES; }
+
+		public bool Add(RadialTargetKind kind, string action)
+		{
+			if(!CanAdd(kind) || !IsPoolAction(action)) return false;
+			rings[kind].Add(new RadialSlice(action));
+			stored[kind] = true;
+			return true;
+		}
+
+		public void Remove(RadialTargetKind kind, int index)
+		{
+			if(index < 0 || index >= rings[kind].Count) return;
+			rings[kind].RemoveAt(index);
+			stored[kind] = true;
+		}
+
+		// Returns the slice's new index
+		public int Move(RadialTargetKind kind, int index, int delta)
+		{
+			List<RadialSlice> ring = rings[kind];
+			int target = index + delta;
+			if(index < 0 || index >= ring.Count || target < 0 || target >= ring.Count) return index;
+			RadialSlice slice = ring[index];
+			ring.RemoveAt(index);
+			ring.Insert(target, slice);
+			stored[kind] = true;
+			return target;
+		}
+
+		public void SetLabel(RadialTargetKind kind, int index, string label)
+		{
+			if(index < 0 || index >= rings[kind].Count) return;
+			string value = string.IsNullOrWhiteSpace(label) ? null : label.Trim();
+			if(rings[kind][index].Label == value) return;
+			rings[kind][index].Label = value;
+			stored[kind] = true;
+		}
+
+		public void Reset(RadialTargetKind kind)
+		{
+			rings[kind] = RadialMenuSettings.Defaults(kind);
+			stored[kind] = false;
+		}
+
+		// For ProgramConfiguration.RadialRings: null for every ring left at the defaults
+		public Dictionary<RadialTargetKind, List<RadialSlice>> Result()
+		{
+			Dictionary<RadialTargetKind, List<RadialSlice>> result = new Dictionary<RadialTargetKind, List<RadialSlice>>();
+			foreach(RadialTargetKind kind in RadialMenuSettings.Kinds)
+				result[kind] = stored[kind] ? rings[kind].ConvertAll(s => s.Clone()) : null;
+			return result;
+		}
+	}
 }

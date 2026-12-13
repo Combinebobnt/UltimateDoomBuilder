@@ -319,6 +319,7 @@ namespace CodeImp.DoomBuilder.Windows
 			BuildCompilersTab();
 			BuildAdvancedTab();
 			BuildView2DTab();
+			BuildRadialMenuTab();
 
 			// Recovery
 			autosave.Checked = General.Settings.Autosave;
@@ -508,6 +509,7 @@ namespace CodeImp.DoomBuilder.Windows
 			ApplyCompilerOverrides();
 			ApplyAdvancedSettings();
 			ApplyView2DSettings();
+			ApplyRadialMenuSettings();
 
 			//mxd
 			General.Settings.GZSynchCameras = cbSynchCameras.Checked;
@@ -1449,7 +1451,7 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			if(!actionkey.Focused)
 			{
-				General.ShowHelp("w_preferences.html");
+				General.ShowHelp(tabs.SelectedTab == tabradialmenu ? RadialMenuForm.HELP_PAGE : "w_preferences.html");
 				hlpevent.Handled = true;
 			}
 		}

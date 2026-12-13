@@ -1425,6 +1425,10 @@
     <Compile Include="Windows\MacroManagerForm.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Actions\ActionSearch.cs" />
+    <Compile Include="Windows\PreferencesForm.RadialMenu.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Windows\MainForm.RadialMenu.cs">
       <SubType>Form</SubType>
     </Compile>
