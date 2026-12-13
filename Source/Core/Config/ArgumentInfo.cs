@@ -282,7 +282,8 @@ namespace CodeImp.DoomBuilder.Config
 				argtitlestr = "Argument " + (i + 1);
 
 			string actorname = actor.ClassName;
-            IDictionary<string, EnumList> enums = General.Map.Config.Enums;
+            // No map is open when a resource is only scanned, so there are no config enums to match
+            IDictionary<string, EnumList> enums = (General.Map != null) ? General.Map.Config.Enums : null;
             
 			this.used = true;
 			this.title = argtitle;
@@ -375,7 +376,7 @@ namespace CodeImp.DoomBuilder.Config
 			}
 
 			// Get or create enum
-			if(!string.IsNullOrEmpty(enumstr))
+			if(enums != null && !string.IsNullOrEmpty(enumstr))
 			{
 				if(enums.ContainsKey(enumstr.ToLowerInvariant()))
 				{
