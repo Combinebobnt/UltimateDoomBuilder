@@ -103,14 +103,20 @@ namespace CodeImp.DoomBuilder.Actions
 			}
 			else // Fallback implementation for unix
 			{
+				// Laps split the processor tick's input time by X call; inert unless the interaction log is on
+				FrameTiming.Lap(FrameBucket.Input);
 				Point pos = Cursor.Position;
+				FrameTiming.Lap(FrameBucket.PtrGet);
 
 				Rectangle clipBox = source.RectangleToScreen(source.ClientRectangle); //Cursor.Clip;
+				FrameTiming.Lap(FrameBucket.PtrRect);
 				Cursor.Position = new Point(clipBox.X + clipBox.Width / 2, clipBox.Y + clipBox.Height / 2);
+				FrameTiming.Lap(FrameBucket.PtrWarp);
 
 				if (firstProcess)
 				{
 					lastPos = Cursor.Position;
+					FrameTiming.Lap(FrameBucket.PtrReget);
 					firstProcess = false;
 					// The capture warp sets the baseline; it is not mouse look.
 					return new Vector2D();
@@ -119,6 +125,7 @@ namespace CodeImp.DoomBuilder.Actions
 				msX = (float)(pos.X - lastPos.X);
 				msY = (float)(pos.Y - lastPos.Y);
 				lastPos = Cursor.Position;
+				FrameTiming.Lap(FrameBucket.PtrReget);
 			}
 
 			// Calculate changes depending on sensitivity

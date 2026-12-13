@@ -31,6 +31,11 @@ namespace CodeImp.DoomBuilder
 		Post,
 		Pick,
 		Info,
+		// Mono mouse look's pointer calls, taken out of Input: Cursor.Position get, RectangleToScreen, set, get again
+		PtrGet,
+		PtrRect,
+		PtrWarp,
+		PtrReget,
 	}
 
 	// Per-tick timing of the main processor loop, written to the interaction log once a second as a "frames" line.
