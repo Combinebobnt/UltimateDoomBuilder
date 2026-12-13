@@ -339,7 +339,7 @@ namespace Builder.Tests
 			Assert.False(RadialMenuForm.ReleasePicks(true, hold * 5, -1));
 		}
 
-		// Only the first release counts; a leaked auto-repeat key-up must not pick, nor an old posted pick run late
+		// Only the first release counts until the key goes down again; a leaked auto-repeat key-up must not pick, nor an old posted pick run late
 		[Fact]
 		public void ReleaseStatePicksOnceAndAKeyDownDropsAPendingPick()
 		{
@@ -351,36 +351,43 @@ namespace Builder.Tests
 			Assert.False(state.TakePending(token));
 			Assert.Equal(0, state.OnRelease(true));
 
+			// A key-down while a pick is pending is an auto-repeat: the pick is dropped and the hold goes on
 			state = new RadialMenuForm.ReleaseState();
 			int first = state.OnRelease(true);
-			state.OnTriggerDown();
+			Assert.False(state.OnTriggerDown());
 			Assert.True(state.Watching);
 			int second = state.OnRelease(true);
 			Assert.False(state.TakePending(first));
 			Assert.True(state.TakePending(second));
 
+			// A tap seen after the ring showed stops watching; pressing the key again is a new hold
 			state = new RadialMenuForm.ReleaseState();
-			state.OnRelease(true);
-			state.OnTriggerDown();
-			Assert.False(state.TakePending(0));
 			Assert.Equal(0, state.OnRelease(false));
 			Assert.False(state.Watching);
-			state.OnTriggerDown();
-			Assert.False(state.Watching);
-
-			// A key-down with nothing pending changes nothing
-			state = new RadialMenuForm.ReleaseState();
-			state.OnTriggerDown();
+			Assert.True(state.OnTriggerDown());
 			Assert.True(state.Watching);
+			Assert.NotEqual(0, state.OnRelease(true));
+
+			// Key-downs while watching (the held key's own repeats) change nothing
+			state = new RadialMenuForm.ReleaseState();
+			Assert.False(state.OnTriggerDown());
+			Assert.True(state.Watching);
+			Assert.False(state.TakePending(0));
 		}
 
 		// Closing inside the filter would skip ShowPopupDialog's release watch and swallow the key's next press
 		[Fact]
-		public void ReleasePickIsPostedFromTheFilter()
+		public void ReleasePickIsPostedFromTheFilterAndTheButtonPoll()
 		{
-			var observe = TexturePaletteTests.Calls(typeof(RadialMenuForm).GetMethod("ObserveMessage", Methods));
-			Assert.Contains(observe, call => call.Value.Name == "BeginInvoke");
-			Assert.DoesNotContain(observe, call => call.Value.Name == "Close" || call.Value.Name == "PickSlice" || call.Value.Name == "Cancel");
+			foreach(string name in new[] { "ObserveMessage", "PollTriggerButton" })
+			{
+				var calls = TexturePaletteTests.Calls(typeof(RadialMenuForm).GetMethod(name, Methods));
+				Assert.Contains(calls, call => call.Value.Name == "HandleTriggerRelease");
+				Assert.DoesNotContain(calls, call => call.Value.Name == "Close" || call.Value.Name == "PickSlice" || call.Value.Name == "Cancel");
+			}
+			var handle = TexturePaletteTests.Calls(typeof(RadialMenuForm).GetMethod("HandleTriggerRelease", Methods));
+			Assert.Contains(handle, call => call.Value.Name == "BeginInvoke");
+			Assert.DoesNotContain(handle, call => call.Value.Name == "Close" || call.Value.Name == "PickSlice" || call.Value.Name == "Cancel");
 			var filter = TexturePaletteTests.Calls(typeof(CursorPopupForm).GetMethod("PreFilterMessage", Methods));
 			Assert.True(Offset(filter, "ObserveMessage") < Offset(filter, "ShouldCancelOutsideClick"));
 			var open = TexturePaletteTests.Calls(typeof(MainForm).GetMethod("OpenRadialMenu", Methods));
@@ -395,6 +402,13 @@ namespace Builder.Tests
 			cfg.WriteSetting("radialmenureleasepick", false);
 			Assert.False(ProgramConfiguration.ReadRadialMenuReleasePick(Parse(Saved(cfg))));
 			Assert.True(new ProgramConfiguration().RadialMenuReleasePick);
+
+			cfg = Parse("currentversion = 1;\n");
+			ProgramConfiguration.WriteRadialMenuReleasePick(cfg, false);
+			Assert.False(ProgramConfiguration.ReadRadialMenuReleasePick(Parse(Saved(cfg))));
+			// The real load and save go through these helpers
+			Assert.Contains(TexturePaletteTests.Calls(typeof(ProgramConfiguration).GetMethod("Load", Methods)), call => call.Value.Name == "ReadRadialMenuReleasePick");
+			Assert.Contains(TexturePaletteTests.Calls(typeof(ProgramConfiguration).GetMethod("Save", Methods)), call => call.Value.Name == "WriteRadialMenuReleasePick");
 		}
 
 		// The command palette's documented examples; both it and the Preferences pool search use this

@@ -645,6 +645,11 @@ namespace CodeImp.DoomBuilder.Config
 			return config.ReadSetting("radialmenureleasepick", true);
 		}
 
+		internal static void WriteRadialMenuReleasePick(Configuration config, bool value)
+		{
+			config.WriteSetting("radialmenureleasepick", value);
+		}
+
 		// The stored ring, else a copy of the shipped defaults
 		public List<RadialSlice> EffectiveRing(RadialTargetKind kind)
 		{
@@ -685,7 +690,7 @@ namespace CodeImp.DoomBuilder.Config
 			WriteUITheme(cfg, uitheme);
 			WriteCompilerOverrides(cfg, compilerprograms);
 			RadialMenuSettings.WriteRings(cfg, radialrings, ActionTitle);
-			cfg.WriteSetting("radialmenureleasepick", radialmenureleasepick);
+			WriteRadialMenuReleasePick(cfg, radialmenureleasepick);
 			cfg.WriteSetting("visualfov", visualfov);
 			cfg.WriteSetting("visualmousesensx", visualmousesensx);
 			cfg.WriteSetting("visualmousesensy", visualmousesensy);

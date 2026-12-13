@@ -26,7 +26,6 @@ namespace CodeImp.DoomBuilder.Windows
 		private const int WM_KEYUP = 0x101;
 		private const int WM_SYSKEYDOWN = 0x104;
 		private const int WM_SYSKEYUP = 0x105;
-		private const int WM_MOUSEMOVE = 0x200;
 		private const int WM_LBUTTONUP = 0x202;
 		private const int WM_RBUTTONUP = 0x205;
 		private const int WM_MBUTTONUP = 0x208;
@@ -54,12 +53,15 @@ namespace CodeImp.DoomBuilder.Windows
 				return pending;
 			}
 
-			// A trigger key-down while a pick is pending was an auto-repeat: drop the pick and watch again
-			internal void OnTriggerDown()
+			// A trigger key-down after a release watches again; one while a pick is pending was an auto-repeat and drops it.
+			// True when it is a new press, whose hold time starts now
+			internal bool OnTriggerDown()
 			{
-				if(pending == 0) return;
-				pending = 0;
+				if(watching) return false;
 				watching = true;
+				if(pending == 0) return true;
+				pending = 0;
+				return false;
 			}
 
 			internal bool TakePending(int token)
@@ -82,6 +84,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private readonly bool releasepick;
 		private readonly ReleaseState release = new ReleaseState();
 		private readonly Stopwatch shown = new Stopwatch();
+		private Timer buttonpoll;
 		private Bitmap backdrop;
 		private int hover = -1;
 
@@ -130,6 +133,11 @@ namespace CodeImp.DoomBuilder.Windows
 
 		protected override void Dispose(bool disposing)
 		{
+			if(disposing && buttonpoll != null)
+			{
+				buttonpoll.Dispose();
+				buttonpoll = null;
+			}
 			if(disposing && backdrop != null)
 			{
 				backdrop.Dispose();
@@ -231,19 +239,37 @@ namespace CodeImp.DoomBuilder.Windows
 			base.OnShown(e);
 			Cursor.Position = PointToScreen(RingCentre);
 			shown.Start();
+			if(TriggerButton(trigger) != MouseButtons.None)
+			{
+				// A button-up outside the popup may go to no window that the filter sees, so the button state is polled too
+				buttonpoll = new Timer { Interval = 30 };
+				buttonpoll.Tick += (s, a) => PollTriggerButton();
+				buttonpoll.Start();
+			}
+		}
+
+		protected override void OnPopupClosed()
+		{
+			if(buttonpoll != null) buttonpoll.Stop();
+			base.OnPopupClosed();
+		}
+
+		private void PollTriggerButton()
+		{
+			if(!Ready || !release.Watching) { buttonpoll.Stop(); return; }
+			if((Control.MouseButtons & TriggerButton(trigger)) != 0) SetHover(SliceAtCursor());
+			else HandleTriggerRelease();
 		}
 
 		protected override void ObserveMessage(ref Message m)
 		{
 			if(trigger == 0) return;
+			if(IsTriggerDown(trigger, m.Msg, m.WParam)) { if(release.OnTriggerDown()) shown.Restart(); return; }
+			if(release.Watching && IsTriggerRelease(trigger, m.Msg, m.WParam)) HandleTriggerRelease();
+		}
 
-			// If a pointer grab sends a button hold's moves to another window, light the wedge from here
-			if(m.Msg == WM_MOUSEMOVE && m.HWnd != Handle && release.Watching && (Control.MouseButtons & TriggerButton(trigger)) != 0)
-				SetHover(SliceAtCursor());
-
-			if(IsTriggerDown(trigger, m.Msg, m.WParam)) { release.OnTriggerDown(); return; }
-			if(!release.Watching || !IsTriggerRelease(trigger, m.Msg, m.WParam)) return;
-
+		private void HandleTriggerRelease()
+		{
 			int index = SliceAtCursor();
 			int token = release.OnRelease(ReleasePicks(releasepick, shown.ElapsedMilliseconds, index));
 			// Posted, so the key-up still reaches ShowPopupDialog's release watch before the popup closes
@@ -296,6 +322,8 @@ namespace CodeImp.DoomBuilder.Windows
 
 		protected override bool ProcessPopupKey(Keys keyData)
 		{
+			// The opening key's auto-repeat while it is held for a release pick must not pick by number or Enter
+			if(trigger != 0 && (int)(keyData & Keys.KeyCode) == trigger) return true;
 			if(keyData >= Keys.D1 && keyData <= Keys.D9) { PickSlice(keyData - Keys.D1); return true; }
 			if(keyData >= Keys.NumPad1 && keyData <= Keys.NumPad9) { PickSlice(keyData - Keys.NumPad1); return true; }
 			if(keyData == Keys.D0 || keyData == Keys.NumPad0) { PickSlice(9); return true; }
