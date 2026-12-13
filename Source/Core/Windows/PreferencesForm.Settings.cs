@@ -320,7 +320,7 @@ namespace CodeImp.DoomBuilder.Windows
 			GroupBox options = new GroupBox { Text = " Options ", Location = new Point(8, 8), Size = new Size(331, 110) };
 			texturehistorysize = MakeNumber(150, 20, 0, TextureHistory.MAX_CAPACITY, General.Settings.TextureHistorySize);
 			hintsmodifieroverlay = new CheckBox { Text = "Show modifier key hints while a modifier is held", AutoSize = true, Location = new Point(16, 50), Checked = General.Settings.HintsModifierOverlay };
-			nativefiledialogs = new CheckBox { Text = "Use the desktop's file chooser (zenity)", AutoSize = true, Location = new Point(16, 75), Checked = General.Settings.NativeFileDialogs };
+			nativefiledialogs = new CheckBox { Text = "Use the GTK file chooser (zenity)", AutoSize = true, Location = new Point(16, 75), Checked = General.Settings.NativeFileDialogs };
 			options.Controls.AddRange(new Control[] { MakeLabel("Recent textures kept:", 16, 22, false), texturehistorysize,
 				MakeLabel("(0 = off)", 216, 22, true), hintsmodifieroverlay, nativefiledialogs });
 
@@ -342,6 +342,8 @@ namespace CodeImp.DoomBuilder.Windows
 			toolTip1.SetToolTip(visualminframetime, "Shortest time between Visual Mode frames when frame pacing is on");
 			toolTip1.SetToolTip(visualframechain, "Draw Visual Mode frames as soon as the previous one is done, paced by vsync and the minimum frame time, instead of on Mono's 15 ms timer");
 
+			toolTip1.SetToolTip(nativefiledialogs, "Needs zenity installed. Without it, or with this off, Mono's own dialogs are used");
+
 			if(!IsUnix)
 			{
 				nativefiledialogs.Enabled = visualframechain.Enabled = visualminframetime.Enabled = false;
@@ -350,7 +352,7 @@ namespace CodeImp.DoomBuilder.Windows
 				toolTip1.SetToolTip(visualframechain, tip);
 				toolTip1.SetToolTip(minframetimelabel, tip);
 				// Windows shows no tooltip on a disabled checkbox, so the reason goes in its text
-				nativefiledialogs.Text = "Desktop file chooser (Linux only)";
+				nativefiledialogs.Text = "GTK file chooser (Linux only)";
 				visualframechain.Text = "Frame pacing (Linux only)";
 			}
 

@@ -14,7 +14,7 @@ using System.Windows.Forms;
 
 namespace CodeImp.DoomBuilder.Windows
 {
-	// Shows file and folder pickers through the desktop's GTK chooser (zenity) on Mono, else the stock dialog.
+	// Shows file and folder pickers through zenity's GTK chooser on Mono when installed, else the stock dialog.
 	public static class NativeFileDialogs
 	{
 		public static DialogResult Show(FileDialog dialog, IWin32Window owner = null)
