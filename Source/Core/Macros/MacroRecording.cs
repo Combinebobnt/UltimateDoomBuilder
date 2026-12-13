@@ -46,6 +46,9 @@ namespace CodeImp.DoomBuilder.Macros
 			"builder_zoomin", "builder_zoomout", "builder_centerinscreen",
 			"builder_centeroncoordinates", "builder_unlockcursor",
 			"builder_movecameratocursor", "buildermodes_finishdraw", "buildermodes_lookthroughthing",
+			"builder_addbookmark", "builder_managebookmarks",
+			"builder_gotobookmark1", "builder_gotobookmark2", "builder_gotobookmark3", "builder_gotobookmark4", "builder_gotobookmark5", "builder_gotobookmark6", "builder_gotobookmark7", "builder_gotobookmark8", "builder_gotobookmark9", "builder_gotobookmark10",
+			"builder_setbookmark1", "builder_setbookmark2", "builder_setbookmark3", "builder_setbookmark4", "builder_setbookmark5", "builder_setbookmark6", "builder_setbookmark7", "builder_setbookmark8", "builder_setbookmark9", "builder_setbookmark10",
 
 			// Cancel and accept only end a drawing or editing mode, which is never recorded either
 			"builder_cancelmode", "builder_acceptmode",

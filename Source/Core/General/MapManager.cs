@@ -109,6 +109,9 @@ namespace CodeImp.DoomBuilder
 		private WADReader tempwadreader;
 		private GridSetup grid;
 		private Cursor2D cursor2d;
+		private ViewBookmarks bookmarks;
+		private int bookmarkswrittenversion;
+		private ViewBookmark pendingbookmarkcamera;
 		private UndoManager undoredo;
 		private CopyPasteManager copypaste;
 		private Launcher launcher;
@@ -182,6 +185,8 @@ namespace CodeImp.DoomBuilder
 		public ConfigurationInfo ConfigSettings { get { return configinfo; } }
 		public GridSetup Grid { get { return grid; } }
 		public Cursor2D Cursor2D { get { return cursor2d; } }
+		public ViewBookmarks Bookmarks { get { return bookmarks; } }
+		internal ViewBookmark PendingBookmarkCamera { get { return pendingbookmarkcamera; } }
 		public UndoManager UndoRedo { get { return undoredo; } }
 		internal CopyPasteManager CopyPaste { get { return copypaste; } }
 		public IMapSetIO FormatInterface { get { return io; } }
@@ -236,6 +241,7 @@ namespace CodeImp.DoomBuilder
 			grid = new GridSetup();
 			cursor2d = new Cursor2D();
 			cursor2d.Changed += OnCursor2DChanged;
+			bookmarks = new ViewBookmarks();
 			undoredo = new UndoManager();
 			lightmappreview = new LightmapPreviewState();
 			lightmappreview.Timer.Tick += OnLightmapPreviewTick;
@@ -423,6 +429,7 @@ namespace CodeImp.DoomBuilder
 			// Update structures
 			options.ApplyGridSettings();
 			options.ApplyCursor2DSettings();
+			options.ApplyBookmarks();
 			map.UpdateConfiguration();
 			map.Update();
 			thingsfilter.Update();
@@ -767,6 +774,7 @@ namespace CodeImp.DoomBuilder
 			// Update structures
 			options.ApplyGridSettings();
 			options.ApplyCursor2DSettings();
+			options.ApplyBookmarks();
 			map.UpdateConfiguration();
 			map.SnapAllToAccuracy();
 			map.Update();
@@ -876,6 +884,7 @@ namespace CodeImp.DoomBuilder
 			// And switch to it
 			ChangeMapSet(newmap);
 			options.ApplyCursor2DSettings();
+			options.ApplyBookmarks();
 
 			// Sector textures may've been changed 
 			data.UpdateUsedTextures();
@@ -3376,6 +3385,212 @@ namespace CodeImp.DoomBuilder
 			cursor2d.Clear();
 			General.Interface.DisplayStatus(StatusType.Action, "Cleared the 2D cursor.");
 		}
+
+		#endregion
+
+		#region ================== View Bookmarks
+
+		// Called after the .dbs is read or written, so close can tell whether bookmarks changed since
+		internal void MarkBookmarksWritten()
+		{
+			bookmarkswrittenversion = bookmarks.Version;
+		}
+
+		// Writes the .dbs of an unchanged map whose bookmarks changed, as Save does on an unchanged map
+		internal void SaveBookmarksIfChanged()
+		{
+			if(bookmarks.Version == bookmarkswrittenversion || string.IsNullOrEmpty(filepathname)) return;
+			if(SaveSettingsFile(filepathname)) General.WriteLogLine("Wrote the map settings file for changed view bookmarks.");
+		}
+
+		// The current 2D view or Visual camera; false (with a status warning) in any other mode
+		internal bool CaptureView(out ViewBookmark view)
+		{
+			view = null;
+			EditMode mode = General.Editing.Mode;
+			if(mode is ClassicMode)
+			{
+				view = new ViewBookmark
+				{
+					Kind = ViewBookmarkKind.View2D,
+					Position = new Vector3D(renderer2d.OffsetX, renderer2d.OffsetY, 0),
+					Scale = renderer2d.Scale,
+				};
+			}
+			else if(mode is VisualMode)
+			{
+				view = new ViewBookmark
+				{
+					Kind = ViewBookmarkKind.VisualCamera,
+					Position = visualcamera.Position,
+					AngleXY = visualcamera.AngleXY,
+					AngleZ = visualcamera.AngleZ,
+				};
+			}
+			else
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "Bookmarks need a classic or Visual mode.");
+				return false;
+			}
+
+			if(!view.IsFinite())
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "The current view can't be saved as a bookmark.");
+				view = null;
+				return false;
+			}
+			return true;
+		}
+
+		internal void GoToBookmark(ViewBookmark b)
+		{
+			if(b == null) return;
+			EditMode mode = General.Editing.Mode;
+			ViewBookmarkRoute route = ViewBookmarks.RecallRoute(b.Kind, mode is ClassicMode, mode is VisualMode);
+
+			if(route == ViewBookmarkRoute.Unavailable)
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "Bookmarks need a classic or Visual mode.");
+				return;
+			}
+
+			// A mode switch would drop the drawing or edit in progress
+			if(route != ViewBookmarkRoute.InPlace && mode.Attributes.Volatile)
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "Finish or cancel the current mode first.");
+				return;
+			}
+
+			if(route == ViewBookmarkRoute.SwitchToVisual)
+			{
+				EditModeInfo target = null;
+				foreach(EditModeInfo emi in General.Editing.ModesInfo)
+				{
+					if(typeof(VisualMode).IsAssignableFrom(emi.Type) && General.Editing.GetEditModeInfo(emi.Type) != null)
+					{
+						target = emi;
+						break;
+					}
+				}
+				if(target == null)
+				{
+					General.Interface.DisplayStatus(StatusType.Warning, "No Visual mode is available for this map.");
+					return;
+				}
+
+				pendingbookmarkcamera = b;
+				try { target.SwitchToMode(); }
+				finally { pendingbookmarkcamera = null; }
+				if(!(General.Editing.Mode is VisualMode)) return;
+			}
+			else if(route == ViewBookmarkRoute.SwitchToClassic)
+			{
+				if(General.Editing.PreviousClassicMode != null)
+					General.Editing.ChangeMode(General.Editing.PreviousClassicMode.Name);
+				else
+					General.Editing.ChangeMode(configinfo.StartMode);
+				if(!(General.Editing.Mode is ClassicMode)) return;
+				((ClassicMode)General.Editing.Mode).CenterOnCoordinates(new Vector2D(b.Position.x, b.Position.y), (float)b.Scale);
+			}
+			else if(b.Kind == ViewBookmarkKind.View2D)
+			{
+				((ClassicMode)mode).CenterOnCoordinates(new Vector2D(b.Position.x, b.Position.y), (float)b.Scale);
+			}
+			else
+			{
+				((VisualMode)mode).MoveCameraTo(b.Position, b.AngleXY, b.AngleZ);
+			}
+
+			if(b.Kind == ViewBookmarkKind.View2D)
+				General.WriteLogLine(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+					"View bookmark '{0}': 2D view x {1} y {2} scale {3}", b.Name, renderer2d.OffsetX, renderer2d.OffsetY, renderer2d.Scale));
+			else
+				General.WriteLogLine(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+					"View bookmark '{0}': camera x {1} y {2} z {3} anglexy {4} anglez {5}", b.Name,
+					visualcamera.Position.x, visualcamera.Position.y, visualcamera.Position.z, visualcamera.AngleXY, visualcamera.AngleZ));
+			General.Interface.DisplayStatus(StatusType.Action, "Went to bookmark '" + b.Name + "'.");
+			General.Interface.RedrawDisplay();
+		}
+
+		internal void GoToBookmarkSlot(int slot)
+		{
+			ViewBookmark b = bookmarks.FindSlot(slot);
+			if(b == null)
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "Bookmark slot " + slot + " is empty.");
+				return;
+			}
+			GoToBookmark(b);
+		}
+
+		internal void SaveViewToSlot(int slot)
+		{
+			ViewBookmark view;
+			if(!CaptureView(out view)) return;
+			ViewBookmark stored = bookmarks.StoreSlot(slot, view);
+			if(stored == null)
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "A map holds at most " + ViewBookmarks.MAX_COUNT + " bookmarks.");
+				return;
+			}
+			General.Interface.DisplayStatus(StatusType.Action, "Saved the view as '" + stored.Name + "' (slot " + slot + ").");
+		}
+
+		[BeginAction("addbookmark")]
+		internal void AddBookmark()
+		{
+			ViewBookmark view;
+			if(!CaptureView(out view)) return;
+			if(bookmarks.Count >= ViewBookmarks.MAX_COUNT)
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "A map holds at most " + ViewBookmarks.MAX_COUNT + " bookmarks.");
+				return;
+			}
+
+			List<ViewBookmark> current = bookmarks.CloneList();
+			using(BookmarkEditForm form = new BookmarkEditForm(current, null, "Bookmark " + (bookmarks.Count + 1), 0))
+			{
+				if(form.ShowDialog(General.MainWindow) != DialogResult.OK) return;
+				view.Name = form.BookmarkName;
+				view.Slot = form.Slot;
+			}
+			bookmarks.Add(view);
+			General.Interface.DisplayStatus(StatusType.Action, "Added bookmark '" + view.Name + "'" + (view.Slot != 0 ? " (slot " + view.Slot + ")." : "."));
+		}
+
+		[BeginAction("managebookmarks")]
+		internal void ManageBookmarks()
+		{
+			ViewBookmark target;
+			using(BookmarksForm form = new BookmarksForm(bookmarks))
+			{
+				form.ShowDialog(General.MainWindow);
+				target = form.GoToTarget;
+			}
+			if(target != null) GoToBookmark(target);
+		}
+
+		[BeginAction("gotobookmark1")] internal void GoToBookmark1() { GoToBookmarkSlot(1); }
+		[BeginAction("gotobookmark2")] internal void GoToBookmark2() { GoToBookmarkSlot(2); }
+		[BeginAction("gotobookmark3")] internal void GoToBookmark3() { GoToBookmarkSlot(3); }
+		[BeginAction("gotobookmark4")] internal void GoToBookmark4() { GoToBookmarkSlot(4); }
+		[BeginAction("gotobookmark5")] internal void GoToBookmark5() { GoToBookmarkSlot(5); }
+		[BeginAction("gotobookmark6")] internal void GoToBookmark6() { GoToBookmarkSlot(6); }
+		[BeginAction("gotobookmark7")] internal void GoToBookmark7() { GoToBookmarkSlot(7); }
+		[BeginAction("gotobookmark8")] internal void GoToBookmark8() { GoToBookmarkSlot(8); }
+		[BeginAction("gotobookmark9")] internal void GoToBookmark9() { GoToBookmarkSlot(9); }
+		[BeginAction("gotobookmark10")] internal void GoToBookmark10() { GoToBookmarkSlot(10); }
+
+		[BeginAction("setbookmark1")] internal void SetBookmark1() { SaveViewToSlot(1); }
+		[BeginAction("setbookmark2")] internal void SetBookmark2() { SaveViewToSlot(2); }
+		[BeginAction("setbookmark3")] internal void SetBookmark3() { SaveViewToSlot(3); }
+		[BeginAction("setbookmark4")] internal void SetBookmark4() { SaveViewToSlot(4); }
+		[BeginAction("setbookmark5")] internal void SetBookmark5() { SaveViewToSlot(5); }
+		[BeginAction("setbookmark6")] internal void SetBookmark6() { SaveViewToSlot(6); }
+		[BeginAction("setbookmark7")] internal void SetBookmark7() { SaveViewToSlot(7); }
+		[BeginAction("setbookmark8")] internal void SetBookmark8() { SaveViewToSlot(8); }
+		[BeginAction("setbookmark9")] internal void SetBookmark9() { SaveViewToSlot(9); }
+		[BeginAction("setbookmark10")] internal void SetBookmark10() { SaveViewToSlot(10); }
 
 		#endregion
 

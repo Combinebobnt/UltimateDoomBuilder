@@ -247,6 +247,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 			SetupMacroInterface();
 			SetupActionMenus();
+			SetupBookmarkMenu();
 			SetupToolbarDock();
 
 			pluginbuttons = new List<PluginToolbarButton>();
@@ -3574,6 +3575,7 @@ namespace CodeImp.DoomBuilder.Windows
 			MirrorDropDownItems(thingfilters, itemthingsfilterlist);
 			MirrorDropDownItems(linedefcolorpresets, itemlinedefcolorpresetlist);
 			RebuildSidePanelsMenu();
+			UpdateBookmarkMenu();
 		}
 
 		// Lists the side panel tabs in tab order, checking the one shown

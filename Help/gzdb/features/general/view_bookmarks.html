@@ -1,0 +1,63 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en">
+<head>
+
+	<title>View bookmarks</title>
+
+	<meta http-equiv="content-type" content="text/html; charset=iso-8859-1" />
+	<link rel="stylesheet" type="text/css" href="../../../default.css" media="screen" title="Default" />
+</head>
+<body>
+
+	<object type="application/x-oleobject" classid="clsid:1e2a7bd0-dab9-11d0-b93a-00c04fc99f9e">
+	<param name="keyword" value="View bookmarks">
+	</object>
+
+	<div id="gz_title"><h1>View bookmarks</h1></div>
+
+	<div id="contents">
+	<p>
+		<b>Menu path:</b> View -&gt; Bookmarks<br>
+		<b>Actions:</b> "Add Bookmark Here", "Manage Bookmarks", "Go to Bookmark Slot 1" to "Go to Bookmark Slot 10" and "Save View to Bookmark Slot 1" to "Save View to Bookmark Slot 10" (View category). None has a default key; you can bind them in Preferences -&gt; Controls.<br>
+		<br>
+		A view bookmark is a named place in the map you can jump back to. Saved in a classic mode it keeps the 2D view (its centre and zoom); saved in Visual mode it keeps the camera (its position and the direction it looks in). Use them to move between the area you are building and places you keep returning to, such as control sectors or both ends of a teleporter.
+	</p>
+
+	<h2>Saving a bookmark</h2>
+	<ul>
+		<li><b>View -&gt; Bookmarks -&gt; Add Bookmark Here...</b> asks for a name and, optionally, a key slot, then saves the current view.</li>
+		<li><b>View -&gt; Bookmarks -&gt; Save View to Slot</b>, or a bound "Save View to Bookmark Slot" key, saves without asking. An empty slot gets a new bookmark named "Bookmark N"; a used slot keeps its bookmark's name and takes the new view.</li>
+	</ul>
+	<p>
+		A map holds up to 100 bookmarks, and each of the ten slots belongs to at most one of them. Giving a bookmark a slot another one holds moves the slot.
+	</p>
+
+	<h2>Going to a bookmark</h2>
+	<p>
+		Pick a bookmark from the list at the bottom of <b>View -&gt; Bookmarks</b> (the first 20; <b>More...</b> opens the manager), from <b>Go to Slot</b>, with a bound "Go to Bookmark Slot" key, or with <b>Go To</b> in the manager.
+	</p>
+	<ul>
+		<li>A 2D bookmark in a classic mode, or a camera bookmark in Visual mode, only moves the view. This works in the middle of drawing, like Go To Coordinates.</li>
+		<li>A camera bookmark recalled from a classic mode enters Visual mode at that camera, whatever the "sync cameras" setting and the Visual mode start thing would do.</li>
+		<li>A 2D bookmark recalled from Visual mode returns to the previous classic mode at that view.</li>
+		<li>A recall that needs a mode switch is refused while you are drawing or editing in a mode that would lose its work (for example Draw Lines); the status bar says "Finish or cancel the current mode first."</li>
+	</ul>
+	<p>
+		Holding Shift while pressing a slot key that switches modes has the same effect on selection syncing as Shift on the Visual mode key. With gravity on, a recalled camera falls to the floor as any moved camera does.
+	</p>
+	<p>
+		A bookmark is a position, not a link to map elements: if you delete the area it pointed at, going there shows empty space (or a free-flying camera) and the bookmark stays until you delete it.
+	</p>
+
+	<h2>Managing bookmarks</h2>
+	<p>
+		<b>View -&gt; Bookmarks -&gt; Manage Bookmarks...</b> lists the map's bookmarks with their type, slot and position. <b>Edit...</b> renames a bookmark and changes its slot, <b>Update to Current View</b> replaces its view with the current one, and <b>Move Up</b>, <b>Move Down</b> and <b>Delete</b> change the list. Changes apply when you click <b>OK</b> or <b>Go To</b>; <b>Cancel</b> discards them, including deletions.
+	</p>
+
+	<h2>Where bookmarks are kept</h2>
+	<p>
+		Bookmarks are saved per map in the map's settings file (the <code>.dbs</code> beside the WAD), when you save. They are not part of undo and don't mark the map as changed. Closing or switching away from a map you haven't changed also writes its bookmarks; closing a changed map and answering <b>No</b> to saving discards new bookmarks along with the other changes.
+	</p>
+	</div>
+</body>
+</html>

@@ -2058,6 +2058,9 @@ namespace CodeImp.DoomBuilder
 			}
 			else
 			{
+				// Bookmarks don't mark the map changed, so an unchanged map still writes its .dbs for them
+				map.SaveBookmarksIfChanged();
+
 				// Ask to save changes to scripts
 				returnvalue = map.AskSaveScriptChanges();
 			}

@@ -416,6 +416,7 @@ namespace CodeImp.DoomBuilder.Map
 			// Write grid settings
 			General.Map.Grid.WriteToConfig(mapconfig, "grid");
 			General.Map.Cursor2D.WriteToConfig(mapconfig, "cursor2d");
+			General.Map.Bookmarks.WriteToConfig(mapconfig, "bookmarks");
 
 			//mxd. Write script document settings to config
 			int sdcounter = 0;
@@ -445,6 +446,7 @@ namespace CodeImp.DoomBuilder.Map
 
 			// Save file
 			wadcfg.SaveConfiguration(settingsfile);
+			General.Map.MarkBookmarksWritten();
 		}
 
 		//mxd
@@ -601,6 +603,13 @@ namespace CodeImp.DoomBuilder.Map
 		internal void ApplyCursor2DSettings()
 		{
 			General.Map.Cursor2D.ReadFromConfig(mapconfig, "cursor2d");
+		}
+
+		// This loads the view bookmarks; a map that never saved any reads as none
+		internal void ApplyBookmarks()
+		{
+			General.Map.Bookmarks.ReadFromConfig(mapconfig, "bookmarks");
+			General.Map.MarkBookmarksWritten();
 		}
 
 		//mxd. This reads stored selection groups from the map configuration

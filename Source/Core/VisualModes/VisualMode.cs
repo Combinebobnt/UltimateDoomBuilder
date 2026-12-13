@@ -215,8 +215,14 @@ namespace CodeImp.DoomBuilder.VisualModes
 			FillBlockMap();
 			InvalidateLowestSurface();
 
+			// A recalled view bookmark places the camera itself
+			ViewBookmark pending = General.Map.PendingBookmarkCamera;
+			if(pending != null)
+			{
+				MoveCameraTo(pending.Position, pending.AngleXY, pending.AngleZ);
+			}
 			//mxd. Synch camera position to cursor position or center of the screen in 2d-mode
-			if(General.Settings.GZSynchCameras) 
+			else if(General.Settings.GZSynchCameras) 
 			{
 				// Keep previous camera position if Control is held and camera was previously moved in Visual mode
 				if(!General.Interface.CtrlState || General.Map.VisualCamera.Position.GetLengthSq() == 0)
@@ -1612,6 +1618,18 @@ namespace CodeImp.DoomBuilder.VisualModes
 				General.Map.VisualCamera.Position = new Vector3D(coords.x, coords.y, s.FloorHeight + 54);
 
 			General.Map.VisualCamera.Sector = s;
+		}
+
+		// Places the camera exactly, as a view bookmark recall does
+		public void MoveCameraTo(Vector3D position, double anglexy, double anglez)
+		{
+			// A held orbit would otherwise keep circling its old point
+			orbitPointPicked = false;
+
+			General.Map.VisualCamera.Position = position;
+			General.Map.VisualCamera.AngleXY = anglexy;
+			General.Map.VisualCamera.AngleZ = anglez;
+			General.Map.VisualCamera.Sector = General.Map.Map.GetSectorByCoordinates(new Vector2D(position.x, position.y), blockmap);
 		}
 
 		//mxd
