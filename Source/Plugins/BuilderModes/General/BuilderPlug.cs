@@ -176,6 +176,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		public override string Name { get { return "Ultimate Doom Builder"; } } //mxd
 		public static BuilderPlug Me { get { return me; } }
+		internal CommentOverlay Comments { get { if(comments == null) comments = new CommentOverlay(); return comments; } }
+		private CommentOverlay comments;
 
 		//mxd. BuilderModes.dll revision should always match the main module revision
 		public override bool StrictRevisionMatching { get { return true; } }
@@ -625,6 +627,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			drawingOverridesPanel.Terminate();
 			RemovePortalsDocker();
 			General.Interface.RemoveDocker(drawingOverridesDocker);
+			if(comments != null) { comments.Dispose(); comments = null; }
 		}
 
         // Map closed

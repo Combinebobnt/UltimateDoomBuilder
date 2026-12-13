@@ -198,10 +198,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				renderer.Finish();
 			}
 
-			// Render selection
-			if(selecting && renderer.StartOverlay(true)) 
+			// Render selection and comments
+			if(renderer.StartOverlay(true))
 			{
-				RenderMultiSelection();
+				if(selecting) RenderMultiSelection();
+				BuilderPlug.Me.Comments.Render(renderer, typeof(Vertex), highlighted);
 				renderer.Finish();
 			}
 
@@ -530,6 +531,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 						byte alpha = (byte)(255 - (dist / BuilderPlug.Me.SplitLinedefsRange) * 128);
 						float vsize = (renderer.VertexSize + 1.0f) / renderer.Scale;
 						renderer.RenderRectangleFilled(new RectangleF((float)(insertpreview.x - vsize), (float)(insertpreview.y - vsize), vsize * 2.0f, vsize * 2.0f), General.Colors.InfoLine.WithAlpha(alpha), true);
+						BuilderPlug.Me.Comments.Render(renderer, typeof(Vertex), highlighted);
 						renderer.Finish();
 						renderer.Present();
 					}
@@ -541,6 +543,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					//undraw preveiw
 					if(renderer.StartOverlay(true)) 
 					{
+						BuilderPlug.Me.Comments.Render(renderer, typeof(Vertex), highlighted);
 						renderer.Finish();
 						renderer.Present();
 					}
@@ -551,6 +554,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 				// Highlight if not the same
 				if(v != highlighted) Highlight(v);
+				if(mouselastpos != mousepos) CommentOverlay.ShowTooltip(highlighted, mousepos);
 			} 
 		}
 
@@ -612,6 +616,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				//undraw preveiw
 				if(renderer.StartOverlay(true)) 
 				{
+					BuilderPlug.Me.Comments.Render(renderer, typeof(Vertex), highlighted);
 					renderer.Finish();
 					renderer.Present();
 				}
@@ -749,6 +754,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(renderer.StartOverlay(true))
 			{
 				RenderMultiSelection();
+				BuilderPlug.Me.Comments.Render(renderer, typeof(Vertex), highlighted);
 				renderer.Finish();
 				renderer.Present();
 			}

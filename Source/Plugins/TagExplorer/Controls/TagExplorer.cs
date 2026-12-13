@@ -88,7 +88,7 @@ namespace CodeImp.DoomBuilder.TagExplorer
 			cbCenterOnSelected.Checked = General.Settings.ReadPluginSetting("centeronselected", false);
 			cbSelectOnClick.Checked = General.Settings.ReadPluginSetting("doselect", false);
 
-			udmf = (General.Map.Config.FormatInterface == "UniversalMapSetIO");
+			udmf = true; // gates only comment display and editing, which every map format has now
 
 			string searchhint = "Enter '#' + tag number to show only specified tag. Example: #667" + Environment.NewLine
 				+ "Enter '$' + effect number to show only specified effect. Example: $80" + Environment.NewLine

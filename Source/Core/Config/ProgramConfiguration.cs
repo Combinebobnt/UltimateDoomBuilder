@@ -173,7 +173,7 @@ namespace CodeImp.DoomBuilder.Config
 		private bool visualframechain;
 		private int visualminframetime;
 		private readonly LightmapBakeSettings lightmapbake = new LightmapBakeSettings();
-		private bool rendercomments; //mxd
+		private CommentDisplay commentdisplay;
 		private bool fixedthingsscale; //mxd
 		private bool rendergrid;
 		private bool dynamicgridsize;
@@ -351,7 +351,8 @@ namespace CodeImp.DoomBuilder.Config
 
 		// Radial menu rings the user changed; a null entry uses the shipped defaults
 		public Dictionary<RadialTargetKind, List<RadialSlice>> RadialRings { get { return radialrings; } }
-		public bool RenderComments { get { return rendercomments; } internal set { rendercomments = value; } } //mxd
+		public bool RenderComments { get { return commentdisplay != CommentDisplay.Off; } } //mxd
+		public CommentDisplay CommentDisplay { get { return commentdisplay; } internal set { commentdisplay = value; } }
 		public bool FixedThingsScale { get { return fixedthingsscale; } internal set { fixedthingsscale = value; } } //mxd
 		public bool RenderGrid { get { return rendergrid; } internal set { rendergrid = value; } } //mxd
 		public bool DynamicGridSize { get { return dynamicgridsize; } internal set { dynamicgridsize = value; } } //mxd
@@ -537,7 +538,7 @@ namespace CodeImp.DoomBuilder.Config
 					catch(Exception e) when(e is FormatException || e is InvalidCastException || e is OverflowException) { continue; }
 					if(micro > 0 && !float.IsInfinity(micro)) lightmapbake.Cost[entry.Key.ToString()] = micro / 1e6;
 				}
-				rendercomments = cfg.ReadSetting("rendercomments", true); //mxd
+				commentdisplay = ReadCommentDisplay(cfg);
 				fixedthingsscale = cfg.ReadSetting("fixedthingsscale", false); //mxd
 				rendergrid = cfg.ReadSetting("rendergrid", true); //mxd
 				dynamicgridsize = cfg.ReadSetting("dynamicgridsize", true); //mxd
@@ -680,6 +681,14 @@ namespace CodeImp.DoomBuilder.Config
 			if(entries.Count > 0) config.WriteSetting("compileroverrides", entries);
 		}
 
+		// The three-state comment display; a config from before it has only the rendercomments bool
+		internal static CommentDisplay ReadCommentDisplay(Configuration cfg)
+		{
+			int stored = cfg.ReadSetting("commentdisplay", -1);
+			if(stored >= (int)CommentDisplay.Off && stored <= (int)CommentDisplay.IconsAndText) return (CommentDisplay)stored;
+			return cfg.ReadSetting("rendercomments", true) ? CommentDisplay.IconsAndText : CommentDisplay.Off;
+		}
+
 		// This saves the program configuration
 		internal void Save(string filepathname)
 		{
@@ -810,7 +819,8 @@ namespace CodeImp.DoomBuilder.Config
 			cfg.WriteSetting("lightmapbaker.bouncesamples", lightmapbake.Quality.BounceSamples);
 			foreach(KeyValuePair<string, double> cost in lightmapbake.Cost)
 				cfg.WriteSetting("lightmapbaker.cost." + cost.Key, (float)(cost.Value * 1e6));
-			cfg.WriteSetting("rendercomments", rendercomments); //mxd
+			cfg.WriteSetting("commentdisplay", (int)commentdisplay);
+			cfg.DeleteSetting("rendercomments");
 			cfg.WriteSetting("fixedthingsscale", fixedthingsscale); //mxd
 			cfg.WriteSetting("rendergrid", rendergrid); //mxd
 			cfg.WriteSetting("dynamicgridsize", dynamicgridsize); //mxd

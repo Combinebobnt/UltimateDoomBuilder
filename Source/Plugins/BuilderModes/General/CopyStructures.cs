@@ -51,6 +51,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			get
 			{
 				if(General.Map == null) return false;
+				if(fieldname1 == UniFields.CommentField && string.IsNullOrEmpty(fieldname2)) return true; // comments exist in every format
 				if(!string.IsNullOrEmpty(fieldname1) || !string.IsNullOrEmpty(fieldname2)) return General.Map.UDMF;
 				return (General.Map.DOOM && doom || General.Map.HEXEN && hexen || General.Map.UDMF && udmf);
 			}
@@ -84,13 +85,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		protected MapElementProperties(UniFields other, MapElementType type)
 		{
-			// Should we bother?
-			if(!General.Map.UDMF) return;
-			
-			// Copy source fields except the ones controlled by the UI
 			fields = new UniFields();
 			uifields = new UniFields();
 			elementtype = type;
+
+			// A binary map has no custom fields except the comment
+			if(!General.Map.UDMF)
+			{
+				if(other.ContainsKey(UniFields.CommentField)) uifields.Add(UniFields.CommentField, new UniValue(other[UniFields.CommentField]));
+				return;
+			}
+
+			// Copy source fields except the ones controlled by the UI
 			foreach(KeyValuePair<string, UniValue> group in other)
 			{
 				if(General.Map.FormatInterface.UIFields[elementtype].ContainsKey(group.Key))
@@ -122,6 +128,17 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 		}
 
+		// Binary maps: the comment is the only field to paste
+		protected void ApplyComment<T>(ICollection<T> collection, bool enabled) where T : MapElement
+		{
+			if(!enabled) return;
+			foreach(T me in collection)
+			{
+				me.Fields.BeforeFieldsChange();
+				Apply(me.Fields, UniFields.CommentField);
+			}
+		}
+
 		protected void Apply(UniFields other, string key)
 		{
 			if(uifields.ContainsKey(key)) other[key] = new UniValue(uifields[key]);
@@ -136,6 +153,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		protected void ApplyCustomFields(UniFields other)
 		{
+			if(!General.Map.UDMF) return; // only the comment is copied there, by ApplyComment
 			// Remove custom fields
 			string[] keys = new string[other.Keys.Count];
 			other.Keys.CopyTo(keys, 0);
@@ -473,7 +491,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 
 			// Should we bother?
-			if(!General.Map.UDMF) return;
+			if(!General.Map.UDMF) { ApplyComment(sectors, settings.Comment); return; }
 
 			// Apply custom fields
 			foreach(Sector s in sectors)
@@ -735,6 +753,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 
 			// Should we bother?
+			if(!General.Map.UDMF) ApplyComment(lines, settings.Comment);
 			if(General.Map.UDMF)
 			{
 				// Apply fields
@@ -911,7 +930,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 
 			// Should we bother?
-			if(!General.Map.UDMF) return;
+			if(!General.Map.UDMF) { ApplyComment(things, settings.Comment); return; }
 
 			foreach(Thing t in things)
 			{

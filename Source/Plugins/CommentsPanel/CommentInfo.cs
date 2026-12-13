@@ -34,7 +34,16 @@ namespace CodeImp.DoomBuilder.CommentsPanel
 		public string Comment { get { return comment; } }
 		public List<MapElement> Elements { get { return elements; } }
 		public DataGridViewRow Row { get { return row; } set { row = value; } }
-		
+		public DetachedComment Detached { get; private set; } // set for a comment whose element is lost; Elements is empty then
+
+		// Detached comment
+		public CommentInfo(DetachedComment detached)
+		{
+			this.comment = detached.Text;
+			this.elements = new List<MapElement>();
+			this.Detached = detached;
+		}
+
 		// Constructor
 		public CommentInfo(string comment, MapElement e)
 		{
@@ -54,6 +63,7 @@ namespace CodeImp.DoomBuilder.CommentsPanel
 		public void ReplaceElements(CommentInfo other)
 		{
 			this.elements = other.elements;
+			this.Detached = other.Detached;
 		}
 	}
 }

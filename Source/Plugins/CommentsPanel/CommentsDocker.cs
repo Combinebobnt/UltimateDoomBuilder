@@ -24,6 +24,8 @@ using CodeImp.DoomBuilder.Map;
 using CodeImp.DoomBuilder.Editing;
 using CodeImp.DoomBuilder.Geometry;
 using CodeImp.DoomBuilder.Types;
+using CodeImp.DoomBuilder.Rendering;
+using CodeImp.DoomBuilder.Windows;
 
 #endregion
 
@@ -37,8 +39,16 @@ namespace CodeImp.DoomBuilder.CommentsPanel
 		private readonly Dictionary<string, CommentInfo> l_comments = new Dictionary<string, CommentInfo>(StringComparer.Ordinal);
 		private readonly Dictionary<string, CommentInfo> s_comments = new Dictionary<string, CommentInfo>(StringComparer.Ordinal);
 		private readonly Dictionary<string, CommentInfo> t_comments = new Dictionary<string, CommentInfo>(StringComparer.Ordinal);
+		private readonly Dictionary<string, CommentInfo> d_comments = new Dictionary<string, CommentInfo>(StringComparer.Ordinal);
 		private bool preventupdate;
-		
+		private readonly DataGridViewImageColumn typecolumn;
+		private readonly ComboBox typefilter;
+		private readonly ContextMenuStrip detachedmenu;
+		private readonly Dictionary<string, Image> detachedicons = new Dictionary<string, Image>();
+
+		private const int TEXT_COLUMN = 2;
+		private const int FILTER_ROW_HEIGHT = 30;
+
 		#endregion
 		
 		#region ================== Constructor
@@ -49,6 +59,32 @@ namespace CodeImp.DoomBuilder.CommentsPanel
 			InitializeComponent();
 			CodeImp.DoomBuilder.General.ApplyDataGridViewFix(grid);
 
+			// Comment type icon beside the mode icon
+			typecolumn = new DataGridViewImageColumn { Name = "typecolumn", HeaderText = "Type", ReadOnly = true, Width = 22, MinimumWidth = 20,
+				AutoSizeMode = DataGridViewAutoSizeColumnMode.None, Resizable = DataGridViewTriState.False };
+			grid.Columns.Insert(1, typecolumn);
+
+			// Type filter row at the bottom of the options box, which grows upwards
+			grid.Height -= FILTER_ROW_HEIGHT;
+			addcommentgroup.Top -= FILTER_ROW_HEIGHT;
+			optionsgroup.Top -= FILTER_ROW_HEIGHT;
+			optionsgroup.Height += FILTER_ROW_HEIGHT;
+			Label typelabel = new Label { Text = "Type:", AutoSize = true, Location = new Point(15, clickselects.Bottom + 15) };
+			typefilter = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(60, clickselects.Bottom + 11), Width = 120 };
+			typefilter.Items.Add("All");
+			typefilter.Items.AddRange(CommentType.Names);
+			optionsgroup.Controls.Add(typelabel);
+			optionsgroup.Controls.Add(typefilter);
+			int stored = General.Settings.ReadPluginSetting("filtertype", 0);
+			typefilter.SelectedIndex = (stored >= 0 && stored < typefilter.Items.Count) ? stored : 0;
+			typefilter.SelectedIndexChanged += typefilter_SelectedIndexChanged;
+
+			// Context menu of a comment whose map element is lost
+			detachedmenu = new ContextMenuStrip(components);
+			detachedmenu.Items.Add("Attach to Selection", null, attachitem_Click);
+			detachedmenu.Items.Add("Remove", null, removedetacheditem_Click);
+			detachedmenu.Closed += contextmenu_Closed;
+
 			filtermode.Checked = General.Settings.ReadPluginSetting("filtermode", false);
 			clickselects.Checked = General.Settings.ReadPluginSetting("clickselects", false);
 		}
@@ -58,7 +94,9 @@ namespace CodeImp.DoomBuilder.CommentsPanel
 		{
 			General.Settings.WritePluginSetting("filtermode", filtermode.Checked);
 			General.Settings.WritePluginSetting("clickselects", clickselects.Checked);
-			
+			General.Settings.WritePluginSetting("filtertype", typefilter.SelectedIndex);
+			foreach(Image i in detachedicons.Values) i.Dispose();
+
 			if(disposing && (components != null))
 			{
 				components.Dispose();
@@ -108,13 +146,12 @@ namespace CodeImp.DoomBuilder.CommentsPanel
 		private void UpdateGroupList(Dictionary<string, CommentInfo> newcomments, Dictionary<string, CommentInfo> comments, Image icon, List<DataGridViewRow> rowBatch)
 		{
 			// Remove old comments
-			List<CommentInfo> commentslist = new List<CommentInfo>(comments.Values);
-			foreach(CommentInfo c in commentslist)
+			foreach(KeyValuePair<string, CommentInfo> c in new List<KeyValuePair<string, CommentInfo>>(comments))
 			{
-				if(!newcomments.ContainsKey(c.Comment))
+				if(!newcomments.ContainsKey(c.Key))
 				{
-					rowBatch.Remove(c.Row);
-					comments.Remove(c.Comment);
+					rowBatch.Remove(c.Value.Row);
+					comments.Remove(c.Key);
 				}
 			}
 			
@@ -126,14 +163,20 @@ namespace CodeImp.DoomBuilder.CommentsPanel
 				if(!comments.ContainsKey(c.Key))
 				{
 					// Create grid row
+					int type;
+					string text = CommentType.Split(cc.Comment, out type);
 					DataGridViewRow row = new DataGridViewRow(); //grid.Rows[index];
 					row.CreateCells(grid);
-					row.Cells[0].Value = icon;
+					row.Cells[0].Value = (cc.Detached != null ? DetachedIcon(cc.Detached.Kind) : icon);
 					row.Cells[0].Style.Alignment = DataGridViewContentAlignment.TopCenter;
 					row.Cells[0].Style.Padding = new Padding(0, 5, 0, 0);
-					row.Cells[1].Value = cc.Comment;
-					row.Cells[1].Style.WrapMode = DataGridViewTriState.True;
-					row.Cells[1].Tag = cc;
+					row.Cells[1].Value = CommentType.GetIcon(type);
+					row.Cells[1].Style.Alignment = DataGridViewContentAlignment.TopCenter;
+					row.Cells[1].Style.Padding = new Padding(0, 5, 0, 0);
+					row.Cells[TEXT_COLUMN].Value = (cc.Detached != null ? "(lost) " : "") + text;
+					row.Cells[TEXT_COLUMN].Style.WrapMode = DataGridViewTriState.True;
+					row.Cells[TEXT_COLUMN].Tag = cc;
+					if(cc.Detached != null) row.Cells[TEXT_COLUMN].Style.ForeColor = SystemColors.GrayText;
 					rowBatch.Add(row);
 					// Add to list of comments
 					cc.Row = row;
@@ -199,11 +242,24 @@ namespace CodeImp.DoomBuilder.CommentsPanel
 					foreach(Thing t in General.Map.Map.Things) AddComments(t, newcomments);
 				}
 				UpdateGroupList(newcomments, t_comments, Properties.Resources.ThingsMode, rowBatch);
+
+				// Comments whose element was lost when the map loaded
+				newcomments.Clear();
+				string modename = General.Editing.Mode.GetType().Name;
+				foreach(DetachedComment dc in General.Map.Map.DetachedComments)
+				{
+					if(!BinaryMapComments.IsDetached(General.Map.Map, dc) || !PassesTypeFilter(dc.Text)) continue;
+					if(filtermode.Checked && modename != KindMode(dc.Kind)) continue;
+					string key = dc.Kind + "|" + dc.Position.x + "|" + dc.Position.y + "|" + dc.Text;
+					if(!newcomments.ContainsKey(key)) newcomments.Add(key, new CommentInfo(dc));
+				}
+				UpdateDetachedList(newcomments, rowBatch);
+
 				grid.Rows.Clear();
 				grid.Rows.AddRange(rowBatch.ToArray());
-				
-				// Sort grid
-				grid.Sort(grid.Columns[1], ListSortDirection.Ascending);
+
+				// Sort grid: by text, lost comments last
+				grid.Sort(new RowComparer());
 				grid.ResumeLayout();
 				// Update
 				grid.Update();
@@ -213,12 +269,69 @@ namespace CodeImp.DoomBuilder.CommentsPanel
 			}
 		}
 		
+		// The detached group is keyed by kind, position and text
+		private void UpdateDetachedList(Dictionary<string, CommentInfo> newcomments, List<DataGridViewRow> rowBatch)
+		{
+			UpdateGroupList(newcomments, d_comments, null, rowBatch);
+		}
+
+		private static string KindMode(string kind)
+		{
+			switch(kind)
+			{
+				case BinaryMapComments.KIND_VERTEX: return "VerticesMode";
+				case BinaryMapComments.KIND_LINEDEF: return "LinedefsMode";
+				case BinaryMapComments.KIND_SECTOR: return "SectorsMode";
+				default: return "ThingsMode";
+			}
+		}
+
+		// The mode icon greyed out, for a comment whose element is lost
+		private Image DetachedIcon(string kind)
+		{
+			Image icon;
+			if(detachedicons.TryGetValue(kind, out icon)) return icon;
+			Image source;
+			switch(kind)
+			{
+				case BinaryMapComments.KIND_VERTEX: source = Properties.Resources.VerticesMode; break;
+				case BinaryMapComments.KIND_LINEDEF: source = Properties.Resources.LinesMode; break;
+				case BinaryMapComments.KIND_SECTOR: source = Properties.Resources.SectorsMode; break;
+				default: source = Properties.Resources.ThingsMode; break;
+			}
+			icon = ToolStripRenderer.CreateDisabledImage(source);
+			detachedicons.Add(kind, icon);
+			return icon;
+		}
+
+		private bool PassesTypeFilter(string comment)
+		{
+			if(typefilter == null || typefilter.SelectedIndex <= 0) return true;
+			int type;
+			CommentType.Split(comment, out type);
+			return type == typefilter.SelectedIndex - 1;
+		}
+
+		// Lost comments last, then by text
+		private sealed class RowComparer : System.Collections.IComparer
+		{
+			public int Compare(object x, object y)
+			{
+				DataGridViewRow a = (DataGridViewRow)x, b = (DataGridViewRow)y;
+				CommentInfo ca = a.Cells[TEXT_COLUMN].Tag as CommentInfo, cb = b.Cells[TEXT_COLUMN].Tag as CommentInfo;
+				bool da = ca != null && ca.Detached != null, db = cb != null && cb.Detached != null;
+				if(da != db) return da ? 1 : -1;
+				return string.Compare(a.Cells[TEXT_COLUMN].Value as string, b.Cells[TEXT_COLUMN].Value as string, StringComparison.CurrentCulture);
+			}
+		}
+
 		// This adds comments from a MapElement
-		private static void AddComments(MapElement e, Dictionary<string, CommentInfo> comments)
+		private void AddComments(MapElement e, Dictionary<string, CommentInfo> comments)
 		{
 			if(e.Fields.ContainsKey("comment"))
 			{
 				string c = e.Fields["comment"].Value.ToString();
+				if(!PassesTypeFilter(c)) return;
 				if(comments.ContainsKey(c))
 					comments[c].AddElement(e);
 				else
@@ -429,7 +542,28 @@ namespace CodeImp.DoomBuilder.CommentsPanel
 		private void grid_MouseUp(object sender, MouseEventArgs e)
 		{
 			CommentInfo c = GetSelectedComment();
-			
+
+			// A lost comment: its own menu, and a click centres its last known position
+			if(c != null && c.Detached != null)
+			{
+				if(e.Button == MouseButtons.Right)
+				{
+					detachedmenu.Tag = c;
+					detachedmenu.Show(grid.PointToScreen(new Point(e.X, e.Y)));
+				}
+				else
+				{
+					ClassicMode editmode = General.Editing.Mode as ClassicMode;
+					if(editmode != null)
+					{
+						Vector2D p = c.Detached.Position;
+						editmode.CenterOnArea(new RectangleF((float)p.x - 256f, (float)p.y - 256f, 512f, 512f), 0.6f);
+					}
+					LoseFocus();
+				}
+				return;
+			}
+
 			// Show popup menu?
 			if((e.Button == MouseButtons.Right) && (c != null))
 			{
@@ -539,6 +673,57 @@ namespace CodeImp.DoomBuilder.CommentsPanel
 			LoseFocus();
 		}
 		
+		// Attach a lost comment to the current mode's selection, in one undo step; the entry stays until the next save
+		private void attachitem_Click(object sender, EventArgs e)
+		{
+			CommentInfo c = detachedmenu.Tag as CommentInfo;
+			if(c == null || c.Detached == null) return;
+			List<MapElement> elements = GetSelectedElements();
+			if(elements.Count == 0)
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "Select the map elements to attach the comment to first.");
+				return;
+			}
+			General.Map.UndoRedo.CreateUndo("Attach comment");
+			foreach(MapElement el in elements)
+			{
+				el.Fields.BeforeFieldsChange();
+				el.Fields[UniFields.CommentField] = new UniValue((int)UniversalType.String, c.Detached.Text);
+			}
+			c.Detached.Attached = true;
+			General.Map.IsChanged = true;
+			UpdateList();
+			General.Interface.RedrawDisplay();
+		}
+
+		// Remove a lost comment for good
+		private void removedetacheditem_Click(object sender, EventArgs e)
+		{
+			CommentInfo c = detachedmenu.Tag as CommentInfo;
+			if(c == null || c.Detached == null) return;
+			General.Map.Map.DetachedComments.Remove(c.Detached);
+			General.Map.IsChanged = true; // so the .dbs is rewritten
+			UpdateList();
+		}
+
+		private List<MapElement> GetSelectedElements()
+		{
+			List<MapElement> elements = new List<MapElement>();
+			string mode = General.Editing.Mode.GetType().Name;
+			if(mode == "VerticesMode") foreach(Vertex v in General.Map.Map.GetSelectedVertices(true)) elements.Add(v);
+			if(mode == "LinedefsMode") foreach(Linedef l in General.Map.Map.GetSelectedLinedefs(true)) elements.Add(l);
+			if(mode == "SectorsMode") foreach(Sector s in General.Map.Map.GetSelectedSectors(true)) elements.Add(s);
+			if(mode == "ThingsMode") foreach(Thing t in General.Map.Map.GetSelectedThings(true)) elements.Add(t);
+			return elements;
+		}
+
+		// Type filter changed
+		private void typefilter_SelectedIndexChanged(object sender, EventArgs e)
+		{
+			UpdateList();
+			LoseFocus();
+		}
+
 		// Mode filter option changed
 		private void filtermode_CheckedChanged(object sender, EventArgs e)
 		{

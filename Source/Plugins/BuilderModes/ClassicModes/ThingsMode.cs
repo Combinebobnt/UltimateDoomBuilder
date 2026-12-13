@@ -390,7 +390,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				}
 
 				//mxd. Render comments
-				if(General.Map.UDMF && General.Settings.RenderComments) foreach(Thing t in General.Map.Map.Things) RenderComment(t);
+				BuilderPlug.Me.Comments.Render(renderer, typeof(Thing), highlighted);
 
 				renderer.Finish();
 			}
@@ -736,17 +736,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				Thing t = MapSet.NearestThingSquareRange(General.Map.ThingsFilter.VisibleThings, mousemappos, BuilderPlug.Me.HighlightThingsRange / renderer.Scale);
 
 				//mxd. Show tooltip?
-				if(General.Map.UDMF && General.Settings.RenderComments && mouselastpos != mousepos && highlighted != null && !highlighted.IsDisposed && highlighted.Fields.ContainsKey("comment"))
-				{
-					string comment = highlighted.Fields.GetValue("comment", string.Empty);
-					if(comment.Length > 2)
-					{
-						string type = comment.Substring(0, 3);
-						int index = Array.IndexOf(CommentType.Types, type);
-						if(index > 0) comment = comment.TrimStart(type.ToCharArray());
-					}
-					General.Interface.Display.ShowToolTip("Comment:", comment, (int)(mousepos.x + 32 * MainForm.DPIScaler.Width), (int)(mousepos.y + 8 * MainForm.DPIScaler.Height));
-				}
+				if(mouselastpos != mousepos) CommentOverlay.ShowTooltip(highlighted, mousepos);
 
 				// Highlight if not the same
 				if(t != highlighted) Highlight(t);
@@ -993,29 +983,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 
 			return base.OnCopyBegin();
-		}
-
-		//mxd
-		private void RenderComment(Thing t)
-		{
-			if(t.Fields.ContainsKey("comment"))
-			{
-				float size = (((t.FixedSize || General.Settings.FixedThingsScale) && renderer.Scale > 1.0f) ? t.Size / renderer.Scale : t.Size);
-				if(size * renderer.Scale < 1.5f) return; // Thing is too small to render
-
-				int iconindex = 0;
-				string comment = t.Fields.GetValue("comment", string.Empty);
-				if(comment.Length > 2)
-				{
-					string type = comment.Substring(0, 3);
-					int index = Array.IndexOf(CommentType.Types, type);
-					if(index != -1) iconindex = index;
-				}
-
-				RectangleF rect = new RectangleF((float)(t.Position.x + size - 10 / renderer.Scale), (float)(t.Position.y + size + 18 / renderer.Scale), 16 / renderer.Scale, -16 / renderer.Scale);
-				PixelColor c = (t == highlighted ? General.Colors.Highlight : (t.Selected ? General.Colors.Selection : PixelColor.FromColor(Color.White)));
-				renderer.RenderRectangleFilled(rect, c, true, General.Map.Data.CommentTextures[iconindex]);
-			}
 		}
 
 		//mxd. Gets map elements inside of selectionoutline and sorts them by distance to targetpoint

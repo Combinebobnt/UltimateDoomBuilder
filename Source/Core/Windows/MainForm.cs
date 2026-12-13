@@ -2470,7 +2470,7 @@ namespace CodeImp.DoomBuilder.Windows
 			buttonfullbrightness.Checked = Renderer.FullBrightness; //mxd
 			buttontogglegrid.Visible = General.Settings.ToolbarViewModes && maploaded; //mxd
 			buttontogglegrid.Checked = General.Settings.RenderGrid; //mxd
-			buttontogglecomments.Visible = General.Settings.ToolbarViewModes && maploaded && General.Map.UDMF; //mxd
+			buttontogglecomments.Visible = General.Settings.ToolbarViewModes && maploaded; //mxd
 			buttontogglecomments.Checked = General.Settings.RenderComments; //mxd
 			buttontogglefixedthingsscale.Visible = General.Settings.ToolbarViewModes && maploaded; //mxd
 			buttontogglefixedthingsscale.Checked = General.Settings.FixedThingsScale; //mxd
@@ -3331,13 +3331,35 @@ namespace CodeImp.DoomBuilder.Windows
 		[BeginAction("togglecomments")]
 		internal void ToggleComments()
 		{
-			buttontogglecomments.Checked = !buttontogglecomments.Checked;
+			// Cycles off, icons, icons and text
+			CommentDisplay next = NextCommentDisplay(General.Settings.CommentDisplay);
+			General.Settings.CommentDisplay = next;
+			buttontogglecomments.Checked = next != CommentDisplay.Off;
 			itemtogglecomments.Checked = buttontogglecomments.Checked;
-			General.Settings.RenderComments = buttontogglecomments.Checked;
-			DisplayStatus(StatusType.Action, "Comment icons are " + (buttontogglecomments.Checked ? "SHOWN" : "HIDDEN"));
+			DisplayStatus(StatusType.Action, CommentDisplayStatus(next));
 
 			// Redraw display to show changes
 			RedrawDisplay();
+		}
+
+		internal static CommentDisplay NextCommentDisplay(CommentDisplay current)
+		{
+			switch(current)
+			{
+				case CommentDisplay.Off: return CommentDisplay.Icons;
+				case CommentDisplay.Icons: return CommentDisplay.IconsAndText;
+				default: return CommentDisplay.Off;
+			}
+		}
+
+		internal static string CommentDisplayStatus(CommentDisplay display)
+		{
+			switch(display)
+			{
+				case CommentDisplay.Icons: return "Comments: icons only";
+				case CommentDisplay.IconsAndText: return "Comments: icons and text";
+				default: return "Comments: hidden";
+			}
 		}
 
 		//mxd. Action to toggle fixed things scale
@@ -3611,7 +3633,7 @@ namespace CodeImp.DoomBuilder.Windows
 			itemfullbrightness.Checked = Renderer.FullBrightness; //mxd
 			itemtogglegrid.Checked = General.Settings.RenderGrid; //mxd
 			itemtoggleinfo.Checked = IsInfoPanelExpanded;
-			itemtogglecomments.Visible = (General.Map != null && General.Map.UDMF); //mxd
+			itemtogglecomments.Visible = (General.Map != null); //mxd
 			itemtogglecomments.Checked = General.Settings.RenderComments; //mxd
 			itemtogglefixedthingsscale.Visible = (General.Map != null); //mxd
 			itemtogglefixedthingsscale.Checked = General.Settings.FixedThingsScale; //mxd

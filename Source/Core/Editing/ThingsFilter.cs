@@ -265,7 +265,14 @@ namespace CodeImp.DoomBuilder.Editing
 				{
 					for(int i = 0; i < Thing.NUM_ARGS; i++) thingargs[i] = -1;
 				}
-				if(!General.Map.FormatInterface.HasCustomFields) customfields.Clear();
+				if(!General.Map.FormatInterface.HasCustomFields)
+				{
+					// The comment is the one field every format keeps
+					UniValue comment;
+					bool hascomment = customfields.TryGetValue(UniFields.CommentField, out comment);
+					customfields.Clear();
+					if(hascomment) customfields.Add(UniFields.CommentField, comment);
+				}
 			}
 		}
 

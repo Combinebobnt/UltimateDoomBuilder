@@ -66,8 +66,7 @@ namespace CodeImp.DoomBuilder.CommentsPanel
 		// This is called after a map has been successfully opened
 		public override void OnMapOpenEnd()
 		{
-			// If we just opened a UDMF format map, we want to create the Comments panel!
-			if(General.Map.Config.FormatInterface == "UniversalMapSetIO")
+			// Every map format has comments (binary formats keep them in the .dbs)
 			{
 				dockerpanel = new CommentsDocker();
 				commentsdocker = new Docker("commentsdockerpanel", "Comments", dockerpanel);

@@ -237,10 +237,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				}
 
 				//mxd. Render comments
-				if(General.Map.UDMF && General.Settings.RenderComments)
-				{
-					foreach(Sector s in General.Map.Map.Sectors) RenderComment(s);
-				}
+				BuilderPlug.Me.Comments.Render(renderer, typeof(Sector), highlighted);
 
 				// TODO: put this in UpdateToRenderLabels, too?
 				if(BuilderPlug.Me.ViewSelectionNumbers && orderedselection.Count < MAX_SECTOR_LABELS) 
@@ -1373,17 +1370,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				}
 
 				//mxd. Show tooltip?
-				if(General.Map.UDMF && General.Settings.RenderComments && mouselastpos != mousepos && highlighted != null && !highlighted.IsDisposed && highlighted.Fields.ContainsKey("comment"))
-				{
-					string comment = highlighted.Fields.GetValue("comment", string.Empty);
-					if(comment.Length > 2)
-					{
-						string type = comment.Substring(0, 3);
-						int index = Array.IndexOf(CommentType.Types, type);
-						if(index > 0) comment = comment.TrimStart(type.ToCharArray());
-					}
-					General.Interface.Display.ShowToolTip("Comment:", comment, (int)(mousepos.x + 32 * MainForm.DPIScaler.Width), (int)(mousepos.y + 8 * MainForm.DPIScaler.Height));
-				}
+				if(mouselastpos != mousepos) CommentOverlay.ShowTooltip(highlighted, mousepos);
 			} 
 		}
 
@@ -1741,34 +1728,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			return allowautosave;
 		}
 
-		//mxd
-		private void RenderComment(Sector s)
-		{
-			if(s.Selected || !s.Fields.ContainsKey("comment")) return;
-
-			int iconindex = 0;
-			string comment = s.Fields.GetValue("comment", string.Empty);
-			if(comment.Length > 2)
-			{
-				string type = comment.Substring(0, 3);
-				int index = Array.IndexOf(CommentType.Types, type);
-				if(index != -1) iconindex = index;
-			}
-
-			if(s.Labels.Count > 0)
-				foreach(LabelPositionInfo info in s.Labels) RenderComment(s, info.position, iconindex);
-			else
-				RenderComment(s, new Vector2D(s.BBox.Left + s.BBox.Width / 2, s.BBox.Top + s.BBox.Height / 2), iconindex);
-		}
-
-		//mxd
-		private void RenderComment(Sector s, Vector2D center, int iconindex)
-		{
-			RectangleF rect = new RectangleF((float)(center.x - 8 / renderer.Scale), (float)(center.y + 8 / renderer.Scale), 16 / renderer.Scale, -16 / renderer.Scale);
-			PixelColor c = (s == highlighted ? General.Colors.Highlight : PixelColor.FromColor(Color.White));
-			renderer.RenderRectangleFilled(rect, c, true, General.Map.Data.CommentTextures[iconindex]);
-		}
-		
 		#endregion
 
 		#region ================== Actions
