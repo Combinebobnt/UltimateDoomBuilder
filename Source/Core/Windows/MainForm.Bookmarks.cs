@@ -64,7 +64,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 			separatorbookmarklist = new ToolStripSeparator();
 
-			menubookmarks = new ToolStripMenuItem("&Bookmarks");
+			menubookmarks = new ToolStripMenuItem("Boo&kmarks");
 			menubookmarks.Name = "menubookmarks";
 			menubookmarks.DropDownItems.AddRange(new ToolStripItem[]
 			{

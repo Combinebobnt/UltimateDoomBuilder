@@ -25,6 +25,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private readonly Button movedown;
 		private readonly Button delete;
 		private ViewBookmark gototarget;
+		private bool dirty;
 
 		#endregion
 
@@ -143,9 +144,10 @@ namespace CodeImp.DoomBuilder.Windows
 			movedown.Enabled = (i >= 0) && (i < working.Count - 1);
 		}
 
+		// Only an edited list counts as a change, so an unchanged map's .dbs isn't rewritten for nothing
 		private void Commit()
 		{
-			bookmarks.ReplaceAll(working);
+			if(dirty) bookmarks.ReplaceAll(working);
 		}
 
 		private void GoToSelected()
@@ -170,6 +172,7 @@ namespace CodeImp.DoomBuilder.Windows
 				if(form.Slot != 0) foreach(ViewBookmark other in working) if(other.Slot == form.Slot) other.Slot = 0;
 				b.Slot = form.Slot;
 			}
+			dirty = true;
 			FillList(i);
 		}
 
@@ -185,6 +188,7 @@ namespace CodeImp.DoomBuilder.Windows
 			b.Scale = view.Scale;
 			b.AngleXY = view.AngleXY;
 			b.AngleZ = view.AngleZ;
+			dirty = true;
 			FillList(i);
 		}
 
@@ -196,6 +200,7 @@ namespace CodeImp.DoomBuilder.Windows
 			ViewBookmark b = working[i];
 			working.RemoveAt(i);
 			working.Insert(j, b);
+			dirty = true;
 			FillList(j);
 		}
 
@@ -204,6 +209,7 @@ namespace CodeImp.DoomBuilder.Windows
 			int i = SelectedIndex;
 			if(i < 0) return;
 			working.RemoveAt(i);
+			dirty = true;
 			FillList(i);
 		}
 

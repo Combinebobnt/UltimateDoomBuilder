@@ -283,7 +283,7 @@ namespace CodeImp.DoomBuilder.Editing
 				double z, axy, az;
 				if(!ReadNumber(cfg, p + "z", out z) || !ReadNumber(cfg, p + "anglexy", out axy) || !ReadNumber(cfg, p + "anglez", out az)) return null;
 				b.Position = new Vector3D(x, y, z);
-				b.AngleXY = Angle2D.Normalized(axy);
+				b.AngleXY = Angle2D.Normalized(axy % Angle2D.PI2); // Normalized loops per turn
 				b.AngleZ = ClampAngleZ(az);
 			}
 

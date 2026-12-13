@@ -151,7 +151,7 @@ namespace Builder.Tests
 				" bookmark4 { name = \"Huge slot\"; kind = \"2d\"; slot = 9999999999; x = 1; y = 2; scale = 1.0; }" +
 				" bookmark5 { name = \"Slot 0\"; kind = \"2d\"; slot = 11; x = 1; y = 2; scale = 1000.0; }" +
 				" bookmark6 { name = \"First 3\"; kind = \"2d\"; slot = 3; x = 1; y = 2; scale = 0.0001; }" +
-				" bookmark7 { name = \"Second 3\"; kind = \"visual\"; slot = 3; x = 1; y = 2; z = 3; anglexy = 20.0; anglez = 0.1; }" +
+				" bookmark7 { name = \"Second 3\"; kind = \"visual\"; slot = 3; x = 1; y = 2; z = 3; anglexy = 999999999.0; anglez = 0.1; }" +
 				" bookmark8 { name = \"" + longname + "\"; kind = \"2d\"; x = 1; y = 2; scale = 1.0; }" +
 				" bookmark9 { name = \"   \"; kind = \"2d\"; x = 1; y = 2; scale = 1.0; }" +
 				" bookmark11 { name = \"After gap\"; kind = \"2d\"; x = 1; y = 2; scale = 1.0; }" +

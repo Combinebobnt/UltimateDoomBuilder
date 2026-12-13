@@ -3400,6 +3400,9 @@ namespace CodeImp.DoomBuilder
 		internal void SaveBookmarksIfChanged()
 		{
 			if(bookmarks.Version == bookmarkswrittenversion || string.IsNullOrEmpty(filepathname)) return;
+
+			// Save's own rule: the .dbs goes alone only when the map itself needs no save (a pending rename does)
+			if(MapSaveRequired(filepathname, SavePurpose.Normal)) return;
 			if(SaveSettingsFile(filepathname)) General.WriteLogLine("Wrote the map settings file for changed view bookmarks.");
 		}
 
@@ -3489,7 +3492,11 @@ namespace CodeImp.DoomBuilder
 					General.Editing.ChangeMode(General.Editing.PreviousClassicMode.Name);
 				else
 					General.Editing.ChangeMode(configinfo.StartMode);
-				if(!(General.Editing.Mode is ClassicMode)) return;
+				if(!(General.Editing.Mode is ClassicMode))
+				{
+					General.Interface.DisplayStatus(StatusType.Warning, "Couldn't switch to a classic mode for bookmark '" + b.Name + "'.");
+					return;
+				}
 				((ClassicMode)General.Editing.Mode).CenterOnCoordinates(new Vector2D(b.Position.x, b.Position.y), (float)b.Scale);
 			}
 			else if(b.Kind == ViewBookmarkKind.View2D)
