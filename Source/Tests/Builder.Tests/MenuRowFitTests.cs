@@ -136,7 +136,8 @@ namespace Builder.Tests
 		{
 			using(Rig rig = new Rig(20))
 			{
-				int full = rig.Menu.Width + rig.Strip.Width + 100;
+				// The strip may start capped to the row (Windows' fonts), so widen past its full width, not its capped one
+				int full = 2 * WIDE;
 				rig.SetWidth(rig.Strip.Width / 2);
 				Assert.True(rig.Row.Height > rig.Fit.BaseHeight, rig.State());
 
