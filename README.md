@@ -6,6 +6,22 @@
 
 Portable builds are published on the fork's [Releases](https://github.com/Combinebobnt/UltimateDoomBuilder/releases) page as `R<upstream revision>-fork.<commits>`: Windows x64/x86 zips and a Linux x86_64 AppImage that bundles Mono. These builds show the fork label and don't offer upstream updates.
 
+## What this fork adds
+
+![Visual mode in the dark theme, with the radial menu open on a wall and the minimap in the corner](.github/readme/visual-radial.jpg)
+
+The biggest changes; [CHANGELOG.md](CHANGELOG.md) has the full list.
+
+- **Linux as a first-class platform:** `make linux` builds and runs under Mono, a bundled AppImage, native GTK file pickers, and many Mono UI, crash and freeze fixes.
+- **New editing modes:** Place Things (brush, line, shape and fill placement with a live preview) and Measure (rulers with length, angle and floor difference).
+- **Geometry tools:** Extrude and Roughen Linedefs, Simplify Geometry, Inset Outline, Array Duplicate, Draw Grid, Find and Replace, and Edit > Convert Map Format between Doom, Hexen and UDMF.
+- **Visual mode:** UZDoom-style lighting and fog, GLDEFS materials and shaders, models, animation, terrain sculpting, a minimap, and occlusion culling for big maps.
+- **Baked lightmaps:** Tools > Bake Lightmaps runs ZDRay on UDMF maps for UZDoom, and the editor keeps the baked lump through saves that don't change the map.
+- **Workflow:** macros, view bookmarks, a radial menu, clipboard and texture history, comments in every map format, and a map statistics window.
+- **Interface:** a dark theme, movable toolbars, menu entries for toolbar-only and key-only actions, and settings export and import.
+
+![Measure mode rulers across rooms at different floor heights](.github/readme/measure-rulers.jpg)
+
 ## What is tested
 
 Day-to-day use and testing happen on Linux under Mono, on an X11 desktop. Nothing else is tested, so treat these as unknown:
