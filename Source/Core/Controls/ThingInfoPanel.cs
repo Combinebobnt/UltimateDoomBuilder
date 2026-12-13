@@ -34,6 +34,8 @@ namespace CodeImp.DoomBuilder.Controls
 {
 	internal partial class ThingInfoPanel : UserControl
 	{
+		private readonly InfoPanelComment commentinfo;
+
 		private readonly int hexenformatwidth;
 		private readonly int doomformatwidth;
 
@@ -42,6 +44,7 @@ namespace CodeImp.DoomBuilder.Controls
 		{
 			// Initialize
 			InitializeComponent();
+			commentinfo = new InfoPanelComment(this);
 			CodeImp.DoomBuilder.General.ApplyMonoListViewFix(flags);
 
 			// Hide stuff when in Doom format
@@ -252,6 +255,7 @@ namespace CodeImp.DoomBuilder.Controls
 
 			// Show the whole thing
 			this.Show();
+			commentinfo.Show(t);
 			//this.Update(); // ano - don't think this is needed, and is slow
 		}
 

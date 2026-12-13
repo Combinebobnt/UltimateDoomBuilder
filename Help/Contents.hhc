@@ -280,6 +280,10 @@
 					<param name="Local" value="gzdb\features\general\view_bookmarks.html">
 					</OBJECT>
 				<LI> <OBJECT type="text/sitemap">
+					<param name="Name" value="Comments">
+					<param name="Local" value="gzdb\features\general\comments.html">
+					</OBJECT>
+				<LI> <OBJECT type="text/sitemap">
 					<param name="Name" value="Material editing">
 					<param name="Local" value="gzdb\features\general\material_editing.html">
 					</OBJECT>

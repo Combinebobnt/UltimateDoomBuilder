@@ -39,6 +39,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private ICollection<Sector> sectors;
 		private List<SectorProperties> sectorprops; //mxd
 		private bool preventchanges; //mxd
+		private readonly CodeImp.DoomBuilder.Controls.CommentEditor commenteditor;
 		private bool undocreated; //mxd
 		private bool oldmapischanged;
 
@@ -83,6 +84,22 @@ namespace CodeImp.DoomBuilder.Windows
 
 			// Set steps for brightness field
 			brightness.StepValues = General.Map.Config.BrightnessLevels;
+
+			// Comment box below the existing groups; the buttons are anchored to the bottom
+			int left = int.MaxValue, right = 0, bottom = 0;
+			foreach(Control c in panel1.Controls)
+			{
+				left = Math.Min(left, c.Left);
+				right = Math.Max(right, c.Right);
+				bottom = Math.Max(bottom, c.Bottom + c.Margin.Bottom);
+			}
+			commenteditor = CodeImp.DoomBuilder.Controls.CommentEditor.AddInGroup(panel1, left, bottom, right - left);
+			int grow = commenteditor.Parent.Bottom + commenteditor.Parent.Margin.Bottom - panel1.Height;
+			if(grow > 0)
+			{
+				panel1.Height += grow;
+				this.ClientSize = new System.Drawing.Size(this.ClientSize.Width, this.ClientSize.Height + grow);
+			}
 			if(UITiming.Enabled) UITiming.Mark(this, "ctor-complete");
 		}
 
@@ -114,6 +131,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 			// Get first sector
 			Sector sc = General.GetByIndex(sectors, 0);
+			commenteditor.SetValues(sc.Fields, true);
 
 			// Effects
 			effect.Value = sc.Effect;
@@ -160,7 +178,9 @@ namespace CodeImp.DoomBuilder.Windows
 
 				//mxd. Store initial properties
 				sectorprops.Add(new SectorProperties(s));
+				commenteditor.SetValues(s.Fields, false);
 			}
+			commenteditor.FinishSetup();
 			if(UITiming.Enabled) UITiming.Mark(this, "selection-merge");
 
 			// Show sector height
@@ -347,6 +367,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 				// Action
 				s.Tag = General.Clamp(tagSelector.GetSmartTag(s.Tag, tagoffset++), General.Map.FormatInterface.MinTag, General.Map.FormatInterface.MaxTag); //mxd
+				commenteditor.Apply(s.Fields);
 			}
 
 			// Done

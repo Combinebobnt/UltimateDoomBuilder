@@ -40,6 +40,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private ICollection<Linedef> lines;
 		private List<LinedefProperties> linedefprops; //mxd
 		private bool preventchanges;
+		private readonly CodeImp.DoomBuilder.Controls.CommentEditor commenteditor;
 		private bool undocreated; //mxd
 		private bool oldmapischanged;
 
@@ -140,6 +141,9 @@ namespace CodeImp.DoomBuilder.Windows
 				panel.Height = actiongroup.Bottom + actiongroup.Margin.Bottom * 2;
 			}
 
+			commenteditor = CodeImp.DoomBuilder.Controls.CommentEditor.AddInGroup(panel, actiongroup.Left, panel.Height - actiongroup.Margin.Bottom, actiongroup.Width);
+			panel.Height = commenteditor.Parent.Bottom + actiongroup.Margin.Bottom * 2;
+
 			// Arrange Apply/Cancel buttons
 			apply.Top = panel.Bottom + panel.Margin.Bottom + apply.Margin.Top;
 			cancel.Top = apply.Top;
@@ -176,6 +180,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 			// Get first line
 			Linedef fl = General.GetByIndex(lines, 0);
+			commenteditor.SetValues(fl.Fields, true);
 			
 			// Flags
 			foreach(CheckBox c in flags.Checkboxes)
@@ -343,7 +348,9 @@ namespace CodeImp.DoomBuilder.Windows
 
 				//mxd
 				linedefprops.Add(new LinedefProperties(l));
+				commenteditor.SetValues(l.Fields, false);
 			}
+			commenteditor.FinishSetup();
 			if(UITiming.Enabled) UITiming.Mark(this, "selection-merge");
 			
 			// Refresh controls so that they show their image
@@ -415,6 +422,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 				//mxd. Apply args
 				argscontrol.Apply(l, offset, action.Empty);
+				commenteditor.Apply(l.Fields);
 				
 				// Remove front side?
 				if((l.Front != null) && (frontside.CheckState == CheckState.Unchecked))

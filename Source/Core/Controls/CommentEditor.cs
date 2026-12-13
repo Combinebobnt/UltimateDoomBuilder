@@ -13,6 +13,7 @@ using System.Drawing;
 using System.Windows.Forms;
 using CodeImp.DoomBuilder.Map;
 using CodeImp.DoomBuilder.Rendering;
+using CodeImp.DoomBuilder.Windows;
 
 #endregion
 
@@ -38,6 +39,20 @@ namespace CodeImp.DoomBuilder.Controls
 		#endregion
 
 		#region ================== Methods
+
+		// Adds a comment editor in a " Comment " group to a form with no tabs
+		public static CommentEditor AddInGroup(Control parent, int left, int top, int width)
+		{
+			GroupBox group = new GroupBox();
+			group.Text = " Comment ";
+			group.TabStop = false;
+			group.SetBounds(left, top, width, (int)Math.Round(120 * MainForm.DPIScaler.Height));
+			CommentEditor editor = new CommentEditor();
+			editor.Dock = DockStyle.Fill;
+			group.Controls.Add(editor);
+			parent.Controls.Add(group);
+			return editor;
+		}
 
 		public void SetValues(UniFields fields, bool first)
 		{

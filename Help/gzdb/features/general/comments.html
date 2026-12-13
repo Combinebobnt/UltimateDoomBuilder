@@ -1,0 +1,71 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en">
+<head>
+
+	<title>Comments</title>
+
+	<meta http-equiv="content-type" content="text/html; charset=iso-8859-1" />
+	<link rel="stylesheet" type="text/css" href="../../../default.css" media="screen" title="Default" />
+</head>
+<body>
+
+	<object type="application/x-oleobject" classid="clsid:1e2a7bd0-dab9-11d0-b93a-00c04fc99f9e">
+	<param name="keyword" value="Comments">
+	</object>
+
+	<div id="gz_title"><h1>Comments</h1></div>
+
+	<div id="contents">
+	<p>
+		<b>Menu path:</b> View -&gt; Show Comments<br>
+		<b>Action:</b> "Toggle Comments" (View category), also a toolbar button.<br>
+		<br>
+		A comment is a short note attached to a vertex, linedef, sector or thing: what a control sector does, why a line is tagged, what is still to fix. Comments are for you and other mappers; the game never sees them. They work in every map format: UDMF, Hexen and Doom.
+	</p>
+
+	<h2>Adding and editing comments</h2>
+	<ul>
+		<li>The <b>Comments</b> side panel lists every comment in the map. Select elements, type a comment in the panel's box and click <b>Set Selection Comment</b>. Right-click a row to select its elements, edit them or remove the comment.</li>
+		<li>The thing, linedef and sector edit windows have a comment box (on a <b>Comment</b> tab in UDMF, at the bottom of the window in the Doom and Hexen formats). Pick the comment's type with the icons above the box.</li>
+		<li>A comment has one of five types: Regular, Info, Question, Problem or Smile. The type sets its icon.</li>
+	</ul>
+
+	<h2>Seeing comments</h2>
+	<p>
+		<b>Toggle Comments</b> cycles through three states, and the status bar names the new one:
+	</p>
+	<ul>
+		<li><b>Hidden:</b> no comment icons on the map.</li>
+		<li><b>Icons only:</b> an icon at each commented element.</li>
+		<li><b>Icons and text</b> (the default): the icon plus the comment's first line, cut at 40 characters. The text shows only when you are zoomed in far enough; zoomed out, the icons alone show.</li>
+	</ul>
+	<p>
+		Every classic mode shows the comments of all element kinds. The current mode's own kind (things in Things mode, for example) draws at full strength, the others dimmed. Highlighting a commented element of the current mode shows the whole comment in a tooltip, and the info panel at the bottom of the window shows its first line.
+	</p>
+	<p>
+		The Comments panel shows each comment's type icon. Its <b>Type</b> list (All by default) shows only comments of one type, and <b>Comments from this mode only</b> only those of the current mode's element kind.
+	</p>
+
+	<h2>Where comments are kept</h2>
+	<p>
+		In UDMF a comment is the element's <code>comment</code> field, stored in the map itself. The Doom and Hexen formats have no room for it, so their comments are saved in the map's settings file (the <code>.dbs</code> beside the WAD) when you save. That has some limits:
+	</p>
+	<ul>
+		<li>A WAD passed on without its <code>.dbs</code> has no comments.</li>
+		<li>Test files and autosaves carry no comments; your next real save does.</li>
+		<li>Sidedefs have no comments in these formats. A sidedef comment brought over from UDMF moves to its linedef when that linedef has none, and is otherwise dropped.</li>
+	</ul>
+	<p>
+		Converting a map between formats (Edit -&gt; Convert Map Format) keeps its comments in both directions. The conversion report lists only sidedef comments that had nowhere to go.
+	</p>
+
+	<h2>Comments that lost their element</h2>
+	<p>
+		In the Doom and Hexen formats a comment is found again by the element's number and what it looks like (position, heights, textures, type). If the map was changed outside the editor and a commented element was removed or changed too much, its comment is not thrown away. It becomes a <i>lost</i> comment, and on opening the map the status bar says how many there are.
+	</p>
+	<p>
+		Lost comments are listed last in the Comments panel. Clicking one centres the view where its element was. Right-click it and choose <b>Attach to Selection</b> to put it on the selected elements of the current mode (one undo step; undoing it makes the comment lost again), or <b>Remove</b> to delete it. A UDMF map keeps lost comments too, for example ones brought along by a format conversion.
+	</p>
+	</div>
+</body>
+</html>

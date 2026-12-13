@@ -46,6 +46,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private ICollection<Thing> things;
 		private ThingTypeInfo thinginfo;
 		private bool preventchanges;
+		private readonly CommentEditor commenteditor;
 		private bool preventmapchange; //mxd
 		private bool undocreated; //mxd
 		private static bool useabsoluteheight; //mxd
@@ -125,6 +126,9 @@ namespace CodeImp.DoomBuilder.Windows
 				targetheight = idgroup.Bottom + idgroup.Margin.Bottom * 2;
 			}
 
+			commenteditor = CommentEditor.AddInGroup(panel, typegroup.Left, targetheight, actiongroup.Right - typegroup.Left);
+			targetheight = commenteditor.Parent.Bottom + idgroup.Margin.Bottom * 2;
+
 			panel.Height = targetheight;
 
 			//mxd. Arrange Apply/Cancel buttons
@@ -166,7 +170,8 @@ namespace CodeImp.DoomBuilder.Windows
 			////////////////////////////////////////////////////////////////////////
 
 			Thing ft = General.GetByIndex(things, 0);
-			
+			commenteditor.SetValues(ft.Fields, true);
+
 			// Set type
 			thingtype.SelectType(ft.Type);
 			
@@ -259,9 +264,12 @@ namespace CodeImp.DoomBuilder.Windows
 				//mxd. Arguments
 				argscontrol.SetValue(t, false);
 
+				commenteditor.SetValues(t.Fields, false);
+
 				//mxd. Store initial properties
 				thingprops.Add(new ThingProperties(t));
 			}
+			commenteditor.FinishSetup();
 			if(UITiming.Enabled) UITiming.Mark(this, "selection-merge");
 
 			preventchanges = false;
@@ -453,7 +461,8 @@ namespace CodeImp.DoomBuilder.Windows
 
 				//mxd. Apply args
 				argscontrol.Apply(t, offset, action.Empty);
-				
+				commenteditor.Apply(t.Fields);
+
 				// Update settings
 				t.UpdateConfiguration();
 

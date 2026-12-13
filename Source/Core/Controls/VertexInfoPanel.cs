@@ -26,11 +26,14 @@ namespace CodeImp.DoomBuilder.Controls
 {
 	internal partial class VertexInfoPanel : UserControl
 	{
+		private readonly InfoPanelComment commentinfo;
+
 		// Constructor
 		public VertexInfoPanel()
 		{
 			// Initialize
 			InitializeComponent();
+			commentinfo = new InfoPanelComment(this);
 		}
 
 		// This shows the info
@@ -58,6 +61,7 @@ namespace CodeImp.DoomBuilder.Controls
 
 			// Show the whole thing
 			this.Show();
+			commentinfo.Show(v);
             //this.Update(); // ano - don't think this is needed, and is slow
         }
     }

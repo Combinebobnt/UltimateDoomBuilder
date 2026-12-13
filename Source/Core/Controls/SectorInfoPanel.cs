@@ -31,6 +31,8 @@ namespace CodeImp.DoomBuilder.Controls
 {
 	internal partial class SectorInfoPanel : UserControl
 	{
+		private readonly InfoPanelComment commentinfo;
+
 		private readonly List<Label> floorinfolabels;
 		private readonly List<Label> ceilinfolabels;
 		private readonly List<Label> floorlabels;
@@ -41,6 +43,7 @@ namespace CodeImp.DoomBuilder.Controls
 		{
 			// Initialize
 			InitializeComponent();
+			commentinfo = new InfoPanelComment(this);
 			CodeImp.DoomBuilder.General.ApplyMonoListViewFix(flags);
 
 			
@@ -380,6 +383,7 @@ namespace CodeImp.DoomBuilder.Controls
 
 			// Show the whole thing
 			this.Show();
+			commentinfo.Show(s);
             //this.Update(); // ano - don't think this is needed, and is slow
         }
 
