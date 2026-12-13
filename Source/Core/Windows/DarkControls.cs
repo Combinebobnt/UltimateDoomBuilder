@@ -113,6 +113,8 @@ namespace CodeImp.DoomBuilder.Windows
 					ch.Subclass = true;
 					break;
 			}
+			// Windows still draws an owner-drawn drop list's frame and button; only the item is the control's
+			if(info.Kind == DarkControlKind.ComboBox && info.DropDownStyle == ComboBoxStyle.DropDownList) ch.WindowTheme = COMBOBOX_THEME;
 			if(info.OwnerDraw) return ch;
 
 			switch(info.Kind)
@@ -163,8 +165,7 @@ namespace CodeImp.DoomBuilder.Windows
 					break;
 
 				case DarkControlKind.ComboBox:
-					if(info.DropDownStyle == ComboBoxStyle.DropDownList) ch.WindowTheme = COMBOBOX_THEME;
-					else if(info.FlatStyle != FlatStyle.Flat)
+					if(info.DropDownStyle != ComboBoxStyle.DropDownList && info.FlatStyle != FlatStyle.Flat)
 					{
 						ch.FlatStyle = FlatStyle.Flat;
 						ch.NeedsNewHandle = info.FlatStyle == FlatStyle.System;

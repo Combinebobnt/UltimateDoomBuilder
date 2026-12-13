@@ -97,6 +97,7 @@ namespace Builder.Tests
 				("panel", Info(DarkControlKind.ScrollableContainer), ch => ch.WindowTheme == null),
 				("scrolling panel", new DarkControlInfo { Kind = DarkControlKind.ScrollableContainer, AutoScroll = true }, ch => ch.WindowTheme == EXPLORER),
 				("droplist", new DarkControlInfo { Kind = DarkControlKind.ComboBox, DropDownStyle = ComboBoxStyle.DropDownList }, ch => ch.WindowTheme == DarkControlRules.COMBOBOX_THEME && ch.FlatStyle == null),
+				("owner-drawn droplist", new DarkControlInfo { Kind = DarkControlKind.ComboBox, DropDownStyle = ComboBoxStyle.DropDownList, OwnerDraw = true }, ch => ch.WindowTheme == DarkControlRules.COMBOBOX_THEME && ch.FlatStyle == null),
 				("dropdown", new DarkControlInfo { Kind = DarkControlKind.ComboBox, DropDownStyle = ComboBoxStyle.DropDown, FlatStyle = FlatStyle.Standard }, ch => ch.FlatStyle == FlatStyle.Flat),
 				("tabs", Info(DarkControlKind.TabControl), ch => ch.OwnerDrawTabs && ch.Subclass && ch.NeedsNewHandle),
 				("owner-drawn tabs", new DarkControlInfo { Kind = DarkControlKind.TabControl, OwnerDraw = true, BackColor = SystemColors.Control }, ch => !ch.OwnerDrawTabs && !ch.Subclass && ch.BackColor.HasValue),
