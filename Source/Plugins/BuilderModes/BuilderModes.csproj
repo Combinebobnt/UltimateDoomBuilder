@@ -452,6 +452,7 @@
     <Compile Include="General\BrushCells.cs" />
     <Compile Include="General\PlacementShapes.cs" />
     <Compile Include="General\PlacementMix.cs" />
+    <Compile Include="General\PlacementFill.cs" />
     <Compile Include="ClassicModes\PlaceThingsMode.cs" />
     <Compile Include="ClassicModes\MeasureMode.cs" />
     <Compile Include="Interface\PlaceThingsOptionsPanel.cs">

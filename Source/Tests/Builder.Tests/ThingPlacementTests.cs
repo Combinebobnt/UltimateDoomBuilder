@@ -420,5 +420,136 @@ namespace Builder.Tests
 			}
 			Assert.True(PlacementMix.ShortLabel("Hanging victim, guts and brain removed (74)", 20).EndsWith(" (74)"));
 		}
+
+		private static List<FillCell> Fill(System.Drawing.RectangleF bounds, Func<Vector2D, bool> inside, IList<Line2D> outline,
+			double spacing, Vector2D origin, double rotate, double density, double jitter, double margin, int seed, int limit = 4096)
+		{
+			bool toomany;
+			List<FillCell> cells = PlacementFill.Layout(bounds, inside, outline, spacing, origin, rotate, density, jitter, margin, seed, limit, out toomany);
+			Assert.False(toomany);
+			return cells;
+		}
+
+		private static HashSet<string> FillSet(List<FillCell> cells)
+		{
+			return Set(cells.ConvertAll(c => c.Position));
+		}
+
+		private static readonly System.Drawing.RectangleF SQUARE = new System.Drawing.RectangleF(0, 0, 256, 256);
+		private static bool InSquare(Vector2D p) { return p.x > 0 && p.x < 256 && p.y > 0 && p.y < 256; }
+		private static readonly Line2D[] SQUARE_OUTLINE = {
+			new Line2D(0, 0, 256, 0), new Line2D(256, 0, 256, 256), new Line2D(256, 256, 0, 256), new Line2D(0, 256, 0, 0) };
+
+		// An L: the 256 square minus its top right quarter
+		private static bool InL(Vector2D p) { return InSquare(p) && !(p.x >= 128 && p.y >= 128); }
+
+		[Fact]
+		public void FillSquareHasExactLatticePositions()
+		{
+			HashSet<string> s = FillSet(Fill(SQUARE, InSquare, SQUARE_OUTLINE, 64, new Vector2D(32, 32), 0, 1.0, 0, 0, 5));
+			HashSet<string> expected = new HashSet<string>();
+			foreach(int x in new[] { 32, 96, 160, 224 })
+				foreach(int y in new[] { 32, 96, 160, 224 }) expected.Add(x + "," + y);
+			Assert.True(expected.SetEquals(s), string.Join(" ", s));
+		}
+
+		[Fact]
+		public void FillJitterNeverLeavesTheArea()
+		{
+			double diameter = 20;
+			double spacing = 40;
+			List<FillCell> cells = Fill(SQUARE, InL, SQUARE_OUTLINE, spacing, new Vector2D(3, 7), 0.3, 1.0, BrushCells.Jitter(spacing, diameter), 0, 11);
+			Assert.True(cells.Count > 20, "count " + cells.Count);
+			bool moved = false;
+			double closest = double.MaxValue;
+			for(int i = 0; i < cells.Count; i++)
+			{
+				Assert.True(InL(cells[i].Position), "outside: " + P(cells[i].Position));
+				for(int j = i + 1; j < cells.Count; j++) closest = Math.Min(closest, Vector2D.Distance(cells[i].Position, cells[j].Position));
+				Vector2D l = (cells[i].Position - new Vector2D(3, 7)).GetRotated(-0.3) / spacing;
+				if(Math.Abs(l.x - Math.Round(l.x)) > 1e-6) moved = true;
+			}
+			Assert.True(moved, "no thing was jittered");
+			Assert.True(closest >= diameter - 1e-6, "closest " + closest);
+		}
+
+		[Fact]
+		public void FillMarginKeepsAwayFromTheOutline()
+		{
+			Line2D[] louter = {
+				new Line2D(0, 0, 256, 0), new Line2D(256, 0, 256, 128), new Line2D(256, 128, 128, 128),
+				new Line2D(128, 128, 128, 256), new Line2D(128, 256, 0, 256), new Line2D(0, 256, 0, 0) };
+			List<FillCell> cells = Fill(SQUARE, InL, louter, 16, new Vector2D(0, 0), 0, 1.0, 4, 24, 3);
+			Assert.True(cells.Count > 10, "count " + cells.Count);
+			foreach(FillCell c in cells)
+				foreach(Line2D line in louter)
+					Assert.True(line.GetDistanceToLine(c.Position, true) >= 24 - 1e-6, P(c.Position) + " near " + line);
+		}
+
+		[Fact]
+		public void FillSeedReproducesTheLayout()
+		{
+			Func<int, string> layout = seed => string.Join(" ", Fill(SQUARE, InSquare, SQUARE_OUTLINE, 24, new Vector2D(0, 0), 0, 0.6, 6, 0, seed).ConvertAll(c => P(c.Position) + "/" + c.TypeRoll + "/" + c.AngleSeed));
+			Assert.Equal(layout(42), layout(42));
+			Assert.NotEqual(layout(42), layout(43));
+		}
+
+		[Fact]
+		public void FillLessIsASubsetOfMore()
+		{
+			Vector2D o = new Vector2D(5, 9);
+			HashSet<string> full = FillSet(Fill(SQUARE, InSquare, SQUARE_OUTLINE, 24, o, 0.2, 1.0, 5, 0, 77));
+			HashSet<string> half = FillSet(Fill(SQUARE, InSquare, SQUARE_OUTLINE, 24, o, 0.2, 0.5, 5, 0, 77));
+			Assert.True(half.Count > 0 && half.Count < full.Count, half.Count + " of " + full.Count);
+			Assert.True(half.IsSubsetOf(full));
+
+			HashSet<string> margin = FillSet(Fill(SQUARE, InSquare, SQUARE_OUTLINE, 24, o, 0.2, 1.0, 5, 32, 77));
+			Assert.True(margin.Count > 0 && margin.Count < full.Count);
+			Assert.True(margin.IsSubsetOf(full));
+
+			// Growing the area to the right keeps every earlier position
+			System.Drawing.RectangleF wide = new System.Drawing.RectangleF(0, 0, 512, 256);
+			HashSet<string> grown = FillSet(Fill(wide, p => p.x > 0 && p.x < 512 && p.y > 0 && p.y < 256, new Line2D[0], 24, o, 0.2, 1.0, 5, 0, 77));
+			Assert.True(full.IsSubsetOf(grown));
+			Assert.True(grown.Count > full.Count);
+		}
+
+		[Fact]
+		public void FillSnappedPositionsAreGridPoints()
+		{
+			double grid = 32;
+			Vector2D origin = new Vector2D(12, 20);
+			double rotate = Math.PI / 6;
+			List<FillCell> cells = Fill(SQUARE, InSquare, SQUARE_OUTLINE, BrushCells.GridSpacing(40, grid), origin, rotate, 1.0, 0, 0, 1);
+			Assert.True(cells.Count > 5);
+			foreach(FillCell c in cells)
+			{
+				Vector2D l = (c.Position - origin).GetRotated(-rotate) / grid;
+				Assert.True(Math.Abs(l.x - Math.Round(l.x)) < 1e-6 && Math.Abs(l.y - Math.Round(l.y)) < 1e-6, P(c.Position));
+			}
+		}
+
+		[Fact]
+		public void FillStopsPastTheLimitAndRefusesHugeAreas()
+		{
+			Assert.Equal(11, Fill(SQUARE, InSquare, SQUARE_OUTLINE, 16, new Vector2D(0, 0), 0, 1.0, 0, 0, 1, 10).Count);
+
+			bool toomany;
+			System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+			List<FillCell> none = PlacementFill.Layout(new System.Drawing.RectangleF(-32768, -32768, 65536, 65536), p => true, new Line2D[0],
+				16, new Vector2D(0, 0), 0, 1.0, 0, 0, 1, 4096, out toomany);
+			Assert.True(toomany);
+			Assert.Empty(none);
+			Assert.True(sw.ElapsedMilliseconds < 100, "took " + sw.ElapsedMilliseconds + " ms");
+		}
+
+		[Fact]
+		public void FillTypeIndexCoversEveryType()
+		{
+			Assert.Equal(0, PlacementFill.TypeIndex(0.99, 1));
+			Assert.Equal(0, PlacementFill.TypeIndex(0.0, 3));
+			Assert.Equal(2, PlacementFill.TypeIndex(0.999999, 3));
+			Assert.Equal(1, PlacementFill.TypeIndex(0.5, 3));
+		}
 	}
 }
