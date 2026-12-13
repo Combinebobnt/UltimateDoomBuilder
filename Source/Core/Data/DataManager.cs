@@ -171,6 +171,7 @@ namespace CodeImp.DoomBuilder.Data
 		private EngineNames enginenames;
 		private List<ThingCategory> thingcategories;
 		private Dictionary<int, ThingTypeInfo> thingtypes;
+		private readonly HashSet<int> replacedthingtypes = new HashSet<int>(); // Numbers whose class a "replaces" actor took over
 
 		// Dehacked
 		private DehackedParser dehacked;
@@ -2225,6 +2226,7 @@ namespace CodeImp.DoomBuilder.Data
             zdoomclasses = mergedAllActorsByClass;
 			timing.Mark("actor merge");
 
+			replacedthingtypes.Clear();
 			// Dictionary of replaced actors that have to be recategorized
 			Dictionary<int, ActorStructure> recategorizeactors = new Dictionary<int, ActorStructure>();
 
@@ -2236,6 +2238,7 @@ namespace CodeImp.DoomBuilder.Data
                 {
 					// Update info
 					thingtypesbyclass[actor.ReplacesClass].ModifyByDecorateActor(actor);
+					replacedthingtypes.Add(thingtypesbyclass[actor.ReplacesClass].Index);
 
 					// A replaced actor might have to go to another category. Only store the last one in case the same actor is replaced multiple times
 					if (actor.HasPropertyWithValue("$category"))
@@ -2716,7 +2719,9 @@ namespace CodeImp.DoomBuilder.Data
 			{
 				if(!string.IsNullOrEmpty(ti.Value.ClassName) && !ti.Value.DehackedMoved)
 				{
-					if(actors.ContainsKey(ti.Value.ClassName) && actors[ti.Value.ClassName] != ti.Key)
+					// A "replaces" actor with its own number sits on both numbers by design
+					if(actors.ContainsKey(ti.Value.ClassName) && actors[ti.Value.ClassName] != ti.Key
+						&& !replacedthingtypes.Contains(ti.Key) && !replacedthingtypes.Contains(actors[ti.Value.ClassName]))
 						General.ErrorLogger.Add(ErrorType.Warning, "Actor \"" + ti.Value.ClassName + "\" has several editor numbers (" + actors[ti.Value.ClassName] + " and " + ti.Key + "). Only the last one will be used.");
 					actors[ti.Value.ClassName] = ti.Key;
 				}
