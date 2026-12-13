@@ -1124,14 +1124,19 @@ namespace CodeImp.DoomBuilder.Windows
 		// This changes grid display
 		internal void UpdateGrid(GridSetup grid)
 		{
-			// Update grid label
-			gridlabel.Text = (grid == null ? "--" : grid.LabelText());
+			string text = (grid == null ? "--" : grid.LabelText());
 			itempolargrid.Checked = (grid != null && grid.Polar);
 
 			// Longer forms ("64 x 32 mp", "32 mp, 16 spokes") widen the label, never below its designed width
 			if(gridlabelwidth == 0) gridlabelwidth = gridlabel.Width;
-			int needed = TextRenderer.MeasureText(gridlabel.Text, gridlabel.Font).Width + gridlabel.Padding.Horizontal + 4;
-			gridlabel.Width = Math.Max(gridlabelwidth, needed);
+			int needed = TextRenderer.MeasureText(text, gridlabel.Font).Width + gridlabel.Padding.Horizontal + (int)Math.Round(16 * DPIScaler.Width);
+			int width = Math.Max(gridlabelwidth, needed);
+			if(gridlabel.Width == width && gridlabel.Text == text) return;
+
+			// A width change alone doesn't lay the status bar out again on Mono
+			gridlabel.Width = width;
+			gridlabel.Text = text;
+			if(gridlabel.Owner != null) gridlabel.Owner.PerformLayout();
 		}
 
 		// Set grid to a specified size
