@@ -824,9 +824,16 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public override void UpdateSelectionInfo()
 		{
 			base.UpdateSelectionInfo();
-			ICollection<Sector> selected = General.Map.Map.GetSelectedSectors(true);
-			if (selected.Count > 0)
-				selectionasso.Set(selected);
+
+			if (General.Settings.GZShowEventLines == EventLinesRenderMode.SELECTION) 
+			{
+
+				ICollection<Sector> selected = General.Map.Map.GetSelectedSectors(true);
+				if (selected.Count > 0)
+					selectionasso.Set(selected);
+				else
+					selectionasso.Clear();
+			}
 			else
 				selectionasso.Clear();
 		}
@@ -1312,6 +1319,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 							// Update entire display
 							UpdateOverlaySurfaces();//mxd
+							UpdateSelectionInfo(); //mxd
 							General.Interface.RedrawDisplay();
 						}
 					} 
@@ -1323,7 +1331,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 						General.Interface.RedrawDisplay();
 					}
 
-					UpdateSelectionInfo(); //mxd
+					
 				}
 			} 
 			else if(e.Button == MouseButtons.None) // Not holding any buttons?
@@ -1397,6 +1405,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 				// Update entire display
 				UpdateOverlaySurfaces();//mxd
+				UpdateSelectionInfo(); //mxd
 				General.Interface.RedrawDisplay();
 			}
 

@@ -3957,6 +3957,10 @@ namespace CodeImp.DoomBuilder.Windows
 			General.ToastManager.ShowToast("gztoggleeventlines", ToastType.INFO, "Changed event line visibility", text, shorttext);
 
 			General.MainWindow.UpdateViewMenu(); //Needed to get the view menu to update the tick mark properly
+			if (General.Map != null && General.Editing.Mode != null)
+			{
+				General.Editing.Mode.UpdateSelectionInfo();
+			}
 			General.MainWindow.RedrawDisplay();
 			General.MainWindow.UpdateGZDoomPanel();
 		}
@@ -4772,6 +4776,10 @@ namespace CodeImp.DoomBuilder.Windows
 			ToolStripMenuItem item = (ToolStripMenuItem)sender;
 			General.Settings.GZShowEventLines = (EventLinesRenderMode)Convert.ToInt32(item.Tag);
 			UpdateViewMenu();
+			if (General.Map != null && General.Editing.Mode != null)
+			{
+				General.Editing.Mode.UpdateSelectionInfo();
+			}
 			UpdateGZDoomPanel();
 			RedrawDisplay();
 		}
