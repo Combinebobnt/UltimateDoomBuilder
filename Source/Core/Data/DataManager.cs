@@ -4038,7 +4038,7 @@ namespace CodeImp.DoomBuilder.Data
 			switchtextures.UnionWith(SwitchesLump.LoadDefaults(game));
 			if(parser != null)
 				foreach(AnimdefsSwitch block in parser.Switches)
-					if(block.Game == null || block.Game == game) switchtextures.UnionWith(block.Names);
+					if(block.Game == null || GameType.BlockMatches(block.Game, General.Map.Config.BaseGame)) switchtextures.UnionWith(block.Names);
 			List<string> lump = null;
 			foreach(DataReader reader in containers)
 			{

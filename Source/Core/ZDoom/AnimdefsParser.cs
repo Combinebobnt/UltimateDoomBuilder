@@ -368,19 +368,29 @@ namespace CodeImp.DoomBuilder.ZDoom
 			else if(game == "heretic" || game == "hexen" || game == "strife") { block.Game = game; name = Required(); }
 			else if(game == "any") name = Required();
 			block.Names.Add(name.ToUpperInvariant());
-			bool on = false;
+			// The engine registers the base and the on state's last frame (AddSwitchPair's two PreTextures)
+			bool on = false, inon = false;
+			string last = null;
 			for(string token = Next(); token.Length > 0; token = Next())
 			{
 				switch(token.ToLowerInvariant())
 				{
-					case "quest": case "off": break;
-					case "on": on = true; break;
+					case "quest": break;
+					case "on": on = inon = true; break;
+					case "off": inon = false; break;
 					case "sound": Required(); break;
-					case "pic": block.Names.Add(Required().ToUpperInvariant()); SkipTime(); break;
-					default: Unread(); if(on) switches.Add(block); return;
+					case "pic": string pic = Required().ToUpperInvariant(); SkipTime(); if(inon) last = pic; break;
+					default: Unread(); AddSwitch(block, on, last); return;
 				}
 			}
-			if(on) switches.Add(block);
+			AddSwitch(block, on, last);
+		}
+
+		private void AddSwitch(AnimdefsSwitch block, bool on, string last)
+		{
+			if(!on) return;
+			if(last != null) block.Names.Add(last);
+			switches.Add(block);
 		}
 
 		private void SkipDoor()

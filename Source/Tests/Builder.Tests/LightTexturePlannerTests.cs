@@ -397,7 +397,8 @@ namespace Builder.Tests
 				("switch with no action or ID bakes", r => SwitchOn(r, r.South.Front, "SWITCH", "-"), r => r.Group(r.South.Front), null),
 				("back of a switch line with an action bakes", r => { BackSwitch(r); Set(r.Shared, "action", 80); }, r => r.Group(r.Shared.Back), null),
 				("back of a GlassBreak switch", r => { BackSwitch(r); Set(r.Shared, "action", 49); }, r => r.Group(r.Shared.Back), LightTexturePlanner.Switch),
-				("switch in an undrawn upper of a one-sided wall", r => { SwitchOn(r, r.South.Front, "WALL", "SWITCH"); Set(r.South, "action", 80); }, r => r.Group(r.South.Front), LightTexturePlanner.Switch),
+				("switch in an undrawn upper flips unseen, so the wall bakes", r => { SwitchOn(r, r.South.Front, "WALL", "SWITCH"); Set(r.South, "action", 80); }, r => r.Group(r.South.Front), null),
+				("switch wins over a sector reason", r => { SwitchOn(r, r.South.Front, "SWITCH", "-"); Set(r.South, "action", 80); Field(r.A.Fields, "fadecolor", 0x202020); }, r => r.Group(r.South.Front), LightTexturePlanner.Switch),
 				("action line without a switch texture bakes", r => { r.Rules.SwitchTexture = n => n == "SWITCH"; Set(r.South, "action", 80); }, r => r.Group(r.South.Front), null),
 			};
 			var failures = new List<string>();

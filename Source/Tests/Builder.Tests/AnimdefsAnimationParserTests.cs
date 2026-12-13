@@ -105,7 +105,7 @@ namespace Builder.Tests
 			Assert.Null(parser.Switches[0].Game);
 			Assert.Equal(new[] { "SW1", "SW2" }, parser.Switches[0].Names.ToArray());
 			Assert.Null(parser.Switches[1].Game);
-			Assert.Equal(new[] { "SW3", "SW4", "SW3" }, parser.Switches[1].Names.ToArray());
+			Assert.Equal(new[] { "SW3", "SW4" }, parser.Switches[1].Names.ToArray());
 			Assert.Equal("heretic", parser.Switches[2].Game);
 			Assert.Equal(new[] { "SW5", "SW6" }, parser.Switches[2].Names.ToArray());
 		}
@@ -120,7 +120,15 @@ namespace Builder.Tests
 			Assert.Equal("doom", parser.Switches[0].Game);
 			Assert.Equal(new[] { "SW1A", "SW2A" }, parser.Switches[0].Names.ToArray());
 			Assert.Equal("strife", parser.Switches[1].Game);
+			Assert.Equal(new[] { "DORWS04", "DORWS05" }, parser.Switches[1].Names.ToArray());
 			Assert.Equal(1, parser.Animations.Count);
+		}
+
+		[Fact]
+		public void SwitchKeepsOnlyItsBaseAndTheOnStatesLastFrame()
+		{
+			var parser = Parse("switch SWA on pic SWB tics 2 pic SWC tics 2 off pic SWD tics 2 pic SWE tics 2");
+			Assert.Equal(new[] { "SWA", "SWC" }, parser.Switches[0].Names.ToArray());
 		}
 
 		[Fact]

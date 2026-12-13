@@ -374,6 +374,14 @@ namespace CodeImp.DoomBuilder.Data
 			return group;
 		}
 
+		// The engine flips the first switch texture in top, bottom, middle order; one in a part the wall doesn't draw flips unseen
+		private static bool FlipsDrawnPart(Sidedef sd, List<WallSpan> spans, LightBakeMapRules rules)
+		{
+			LightBakeSurface first = rules.SwitchTexture(sd.HighTexture) ? LightBakeSurface.Upper
+				: rules.SwitchTexture(sd.LowTexture) ? LightBakeSurface.Lower : LightBakeSurface.Middle;
+			return spans.Any(s => s.Surface == first);
+		}
+
 		private static double Extent(double minx, double maxx, double miny, double maxy)
 		{
 			return Math.Max(Math.Ceiling(maxx) - Math.Floor(minx), Math.Ceiling(maxy) - Math.Floor(miny));
@@ -429,8 +437,11 @@ namespace CodeImp.DoomBuilder.Data
 			string siderefusal;
 			refusals.TryGetValue(front, out fr);
 			if(back != null) refusals.TryGetValue(back, out br);
-			group.Refusal = (fr != null ? fr.Sector ?? fr.Neighbour : null) ?? (br != null ? br.Neighbour : null);
-			if(group.Refusal == null && siderefusals.TryGetValue(sd, out siderefusal)) group.Refusal = siderefusal;
+			siderefusals.TryGetValue(sd, out siderefusal);
+			if(siderefusal == Switch && !FlipsDrawnPart(sd, spans, rules)) siderefusal = null;
+			// A switch wins over sector reasons, so an earlier bake of it never stays
+			group.Refusal = siderefusal == Switch ? Switch : (fr != null ? fr.Sector ?? fr.Neighbour : null) ?? (br != null ? br.Neighbour : null);
+			if(group.Refusal == null) group.Refusal = siderefusal;
 			if(group.Refusal == null && masked) group.Refusal = MaskedMiddle;
 			if(group.Refusal != null) return group;
 
