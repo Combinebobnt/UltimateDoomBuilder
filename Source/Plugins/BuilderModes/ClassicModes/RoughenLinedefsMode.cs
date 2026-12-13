@@ -88,7 +88,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			foreach(Linedef ld in selectedlines)
 			{
 				int into;
-				if(ld.Front != null && ld.Back != null) into = (Borders(borders, ld.Back.Sector) > Borders(borders, ld.Front.Sector) ? 1 : -1);
+				if(ld.Front != null && ld.Back != null) into = (Prefers(borders, ld.Back.Sector, ld.Front.Sector) ? 1 : -1);
 				else into = (ld.Back != null ? 1 : -1);
 				entries.Add(new Entry { Line = ld, IntoSign = into });
 
@@ -134,6 +134,16 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			int n;
 			counts.TryGetValue(s, out n);
 			return n;
+		}
+
+		// Whether a beats b as "the sector": more selected lines border it, or on a tie (a pool or a
+		// shoreline, both sides of every line) a larger share of its own sides is selected
+		private static bool Prefers(Dictionary<Sector, int> counts, Sector a, Sector b)
+		{
+			int ca = Borders(counts, a);
+			int cb = Borders(counts, b);
+			if(ca != cb) return ca > cb;
+			return (long)ca * Math.Max(1, b.Sidedefs.Count) > (long)cb * Math.Max(1, a.Sidedefs.Count);
 		}
 
 		private int SideOf(Entry e)

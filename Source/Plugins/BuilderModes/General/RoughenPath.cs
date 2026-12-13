@@ -56,6 +56,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		// No new segment gets shorter than this
 		public const double MIN_SEGMENT_LENGTH = 4.0;
 
+		// Above MapSet.STITCH_DISTANCE (0.005), so nothing validated gets merged on accept
+		public const double NEAR_DISTANCE = 0.01;
+
 		private const double EPSILON = 1e-9;
 		private const ulong CORNER_SALT = 0xC0A4E5ul;
 
@@ -164,7 +167,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		#region ================== Validation
 
-		// The first crossing or touching the roughened lines would make, null when there is none
+		// The first crossing or touching the roughened lines would make, null when there is none. Points
+		// closer than NEAR_DISTANCE to a line count as touching: stitching on accept would merge them.
 		public static RoughenProblem Validate(IList<RoughenLine> lines, IList<RoughenOther> others)
 		{
 			for(int a = 0; a < lines.Count; a++)
@@ -174,17 +178,21 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				{
 					for(int j = i + 2; j < p.Count - 1; j++)
 					{
-						if(ExtrudePath.SegmentsTouch(p[i], p[i + 1], p[j], p[j + 1]))
+						if(SegmentsMeet(p[i], p[i + 1], p[j], p[j + 1], false, false, false, false))
 							return new RoughenProblem(a, "a roughened line crosses itself");
 					}
 				}
 			}
+
+			Box[] boxes = new Box[lines.Count];
+			for(int a = 0; a < lines.Count; a++) boxes[a] = new Box(lines[a].Points);
 
 			for(int a = 0; a < lines.Count; a++)
 			{
 				for(int b = a + 1; b < lines.Count; b++)
 				{
 					if(lines[a].Unchanged && lines[b].Unchanged) continue;
+					if(!boxes[a].Overlaps(boxes[b])) continue;
 					if(Contact(lines[a].Points, lines[a].StartVertex, lines[a].EndVertex, lines[b].Points, lines[b].StartVertex, lines[b].EndVertex))
 						return new RoughenProblem(lines[a].Unchanged ? b : a, "the roughened lines run into each other");
 				}
@@ -195,7 +203,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				if(lines[a].Unchanged) continue;
 				foreach(RoughenOther o in others)
 				{
-					if(Contact(lines[a].Points, lines[a].StartVertex, lines[a].EndVertex, new List<Vector2D> { o.Start, o.End }, o.StartVertex, o.EndVertex))
+					List<Vector2D> other = new List<Vector2D> { o.Start, o.End };
+					if(!boxes[a].Overlaps(new Box(other))) continue;
+					if(Contact(lines[a].Points, lines[a].StartVertex, lines[a].EndVertex, other, o.StartVertex, o.EndVertex))
 						return new RoughenProblem(a, "a roughened line runs into another line");
 				}
 			}
@@ -212,12 +222,65 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			{
 				for(int j = 0; j < lb; j++)
 				{
-					bool skipa1 = (i == 0 && astart >= 0 && ((j == 0 && astart == bstart) || (j == lb - 1 && astart == bend)));
-					bool skipa2 = (i == la - 1 && aend >= 0 && ((j == 0 && aend == bstart) || (j == lb - 1 && aend == bend)));
-					if(ExtrudePath.SegmentsCross(a[i], a[i + 1], b[j], b[j + 1], skipa1, skipa2)) return true;
+					// Which of the two segments' endpoints sit on a vertex both lines share
+					bool a1 = false, a2 = false, b1 = false, b2 = false;
+					if(i == 0 && astart >= 0)
+					{
+						if(j == 0 && astart == bstart) a1 = b1 = true;
+						if(j == lb - 1 && astart == bend) a1 = b2 = true;
+					}
+					if(i == la - 1 && aend >= 0)
+					{
+						if(j == 0 && aend == bstart) a2 = b1 = true;
+						if(j == lb - 1 && aend == bend) a2 = b2 = true;
+					}
+					if(SegmentsMeet(a[i], a[i + 1], b[j], b[j + 1], a1, a2, b1, b2)) return true;
 				}
 			}
 			return false;
+		}
+
+		// Crossing, touching, or an endpoint within NEAR_DISTANCE of the other segment. The flagged
+		// endpoints are shared vertices, where contact is allowed.
+		private static bool SegmentsMeet(Vector2D a1, Vector2D a2, Vector2D b1, Vector2D b2, bool shareda1, bool shareda2, bool sharedb1, bool sharedb2)
+		{
+			if(ExtrudePath.SegmentsCross(a1, a2, b1, b2, shareda1, shareda2)) return true;
+			if(!shareda1 && Near(a1, b1, b2)) return true;
+			if(!shareda2 && Near(a2, b1, b2)) return true;
+			if(!sharedb1 && Near(b1, a1, a2)) return true;
+			if(!sharedb2 && Near(b2, a1, a2)) return true;
+			return false;
+		}
+
+		private static bool Near(Vector2D p, Vector2D s1, Vector2D s2)
+		{
+			Vector2D d = s2 - s1;
+			double ll = d.GetLengthSq();
+			double u = (ll < EPSILON ? 0.0 : Math.Max(0.0, Math.Min(1.0, Vector2D.DotProduct(p - s1, d) / ll)));
+			return Vector2D.DistanceSq(p, s1 + d * u) < NEAR_DISTANCE * NEAR_DISTANCE;
+		}
+
+		private struct Box
+		{
+			private readonly double left, top, right, bottom;
+
+			public Box(List<Vector2D> points)
+			{
+				left = top = double.MaxValue;
+				right = bottom = double.MinValue;
+				foreach(Vector2D p in points)
+				{
+					left = Math.Min(left, p.x);
+					right = Math.Max(right, p.x);
+					top = Math.Min(top, p.y);
+					bottom = Math.Max(bottom, p.y);
+				}
+			}
+
+			public bool Overlaps(Box o)
+			{
+				return !(o.left > right + NEAR_DISTANCE || o.right < left - NEAR_DISTANCE || o.top > bottom + NEAR_DISTANCE || o.bottom < top - NEAR_DISTANCE);
+			}
 		}
 
 		#endregion

@@ -69,6 +69,12 @@ namespace Builder.Tests
 			List<Vector2D> moved = RoughenPath.Points(a + new Vector2D(0, 5), b, a, b, 0, Opts(displacement: 24));
 			List<Vector2D> unmoved = RoughenPath.Points(a, b, 0, Opts(displacement: 24));
 			Assert.Equal(unmoved.Count, moved.Count);
+			for(int i = 1; i < moved.Count - 1; i++)
+			{
+				double om = Offset(moved[0], b, moved[i]);
+				double ou = Offset(a, b, unmoved[i]);
+				Assert.True(Math.Abs(om - ou) < 0.003, $"point {i}: offset {om} on the moved line, {ou} on the original");
+			}
 		}
 
 		[Fact]
@@ -185,13 +191,19 @@ namespace Builder.Tests
 			List<RoughenLine> flat = new List<RoughenLine> { Line(RoughenPath.Points(new Vector2D(0, 0), new Vector2D(256, 0), 0, Opts(displacement: 0)), 0, 1) };
 			Assert.NotNull(RoughenPath.Validate(flat, new List<RoughenOther> { Other(64, 0, 64, -50, 10, 11) }));
 
-			// Two lines' generated points at the same position
+			// Two non-collinear lines whose generated points meet at (64, 0)
 			List<RoughenLine> twins = new List<RoughenLine>
 			{
 				Line(RoughenPath.Points(new Vector2D(0, 0), new Vector2D(256, 0), 0, Opts(displacement: 0)), 0, 1),
-				Line(RoughenPath.Points(new Vector2D(0, 0), new Vector2D(256, 0), 0, Opts(displacement: 0)), 2, 3),
+				Line(RoughenPath.Points(new Vector2D(64, -64), new Vector2D(64, 64), 0, Opts(displacement: 0)), 2, 3),
 			};
+			Assert.True(twins[1].Points.Contains(new Vector2D(64, 0)), "fixture: no generated point at (64, 0)");
 			Assert.NotNull(RoughenPath.Validate(twins, new List<RoughenOther>()));
+
+			// A generated point closer than the stitch distance to an unselected line, without touching it
+			List<RoughenLine> close = new List<RoughenLine> { Line(new List<Vector2D> { new Vector2D(0, 0), new Vector2D(64, 0.004), new Vector2D(128, 0) }, 0, 1) };
+			Assert.NotNull(RoughenPath.Validate(close, new List<RoughenOther> { Other(64, 0, 64, -50, 10, 11) }));
+			Assert.Null(RoughenPath.Validate(close, new List<RoughenOther> { Other(64, -0.1, 64, -50, 10, 11) }));
 
 			// Across a selected line that got no points
 			List<RoughenLine> cross = new List<RoughenLine>
@@ -205,25 +217,35 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void ValidateExcusesUnchangedLines()
+		{
+			// Two selected lines left as they are may keep a contact the map already has
+			List<RoughenLine> overlap = new List<RoughenLine>
+			{
+				Line(new List<Vector2D> { new Vector2D(0, 0), new Vector2D(128, 0) }, 0, 1, true),
+				Line(new List<Vector2D> { new Vector2D(64, -64), new Vector2D(64, 64) }, 2, 3, true),
+			};
+			Assert.Null(RoughenPath.Validate(overlap, new List<RoughenOther>()));
+
+			// An unchanged line isn't tested against unselected lines either
+			Assert.Null(RoughenPath.Validate(new List<RoughenLine> { overlap[0] }, new List<RoughenOther> { Other(64, -64, 64, 64, 2, 3) }));
+
+			// The same lines, changed, are refused
+			overlap[0].Unchanged = false;
+			Assert.NotNull(RoughenPath.Validate(overlap, new List<RoughenOther>()));
+			Assert.NotNull(RoughenPath.Validate(new List<RoughenLine> { overlap[0] }, new List<RoughenOther> { Other(64, -64, 64, 64, 2, 3) }));
+		}
+
+		[Fact]
 		public void BackOffsetDeltas()
 		{
 			List<Vector2D> straight = new List<Vector2D> { new Vector2D(0, 0), new Vector2D(32.5, 0), new Vector2D(65, 0), new Vector2D(100, 0) };
 			Assert.Equal(new[] { 0, 0, 0 }, RoughenPath.BackOffsetDeltas(straight));
 
-			List<Vector2D> zig = new List<Vector2D> { new Vector2D(0, 0), new Vector2D(10.5, 6.25), new Vector2D(20.2, -7.5), new Vector2D(31.7, 4.1), new Vector2D(40, 0) };
-			int[] d = RoughenPath.BackOffsetDeltas(zig);
-			Assert.Equal(4, d.Length);
-			Assert.Equal(0, d[3]);
-			for(int k = 0; k < 3; k++)
-			{
-				double path = 0;
-				for(int i = k + 1; i < zig.Count - 1; i++) path += Vector2D.Distance(zig[i], zig[i + 1]);
-				int expected = (int)path - (int)Vector2D.Distance(zig[k + 1], zig[zig.Count - 1]);
-				Assert.Equal(expected, d[k]);
-
-				// The path from piece 2's end is one straight segment, so only the earlier pieces are short
-				if(k < 2) Assert.True(d[k] > 0, $"piece {k} needs a positive correction");
-			}
+			// Truncating each term, not the difference: path 25.2 and straight 21.9 give 4, not 3
+			double h = Math.Sqrt(12.6 * 12.6 - 10.95 * 10.95);
+			List<Vector2D> zig = new List<Vector2D> { new Vector2D(-10, 0), new Vector2D(0, 0), new Vector2D(10.95, h), new Vector2D(21.9, 0) };
+			Assert.Equal(new[] { 4, 0, 0 }, RoughenPath.BackOffsetDeltas(zig));
 		}
 	}
 }
