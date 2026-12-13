@@ -100,7 +100,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(cache.TryGetValue(action, out MoverActionInfo info)) return info;
 
 			LinedefActionInfo li = General.Map.Config.GetLinedefActionInfo(action);
-			info = new MoverActionInfo { Id = li.Id ?? "", Category = li.Category ?? "", Prefix = li.Prefix ?? "", Title = li.Title ?? "" };
+			info = new MoverActionInfo { Id = li.Id ?? "", Category = li.Category ?? "", Prefix = li.Prefix ?? "", Title = li.Name ?? "" };
 			if(li.IsGeneralized)
 			{
 				GeneralizedCategory gc = General.Map.Config.GetGeneralizedActionCategory(action);
@@ -139,16 +139,23 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				}
 			}
 
+			HashSet<int> tags3d = new HashSet<int>();
 			foreach(Linedef ld in General.Map.Map.Linedefs)
 			{
 				if(ld.Action <= 0) continue;
 				string id = (General.Map.Config.GetLinedefActionInfo(ld.Action).Id ?? "").ToLowerInvariant();
+				if(id == "sector_set3dfloor") tags3d.Add(ld.Args[0]);
 				if(id == "sector_set3dfloor" || id == "plane_align" || id == "plane_copy")
 				{
 					if(ld.Front != null && ld.Front.Sector != null) result.Add(ld.Front.Sector);
 					if(id != "sector_set3dfloor" && ld.Back != null && ld.Back.Sector != null) result.Add(ld.Back.Sector);
 				}
 			}
+
+			// Every 3D floor target, not only the flag combinations the texture cache records
+			foreach(Sector s in General.Map.Map.Sectors)
+				foreach(int tag in s.Tags)
+					if(tag != 0 && tags3d.Contains(tag)) { result.Add(s); break; }
 
 			return result;
 		}

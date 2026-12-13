@@ -66,7 +66,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			{ 181, new MoverAction(MoverMode.LiftPerpetual, 0, false, -1) },
 			{ 163, new MoverAction(MoverMode.NonMover, 0, false, -1) },
 			{ 182, new MoverAction(MoverMode.NonMover, 0, false, -1) },
-			// Floor toggles and elevators are not v1 families
+			// Floor toggles and elevators are not handled
 			{ 211, null }, { 212, null },
 			{ 227, null }, { 228, null }, { 229, null }, { 230, null },
 			{ 231, null }, { 232, null }, { 233, null }, { 234, null },
@@ -126,7 +126,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					{
 						case 1: return new MoverAction(MoverMode.LiftDownWaitUp, 0, false, 0);
 						case 2: return new MoverAction(MoverMode.LiftDownToNearest, 0, false, 0);
-						case 3: return null; // down to lowest ceiling: never lowers past the rest height
+						case 3: return null; // to the lowest neighbour ceiling: not handled
 						case 4: return new MoverAction(MoverMode.LiftPerpetual, 0, false, 0);
 						default: return new MoverAction(MoverMode.LiftUpByValue, Arg(4) * 8, false, 0);
 					}
@@ -156,7 +156,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					{
 						case 0: return new MoverAction(MoverMode.LiftDownWaitUp, 0, manual, -1);
 						case 1: return new MoverAction(MoverMode.LiftDownToNearest, 0, manual, -1);
-						case 2: return null; // to lowest neighbour ceiling
+						case 2: return null; // to the lowest neighbour ceiling: not handled
 						default: return new MoverAction(MoverMode.LiftPerpetual, 0, manual, -1);
 					}
 				default: return null;
