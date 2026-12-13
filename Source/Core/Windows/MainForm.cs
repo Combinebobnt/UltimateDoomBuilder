@@ -3648,7 +3648,7 @@ namespace CodeImp.DoomBuilder.Windows
 			itemtogglefixedthingsscale.Checked = General.Settings.FixedThingsScale; //mxd
 			itemrulers.Visible = (General.Map != null);
 			itemtogglerulers.Checked = General.Settings.ShowRulers;
-			itemmeasuremode.Enabled = General.Actions.Exists("buildermodes_measuremode");
+			itemmeasuremode.Enabled = (General.Map != null && General.Editing.GetEditModeInfo("MeasureMode") != null);
 			itemtogglefog.Checked = General.Settings.GZDrawFog;
 			itemtoggleanimatedtextures.Checked = General.Settings.GZAnimateTextures;
 			itemtogglematerials.Checked = General.Settings.GZDrawMaterials;

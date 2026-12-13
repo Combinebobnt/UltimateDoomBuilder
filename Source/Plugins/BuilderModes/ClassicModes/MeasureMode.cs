@@ -37,6 +37,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private LineLengthLabel label;
 		private Vector2D snapped;
 		private bool pressstarted; // The current left press started a ruler
+		private Vector2D pressmousepos;
 
 		#endregion
 
@@ -78,7 +79,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			base.OnCancel();
 			Type previous = General.Editing.PreviousStableMode;
-			General.Editing.ChangeMode(previous != null ? previous.Name : typeof(LinedefsMode).Name);
+			bool usable = previous != null && previous != GetType() && typeof(ClassicMode).IsAssignableFrom(previous);
+			General.Editing.ChangeMode(usable ? previous.Name : typeof(LinedefsMode).Name);
 		}
 
 		public override void OnRedrawDisplay()
@@ -101,6 +103,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			UpdateOverlay();
 		}
+
+		// BaseClassicMode turns a double left-click into an edit click, which would remove the ruler just pinned
+		public override void OnMouseDoubleClick(MouseEventArgs e) { }
 
 		public override void OnMouseMove(MouseEventArgs e)
 		{
@@ -141,6 +146,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 
 			pressstarted = (session.State != RulerSessionState.Pending);
+			pressmousepos = mousepos;
 			if(session.Press(snapped) == RulerSessionState.Done) FinishRuler();
 			UpdateOverlay();
 		}
@@ -153,7 +159,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			pressstarted = false;
 			snapped = SnappedPosition();
 			session.Move(snapped);
-			if((session.End - session.Start).GetLength() * renderer.Scale < SAME_SPOT_PIXELS) return;
+			if(Vector2D.Distance(mousepos, pressmousepos) < SAME_SPOT_PIXELS || session.End == session.Start) return;
 			if(session.Release() == RulerSessionState.Done) FinishRuler();
 			UpdateOverlay();
 		}

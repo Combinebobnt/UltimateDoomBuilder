@@ -114,6 +114,7 @@ namespace CodeImp.DoomBuilder.Rendering
 		private Rulers rulerscached;
 		private int rulersversioncached = -1;
 		private long rulerschangeversioncached = -1;
+		private object rulersmodecached;
 
         // Spaghetti
         Matrix viewmatrix = Matrix.Identity;
@@ -175,8 +176,7 @@ namespace CodeImp.DoomBuilder.Rendering
 				// Destroy rendertargets
 				DestroyRendertargets();
 				
-				foreach(TextLabel l in rulerlabels) l.Dispose();
-				rulerlabels.Clear();
+				DisposeRulerLabels();
 
 				// Dispose surface manager
 				surfaces.Dispose();
@@ -322,6 +322,8 @@ namespace CodeImp.DoomBuilder.Rendering
 			// Rulers go on top of every layer, so they look the same in every presentation
 			if(General.Settings.ShowRulers && General.Map != null && General.Map.Rulers != null && General.Map.Rulers.Count > 0)
 				RenderRulers();
+			else if(rulerlabels.Count > 0 && (General.Map == null || General.Map.Rulers == null || General.Map.Rulers.Count == 0))
+				DisposeRulerLabels();
 
 			// Done
 			graphics.FinishRendering();
@@ -858,6 +860,7 @@ namespace CodeImp.DoomBuilder.Rendering
 
 				TextLabel label = rulerlabels[i];
 				label.Color = c;
+				label.BackColor = General.Colors.LabelBack(128);
 				label.Location = RulerLabelLocation(r.Start, r.End, label.TextSize, left, right, bottom, top);
 				RenderText(label);
 			}
@@ -888,16 +891,26 @@ namespace CodeImp.DoomBuilder.Rendering
 			if(t > 0) p += d * Math.Min(t, 1.0);
 		}
 
-		// Sector scans are linear, so readouts are rebuilt only when the rulers or the map change
+		private void DisposeRulerLabels()
+		{
+			foreach(TextLabel l in rulerlabels) l.Dispose();
+			rulerlabels.Clear();
+			rulerscached = null;
+		}
+
+		// Sector scans are linear, so readouts are rebuilt only when the rulers or the map change. A mode
+		// change also rebuilds them: sector bounds are only refreshed when a drag ends.
 		private void UpdateRulerCache(Rulers rulers)
 		{
 			long changeversion = General.Map.UndoRedo != null ? General.Map.UndoRedo.ChangeVersion : 0;
+			object mode = General.Editing.Mode;
 			if(rulers == rulerscached && rulers.Version == rulersversioncached && changeversion == rulerschangeversioncached
-				&& rulerlabels.Count == rulers.Count) return;
+				&& mode == rulersmodecached && rulerlabels.Count == rulers.Count) return;
 
 			rulerscached = rulers;
 			rulersversioncached = rulers.Version;
 			rulerschangeversioncached = changeversion;
+			rulersmodecached = mode;
 
 			while(rulerlabels.Count > rulers.Count)
 			{

@@ -155,6 +155,24 @@ namespace Builder.Tests
 			Assert.Equal(new Vector2D(4, 64.5), r.Items[0].End);
 		}
 
+		// A hand-edited tiny value would be written back in exponent form, which the .dbs parser rejects
+		[Fact]
+		public void TinyValuesReadAndWriteWithoutExponentForm()
+		{
+			Configuration cfg = new Configuration(true);
+			cfg.WriteSetting("rulers.ruler0.x1", 0.0000001); cfg.WriteSetting("rulers.ruler0.y1", 0);
+			cfg.WriteSetting("rulers.ruler0.x2", 64); cfg.WriteSetting("rulers.ruler0.y2", -0.00002);
+			Rulers r = Read(cfg);
+			Assert.Equal(1, r.Count);
+			Assert.Equal(new Vector2D(0, 0), r.Items[0].Start);
+
+			Configuration written = new Configuration(true);
+			r.WriteToConfig(written, "rulers");
+			string text = written.OutputConfiguration();
+			Assert.False(text.Contains("E-"), text);
+			Assert.Equal(1, Read(RoundTrip(r)).Count);
+		}
+
 		[Fact]
 		public void FormatLabelReadsLengthAngleAndFloorDifference()
 		{

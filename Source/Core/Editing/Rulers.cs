@@ -165,10 +165,10 @@ namespace CodeImp.DoomBuilder.Editing
 			for(int i = 0; i < list.Count; i++)
 			{
 				string p = path + ".ruler" + i + ".";
-				cfg.WriteSetting(p + "x1", list[i].Start.x);
-				cfg.WriteSetting(p + "y1", list[i].Start.y);
-				cfg.WriteSetting(p + "x2", list[i].End.x);
-				cfg.WriteSetting(p + "y2", list[i].End.y);
+				cfg.WriteSetting(p + "x1", Round(list[i].Start.x));
+				cfg.WriteSetting(p + "y1", Round(list[i].Start.y));
+				cfg.WriteSetting(p + "x2", Round(list[i].End.x));
+				cfg.WriteSetting(p + "y2", Round(list[i].End.y));
 			}
 		}
 
@@ -176,6 +176,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void ReadFromConfig(Configuration cfg, string path)
 		{
 			list.Clear();
+			// The writer numbers entries without gaps, so the first missing one ends the list
 			for(int i = 0; list.Count < MAX_RULERS; i++)
 			{
 				string p = path + ".ruler" + i;
@@ -201,8 +202,15 @@ namespace CodeImp.DoomBuilder.Editing
 			value = double.NaN;
 			object o = cfg.ReadSettingObject(key, null);
 			if(o == null || o is bool || o is char || !o.GetType().IsPrimitive) return false;
-			value = Convert.ToDouble(o, CultureInfo.InvariantCulture);
+			value = Round(Convert.ToDouble(o, CultureInfo.InvariantCulture));
 			return Finite(value);
+		}
+
+		// .NET's general format switches to exponent form below 1e-4, which the .dbs parser can't read
+		private static double Round(double v)
+		{
+			double r = Math.Round(v, 4);
+			return r == 0 ? 0.0 : r;
 		}
 
 		// Also refuses magnitudes the .dbs writer would print in exponent form
