@@ -2288,6 +2288,32 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 		}
 
+		[BeginAction("insetsectorsmode")]
+		public void InsetSectors()
+		{
+			ICollection<Sector> selected = General.Map.Map.GetSelectedSectors(true);
+			if(selected.Count == 0 && highlighted != null && !highlighted.IsDisposed)
+			{
+				SelectSector(highlighted, true, true);
+				selected.Add(highlighted);
+			}
+
+			if(selected.Count == 0)
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "This action requires a selection!");
+				return;
+			}
+
+			string error = InsetSectorsMode.CheckSelection(selected);
+			if(error != null)
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, error);
+				return;
+			}
+
+			General.Editing.ChangeMode(new InsetSectorsMode());
+		}
+
 		// This joins sectors together and removes the lines in between
 		[BeginAction("mergesectors")]
 		public void MergeSectors()

@@ -40,6 +40,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		CrossesSource,
 		EmptyInside,
 		MixedSides,
+		RingsCollide,
+		TooClose,
 	}
 
 	public sealed class ExtrudeProblem
@@ -57,6 +59,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					case ExtrudeProblemKind.Collapse: return "the distance collapses a segment";
 					case ExtrudeProblemKind.SelfIntersection: return "the extrusion crosses itself";
 					case ExtrudeProblemKind.CrossesSource: return "the extrusion crosses the selected lines";
+					case ExtrudeProblemKind.RingsCollide: return "the rings run into each other";
+					case ExtrudeProblemKind.TooClose: return "a ring passes within 1 unit of other geometry";
 					default: return "a loop can't be extruded into its empty inside";
 				}
 			}

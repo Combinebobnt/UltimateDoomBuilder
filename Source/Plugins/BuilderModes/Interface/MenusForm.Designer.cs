@@ -61,6 +61,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
             this.toolStripSeparator1 = new System.Windows.Forms.ToolStripSeparator();
             this.joinsectorsitem = new System.Windows.Forms.ToolStripMenuItem();
             this.mergesectorsitem = new System.Windows.Forms.ToolStripMenuItem();
+            this.insetsectorsitem = new System.Windows.Forms.ToolStripMenuItem();
             this.toolStripMenuItem2 = new System.Windows.Forms.ToolStripSeparator();
             this.flipsectorlinedefsitem = new System.Windows.Forms.ToolStripMenuItem();
             this.alignsectorlinedefsitem = new System.Windows.Forms.ToolStripMenuItem();
@@ -411,6 +412,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
             this.toolStripSeparator1,
             this.joinsectorsitem,
             this.mergesectorsitem,
+            this.insetsectorsitem,
             this.toolStripMenuItem2,
             this.flipsectorlinedefsitem,
             this.alignsectorlinedefsitem,
@@ -471,6 +473,15 @@ namespace CodeImp.DoomBuilder.BuilderModes
             this.mergesectorsitem.Tag = "mergesectors";
             this.mergesectorsitem.Text = "&Merge Sectors";
             this.mergesectorsitem.Click += new System.EventHandler(this.InvokeTaggedAction);
+            // 
+            // insetsectorsitem
+            // 
+            this.insetsectorsitem.Name = "insetsectorsitem";
+            this.insetsectorsitem.Size = new System.Drawing.Size(223, 22);
+            this.insetsectorsitem.Tag = "insetsectorsmode";
+            this.insetsectorsitem.Text = "&Inset Outline...";
+            this.insetsectorsitem.ToolTipText = "Draw the selected sectors' outline inward or outward as new sectors, optionally as stepped rings";
+            this.insetsectorsitem.Click += new System.EventHandler(this.InvokeTaggedAction);
             // 
             // toolStripMenuItem2
             // 
@@ -1282,6 +1293,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private System.Windows.Forms.ToolStripMenuItem extrudelinedefsitem;
 		private System.Windows.Forms.ToolStripMenuItem joinsectorsitem;
 		private System.Windows.Forms.ToolStripMenuItem mergesectorsitem;
+		private System.Windows.Forms.ToolStripMenuItem insetsectorsitem;
 		private System.Windows.Forms.ToolStripSeparator toolStripMenuItem2;
 		private System.Windows.Forms.ToolStripSeparator toolStripMenuItem3;
 		private System.Windows.Forms.ToolStripMenuItem splitlinedefsitem;

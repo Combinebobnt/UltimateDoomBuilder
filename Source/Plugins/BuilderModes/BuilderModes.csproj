@@ -120,6 +120,7 @@
     <Compile Include="ClassicModes\EditSelectionMode.cs" />
     <Compile Include="ClassicModes\CurveLinedefsMode.cs" />
     <Compile Include="ClassicModes\ExtrudeLinedefsMode.cs" />
+    <Compile Include="ClassicModes\InsetSectorsMode.cs" />
     <Compile Include="ClassicModes\DragLinedefsMode.cs" />
     <Compile Include="ClassicModes\DragSectorsMode.cs" />
     <Compile Include="ClassicModes\DragGeometryMode.cs" />
@@ -455,6 +456,7 @@
       <DependentUpon>PlaceThingsOptionsPanel.cs</DependentUpon>
     </Compile>
     <Compile Include="General\ExtrudePath.cs" />
+    <Compile Include="General\OutlineRings.cs" />
     <Compile Include="General\LinedefSplit.cs" />
     <Compile Include="General\CameraFall.cs" />
     <Compile Include="General\TerrainSculpt.cs" />
@@ -481,6 +483,12 @@
     </Compile>
     <Compile Include="Interface\ExtrudeLinedefsOptionsPanel.Designer.cs">
       <DependentUpon>ExtrudeLinedefsOptionsPanel.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Interface\InsetSectorsOptionsPanel.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Interface\InsetSectorsOptionsPanel.Designer.cs">
+      <DependentUpon>InsetSectorsOptionsPanel.cs</DependentUpon>
     </Compile>
     <Compile Include="Interface\DrawCurveOptionsPanel.cs">
       <SubType>UserControl</SubType>
@@ -756,6 +764,9 @@
     </EmbeddedResource>
     <EmbeddedResource Include="Interface\ExtrudeLinedefsOptionsPanel.resx">
       <DependentUpon>ExtrudeLinedefsOptionsPanel.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Interface\InsetSectorsOptionsPanel.resx">
+      <DependentUpon>InsetSectorsOptionsPanel.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="Interface\DrawLineOptionsPanel.resx">
       <DependentUpon>DrawLineOptionsPanel.cs</DependentUpon>
