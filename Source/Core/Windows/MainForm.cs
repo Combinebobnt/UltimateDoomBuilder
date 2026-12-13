@@ -156,6 +156,8 @@ namespace CodeImp.DoomBuilder.Windows
 		private ProcessingGate processinggate;
 		private int gridlabelwidth; // designed width of the grid size label, after DPI scaling
 		private long lastupdatetime;
+		private double lastupdatetimeprecise;
+		private double processdelta;
 		private FrameChain framechain;
 
 		// Updating
@@ -5713,8 +5715,15 @@ namespace CodeImp.DoomBuilder.Windows
 		private void ApplyProcessing(bool turnedon)
 		{
 			processor.Enabled = processinggate.Running;
-			if(turnedon) lastupdatetime = Clock.CurrentTime;
+			if(turnedon)
+			{
+				lastupdatetime = Clock.CurrentTime;
+				lastupdatetimeprecise = Clock.CurrentTimePrecise;
+			}
 		}
+
+		// The current processor tick's deltatime in fractional ms: whole-ms steps make 7 ms frames move 6 or 7 ms worth
+		internal double ProcessDelta { get { return processdelta; } }
 
 		//mxd
 		internal void ResetClock()
@@ -5724,6 +5733,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 			Clock.Reset();
 			lastupdatetime = 0;
+			lastupdatetimeprecise = 0;
 			
 			// Let the mode know...
 			if(General.Editing.Mode != null)
@@ -5802,9 +5812,12 @@ namespace CodeImp.DoomBuilder.Windows
 
 		private void ProcessorTick(bool chained)
 		{
-			long curtime = Clock.CurrentTime;
+			double curtimeprecise = Clock.CurrentTimePrecise;
+			long curtime = (long)curtimeprecise;
 			long deltatime = curtime - lastupdatetime;
 			lastupdatetime = curtime;
+			processdelta = curtimeprecise - lastupdatetimeprecise;
+			lastupdatetimeprecise = curtimeprecise;
 			
 			if((General.Map != null) && (General.Editing.Mode != null))
 			{

@@ -48,6 +48,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 - **Models:** OBJ winding matches UZDoom, so translucent models show the right faces.
 - **Texture variants:** N and Shift+N step a surface to the texture whose name differs only in its last character.
 - **Placeholders:** missing, unknown and loading textures show labelled 64x64 grids.
+- **Smoother movement:** camera steps no longer vary by up to a millisecond's worth per frame, and the info panel waits until the camera stops instead of stalling frames while flying past targets.
 - **Fixes:** falls are frame-rate independent, things follow floors that undo or a slope thing reshapes, and on Mono the camera no longer turns when the mouse is recaptured.
 - **Culling:** walls and flats are gathered only from the drawn view, and occlusion culling skips surfaces hidden behind solid walls and closed doors on dense maps.
 - **Visual grid:** the snap grid drawn on floors and ceilings, following grid size, rotation, the polar grid and slopes.

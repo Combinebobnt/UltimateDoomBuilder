@@ -51,6 +51,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private const long PICK_INTERVAL = 80;
 		private const long PICK_INTERVAL_PAINT_SELECT = 10; // biwa
 
+		// A target's info panel waits until the camera has been still this long (a refresh costs 20 to 60 ms on Mono)
+		private const long INFO_SETTLE_TIME = 100;
+
 		// Gravity
 		
 		#endregion
@@ -71,6 +74,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private VisualPickResult target;
 		private Vector3D targethit;
 		private long lastpicktime;
+		private bool infopending;
+		private long lastcameramove;
+		private Vector3D lastcamerapos;
+		private double lastcameraxy;
+		private double lastcameraz;
 		private bool locktarget;
 		private bool useSelectionFromClassicMode;//mxd
 		private readonly Timer selectioninfoupdatetimer; //mxd
@@ -593,18 +601,42 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				}
 			}
 
-			// Show target info
+			// Show target info, once the camera stops if it is moving
 			if (updateinfo)
 			{
-				FrameTiming.Lap(FrameBucket.Pick);
-				ShowTargetInfo();
-				FrameTiming.Lap(FrameBucket.Info);
+				if(CameraSettled())
+				{
+					FrameTiming.Lap(FrameBucket.Pick);
+					ShowTargetInfo();
+					FrameTiming.Lap(FrameBucket.Info);
+				}
+				else
+				{
+					infopending = true;
+				}
 			}
+		}
+
+		private bool CameraSettled()
+		{
+			return Clock.CurrentTime - lastcameramove >= INFO_SETTLE_TIME;
+		}
+
+		private void NoteCameraMovement()
+		{
+			VisualCamera cam = General.Map.VisualCamera;
+			if(cam.Position == lastcamerapos && cam.AngleXY == lastcameraxy && cam.AngleZ == lastcameraz) return;
+			lastcamerapos = cam.Position;
+			lastcameraxy = cam.AngleXY;
+			lastcameraz = cam.AngleZ;
+			lastcameramove = Clock.CurrentTime;
 		}
 
 		// This shows the picked target information
 		public void ShowTargetInfo()
 		{
+			infopending = false;
+
 			// Any result?
 			if(target.picked != null)
 			{
@@ -1846,6 +1878,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			
 			// Do processing
 			base.OnProcess(deltatime);
+			NoteCameraMovement();
 
 			// Process visible geometry
 			foreach(IVisualEventReceiver g in visiblegeometry)
@@ -1867,6 +1900,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				lastpicktime = Clock.CurrentTime;
 			}
 
+			if(infopending && CameraSettled())
+			{
+				FrameTiming.Lap(FrameBucket.Post);
+				ShowTargetInfo();
+				FrameTiming.Lap(FrameBucket.Info);
+			}
+
 			if(activetool != null) activetool.Process(deltatime);
 
 			// The mouse is always in motion
@@ -1882,6 +1922,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		{
 			base.OnClockReset();
 			lastpicktime = 0;
+			lastcameramove = 0;
 			General.Map.Data.Animator.Rearm();
 		}
 

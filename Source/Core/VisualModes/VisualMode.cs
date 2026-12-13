@@ -1555,10 +1555,13 @@ namespace CodeImp.DoomBuilder.VisualModes
 			double multiplier;
 			if(General.Interface.ShiftState) multiplier = MOVE_SPEED_MULTIPLIER * 2.0f; else multiplier = MOVE_SPEED_MULTIPLIER;
 			
+			// Whole-ms deltatime makes equal frames take unequal steps, which shows as jitter at high frame rates
+			double movetime = General.MainWindow != null ? General.MainWindow.ProcessDelta : deltatime;
+
 			if (orbit)
 			{
-				if (keyforward) orbitRadius -= General.Settings.MoveSpeed * multiplier * deltatime;
-				if (keybackward) orbitRadius += General.Settings.MoveSpeed * multiplier * deltatime;
+				if (keyforward) orbitRadius -= General.Settings.MoveSpeed * multiplier * movetime;
+				if (keybackward) orbitRadius += General.Settings.MoveSpeed * multiplier * movetime;
 
 				if (orbitRadius < 1) orbitRadius = 1f;
 
@@ -1568,12 +1571,12 @@ namespace CodeImp.DoomBuilder.VisualModes
 			{
 				// Move the camera
 				
-				if(keyforward) camdeltapos += camvec * cammovemul * General.Settings.MoveSpeed * multiplier * deltatime;
-				if(keybackward) camdeltapos -= camvec * cammovemul * General.Settings.MoveSpeed * multiplier * deltatime;
-				if(keyleft) camdeltapos -= camvecstrafe * cammovemul * General.Settings.MoveSpeed * multiplier * deltatime;
-				if(keyright) camdeltapos += camvecstrafe * cammovemul * General.Settings.MoveSpeed * multiplier * deltatime;
-				if(keyup) camdeltapos += upvec * cammovemul * General.Settings.MoveSpeed * multiplier * deltatime;
-				if(keydown) camdeltapos += -upvec * cammovemul * General.Settings.MoveSpeed * multiplier * deltatime;
+				if(keyforward) camdeltapos += camvec * cammovemul * General.Settings.MoveSpeed * multiplier * movetime;
+				if(keybackward) camdeltapos -= camvec * cammovemul * General.Settings.MoveSpeed * multiplier * movetime;
+				if(keyleft) camdeltapos -= camvecstrafe * cammovemul * General.Settings.MoveSpeed * multiplier * movetime;
+				if(keyright) camdeltapos += camvecstrafe * cammovemul * General.Settings.MoveSpeed * multiplier * movetime;
+				if(keyup) camdeltapos += upvec * cammovemul * General.Settings.MoveSpeed * multiplier * movetime;
+				if(keydown) camdeltapos += -upvec * cammovemul * General.Settings.MoveSpeed * multiplier * movetime;
 				
 				// Move the camera
 				General.Map.VisualCamera.ProcessMovement(camdeltapos);

@@ -31,6 +31,9 @@ namespace CodeImp.DoomBuilder
         // This queries the system for the current time
         public static long CurrentTime { get { return Clock.Timer.ElapsedMilliseconds; } }
 
+		// The same time with the sub-millisecond part kept
+		public static double CurrentTimePrecise { get { return Clock.Timer.ElapsedTicks * 1000.0 / Stopwatch.Frequency; } }
+
 		//mxd. Timer needs to be reset from time to time (like, every 2 days of continuously running the editor) to prevent float precision degradation.
 		internal static void Reset()
 		{
