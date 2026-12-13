@@ -361,6 +361,108 @@ namespace CodeImp.DoomBuilder.Editing
 				General.Interface.DisplayStatus(StatusType.Info, "Selection copied, but too large for clipboard history (16 MB limit).");
 		}
 
+		// The current selection as a clipboard payload, for tools that paste it again. Null when the plugins or
+		// the mode decline. The system clipboard and the clipboard history are left alone.
+		public static CapturedSelection CaptureSelection()
+		{
+			if(!General.Editing.Mode.Attributes.AllowCopyPaste || !General.Plugins.OnCopyBegin()) return null;
+			if(!General.Editing.Mode.OnCopyBegin()) return null;
+
+			MapSet map = General.Map.Map;
+			CapturedSelection result = new CapturedSelection();
+			foreach(Linedef ld in map.Linedefs)
+				if(ld.Marked) result.Lines.Add(new Line2D(ld.Start.Position, ld.End.Position));
+			foreach(Vertex v in map.Vertices)
+				if(v.Marked) result.Points.Add(v.Position);
+			foreach(Thing t in map.Things)
+			{
+				if(!t.Marked) continue;
+				result.Things.Add(new CapturedThing { Position = (Vector2D)t.Position, Size = t.Size, Angle = t.Angle });
+				result.Points.Add((Vector2D)t.Position);
+			}
+
+			bool oldmapischanged = General.Map.IsChanged;
+			MapSet copyset = null;
+			try
+			{
+				copyset = map.CloneMarked();
+				result.VertexCount = copyset.Vertices.Count;
+				result.LinedefCount = copyset.Linedefs.Count;
+				result.SidedefCount = copyset.Sidedefs.Count;
+				result.SectorCount = copyset.Sectors.Count;
+				result.ThingCount = copyset.Things.Count;
+				using(MemoryStream memstream = new MemoryStream())
+				{
+					if(!(General.Map.FormatInterface is UniversalMapSetIO)) copyset.TranslateToUDMF(General.Map.FormatInterface.GetType());
+					new ClipboardStreamWriter().Write(copyset, memstream);
+					result.Payload = memstream.ToArray();
+				}
+			}
+			finally
+			{
+				if(copyset != null) copyset.Dispose();
+				if(!oldmapischanged) General.Map.ForceMapIsChangedFalse();
+			}
+
+			General.Editing.Mode.OnCopyEnd();
+			General.Plugins.OnCopyEnd();
+			return result;
+		}
+
+		// Adds a captured payload to the map and leaves exactly the new elements marked.
+		// No undo, mode or plugin callbacks and no tag changes: the caller does those.
+		public static bool InsertCaptured(byte[] payload)
+		{
+			MapSet map = General.Map.Map;
+			map.ClearAllMarks(true);
+			map.BeginAddRemove();
+			bool ok;
+			try
+			{
+				using(Stream stream = new MemoryStream(payload, false))
+					ok = new ClipboardStreamReader().Read(map, stream);
+			}
+			catch(Exception e)
+			{
+				ok = false;
+				General.ErrorLogger.Add(ErrorType.Error, "Unable to insert geometry. " + e.GetType().Name + ": " + e.Message);
+				General.WriteLogLine(e.StackTrace);
+			}
+			finally
+			{
+				map.EndAddRemove();
+			}
+			if(!ok) return false;
+
+			map.InvertAllMarks();
+			if(!(General.Map.FormatInterface is UniversalMapSetIO)) map.TranslateFromUDMF();
+			foreach(Thing t in map.GetMarkedThings(true)) t.UpdateConfiguration();
+			return true;
+		}
+
+		// Null when inserting the selection this many times stays inside the map format's limits, else which one it passes
+		public static string CheckCapturedLimits(CapturedSelection source, int copies)
+		{
+			MapSet map = General.Map.Map;
+			IMapSetIO io = General.Map.FormatInterface;
+			long n = copies;
+			if(map.Vertices.Count + n * source.VertexCount >= io.MaxVertices) return "too many vertices for the map format";
+			if(map.Linedefs.Count + n * source.LinedefCount >= io.MaxLinedefs) return "too many linedefs for the map format";
+			if(map.Sidedefs.Count + n * source.SidedefCount >= io.MaxSidedefs) return "too many sidedefs for the map format";
+			if(map.Sectors.Count + n * source.SectorCount >= io.MaxSectors) return "too many sectors for the map format";
+			if(map.Things.Count + n * source.ThingCount >= io.MaxThings) return "too many things for the map format";
+			return null;
+		}
+
+		// The paste options Paste uses, for tools that paste on their own
+		public static PasteOptions DefaultPasteOptions { get { return General.Settings.PasteOptions.Copy(); } }
+
+		// Tells the plugins about geometry added through InsertCaptured, once for the whole operation
+		public static void NotifyInserted(PasteOptions options)
+		{
+			General.Plugins.OnPasteEnd(options);
+		}
+
 		private static PasteOptions AskPasteOptions()
 		{
 			using(PasteOptionsForm form = new PasteOptionsForm())

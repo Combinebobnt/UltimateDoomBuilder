@@ -1018,6 +1018,26 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		#region ================== Actions (mxd)
 
+		[BeginAction("arrayduplicate")]
+		private void StartArrayDuplicate()
+		{
+			EditMode mode = General.Editing.Mode;
+			if(!(mode is ClassicMode) || mode.Attributes.Volatile || !mode.Attributes.AllowCopyPaste)
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "Array Duplicate works in the classic editing modes.");
+				return;
+			}
+
+			CapturedSelection source = CopyPasteManager.CaptureSelection();
+			if(source == null || source.IsEmpty)
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "Select something to duplicate first.");
+				return;
+			}
+
+			General.Editing.ChangeMode(new ArrayDuplicateMode(source));
+		}
+
 		[BeginAction("simplifygeometry")]
 		private void SimplifyGeometry()
 		{

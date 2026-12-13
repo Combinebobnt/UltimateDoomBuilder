@@ -37,6 +37,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private readonly ToolStripItem[] menus;
 		private readonly ToolStripMenuItem visualmenu;
 		private readonly ToolStripMenuItem simplifyitem;
+		private readonly ToolStripMenuItem arrayduplicateitem;
 
 		// mxd. More menus
 		private readonly ToolStripItem[] exportmenuitems;
@@ -134,6 +135,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			
 			visualmenu = CreateVisualMenu();
 			simplifyitem = ActionItem("Simplify Geometry...", "simplifygeometry");
+			arrayduplicateitem = ActionItem("&Array Duplicate...", "arrayduplicate");
+			arrayduplicateitem.ToolTipText = "Copy the selection several times along an offset or around the 2D cursor";
 			menustrip.Items.Add(visualmenu);
 
 			// List all menus
@@ -196,6 +199,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			foreach(ToolStripItem i in exportmenuitems)
 				General.Interface.AddMenu(i, MenuSection.FileExport);
 
+			// Beside Paste Special, before the copy-properties group
+			General.Interface.AddMenu(arrayduplicateitem, MenuSection.EditCopyPaste);
+
 			//mxd. Copy-paste propserties items
 			foreach(ToolStripItem i in propsmenuitems)
 				General.Interface.AddMenu(i, MenuSection.EditCopyPaste);
@@ -230,12 +236,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			ToolStripMenuItem editmenu = simplifyitem.OwnerItem as ToolStripMenuItem;
 			if(editmenu != null) editmenu.DropDownOpening -= EnableSimplifyItem;
 			General.Interface.RemoveMenu(simplifyitem);
+			General.Interface.RemoveMenu(arrayduplicateitem);
 		}
 
 		private void EnableSimplifyItem(object sender, EventArgs e)
 		{
 			EditMode mode = General.Editing.Mode;
 			simplifyitem.Enabled = mode is VerticesMode || mode is LinedefsMode || mode is SectorsMode || mode is ThingsMode;
+			arrayduplicateitem.Enabled = mode is ClassicMode && !mode.Attributes.Volatile && mode.Attributes.AllowCopyPaste;
 		}
 
 		// The item is on the menu bar while the button is on a toolbar, and shows a toggle button's state

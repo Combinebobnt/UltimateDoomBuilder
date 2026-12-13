@@ -322,6 +322,7 @@
       <SubType>UserControl</SubType>
     </Compile>
     <Compile Include="Editing\CopyPasteManager.cs" />
+    <Compile Include="Editing\ArrayDuplicate.cs" />
     <Compile Include="Editing\EditMode.cs" />
     <Compile Include="Editing\EditModeAttribute.cs" />
     <Compile Include="Editing\EditModeInfo.cs" />

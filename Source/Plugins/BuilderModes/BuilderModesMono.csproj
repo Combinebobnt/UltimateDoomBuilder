@@ -460,6 +460,10 @@
     <Compile Include="General\RoughenPath.cs" />
     <Compile Include="General\OutlineRings.cs" />
     <Compile Include="General\GeometrySimplifier.cs" />
+    <Compile Include="General\ArrayDuplicateApply.cs" />
+    <Compile Include="General\PastedGeometry.cs" />
+    <Compile Include="ClassicModes\ArrayDuplicateMode.cs" />
+    <Compile Include="Interface\ArrayDuplicatePanel.cs" />
     <Compile Include="Interface\SimplifyGeometryForm.cs">
       <SubType>Form</SubType>
     </Compile>
