@@ -426,6 +426,17 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			string walltexture = WallTexture(selectedsectors);
 
+			// Where sectors were before drawing, to tell outset band pieces drawn into the void
+			RectangleF box = LoopsBox();
+			float grow = (float)(set.Fit * Math.Abs(distance) + 2.0);
+			box.Inflate(grow, grow);
+			List<Vector2D> oldtriangles = new List<Vector2D>();
+			if(distance < 0)
+			{
+				foreach(Sector s in General.Map.Map.Sectors)
+					if(s.BBox.IntersectsWith(box) && s.Triangles != null) oldtriangles.AddRange(s.Triangles.Vertices);
+			}
+
 			List<Linedef> drawnlines = new List<Linedef>();
 			for(int k = 0; k < set.Fit; k++)
 			{
@@ -473,17 +484,17 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 
 			// Every draw is done before any value changes, so each sector steps from what it inherited
-			RectangleF box = LoopsBox();
-			float grow = (float)(set.Fit * Math.Abs(distance) + 2.0);
-			box.Inflate(grow, grow);
 			Dictionary<Sector, int> levels = new Dictionary<Sector, int>();
+			List<Sector> voidpieces = new List<Sector>();
 			foreach(Sector s in General.Map.Map.Sectors)
 			{
 				if(s.IsDisposed || !s.BBox.IntersectsWith(box)) continue;
 				Vector2D p;
 				if(!InteriorPoint(s, out p)) continue;
 				levels[s] = OutlineRings.LevelAt(p, loops, set, distance);
+				if(distance < 0 && levels[s] > 0 && !InTriangles(p, oldtriangles)) voidpieces.Add(s);
 			}
+			CopyAcrossOutline(voidpieces, levels);
 
 			HashSet<Sector> stepped = new HashSet<Sector>();
 			if(floorstep != 0 || ceilstep != 0 || brightstep != 0)
@@ -524,6 +535,51 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Map.IsChanged = true;
 
 			General.Editing.ChangeMode(General.Editing.PreviousStableMode.Name);
+		}
+
+		// Draw Lines fills a void band piece from whichever sector it finds; it takes the one inward across its ring instead,
+		// the selection for ring 1, so the bands step from the selection's values
+		private void CopyAcrossOutline(List<Sector> voidpieces, Dictionary<Sector, int> levels)
+		{
+			HashSet<Sector> selected = new HashSet<Sector>(selectedsectors);
+			HashSet<Sector> done = new HashSet<Sector>();
+			voidpieces.Sort((a, b) => levels[a].CompareTo(levels[b]));
+			foreach(Sector s in voidpieces)
+			{
+				int k = levels[s];
+				Sector source = null;
+				foreach(Sidedef sd in s.Sidedefs)
+				{
+					Sector other = (sd.Other != null ? sd.Other.Sector : null);
+					int level;
+					if(other == null || !levels.TryGetValue(other, out level) || level != k - 1) continue;
+					if(k == 1 ? selected.Contains(other) : done.Contains(other))
+					{
+						source = other;
+						break;
+					}
+				}
+				if(source == null && selectedsectors.Count > 0) source = selectedsectors[0];
+				if(source != null) source.CopyPropertiesTo(s);
+				done.Add(s);
+			}
+		}
+
+		private static bool InTriangles(Vector2D p, List<Vector2D> triangles)
+		{
+			for(int i = 0; i + 2 < triangles.Count; i += 3)
+			{
+				Vector2D a = triangles[i], b = triangles[i + 1], c = triangles[i + 2];
+				double d1 = Cross(a, b, p), d2 = Cross(b, c, p), d3 = Cross(c, a, p);
+				bool neg = (d1 < 0 || d2 < 0 || d3 < 0), pos = (d1 > 0 || d2 > 0 || d3 > 0);
+				if(!(neg && pos)) return true;
+			}
+			return false;
+		}
+
+		private static double Cross(Vector2D a, Vector2D b, Vector2D p)
+		{
+			return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
 		}
 
 		private static DrawnVertex Drawn(Vector2D p)
