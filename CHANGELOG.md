@@ -78,6 +78,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 - **Map file path:** File > Copy Map File Path and Open Containing Folder.
 - **Map save safety:** saves go to a sibling file and are swapped in, with atomic backups.
 - **Script compilation:** ACS recompiles on Save Map after a script edit, a failed compile keeps the map unsaved, and BCS compiles with zt-bcc.
+- **External BEHAVIOR lock:** a map whose BEHAVIOR was compiled outside the editor (no SCRIPTS source) opens with its SCRIPTS tab read-only, and nothing compiles over that BEHAVIOR until you click "Write SCRIPTS here..." and confirm.
 - **Parsers:** DECORATE, TEXTURES, SNDINFO, TERRAIN and DEHACKED fixes, including things moved to another editor number and `replaces` actors keeping their lights and models.
 - **TEXTURES layers:** top-level `graphic` definitions and `Graphic`/`Sprite` layers draw, with blending that matches the engines exactly, and a layer that can't be found is left out with a warning instead of failing the whole texture. Existing blended textures may shift by one colour level (classic generated composites using them show Stale once), and the composite editor now writes tint amounts the engines read back unchanged.
 - **Game configurations:** Zandronum 3.3 and Death and Decay configurations, `requiredarchives` checks, `filter/` folders and `forceheight`/`forcewidth` thing properties.
