@@ -370,6 +370,10 @@
 					<param name="Local" value="gzdb\features\classic_modes\mode_extrudelinedefs.html">
 					</OBJECT>
 				<LI> <OBJECT type="text/sitemap">
+					<param name="Name" value="Inset Outline mode">
+					<param name="Local" value="gzdb\features\classic_modes\mode_insetsectors.html">
+					</OBJECT>
+				<LI> <OBJECT type="text/sitemap">
 					<param name="Name" value="Portals">
 					<param name="Local" value="gzdb\features\classic_modes\portals.html">
 					</OBJECT>

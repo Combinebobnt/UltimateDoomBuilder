@@ -94,6 +94,7 @@ var contents = [
 				{ name: "Custom linedef colors", src: "gzdb/features/classic_modes/linedef_color_presets.html" },
 				{ name: "Enhanced rectangular selection", src: "gzdb/features/classic_modes/selection.html" },
 				{ name: "Extrude Linedefs mode", src: "gzdb/features/classic_modes/mode_extrudelinedefs.html" },
+				{ name: "Inset Outline mode", src: "gzdb/features/classic_modes/mode_insetsectors.html" },
 				{ name: "Portals", src: "gzdb/features/classic_modes/portals.html" }
 			]},
 			{ name: "New features in Sectors mode", src: "gzdb/features/features.html#sectors" },

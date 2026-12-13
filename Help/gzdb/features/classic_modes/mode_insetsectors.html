@@ -1,0 +1,143 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en">
+<head>
+
+	<title>Inset Outline mode</title>
+
+	<meta http-equiv="content-type" content="text/html; charset=iso-8859-1" />
+	<link rel="stylesheet" type="text/css" href="../../../default.css" media="screen" title="Default" />
+</head>
+<body>
+
+	<object type="application/x-oleobject" classid="clsid:1e2a7bd0-dab9-11d0-b93a-00c04fc99f9e">
+	<param name="keyword" value="Inset Outline mode">
+	<param name="keyword" value="Inset Outline">
+	<param name="keyword" value="Inset">
+	<param name="keyword" value="Outset">
+	<param name="keyword" value="Rings">
+	</object>
+
+	<div id="gz_title"><h1>Inset Outline mode</h1></div>
+
+	<div id="contents">
+	<p>
+		<b>Menu path:</b> Sectors -&gt; Inset Outline... (in <a href="../../../e_sectors.html">Sectors mode</a>)<br>
+		<b>Toolbar and menu:</b> while the mode is on, its options sit on the <a href="../general/toolbars_and_panels.html">toolbar</a> and an <b>Inset</b> menu appears on the menu bar<br>
+		<b>Actions:</b> "Inset Sector Outline" (Sectors category) starts the mode and has no default key; you can bind it in Preferences -&gt; Controls. Inside the mode, "Increase Corners Bevel" and "Decrease Corners Bevel" (Drawing category, default Ctrl+ScrollUp and Ctrl+ScrollDown) change the distance, "Increase Subdivision Level" and "Decrease Subdivision Level" (Drawing category, default Shift+ScrollUp and Shift+ScrollDown) change the number of rings, and "Accept Action" (Enter) and "Cancel Action" (Escape), both in the Classic Modes category, finish or abandon it.<br>
+		<br>
+		Inset Outline draws the outline of the selected sectors again, a set distance inside or outside the original, as new sectors. With more than one ring it draws nested rings one distance apart, and each ring away from the original outline can step the floor height, ceiling height and brightness by a fixed amount. That makes trim strips, ledges, carpets, light pools, stepped pits and daises in one step. You see a live preview, and the whole result is a single undo step.
+	</p>
+
+	<h2>Insetting an outline</h2>
+	<ol>
+		<li>In Sectors mode, select the sectors whose outline you want. With nothing selected, the highlighted sector is selected and used. Several adjacent sectors share one outline: the lines between them don't count.</li>
+		<li>Choose <b>Sectors -&gt; Inset Outline...</b>, or press the key you bound to "Inset Sector Outline".</li>
+		<li>Move the mouse to set the distance, or type a value in the <b>Distance</b> field on the toolbar. Set <b>Rings</b> and the steps if you want more than one ring.</li>
+		<li>Left-click in the map, press Enter, or click <b>Apply</b> to draw the rings. Press Escape, right-click in the map (the mode leaves when the button is released) or click <b>Cancel</b> to leave without changing the map. A left double-click never cancels.</li>
+	</ol>
+	<p>
+		Keys reach the mode only while the map view has the keyboard focus. After typing in a toolbar field, Enter and Escape act on that field, so click <b>Apply</b>, <b>Cancel</b> or in the map instead.
+	</p>
+	<p>
+		After applying you are back in Sectors mode with part of the result selected, so the action can be run again or the new sectors edited at once. After an inset, the innermost sectors are selected. After an outset, the original sectors plus every new band are selected, so a second outset adds bands outside the first without cutting into them. The undo step is named <i>Inset a sector outline</i>, <i>Outset a sector outline</i>, or <i>Inset N sectors' outline</i>.
+	</p>
+
+	<h2>Inset and outset</h2>
+	<p>
+		A positive distance insets: the rings go towards the inside of the selection. A negative distance outsets: the rings go outwards, into the neighbouring sectors or the void around the selection. <b>Flip Direction</b> switches between the two.
+	</p>
+	<ul>
+		<li><b>Holes</b> in the selection (a pillar, or an unselected sector inside it) have their own outline, which moves the opposite way to the outer outline: an inset makes the outer outline shrink and the hole outlines grow, so every ring keeps the same distance from all of the selection's walls.</li>
+		<li><b>An outset into an empty hole</b> (a pillar with no sector inside) is skipped for that hole: there is nothing to draw the ring into. The other outlines are still drawn, and the label says how many outlines were skipped. The outer outline is never skipped.</li>
+	</ul>
+
+	<h2>Rings and steps</h2>
+	<p>
+		Ring 1 lies one distance from the original outline, ring 2 two distances, and so on. Each ring is worked out from the original outline, so rounding doesn't build up from ring to ring.
+	</p>
+	<ul>
+		<li><b>Inset:</b> the strip between the original outline and ring 1 keeps its values. Each sector further in steps once per ring it lies inside, so the innermost area steps Rings times.</li>
+		<li><b>Outset:</b> the selection keeps its values. The band just outside it steps once, the next band twice, and the outermost band Rings times.</li>
+	</ul>
+	<p>
+		A step adds its value per ring: with a floor step of -8 and three rings, the floors go 0, -8, -16 and -24 below where they started. The ceiling is never put below the floor, and brightness stays within 0 to 255. Every sector steps from the values it had when the rings were drawn, so a selection of sectors at different heights keeps its differences. Sectors that the rings don't cross but that lie inside a ring (an island in the room, or a small neighbour inside an outset band) step the same way.
+	</p>
+	<p>
+		Rings that run into part of the map are left out: the mode draws as many rings as fit, counting from the original outline, and leaves the rest. The label then says, for example, <i>3 of 5 rings fit</i> with the reason.
+	</p>
+
+	<h2>The preview</h2>
+	<p>
+		The selection's outline is highlighted, the rings that will be drawn are shown in the highlight colour with their vertices, and the first ring that doesn't fit is drawn in magenta. A label beside the mouse shows <i>Inset N</i> or <i>Outset N</i>, followed by <i>xR</i> for R rings, and in parentheses how many rings fit and why the next one doesn't, and how many outlines were skipped.
+	</p>
+	<p>
+		Small squares mark where the rings will cross existing lines. Crossings are allowed: the crossed lines are split there, as when drawing lines across them.
+	</p>
+
+	<h2>Using the mouse</h2>
+	<p>
+		The distance follows the mouse as soon as you move it, without holding a button. It is how far the mouse has moved, from where it was when the mode started, across the outline line nearest to that point: moving towards the selection's inside insets, moving away outsets. Until the mouse moves, the preview uses the distance remembered from the last time. The distance changes in steps of the grid size when grid snapping is on; hold <b>Shift</b> to invert snapping. Without snapping, values are whole map units.
+	</p>
+	<p>
+		Changing the Distance value ends mouse tracking for the rest of this use of the mode: typing in the Distance field, its arrows, Flip Direction, Reset, or the "Increase Corners Bevel" and "Decrease Corners Bevel" keys (which add or subtract the grid size). Moving the mouse then no longer changes the distance, but a left click still accepts. Changing Rings or a step does not stop tracking.
+	</p>
+
+	<h2>How the rings are built</h2>
+	<ul>
+		<li><b>Corners</b> are sharp: each ring keeps the same distance from every line of the outline. A sharp outside corner, where the corner point would lie more than four times the distance away, is cut off with two points instead, as in <a href="mode_extrudelinedefs.html">Extrude Linedefs mode</a>.</li>
+		<li><b>Narrow parts</b>: a ring that would collapse a narrow part of the room, come closer to a wall than its distance, or cross another outline's ring doesn't fit. An inset that would split the inside into separate pieces is not possible; use fewer rings or a smaller distance.</li>
+		<li><b>Other lines</b>: a ring may cross lines that are not part of the outline, but it must not pass within 1 map unit of their ends, or of the lines themselves at its own vertices, without touching them. That would leave a sliver sector.</li>
+		<li><b>New sectors</b> are made the same way as in Draw Lines mode: new vertices join existing vertices and lines they touch, <b>Auto-align textures of newly created linedefs</b> (Preferences, Editing tab) applies, and so does <b>Edit -&gt; Split Joined Sectors when Drawing Lines</b>. A band piece drawn inside a neighbouring sector takes that sector's properties; a piece drawn into the void takes those of the sector inward across its ring, so outset bands start from the selection's flats, heights and brightness.</li>
+		<li><b>Textures</b>: flats are the same on both sides of a ring. Where a step uncovers an upper or lower wall with no texture, it gets the selection's most used wall texture (the default texture when there is none). Textures that are already set are never replaced.</li>
+	</ul>
+
+	<h2>Options</h2>
+	<p>
+		While the mode is on, the toolbar shows these controls, and the <b>Inset</b> menu on the menu bar has the same buttons (Flip Direction, Reset, Apply and Cancel). The Edit menu's <b>Accept</b> and <b>Cancel</b> items work too.
+	</p>
+	<ul>
+		<li><b>Distance:</b> how far apart the rings are, in map units, from -10000 to 10000 (default 16). Positive insets, negative outsets. The arrows step by 8.</li>
+		<li><b>Flip Direction</b> (button): changes the sign of the distance.</li>
+		<li><b>Rings:</b> how many nested rings to draw, from 1 to 32 (default 1).</li>
+		<li><b>Floor step</b> and <b>Ceiling step:</b> added to the floor or ceiling height once per ring away from the original outline (default 0).</li>
+		<li><b>Light step:</b> added to the brightness once per ring, from -255 to 255 (default 0).</li>
+		<li><b>Reset</b> (button): sets the distance back to 16, the rings to 1 and every step to 0.</li>
+		<li><b>Apply</b> and <b>Cancel</b> (buttons): draw the rings, or leave the mode without changing the map.</li>
+	</ul>
+	<p>
+		The values are remembered when the mode ends, whether you applied or cancelled, and are used the next time, also after a restart.
+	</p>
+
+	<h2>Messages</h2>
+	<p>
+		Starting the mode can show these warnings in the status bar, and the mode doesn't start:
+	</p>
+	<ul>
+		<li><i>This action requires a selection!</i> Nothing is selected and no sector is highlighted.</li>
+		<li><i>Can't inset: the selection's outline touches itself at vertex N.</i> Two selected sectors meet only at vertex N, so the outline would pass through it twice. Select the sector between them too, or inset them one at a time.</li>
+		<li><i>Can't inset: the selection's outline isn't closed.</i> The selection's boundary lines don't form closed loops, which means broken map geometry.</li>
+		<li><i>Can't inset: the selection has no outline.</i> Every line around the selection has selected sectors on both sides.</li>
+	</ul>
+	<p>
+		While the mode is on, a problem is shown in the preview label. Accepting with no ring that fits shows <i>Can't inset: &lt;reason&gt;.</i> in the status bar and keeps the mode on, so you can change the values and try again. The reasons are:
+	</p>
+	<ul>
+		<li><i>the offset is 0</i>: the distance is zero.</li>
+		<li><i>the distance collapses a segment</i>: a ring would collapse a short line or a narrow part of the room, or come closer to a wall than its distance.</li>
+		<li><i>the extrusion crosses itself</i>: a ring would cross or touch itself.</li>
+		<li><i>the extrusion crosses the selected lines</i>: a ring would cross the original outline.</li>
+		<li><i>the rings run into each other</i>: a ring would cross another outline's ring, or the ring before it.</li>
+		<li><i>a ring passes within 1 unit of other geometry</i>: see Other lines above.</li>
+		<li><i>every outline has an empty inside</i>: an outset where every outline was skipped.</li>
+	</ul>
+	<p>
+		<i>Inset failed.</i> means the rings could not be drawn. Everything the mode had changed is undone and you are back in Sectors mode.
+	</p>
+
+	<h2>Map formats</h2>
+	<p>
+		Inset Outline works in every game configuration and map format: Doom, Hexen and UDMF. New vertices are rounded to the precision the format stores, so in Doom and Hexen format maps they land on whole map units, and the preview already shows the rounded positions. UDMF maps keep up to three decimals.
+	</p>
+	</div>
+</body>
+</html>
