@@ -214,6 +214,11 @@ namespace CodeImp.DoomBuilder.Data
 					+ (write.StretchedTextures.Count > 0 ? " (" + write.StretchedTextures.Count + " stretched)" : "") + ".");
 				sb.AppendLine("The pack's GLDEFS names the mod's shader files: load the mod with the pack, or Zandronum stops at startup.");
 			}
+			if(write.TerrainCarried > 0)
+				sb.AppendLine("TERRAIN (splashes, footclip, damage) carried to " + write.TerrainCarried + " light-baked texture(s)"
+					+ (write.TerrainUpdated > 0 ? ", " + write.TerrainUpdated + " updated" : "")
+					+ (write.TerrainCleared > 0 ? ", " + write.TerrainCleared + " cleared" : "") + ".");
+			if(write.TerrainBlocked) sb.AppendLine("Not carried: the pack has a texture named TERRAIN; rename it to carry terrain.");
 			if(sources > 0) sb.AppendLine("Light bake sources that spawn in game, skill flags cleared: " + sources + ".");
 			return sb.ToString().TrimEnd();
 		}

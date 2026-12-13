@@ -117,6 +117,7 @@ namespace CodeImp.DoomBuilder.Data
 		private Dictionary<string, SkyboxInfo> skyboxes; 
 		private string[] soundsequences;
 		private string[] terrainnames; 
+		private Dictionary<string, string> floorterrains; // TERRAIN floor mappings, engine table first
 		private string[] damagetypes;
 		private Dictionary<string, PixelColor> knowncolors; // Colors parsed from X11R6RGB lump. Color names are lowercase without spaces
 		private CvarsCollection cvars; // Variables parsed from CVARINFO
@@ -401,6 +402,7 @@ namespace CodeImp.DoomBuilder.Data
 			skyboxes = new Dictionary<string, SkyboxInfo>(StringComparer.Ordinal);
 			soundsequences = new string[0];
 			terrainnames = new string[0];
+			floorterrains = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 			scriptresources = new Dictionary<ScriptType, HashSet<ScriptResource>>();
 			damagetypes = new string[0];
 			knowncolors = new Dictionary<string, PixelColor>(StringComparer.OrdinalIgnoreCase);
@@ -806,6 +808,7 @@ namespace CodeImp.DoomBuilder.Data
 			skyboxes = null; //mxd
 			soundsequences = null; //mxd
 			terrainnames = null; //mxd
+			floorterrains = null;
 			scriptresources = null; //mxd
 			damagetypes = null; //mxd
 			knowncolors = null; //mxd
@@ -4270,7 +4273,7 @@ namespace CodeImp.DoomBuilder.Data
 			// Bail out when not supported by current game configuration
 			if(string.IsNullOrEmpty(General.Map.Config.DecorateGames)) return;
 
-			TerrainParser parser = new TerrainParser();
+			TerrainParser parser = TerrainParser.LoadDefaults();
 			foreach(DataReader dr in containers)
 			{
 				currentreader = dr;
@@ -4296,6 +4299,14 @@ namespace CodeImp.DoomBuilder.Data
 
 			// Set as collection
 			terrainnames = names.ToArray();
+			floorterrains = parser.FloorTerrains;
+		}
+
+		// The terrain a TERRAIN floor line maps the flat to, or null
+		internal string FloorTerrain(string name)
+		{
+			string terrain;
+			return floorterrains != null && floorterrains.TryGetValue(name, out terrain) ? terrain : null;
 		}
 
 		//mxd. This loads X11R6RGB

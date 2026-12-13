@@ -479,7 +479,8 @@ namespace CodeImp.DoomBuilder.Data
 				PrepareLight();
 				LightBakeBase found = resolve(entry.Light.Base, entry.Light.BaseKind == GeneratedEntryKind.Flat, out string refusal);
 				shown.TryGetValue(entry.Name, out List<LightBakeShown> surfaces);
-				return GeneratedTexturesBookkeeping.LightStaleness(entry, found, refusal, surfaces, OpenMapUser, sources, out reason);
+				return GeneratedTexturesBookkeeping.LightStaleness(entry, found, refusal, surfaces, OpenMapUser, sources, out reason,
+					LightBakeBases.TerrainBlocked(Pack.Manifest));
 			}
 
 			internal string PatchOwner(string name)

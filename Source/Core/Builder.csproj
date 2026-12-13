@@ -1077,6 +1077,7 @@
     <EmbeddedResource Include="Resources\Actions.cfg" />
     <EmbeddedResource Include="Resources\DefaultAnimated.cfg" />
     <EmbeddedResource Include="Resources\DefaultSwitches.cfg" />
+    <EmbeddedResource Include="Resources\DefaultTerrain.txt" />
     <EmbeddedResource Include="Resources\ThingTexture2D.png" />
   </ItemGroup>
   <ItemGroup>

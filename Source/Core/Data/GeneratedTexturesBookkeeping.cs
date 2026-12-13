@@ -358,7 +358,7 @@ namespace CodeImp.DoomBuilder.Data
 		// found: the base as it resolves now, or null with baserefusal. Only the open map's shown surfaces are checked:
 		// stale with no record of user for their geometry, a record whose mapping differs, or one baked from other light sources.
 		internal static GeneratedEntryState LightStaleness(GeneratedEntry entry, LightBakeBase found, string baserefusal,
-			ICollection<LightBakeShown> shown, GeneratedUser user, string currentsources, out string reason)
+			ICollection<LightBakeShown> shown, GeneratedUser user, string currentsources, out string reason, bool terrainblocked = false)
 		{
 			reason = null;
 			GeneratedLight light = entry.Light;
@@ -377,6 +377,11 @@ namespace CodeImp.DoomBuilder.Data
 				|| (found.Shader != null && (found.ShaderSpace != light.ShaderSpace || found.ShaderSpeed != light.ShaderSpeed)))
 			{
 				reason = light.Base + " shader changed";
+				return GeneratedEntryState.Stale;
+			}
+			if(!terrainblocked && !string.Equals(found.Terrain, light.Terrain, StringComparison.Ordinal))
+			{
+				reason = light.Base + " terrain changed";
 				return GeneratedEntryState.Stale;
 			}
 			int moved = 0, realigned = 0, relit = 0;

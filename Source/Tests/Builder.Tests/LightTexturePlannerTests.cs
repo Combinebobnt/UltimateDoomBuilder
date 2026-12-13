@@ -815,6 +815,113 @@ namespace Builder.Tests
 			Assert.DoesNotContain("Restored so their switch flips", LightTextureBakeSession.Summary(again, 0));
 		}
 
+		// A's floor (FLOOR), B's floor (FLAT2) and the south wall (WALL) are lit; FLOOR and WALL are what the terrain func maps
+		private static Func<GeneratedUser, HashSet<int>, LightBakeWrite> TerrainRooms(Rooms r, GeneratedManifest manifest)
+		{
+			CloneablePresets();
+			Set(r.B, "floortexname", "FLAT2");
+			r.Source.Square(r.A, false, 0, 0, 128, 128);
+			r.Source.Square(r.B, false, 128, 0, 256, 128);
+			r.Source.Wall(r.South.Front, LightmapWallPart.Middle);
+			r.Source.Light = (layer, uv) => new Vector3f(0.3f * (float)uv.x, 0.3f * (float)uv.x, 0.3f * (float)uv.x);
+			GeneratedPack pack = GeneratedPack.Open(Path.Combine(Path.GetTempPath(), "udb-terrainbake-" + Guid.NewGuid().ToString("N") + ".wad"));
+			return (user, sectors) =>
+			{
+				var options = new LightTextureBakeOptions { SelectionOnly = sectors != null, Ceilings = false };
+				LightBakeScope scope = LightTextureBakeSession.Scope(options, sectors ?? new HashSet<int>(), new HashSet<int>());
+				LightTextureBakePlan plan = LightTextureBakeSession.Plan(r.Map, r.Source, manifest, user, scope, r.Resolve, r.Rules);
+				LightTextureBakeSession.Bake(plan, Linear, CancellationToken.None, null);
+				LightBakeWrite w = LightBakeWriter.Prepare(pack, manifest, r.Map, plan.Planned, plan.Baked, user, "bake", "linear", r.Rules, n => false, "");
+				if(w.HasChanges) LightBakeWriter.Apply(w, r.Map, manifest, user, "F_SKY1", scope);
+				return w;
+			};
+		}
+
+		private static readonly Func<string, string> Wet = n => n == "FLOOR" || n == "WALL" ? "Water" : null!;
+
+		[Fact]
+		public void ABakeCarriesTerrainAndRefreshesTheOpenMapsEntries()
+		{
+			var r = new Rooms();
+			GeneratedManifest manifest = new GeneratedManifest();
+			var bake = TerrainRooms(r, manifest);
+			GeneratedUser user = new GeneratedUser("/maps/m.wad", "MAP01");
+			HashSet<int> onlyB = new HashSet<int> { r.B.Index };
+
+			// The floor's entry carries its terrain; the wall's base is a texture, so its entry carries nothing
+			r.Rules.FloorTerrain = Wet;
+			LightBakeWrite first = bake(user, null);
+			string afloor = r.A.FloorTexture, wall = r.South.Front.MiddleTexture;
+			Assert.StartsWith("LB", afloor);
+			Assert.StartsWith("LB", wall);
+			Assert.Equal(("Water", "", ""), (manifest.Find(afloor).Light.Terrain, manifest.Find(r.B.FloorTexture).Light.Terrain, manifest.Find(wall).Light.Terrain));
+			Assert.Equal((1, 0, 0), (first.TerrainCarried, first.TerrainUpdated, first.TerrainCleared));
+			Assert.Contains("TERRAIN (splashes, footclip, damage) carried to 1 light-baked texture(s).", LightTextureBakeSession.Summary(first, 0));
+
+			// A pack baked before terrain was carried gets it from a bake that misses that floor, which keeps its bake
+			foreach(GeneratedEntry e in manifest.Entries.Where(e => e.Light != null)) e.Light.Terrain = string.Empty;
+			LightBakeWrite second = bake(user, onlyB);
+			Assert.NotEmpty(second.Edits);
+			Assert.Equal(afloor, r.A.FloorTexture);
+			Assert.Equal("Water", manifest.Find(afloor).Light.Terrain);
+			Assert.Equal((1, 1, 0), (second.TerrainCarried, second.TerrainUpdated, second.TerrainCleared));
+			Assert.Contains("carried to 1 light-baked texture(s), 1 updated.", LightTextureBakeSession.Summary(second, 0));
+			byte[] terrain = manifest.TerrainData();
+			LightBakeWrite third = bake(user, onlyB);
+			Assert.Equal(0, third.TerrainUpdated);
+			Assert.Equal(terrain, manifest.TerrainData());
+			Assert.DoesNotContain("updated", LightTextureBakeSession.Summary(third, 0));
+
+			// A base that isn't loaded now keeps its terrain
+			r.Rules.FloorTerrain = n => null!;
+			r.Rules.BaseLoaded = n => n != "FLOOR";
+			Assert.Equal(0, bake(user, onlyB).TerrainUpdated);
+			Assert.Equal("Water", manifest.Find(afloor).Light.Terrain);
+
+			// An entry only another map uses keeps its terrain
+			r.Rules.BaseLoaded = n => true;
+			bake(new GeneratedUser("/maps/n.wad", "MAP01"), onlyB);
+			Assert.Equal("Water", manifest.Find(afloor).Light.Terrain);
+
+			// A base that lost its mapping is cleared
+			LightBakeWrite cleared = bake(user, onlyB);
+			Assert.Equal(("", 0, 1, 1), (manifest.Find(afloor).Light.Terrain, cleared.TerrainCarried, cleared.TerrainUpdated, cleared.TerrainCleared));
+			Assert.DoesNotContain("TERRAIN", LightTextureBakeSession.Summary(cleared, 0));
+		}
+
+		[Fact]
+		public void TerrainAloneIsNothingToBake()
+		{
+			var r = new Rooms();
+			GeneratedManifest manifest = new GeneratedManifest();
+			var bake = TerrainRooms(r, manifest);
+			GeneratedUser user = new GeneratedUser("/maps/m.wad", "MAP01");
+			bake(user, null);
+			string afloor = r.A.FloorTexture;
+			r.Rules.FloorTerrain = Wet;
+			LightBakeWrite none = bake(user, new HashSet<int>());
+			Assert.Empty(none.Edits);
+			Assert.Equal(1, none.TerrainUpdated);
+			Assert.False(none.HasChanges);
+			Assert.Equal(afloor, r.A.FloorTexture);
+		}
+
+		[Fact]
+		public void ATextureNamedTerrainBlocksTheCarry()
+		{
+			var r = new Rooms();
+			GeneratedManifest manifest = new GeneratedManifest();
+			manifest.Entries.Add(new GeneratedEntry { Name = GeneratedManifest.TERRAIN, Kind = GeneratedEntryKind.Composite,
+				Recipe = GeneratedRecipe.Stored(GeneratedManifest.TERRAIN, GeneratedEntryKind.Composite, FlatOrientation.Identity, 0, 0, GeneratedOutputFormat.ZDoom) });
+			var bake = TerrainRooms(r, manifest);
+			r.Rules.FloorTerrain = Wet;
+			LightBakeWrite blocked = bake(new GeneratedUser("/maps/m.wad", "MAP01"), null);
+			Assert.Equal("", manifest.Find(r.A.FloorTexture).Light.Terrain);
+			Assert.Equal((0, 0, true), (blocked.TerrainCarried, blocked.TerrainUpdated, blocked.TerrainBlocked));
+			Assert.Contains("Not carried: the pack has a texture named TERRAIN; rename it to carry terrain.", LightTextureBakeSession.Summary(blocked, 0));
+			Assert.DoesNotContain(GeneratedManifest.TERRAIN, manifest.SharedLumps);
+		}
+
 		private static Linedef EastOfB(Rooms r) { return r.Map.Linedefs.Single(l => l.Start.Position.x == 256 && l.End.Position.x == 256); }
 
 		// South carries the special, West has line ID 9

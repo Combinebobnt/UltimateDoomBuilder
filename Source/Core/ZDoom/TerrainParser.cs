@@ -1,5 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
 using CodeImp.DoomBuilder.Config;
 using CodeImp.DoomBuilder.Data;
 
@@ -12,9 +14,32 @@ namespace CodeImp.DoomBuilder.ZDoom
 		private readonly HashSet<string> terrainnames;
 		public HashSet<string> TerrainNames { get { return terrainnames; } }
 
+		// floor <flat> <terrain> mappings, last one wins
+		private readonly Dictionary<string, string> floorterrains;
+		public Dictionary<string, string> FloorTerrains { get { return floorterrains; } }
+
+		// Zandronum's scanner breaks names only at these, so WATR-A stays one token
+		private const string FLOOR_OPERAND_TOKENS = "{};\n";
+
 		public TerrainParser()
 		{
 			terrainnames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			floorterrains = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+		}
+
+		// A parser holding the engine's built-in floor mappings for the current base game
+		internal static TerrainParser LoadDefaults()
+		{
+			TerrainParser parser = new TerrainParser();
+			using(Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("CodeImp.DoomBuilder.Resources.DefaultTerrain.txt"))
+			{
+				MemoryStream copy = new MemoryStream();
+				stream.CopyTo(copy);
+				copy.Position = 0;
+				DataLocation location = new DataLocation(DataLocation.RESOURCE_DIRECTORY, "UDB built-in TERRAIN", false, false, false, null);
+				if(!parser.Parse(new TextResourceData(copy, location, "DefaultTerrain.txt"), true)) parser.LogError();
+			}
+			return parser;
 		}
 
 		public override bool Parse(TextResourceData data, bool clearerrors)
@@ -68,6 +93,24 @@ namespace CodeImp.DoomBuilder.ZDoom
 
 						// Add to collection
 						if(!terrainnames.Contains(token)) terrainnames.Add(token);
+						break;
+
+					case "floor":
+						SkipWhitespace(true);
+						string flat = StripQuotes(ReadToken(FLOOR_OPERAND_TOKENS));
+						if(string.IsNullOrEmpty(flat))
+						{
+							ReportError("Expected flat name");
+							return false;
+						}
+						SkipWhitespace(true);
+						string terrain = StripQuotes(ReadToken(FLOOR_OPERAND_TOKENS));
+						if(string.IsNullOrEmpty(terrain))
+						{
+							ReportError("Expected terrain name");
+							return false;
+						}
+						floorterrains[flat] = terrain;
 						break;
 
 					case "{":

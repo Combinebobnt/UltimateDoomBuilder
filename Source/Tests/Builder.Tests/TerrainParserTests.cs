@@ -28,5 +28,79 @@ namespace Builder.Tests
 				Assert.False(parser.TerrainNames.Contains("HereticOnly"), "HereticOnly");
 			}
 		}
+
+		private static string Floor(TerrainParser parser, string flat)
+		{
+			string terrain;
+			return parser.FloorTerrains.TryGetValue(flat, out terrain) ? terrain : null;
+		}
+
+		[Fact]
+		public void FloorLines_MapFlatsLastWinsQuotesStripped()
+		{
+			using(new SndInfoParserTests.FakeMap(GameType.DOOM))
+			{
+				TerrainParser parser = Parse("terrain Water { }\nfloor FWATER1 Water\nfloor fwater1 Lava\nfloor \"NUKAGE1\" \"Slime Pit\"\n");
+				Assert.Equal("Lava", Floor(parser, "FWATER1"));
+				Assert.Equal("Slime Pit", Floor(parser, "nukage1"));
+				Assert.Equal(1, parser.TerrainNames.Count);
+			}
+		}
+
+		// UDB's default tokenizer breaks at '-'; Zandronum's scanner doesn't
+		[Fact]
+		public void FloorLine_KeepsADashInTheFlatName()
+		{
+			using(new SndInfoParserTests.FakeMap(GameType.DOOM))
+			{
+				TerrainParser parser = Parse("floor WATR-A Water\n// comment\nfloor B+C:D Ice;\n");
+				Assert.Equal("Water", Floor(parser, "WATR-A"));
+				Assert.Equal("Ice", Floor(parser, "B+C:D"));
+				Assert.Equal(2, parser.FloorTerrains.Count);
+			}
+		}
+
+		[Fact]
+		public void FloorLines_InAGameBlockFollowTheBaseGame()
+		{
+			const string text = "ifheretic\nfloor FLTWAWA1 Water\nendif\nfloor SHARED Ice\n";
+			using(new SndInfoParserTests.FakeMap(GameType.DOOM))
+			{
+				TerrainParser parser = Parse(text);
+				Assert.Null(Floor(parser, "FLTWAWA1"));
+				Assert.Equal("Ice", Floor(parser, "SHARED"));
+			}
+			using(new SndInfoParserTests.FakeMap(GameType.HERETIC))
+			{
+				Assert.Equal("Water", Floor(Parse(text), "FLTWAWA1"));
+			}
+		}
+
+		[Fact]
+		public void FloorLine_WithOneOperandIsAnError()
+		{
+			using(new SndInfoParserTests.FakeMap(GameType.DOOM))
+			{
+				var parser = new TerrainParser();
+				Assert.False(parser.Parse(CvarInfoParserTests.CreateTextResourceDataFromString("floor FWATER1\n"), true));
+				Assert.True(parser.HasError);
+			}
+		}
+
+		[Fact]
+		public void LoadDefaults_HoldsTheEngineTableForTheBaseGame()
+		{
+			using(new SndInfoParserTests.FakeMap(GameType.HEXEN))
+			{
+				TerrainParser parser = TerrainParser.LoadDefaults();
+				Assert.Equal("Ice", Floor(parser, "F_033"));
+				Assert.Equal(4, parser.FloorTerrains.Count);
+				Assert.Equal(0, parser.TerrainNames.Count);
+			}
+			using(new SndInfoParserTests.FakeMap(GameType.DOOM))
+			{
+				Assert.Equal(0, TerrainParser.LoadDefaults().FloorTerrains.Count);
+			}
+		}
 	}
 }

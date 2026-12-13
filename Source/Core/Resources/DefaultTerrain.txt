@@ -1,0 +1,29 @@
+// Default floor terrains from the TERRAIN lump distributed by Zandronum (GPL).
+// Generated; edit the generator, not this file.
+ifheretic
+floor FLTWAWA1 Water
+floor FLTFLWW1 Water
+floor FLTLAVA1 Lava
+floor FLATHUH1 Lava
+floor FLTSLUD1 Sludge
+endif
+ifhexen
+floor X_005 Water
+floor X_001 Lava
+floor X_009 Sludge
+floor F_033 Ice
+endif
+ifstrife
+floor F_WATR03 JustASound
+floor F_WATR02 JustASound
+floor F_WATR01 JustASound
+floor F_VWATR3 JustASound
+floor F_VWATR2 JustASound
+floor P_VWATR1 JustASound
+floor F_HWATR3 JustASound
+floor F_HWATR2 JustASound
+floor F_HWATR1 JustASound
+floor F_PWATR3 JustASound
+floor F_PWATR2 JustASound
+floor F_PWATR1 JustASound
+endif

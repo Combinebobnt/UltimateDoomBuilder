@@ -29,10 +29,13 @@ namespace CodeImp.DoomBuilder.Data
 		internal readonly string Shader;
 		internal readonly LightBakeShaderSpace ShaderSpace;
 		internal readonly float ShaderSpeed;
+		// The TERRAIN floor mapping the LB texture carries; empty when none
+		internal readonly string Terrain;
 		internal LightBakeBase(string name, int width, int height, string hash = "", bool worldpanning = false,
-			string shader = null, LightBakeShaderSpace shaderspace = LightBakeShaderSpace.None, float shaderspeed = 1)
+			string shader = null, LightBakeShaderSpace shaderspace = LightBakeShaderSpace.None, float shaderspeed = 1, string terrain = null)
 		{
 			Name = name; Width = width; Height = height; Hash = hash ?? string.Empty; WorldPanning = worldpanning;
+			Terrain = terrain ?? string.Empty;
 			Shader = string.IsNullOrEmpty(shader) ? null : shader;
 			ShaderSpace = Shader == null ? LightBakeShaderSpace.None : shaderspace;
 			ShaderSpeed = Shader == null ? 1 : shaderspeed;
@@ -100,6 +103,9 @@ namespace CodeImp.DoomBuilder.Data
 		internal Func<Sector, bool, bool> GldefsGlow = (s, ceiling) => false;
 		// The engine finds a switch by its texture name, so a light-baked copy never flips
 		internal Func<string, bool> SwitchTexture = name => false;
+		// The terrain a TERRAIN floor line maps a flat to, or null; and whether a flat is loaded now
+		internal Func<string, string> FloorTerrain = name => null;
+		internal Func<string, bool> BaseLoaded = name => true;
 
 		internal static LightBakeMapRules FromMap(MapManager map)
 		{
@@ -121,6 +127,8 @@ namespace CodeImp.DoomBuilder.Data
 				},
 				GldefsGlow = (s, ceiling) => map.Data.GlowingFlats != null && map.Data.GlowingFlats.ContainsKey(ceiling ? s.LongCeilTexture : s.LongFloorTexture),
 				SwitchTexture = map.Data.IsSwitchTexture,
+				FloorTerrain = map.Data.FloorTerrain,
+				BaseLoaded = map.Data.GetFlatExists,
 			};
 		}
 	}
