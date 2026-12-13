@@ -2959,6 +2959,7 @@ namespace CodeImp.DoomBuilder.Windows
 			// We actually have no idea in which menu this item is,
 			// so try removing from all menus and the top strip
 			MenuOverflowGuard.RestoreAll();
+			if(menu is ToolStripMenuItem topmenu) MenuOverflowGuard.Detach(topmenu);
 			menufile.DropDownItems.Remove(menu);
 			menuedit.DropDownItems.Remove(menu);
 			menumode.DropDownItems.Remove(menu); //mxd

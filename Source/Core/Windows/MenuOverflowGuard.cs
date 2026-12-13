@@ -59,6 +59,20 @@ namespace CodeImp.DoomBuilder.Windows
 #endif
 		}
 
+		// For a menu taken off the bar, so the list doesn't keep it and its mode alive
+		public static void Detach(ToolStripMenuItem menu)
+		{
+			for(int i = guards.Count - 1; i >= 0; i--)
+			{
+				MenuOverflowGuard g = guards[i];
+				if(g.menu != menu) continue;
+				g.Restore();
+				menu.DropDownOpening -= g.Spill;
+				menu.DropDownClosed -= g.Closed;
+				guards.RemoveAt(i);
+			}
+		}
+
 		// Puts every folded tail back; call before looking up or changing a menu's entries
 		public static void RestoreAll()
 		{
@@ -144,10 +158,13 @@ namespace CodeImp.DoomBuilder.Windows
 		// that opened it; a window low on the screen still gets two thirds of the screen
 		private int Limit()
 		{
-			Rectangle area = Screen.FromControl(owner).WorkingArea;
-			int below = area.Height;
 			ToolStrip bar = menu.Owner;
-			if(bar != null && bar.IsHandleCreated) below = area.Bottom - bar.PointToScreen(new Point(0, menu.Bounds.Bottom)).Y;
+			if(bar == null || !bar.IsHandleCreated) return Screen.FromControl(owner).WorkingArea.Height - SCREEN_MARGIN;
+
+			// The screen the bar is on; the window can span two
+			Point barbottom = bar.PointToScreen(new Point(menu.Bounds.Left, menu.Bounds.Bottom));
+			Rectangle area = Screen.FromPoint(barbottom).WorkingArea;
+			int below = Math.Max(0, Math.Min(area.Bottom - barbottom.Y, area.Height));
 			return Math.Max(below, area.Height * 2 / 3) - SCREEN_MARGIN;
 		}
 
