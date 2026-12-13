@@ -129,12 +129,6 @@ namespace CodeImp.DoomBuilder.Rendering
 			return new RectangleF((float)(x - h), (float)(y - h), (float)(2 * h), (float)(2 * h));
 		}
 
-		// Half-pixel offset along a screen line's minor axis: the quad between a +- it and b +- it covers what a 1 px GL line does
-		public static Vector2D LineOffset(Vector2D a, Vector2D b)
-		{
-			return Math.Abs(b.x - a.x) >= Math.Abs(b.y - a.y) ? new Vector2D(0.0, 0.5) : new Vector2D(0.5, 0.0);
-		}
-
 		// Liang-Barsky: cuts the line to the rectangle, false when nothing of it is inside
 		public static bool ClipLine(ref Vector2D a, ref Vector2D b, RectangleF r)
 		{

@@ -132,14 +132,6 @@ namespace Builder.Tests
 		}
 
 		[Fact]
-		public void LineOffsetIsHalfPixelAcrossMinorAxis()
-		{
-			Near(new Vector2D(0, 0.5), VisualMinimap.LineOffset(new Vector2D(0, 0), new Vector2D(10, 3)));
-			Near(new Vector2D(0, 0.5), VisualMinimap.LineOffset(new Vector2D(0, 0), new Vector2D(-10, -10)));
-			Near(new Vector2D(0.5, 0), VisualMinimap.LineOffset(new Vector2D(0, 0), new Vector2D(3, -10)));
-		}
-
-		[Fact]
 		public void ClipLineInsideUnchanged()
 		{
 			RectangleF r = new RectangleF(10, 10, 100, 100);

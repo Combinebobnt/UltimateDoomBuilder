@@ -2373,6 +2373,7 @@ namespace CodeImp.DoomBuilder.Rendering
 			AddMinimapVertex(rect.Right, rect.Top, bg);
 			AddMinimapVertex(rect.Right, rect.Bottom, bg);
 			AddMinimapVertex(rect.Left, rect.Bottom, bg);
+			int linestart = minimapcount;
 
 			// Border through the outermost pixel centres
 			int border = General.Colors.Grid64.WithAlpha(255).ToInt();
@@ -2404,6 +2405,7 @@ namespace CodeImp.DoomBuilder.Rendering
 			double conelength = rect.Width * 0.3;
 			AddMinimapClippedLine(centre, view.ConeEdge(frustumfov * 0.5, true, conelength), clip, hl);
 			AddMinimapClippedLine(centre, view.ConeEdge(frustumfov * 0.5, false, conelength), clip, hl);
+			int arrowstart = minimapcount;
 
 			// Camera arrow along the facing
 			Vector2D dir = view.ConeEdge(0.0, false, 1.0) - centre;
@@ -2414,7 +2416,10 @@ namespace CodeImp.DoomBuilder.Rendering
 			AddMinimapVertex(back.x + side.x * 4.0, back.y + side.y * 4.0, hl);
 			AddMinimapVertex(back.x - side.x * 4.0, back.y - side.y * 4.0, hl);
 
-			graphics.Draw(PrimitiveType.TriangleList, 0, minimapcount / 3, minimapverts);
+			// GL lines measured faster than one draw with lines as quads on llvmpipe
+			graphics.Draw(PrimitiveType.TriangleList, 0, 2, minimapverts);
+			graphics.Draw(PrimitiveType.LineList, linestart, (arrowstart - linestart) / 2, minimapverts);
+			graphics.Draw(PrimitiveType.TriangleList, arrowstart, 1, minimapverts);
 			FrameTiming.Lap(FrameBucket.Minimap);
 		}
 
@@ -2495,16 +2500,10 @@ namespace CodeImp.DoomBuilder.Rendering
 			minimapcount++;
 		}
 
-		// A 1 px line as two triangles, so the whole inset is one draw
 		private void AddMinimapLine(Vector2D a, Vector2D b, int c)
 		{
-			Vector2D o = VisualMinimap.LineOffset(a, b);
-			AddMinimapVertex(a.x - o.x, a.y - o.y, c);
-			AddMinimapVertex(b.x - o.x, b.y - o.y, c);
-			AddMinimapVertex(b.x + o.x, b.y + o.y, c);
-			AddMinimapVertex(a.x - o.x, a.y - o.y, c);
-			AddMinimapVertex(b.x + o.x, b.y + o.y, c);
-			AddMinimapVertex(a.x + o.x, a.y + o.y, c);
+			AddMinimapVertex(a.x, a.y, c);
+			AddMinimapVertex(b.x, b.y, c);
 		}
 
 		private void AddMinimapClippedLine(Vector2D a, Vector2D b, RectangleF clip, int c)
