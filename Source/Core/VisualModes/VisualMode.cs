@@ -1556,7 +1556,7 @@ namespace CodeImp.DoomBuilder.VisualModes
 			if(General.Interface.ShiftState) multiplier = MOVE_SPEED_MULTIPLIER * 2.0f; else multiplier = MOVE_SPEED_MULTIPLIER;
 			
 			// Whole-ms deltatime makes equal frames take unequal steps, which shows as jitter at high frame rates
-			double movetime = General.MainWindow != null ? General.MainWindow.ProcessDelta : deltatime;
+			double movetime = General.MainWindow.ProcessDelta;
 
 			if (orbit)
 			{
