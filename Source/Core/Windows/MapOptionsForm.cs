@@ -327,6 +327,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 						//mxd. Otherwise map data won't be saved if a user decides to save the map right after converting to new map format
 						General.Map.IsChanged = true;
+						General.Map.UndoRedo.InvalidateChangedBaseline();
 					}
 				}
 			}

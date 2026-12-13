@@ -155,6 +155,8 @@ namespace CodeImp.DoomBuilder
 		public ThingTypeHistory ThingTypeHistory { get { return thingtypehistory ?? (thingtypehistory = new ThingTypeHistory()); } }
 		internal TextureFavorites Favorites { get { return favorites; } }
 		public bool IsChanged { get { return changed | archivecommitpending | CheckScriptChanged(); } set { changed |= value; if(!maploading) General.MainWindow.UpdateMapChangedStatus(); } }
+		// The map data alone, without the scripts and archive commit IsChanged also reports
+		internal bool MapDataChanged { get { return changed; } }
 		public bool IsDisposed { get { return isdisposed; } }
 
 		internal long LightmapSourceVersion { get { return lightmapsourceversion; } }
@@ -1590,6 +1592,7 @@ namespace CodeImp.DoomBuilder
 				// Changes saved
 				changed = false;
 				scriptschanged = false;
+				if(undoredo != null) undoredo.InvalidateChangedBaseline();
 			}
 
 			// Once, on the next save into a file; autosave and Test leave it pending, and so does an
@@ -1956,6 +1959,7 @@ namespace CodeImp.DoomBuilder
 
 			//mxd. Mark the map as changed (will also update the title)
 			IsChanged = true;
+			undoredo.InvalidateChangedBaseline();
 
 			// The caller clears the editor's dirty flag, so SaveMap must still know to recompile
 			scriptschanged = true;
@@ -2997,6 +3001,7 @@ namespace CodeImp.DoomBuilder
 
 			// The next save writes the bake; a matching map makes it a cache hit
 			IsChanged = true;
+			undoredo.InvalidateChangedBaseline();
 			message = "Baked in " + seconds.ToString("0.0") + " s: " + lightmapbake.Summary + (quality != null ? ", quality " + quality.Describe() : "") + "." +
 				(job.EmissiveSummary != null ? " " + job.EmissiveSummary + "." : "") + " Save or Test to use it.";
 			General.WriteLogLine("Lightmap bake done: " + lightmapbake.Summary + (quality != null ? ", quality " + quality.Describe() : ""));
@@ -4604,6 +4609,7 @@ namespace CodeImp.DoomBuilder
 				options.ScriptCompiler = compiler;
 
 			IsChanged = true;
+			undoredo.InvalidateChangedBaseline();
 			ApplyConfiguration(oldconfigfile, oldscriptcompiler, conversion);
 		}
 

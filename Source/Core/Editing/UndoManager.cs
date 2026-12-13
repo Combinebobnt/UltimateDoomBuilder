@@ -121,6 +121,9 @@ namespace CodeImp.DoomBuilder.Editing
 		private int parkedcommands;
 		private MapElement parkedprops;
 
+		// Lets a withdraw of the newest level restore an unchanged map's flag
+		private UndoChangedBaseline baseline;
+
 		// Background thread
 		private volatile bool dobackgroundwork;
 		private Thread backgroundthread;
@@ -224,6 +227,7 @@ namespace CodeImp.DoomBuilder.Editing
 			redos = new List<UndoSnapshot>(MAX_UNDO_LEVELS + 1);
 			branch = new UndoBranchStash<UndoSnapshot>();
 			compound = new UndoCompound();
+			baseline = new UndoChangedBaseline();
 
 			// Bind any methods
 			General.Actions.BindMethods(this);
@@ -693,6 +697,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void ClearAllUndos()
 		{
 			DropCompound();
+			baseline.Invalidate();
 			ClearUndos();
 			if(DropBranch("undo history cleared")) RaiseBranchChanged();
 			General.MainWindow.UpdateInterface();
@@ -702,9 +707,16 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void ClearAllRedosAndBranch()
 		{
 			DropCompound();
+			baseline.Invalidate();
 			ClearRedos();
 			if(DropBranch("undo history cleared")) RaiseBranchChanged();
 			General.MainWindow.UpdateInterface();
+		}
+
+		// After a save, or a change no undo level holds, a withdraw no longer leaves the map unchanged
+		internal void InvalidateChangedBaseline()
+		{
+			baseline.Invalidate();
 		}
 
 		/// <summary>
@@ -790,6 +802,7 @@ namespace CodeImp.DoomBuilder.Editing
 				lastgrouptag = grouptag;
 				
 				// Map changes!
+				baseline.Record(ticketid, General.Map.MapDataChanged);
 				General.Map.IsChanged = true;
 
 				// Update
@@ -827,12 +840,21 @@ namespace CodeImp.DoomBuilder.Editing
 			// Previously, withdrawing an undo level was possible, because each undo level contained
 			// an entire snapshot of the map. With the new progressive undo system, you cannot ignore
 			// any changes, so we have to actually perform the undo and trash the redo it creates.
+
+			// Decided before PerformUndo, which invalidates the baseline
+			UndoSnapshot top = NextUndo;
+			int levelsbefore = UndoLevelCount;
+			bool clearchanged = (top != null) && baseline.ShouldClear(top.TicketID);
+
 			if(InteractionLog.Enabled) InteractionLog.BeginWithdraw();
 			try { PerformUndo(1, false); }
 			finally { InteractionLog.EndWithdraw(); }
 
 			// The withdrawn level's redo is not user work, so it is disposed rather than stashed
 			ClearRedos();
+
+			// The map is back to the unchanged state the withdrawn level was created on
+			if(clearchanged && (UndoLevelCount == levelsbefore - 1)) General.Map.ForceMapIsChangedFalse();
 
 			// Back at the branch point with no redos (a cancelled edit dialog), the branch is exactly
 			// the next redo levels again. Below it, the common levels just disposed invalidate it.
@@ -876,6 +898,7 @@ namespace CodeImp.DoomBuilder.Editing
 			}
 
 			compoundpreviouschanged = General.Map.IsChanged;
+			baseline.Invalidate();
 			lastgroupplugin = null;
 			if(++ticketid == int.MaxValue) ticketid = 1;
 			General.WriteLogLine("Creating compound undo snapshot \"" + description + "\", Ticket ID " + ticketid + "...");
@@ -963,6 +986,7 @@ namespace CodeImp.DoomBuilder.Editing
 		private void DropCompound()
 		{
 			if(!compound.Active) return;
+			baseline.Invalidate();
 			General.WriteLogLine("Undo history cleared during a compound run; the run stops.");
 			compound.Drop();
 			CommitParked();
@@ -1031,6 +1055,7 @@ namespace CodeImp.DoomBuilder.Editing
 		public void PerformUndo(int levels) { PerformUndo(levels, true); }
 		private void PerformUndo(int levels, bool showmessage)
 		{
+			baseline.Invalidate();
 			if(compound.Active && !compoundrollback)
 			{
 				compound.Abort("an undo was requested");
@@ -1190,6 +1215,7 @@ namespace CodeImp.DoomBuilder.Editing
 		public void PerformRedo(int levels) { PerformRedo(levels, true); }
 		private void PerformRedo(int levels, bool showmessage)
 		{
+			baseline.Invalidate();
 			if(compound.Active)
 			{
 				compound.Abort("a redo was requested");

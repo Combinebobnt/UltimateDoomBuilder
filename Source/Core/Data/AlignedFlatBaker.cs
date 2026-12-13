@@ -294,6 +294,7 @@ namespace CodeImp.DoomBuilder.Data
 			General.Map.Options.GeneratedTextures.PackPath = pack.Path;
 			GeneratedTexturesMapSettings.AppendPackResource(General.Map.Options.Resources, pack.Path);
 			General.Map.IsChanged = true;
+			General.Map.UndoRedo.InvalidateChangedBaseline();
 			General.Map.ReloadChangedResources();
 		}
 
