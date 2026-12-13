@@ -19,6 +19,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Windows.Forms;
 using CodeImp.DoomBuilder.Map;
 using CodeImp.DoomBuilder.Rendering;
@@ -733,11 +734,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					if(vt != null) updateList.Add((BaseVisualThing)vt);
 				}
 
+				// Read before the dialog can replace the types
+				bool planes = things.Any(t => BaseVisualMode.ShapesSectorPlanes(t.Type));
+
 				General.Interface.OnEditFormValuesChanged += Interface_OnEditFormValuesChanged;
 				mode.StartRealtimeInterfaceUpdate(SelectionType.Things);
 				General.Interface.ShowEditThings(things);
 				mode.StopRealtimeInterfaceUpdate(SelectionType.Things);
 				General.Interface.OnEditFormValuesChanged -= Interface_OnEditFormValuesChanged;
+
+				// A thing that became or stopped being a slope or vertex height thing has no effect data to refresh from
+				if(planes || things.Any(t => !t.IsDisposed && BaseVisualMode.ShapesSectorPlanes(t.Type)))
+					mode.RebuildSectorPlanes();
 
 				updateList.Clear();
 				updateList = null;

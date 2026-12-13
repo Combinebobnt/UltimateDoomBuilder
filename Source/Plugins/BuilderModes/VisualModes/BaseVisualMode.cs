@@ -4490,7 +4490,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			"$setfloorslope", "$setceilingslope", "$vertexfloorz", "$vertexceilingz"
 		};
 
-		private static bool ShapesSectorPlanes(int type)
+		internal static bool ShapesSectorPlanes(int type)
 		{
 			return General.Map.Config.ThingTypes.ContainsKey(type)
 				&& planethingclasses.Contains(General.Map.Config.ThingTypes[type].ClassName.ToLowerInvariant());
@@ -4510,17 +4510,19 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			{
 				foreach(BaseVisualThing vt in targets)
 					if(changed.Contains(vt.Thing)) vt.Changed = true;
-				if(planes)
-				{
-					// The reshaped sectors can be anywhere, also out of view: every built sector and thing follows
-					RebuildElementData();
-					foreach(KeyValuePair<Sector, VisualSector> vs in allsectors)
-						if(vs.Value != null) ((BaseVisualSector)vs.Value).Changed = true;
-					foreach(KeyValuePair<Thing, VisualThing> vt in allthings)
-						if(vt.Value != null) ((BaseVisualThing)vt.Value).Changed = true;
-				}
+				if(planes) RebuildSectorPlanes();
 			}
 			PostAction();
+		}
+
+		// The reshaped sectors can be anywhere, also out of view: every built sector and thing follows
+		internal void RebuildSectorPlanes()
+		{
+			RebuildElementData();
+			foreach(KeyValuePair<Sector, VisualSector> vs in allsectors)
+				if(vs.Value != null) ((BaseVisualSector)vs.Value).Changed = true;
+			foreach(KeyValuePair<Thing, VisualThing> vt in allthings)
+				if(vt.Value != null) ((BaseVisualThing)vt.Value).Changed = true;
 		}
 
 		// InsertThing without the edit dialog: the palette's pick was the edit
