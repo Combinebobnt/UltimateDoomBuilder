@@ -1001,7 +1001,8 @@ namespace CodeImp.DoomBuilder.Windows
 		private void actionkey_MouseWheel(object sender, MouseEventArgs e)
 		{
 			TextBox box = (TextBox)sender;
-			if(!box.Focused || e.Delta == 0) return;
+			// Mono sends the wheel to the focused box wherever the pointer is, so a wheel over the list must not bind
+			if(!box.Focused || e.Delta == 0 || !box.RectangleToScreen(box.ClientRectangle).Contains(Cursor.Position)) return;
 			if(e is HandledMouseEventArgs) ((HandledMouseEventArgs)e).Handled = true;
 			ComboBox control = (box == alternateactionkey ? alternateactioncontrol : actioncontrol);
 			int key = (int)(e.Delta > 0 ? SpecialKeys.MScrollUp : SpecialKeys.MScrollDown) | (int)Control.ModifierKeys;
