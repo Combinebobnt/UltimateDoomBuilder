@@ -1,9 +1,11 @@
 using System.Collections;
+using System.Drawing;
 using System.IO;
 using System.Reflection;
 using System.Text;
 using CodeImp.DoomBuilder;
 using CodeImp.DoomBuilder.Config;
+using CodeImp.DoomBuilder.Controls;
 using CodeImp.DoomBuilder.IO;
 using CodeImp.DoomBuilder.Macros;
 using CodeImp.DoomBuilder.Map;
@@ -147,6 +149,77 @@ namespace Builder.Tests
 			{
 				Assert.True(actions.Contains(name), name + " is not an action");
 				Assert.Contains(name, MacroRecording.NotRecordable);
+			}
+		}
+
+		private static Point At(Point centre, double radius, double angle)
+		{
+			double rad = angle * Math.PI / 180.0;
+			return new Point(centre.X + (int)Math.Round(Math.Sin(rad) * radius), centre.Y - (int)Math.Round(Math.Cos(rad) * radius));
+		}
+
+		// Picking by direction: a wrong wedge runs the wrong action
+		[Theory]
+		[InlineData(1)]
+		[InlineData(2)]
+		[InlineData(3)]
+		[InlineData(8)]
+		[InlineData(12)]
+		public void SliceAtPicksTheWedgeInThePointsDirection(int count)
+		{
+			Point centre = new Point(500, 400);
+			const int inner = 45;
+			double sweep = 360.0 / count;
+			for(int i = 0; i < count; i++)
+			{
+				double mid = i * sweep;
+				foreach(double radius in new[] { 60.0, 140.0, 400.0 })
+				{
+					Assert.Equal(i, RadialMenuLayout.SliceAt(centre, At(centre, radius, mid), count, inner));
+					Assert.Equal(i, RadialMenuLayout.SliceAt(centre, At(centre, radius, mid - sweep / 2 + 2), count, inner));
+					Assert.Equal(i, RadialMenuLayout.SliceAt(centre, At(centre, radius, mid + sweep / 2 - 2), count, inner));
+				}
+				if(count > 1) Assert.Equal((i + 1) % count, RadialMenuLayout.SliceAt(centre, At(centre, 140, mid + sweep / 2 + 2), count, inner));
+			}
+			Assert.Equal(-1, RadialMenuLayout.SliceAt(centre, centre, count, inner));
+			Assert.Equal(-1, RadialMenuLayout.SliceAt(centre, At(centre, inner - 2, 45), count, inner));
+			Assert.Equal(-1, RadialMenuLayout.SliceAt(centre, At(centre, 100, 0), 0, inner));
+			// Window corners (outside the ring) still pick by direction
+			Size size = RadialMenuLayout.WindowSize(150);
+			Point topleft = new Point(centre.X - size.Width / 2, centre.Y - size.Height / 2);
+			Assert.Equal(RadialMenuLayout.SliceAt(centre, At(centre, 100, 315), count, inner), RadialMenuLayout.SliceAt(centre, topleft, count, inner));
+			Point bottomright = new Point(centre.X + size.Width / 2 - 1, centre.Y + size.Height / 2 - 1);
+			Assert.Equal(RadialMenuLayout.SliceAt(centre, At(centre, 100, 135), count, inner), RadialMenuLayout.SliceAt(centre, bottomright, count, inner));
+		}
+
+		// The drawn hover wedge must be the one SliceAt picks, or the menu shows one action and runs another
+		[Theory]
+		[InlineData(1)]
+		[InlineData(3)]
+		[InlineData(8)]
+		[InlineData(12)]
+		public void DrawnHoverWedgeMatchesThePickedWedge(int count)
+		{
+			Size size = RadialMenuLayout.WindowSize(150);
+			string[] labels = Enumerable.Range(1, count).Select(i => i == 2 ? "Auto-align Textures to Selection (X and Y)" : "Slice " + i).ToArray();
+			Point centre = new Point(size.Width / 2, size.Height / 2);
+			int inner = RadialMenuLayout.InnerRadius(150);
+			for(int hover = 0; hover < count; hover++)
+			{
+				using(Bitmap bmp = new Bitmap(size.Width, size.Height))
+				using(Graphics g = Graphics.FromImage(bmp))
+				using(Font font = new Font(FontFamily.GenericSansSerif, 9f))
+				{
+					RadialMenuLayout.Draw(g, new Rectangle(Point.Empty, size), labels, hover, "Wall", font);
+					for(int i = 0; i < count; i++)
+					{
+						// Near the outer edge on the wedge's mid-angle: clear of labels and borders
+						Point p = At(centre, 140, RadialMenuLayout.SliceCentreAngle(i, count) + 360.0 / count / 4);
+						Assert.Equal(i, RadialMenuLayout.SliceAt(centre, p, count, inner));
+						Color expected = i == hover ? SystemColors.Highlight : SystemColors.Control;
+						Assert.Equal(expected.ToArgb(), bmp.GetPixel(p.X, p.Y).ToArgb());
+					}
+				}
 			}
 		}
 
