@@ -33,8 +33,8 @@ namespace CodeImp.DoomBuilder.Controls
 	{
 		#region ================== Constants
 		
-		private const int EDITOR_BORDER = 4; // ScriptDocumentTab's editor border
 		private const int EDITOR_STRIP_GAP = 4;
+		internal static readonly Color LockStripDarkBack = Color.FromArgb(64, 53, 26); // Under each dark palette's WarningText
 
 		#endregion
 
@@ -105,7 +105,7 @@ namespace CodeImp.DoomBuilder.Controls
 			lockstrip = new Panel
 			{
 				BorderStyle = BorderStyle.FixedSingle,
-				BackColor = UITheme.Pick(Color.FromArgb(255, 243, 205), Color.FromArgb(72, 60, 30)),
+				BackColor = UITheme.Pick(Color.FromArgb(255, 243, 205), LockStripDarkBack),
 			};
 
 			lockbutton = new Button
@@ -138,11 +138,11 @@ namespace CodeImp.DoomBuilder.Controls
 		// Laid out by hand: anchors set up while the tab is still at its small default size go wrong at high DPI
 		private void LayoutLockStrip()
 		{
-			int width = Math.Max(0, this.ClientSize.Width - EDITOR_BORDER * 2);
+			int width = Math.Max(0, this.ClientSize.Width - EDITOR_BORDER_LEFT - EDITOR_BORDER_RIGHT);
 			int height = this.Font.Height * 2 + (int)Math.Round(12 * MainForm.DPIScaler.Height);
-			lockstrip.SetBounds(EDITOR_BORDER, EDITOR_BORDER, width, height);
-			int top = EDITOR_BORDER + height + EDITOR_STRIP_GAP;
-			editor.SetBounds(EDITOR_BORDER, top, width, Math.Max(0, this.ClientSize.Height - top - EDITOR_BORDER));
+			lockstrip.SetBounds(EDITOR_BORDER_LEFT, EDITOR_BORDER_TOP, width, height);
+			int top = EDITOR_BORDER_TOP + height + EDITOR_STRIP_GAP;
+			editor.SetBounds(EDITOR_BORDER_LEFT, top, width, Math.Max(0, this.ClientSize.Height - top - EDITOR_BORDER_BOTTOM));
 		}
 
 		private void lockstrip_Resize(object sender, EventArgs e)
@@ -170,7 +170,8 @@ namespace CodeImp.DoomBuilder.Controls
 			lockbutton = null;
 			locknotice = null;
 			editor.Scintilla.ReadOnly = false;
-			editor.SetBounds(EDITOR_BORDER, EDITOR_BORDER, Math.Max(0, this.ClientSize.Width - EDITOR_BORDER * 2), Math.Max(0, this.ClientSize.Height - EDITOR_BORDER * 2));
+			editor.SetBounds(EDITOR_BORDER_LEFT, EDITOR_BORDER_TOP, Math.Max(0, this.ClientSize.Width - EDITOR_BORDER_LEFT - EDITOR_BORDER_RIGHT),
+				Math.Max(0, this.ClientSize.Height - EDITOR_BORDER_TOP - EDITOR_BORDER_BOTTOM));
 			panel.RefreshInterface();
 		}
 

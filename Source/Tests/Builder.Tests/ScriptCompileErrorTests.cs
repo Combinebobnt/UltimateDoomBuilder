@@ -1,3 +1,5 @@
+using System.Collections;
+using System.Reflection;
 using CodeImp.DoomBuilder;
 using CodeImp.DoomBuilder.Compilers;
 using CodeImp.DoomBuilder.Config;
@@ -5,6 +7,7 @@ using CodeImp.DoomBuilder.IO;
 
 namespace Builder.Tests
 {
+	[Collection("GeneralStatics")]
 	public class ScriptCompileErrorTests : IDisposable
 	{
 		private readonly string directory = Path.Combine(Path.GetTempPath(), "script-compile-" + Guid.NewGuid().ToString("N"));
@@ -42,6 +45,7 @@ namespace Builder.Tests
 		[InlineData("UZDoom_DoomUDMF.cfg", 0, null, false)]
 		[InlineData("UZDoom_DoomUDMF.cfg", -1, null, false)]
 		[InlineData("Doom_Doom2Doom.cfg", 100, null, false)]
+		[InlineData("Hexen_HexenHexen.cfg", 100, null, true)]
 		public void HasExternalBehavior(string configname, int behaviorlength, string scripts, bool expected)
 		{
 			using(var wad = new WAD(Path.Combine(directory, Guid.NewGuid().ToString("N") + ".wad")))
@@ -60,9 +64,63 @@ namespace Builder.Tests
 					wad.Insert("SCRIPTS", wad.Lumps.Count, text.Length).Stream.Write(text, 0, text.Length);
 				}
 				wad.Insert("ENDMAP", wad.Lumps.Count, 0);
-				Dictionary<string, MapLumpInfo> lumps = LightmapRetentionTests.MapLumps(configname);
+				Dictionary<string, MapLumpInfo> lumps = MapLumpsWithScripts(configname);
 				Assert.Equal(expected, MapManager.HasExternalBehavior(lumps.Values, wad));
 			}
+		}
+
+		// MapLumps plus the script lumps, each script configuration reduced to its real file's script type and result lump
+		private static Dictionary<string, MapLumpInfo> MapLumpsWithScripts(string configname)
+		{
+			string dir = Path.GetDirectoryName(typeof(Configuration).Assembly.Location);
+			var cfg = new Configuration(Path.Combine(dir, "Configurations", configname), true);
+			Assert.False(cfg.ErrorResult, configname + ": " + cfg.ErrorDescription);
+			var scriptconfigs = new Dictionary<string, ScriptConfiguration>(StringComparer.Ordinal);
+			foreach(DictionaryEntry entry in cfg.ReadSetting("maplumpnames", new Hashtable()))
+			{
+				string name = cfg.ReadSetting("maplumpnames." + entry.Key + ".script", "");
+				if(name.Length == 0 || scriptconfigs.ContainsKey(name.ToLowerInvariant())) continue;
+				var real = new Configuration(Path.Combine(dir, "Scripting", name), true);
+				Assert.False(real.ErrorResult, name + ": " + real.ErrorDescription);
+				var reduced = new Configuration(true);
+				reduced.WriteSetting("scripttype", real.ReadSetting("scripttype", ""));
+				reduced.WriteSetting("resultlump", real.ReadSetting("resultlump", ""));
+				scriptconfigs.Add(name.ToLowerInvariant(), new ScriptConfiguration(reduced));
+			}
+
+			FieldInfo field = typeof(General).GetField("scriptconfigs", BindingFlags.Static | BindingFlags.NonPublic)!;
+			object previous = field.GetValue(null);
+			field.SetValue(null, scriptconfigs);
+			try
+			{
+				var lumps = new Dictionary<string, MapLumpInfo>(StringComparer.Ordinal);
+				foreach(DictionaryEntry entry in cfg.ReadSetting("maplumpnames", new Hashtable()))
+					lumps.Add(entry.Key.ToString(), new MapLumpInfo(entry.Key.ToString(), cfg));
+				return lumps;
+			}
+			finally { field.SetValue(null, previous); }
+		}
+
+		// Save Map's compile skips only SCRIPTS, and only while locked
+		[Theory]
+		[InlineData(true, "SCRIPTS", true)]
+		[InlineData(false, "SCRIPTS", false)]
+		[InlineData(true, "DIALOGUE", false)]
+		[InlineData(false, "DIALOGUE", false)]
+		public void SkipLockedScripts(bool locked, string lumpname, bool expected)
+		{
+			Assert.Equal(expected, MapManager.SkipLockedScripts(locked, lumpname));
+		}
+
+		// Names come from BEHAVIOR only when SCRIPTS parsed cleanly and declared no scripts
+		[Theory]
+		[InlineData(false, 0, true)]
+		[InlineData(false, 3, false)]
+		[InlineData(true, 0, false)]
+		[InlineData(true, 3, false)]
+		public void UseBehaviorScriptNames(bool parsefailed, int parsedcount, bool expected)
+		{
+			Assert.Equal(expected, MapManager.UseBehaviorScriptNames(parsefailed, parsedcount));
 		}
 
 		// Save Map's warning for a compile that ran but failed

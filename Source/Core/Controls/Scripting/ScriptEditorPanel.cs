@@ -327,6 +327,7 @@ namespace CodeImp.DoomBuilder.Controls
             int replacements = 0;
             foreach (ScriptDocumentTab tab in rtabs)
 			{
+				if(tab.IsReadOnly) continue;
 				tab.UndoTransaction(() =>
 				{
 					// Reset editor cursor to the start, searching until the end

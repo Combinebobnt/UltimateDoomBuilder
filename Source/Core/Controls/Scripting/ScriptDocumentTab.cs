@@ -37,10 +37,10 @@ namespace CodeImp.DoomBuilder.Controls
 	{
 		#region ================== Constants
 
-		private const int EDITOR_BORDER_TOP = 4;
-		private const int EDITOR_BORDER_BOTTOM = 4;
-		private const int EDITOR_BORDER_LEFT = 4;
-		private const int EDITOR_BORDER_RIGHT = 4;
+		protected const int EDITOR_BORDER_TOP = 4;
+		protected const int EDITOR_BORDER_BOTTOM = 4;
+		protected const int EDITOR_BORDER_LEFT = 4;
+		protected const int EDITOR_BORDER_RIGHT = 4;
 
 		const int SC_FOLDLEVELBASE = 1024;
 

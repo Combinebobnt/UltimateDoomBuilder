@@ -123,6 +123,7 @@ namespace Builder.Tests
 					("HotTrack", p[KnownColor.HotTrack], "Control", control, 3.0),
 					("WarningText", palette.WarningText, "Control", control, 4.5),
 					("WarningText", palette.WarningText, "Window", window, 4.5),
+					("WarningText", palette.WarningText, "LockStripBack", CodeImp.DoomBuilder.Controls.ScriptLumpDocumentTab.LockStripDarkBack, 4.5),
 					("HighlightText", p[KnownColor.HighlightText], "Accent", palette.Accent, 4.5),
 					("SuccessText", palette.SuccessText, "Window", window, 4.5),
 					("CautionText", palette.CautionText, "Window", window, 4.5),

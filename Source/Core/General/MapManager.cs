@@ -4069,8 +4069,14 @@ namespace CodeImp.DoomBuilder
 			errors.Clear();
 
 			// Go for all the map lumps
-			foreach(MapLumpInfo lumpinfo in config.MapLumps.Values) 
+			foreach(MapLumpInfo lumpinfo in config.MapLumps.Values)
 			{
+				if((lumpinfo.Script != null || lumpinfo.ScriptBuild) && SkipLockedScripts(externalbehaviorlocked, lumpinfo.Name))
+				{
+					General.WriteLogLine("SCRIPTS not compiled: BEHAVIOR was compiled outside the editor");
+					continue;
+				}
+
 				// Is this a script lump?
 				if(lumpinfo.Script != null)
 				{
@@ -4081,12 +4087,6 @@ namespace CodeImp.DoomBuilder
 				//mxd. Is this ACS script?
 				else if(lumpinfo.ScriptBuild)
 				{
-					if(externalbehaviorlocked && lumpinfo.Name == "SCRIPTS")
-					{
-						General.WriteLogLine("SCRIPTS not compiled: BEHAVIOR was compiled outside the editor");
-						continue;
-					}
-
 					// Compile it using selected script compiler
 					ScriptConfiguration cfg = General.GetScriptConfiguration(ScriptType.ACS);
 					if(cfg != null)
@@ -4213,7 +4213,7 @@ namespace CodeImp.DoomBuilder
 			}
 
 			// No scripts in SCRIPTS: a BEHAVIOR compiled elsewhere still names them. A failed parse keeps its empty lists.
-			if(!scriptsfailed && scriptscount == 0) LoadScriptNamesFromBehavior();
+			if(UseBehaviorScriptNames(scriptsfailed, scriptscount)) LoadScriptNamesFromBehavior();
 
 			///////////////////////////////////////////
 			// Step 2: Try to load unused ACS files
@@ -4251,6 +4251,11 @@ namespace CodeImp.DoomBuilder
 
 			// Add to the main collection
 			General.Map.Data.ScriptResources[ScriptType.ACS].UnionWith(looseacsfiles);
+		}
+
+		internal static bool UseBehaviorScriptNames(bool parsefailed, int parsedcount)
+		{
+			return !parsefailed && parsedcount == 0;
 		}
 
 		// Script names and numbers from the map's compiled BEHAVIOR, or none when it has no readable one
@@ -4601,7 +4606,7 @@ namespace CodeImp.DoomBuilder
 		{
 			bool buildsscripts = false;
 			foreach(MapLumpInfo info in maplumps)
-				if(info.ScriptBuild && info.Name == "SCRIPTS") { buildsscripts = true; break; }
+				if(info.Name == "SCRIPTS" && (info.ScriptBuild || (info.Script != null && info.Script.ScriptType == ScriptType.ACS))) { buildsscripts = true; break; }
 			if(!buildsscripts) return false;
 
 			Lump behavior = wad.FindLump("BEHAVIOR");
@@ -4613,6 +4618,12 @@ namespace CodeImp.DoomBuilder
 			foreach(byte b in scripts.Stream.ReadAllBytes())
 				if(b != 0x09 && b != 0x0A && b != 0x0D && b != 0x20) return false;
 			return true;
+		}
+
+		// Save Map's compile skips the locked SCRIPTS lump
+		internal static bool SkipLockedScripts(bool locked, string lumpname)
+		{
+			return locked && lumpname == "SCRIPTS";
 		}
 
 		private void DetectExternalBehavior()
@@ -4627,6 +4638,12 @@ namespace CodeImp.DoomBuilder
 		{
 			if(!externalbehaviorlocked) return;
 			externalbehaviorlocked = false;
+
+			// A recompile flagged while locked (e.g. a compiler change) has no SCRIPTS text to build. Kept when another compiled lump may need it.
+			bool othercompiled = false;
+			foreach(MapLumpInfo info in config.MapLumps.Values)
+				if(info.Name != "SCRIPTS" && (info.ScriptBuild || (info.Script != null && info.Script.Compiler != null)) && tempwadreader.WadFile.FindLumpIndex(info.Name) != -1) othercompiled = true;
+			if(!othercompiled) scriptschanged = false;
 			General.WriteLogLine("Unlocked SCRIPTS: the next compile replaces the external BEHAVIOR (" + externalbehaviorlength + " bytes)");
 		}
 
