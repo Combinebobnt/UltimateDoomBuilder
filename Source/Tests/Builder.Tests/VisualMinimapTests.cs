@@ -108,6 +108,38 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void GatherBoxHoldsWorldBoxAnywhereInItsCell()
+		{
+			foreach(int range in VisualMinimap.RANGES)
+			foreach(VisualMinimapMode mode in new[] { VisualMinimapMode.NORTHUP, VisualMinimapMode.FOLLOW })
+			{
+				double cell = range * 0.25;
+				VisualMinimap.GatherBox(new Vector2D(-3 * cell + 1, 5 * cell + 1), range, mode, out int cx, out int cy);
+				RectangleF first = RectangleF.Empty;
+				for(int i = 0; i <= 10; i++)
+				for(int j = 0; j <= 10; j++)
+				{
+					// Corners included, up to just short of the next cell
+					Vector2D cam = new Vector2D((cx + i * 0.0999) * cell, (cy + j * 0.0999) * cell);
+					RectangleF g = VisualMinimap.GatherBox(cam, range, mode, out int x, out int y);
+					Assert.True(x == cx && y == cy, $"cell moved at {cam.x},{cam.y}");
+					if(i == 0 && j == 0) first = g;
+					Assert.True(g == first, "gather box differs within one cell");
+					RectangleF w = new VisualMinimap.View(cam, VisualMinimap.Facing(Deg(37)), range, Inset, mode).WorldBox();
+					Assert.True(g.Contains(w), $"range {range} {mode}: world box {w} outside gather box {g}");
+				}
+			}
+		}
+
+		[Fact]
+		public void LineOffsetIsHalfPixelAcrossMinorAxis()
+		{
+			Near(new Vector2D(0, 0.5), VisualMinimap.LineOffset(new Vector2D(0, 0), new Vector2D(10, 3)));
+			Near(new Vector2D(0, 0.5), VisualMinimap.LineOffset(new Vector2D(0, 0), new Vector2D(-10, -10)));
+			Near(new Vector2D(0.5, 0), VisualMinimap.LineOffset(new Vector2D(0, 0), new Vector2D(3, -10)));
+		}
+
+		[Fact]
 		public void ClipLineInsideUnchanged()
 		{
 			RectangleF r = new RectangleF(10, 10, 100, 100);

@@ -107,8 +107,13 @@ namespace CodeImp.DoomBuilder.VisualModes
             return null;
         }
 
+        // Moves on every clear and add, so caches built from the blockmap can tell it changed
+        internal int Version { get { return version; } }
+        int version;
+
         public void Clear()
         {
+            version++;
             root = new Node(new Rectangle(General.Map.Config.LeftBoundary, General.Map.Config.BottomBoundary, General.Map.Config.RightBoundary - General.Map.Config.LeftBoundary, General.Map.Config.TopBoundary - General.Map.Config.BottomBoundary));
         }
 
@@ -129,11 +134,13 @@ namespace CodeImp.DoomBuilder.VisualModes
 
         public void AddSector(Sector sector)
         {
+            version++;
             root.GetEntry(ToRectangle(sector.BBox)).Sectors.Add(sector);
         }
 
         public void AddLinedef(Linedef line)
         {
+            version++;
             int x0 = (int)Math.Floor(Math.Min(line.Start.Position.x, line.End.Position.x));
             int y0 = (int)Math.Floor(Math.Min(line.Start.Position.y, line.End.Position.y));
             int x1 = (int)Math.Floor(Math.Max(line.Start.Position.x, line.End.Position.x)) + 1;
@@ -143,6 +150,7 @@ namespace CodeImp.DoomBuilder.VisualModes
 
         public void AddThing(Thing thing)
         {
+            version++;
             int x0 = (int)Math.Floor(thing.Position.x - thing.Size);
             int x1 = (int)Math.Floor(thing.Position.x + thing.Size) + 1;
             int y0 = (int)Math.Floor(thing.Position.y - thing.Size);

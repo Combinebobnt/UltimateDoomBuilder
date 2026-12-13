@@ -92,6 +92,20 @@ namespace CodeImp.DoomBuilder.Rendering
 		private int minimapcount;
 		private readonly HashSet<Thing> minimapthings = new HashSet<Thing>();
 		private const double MINIMAP_THING_SIZE = 3.0;
+
+		// Minimap source cache: map-space lines (x1, y1, x2, y2) and things (x, y) around one camera cell, with colours
+		private double[] mmlines = new double[1024];
+		private int[] mmlinecolors = new int[256];
+		private int mmlinecount;
+		private double[] mmthings = new double[256];
+		private int[] mmthingcolors = new int[128];
+		private int mmthingcount;
+		private VisualBlockMap mmblockmap;
+		private int mmblockversion, mmrange, mmcellx, mmcelly;
+		private long mmchange;
+		private VisualMinimapMode mmmode;
+		private bool mmshowthings;
+		private object mmfilter, mmcolors;
 		private bool crosshairbusy;
 
 		// Highlighting
@@ -2348,7 +2362,7 @@ namespace CodeImp.DoomBuilder.Rendering
 			VisualCamera camera = General.Map.VisualCamera;
 			VisualMinimap.View view = new VisualMinimap.View(new Vector2D(camera.Position.x, camera.Position.y),
 				VisualMinimap.Facing(camera.AngleXY), General.Settings.VisualMinimapRange, rect, mode);
-			Renderer2D colors = General.Map.CRenderer2D;
+			UpdateMinimapCache(blockmap, things, new Vector2D(camera.Position.x, camera.Position.y), mode);
 			minimapcount = 0;
 
 			// Opaque background, two triangles
@@ -2359,7 +2373,6 @@ namespace CodeImp.DoomBuilder.Rendering
 			AddMinimapVertex(rect.Right, rect.Top, bg);
 			AddMinimapVertex(rect.Right, rect.Bottom, bg);
 			AddMinimapVertex(rect.Left, rect.Bottom, bg);
-			int linestart = minimapcount;
 
 			// Border through the outermost pixel centres
 			int border = General.Colors.Grid64.WithAlpha(255).ToInt();
@@ -2369,34 +2382,20 @@ namespace CodeImp.DoomBuilder.Rendering
 			AddMinimapLine(new Vector2D(r, b), new Vector2D(l, b), border);
 			AddMinimapLine(new Vector2D(l, b), new Vector2D(l, t), border);
 
-			List<VisualBlockEntry> entries = blockmap.GetBlocks(view.WorldBox());
-			foreach(VisualBlockEntry entry in entries)
+			for(int i = 0; i < mmlinecount; i++)
 			{
-				foreach(Linedef ld in entry.Lines)
-				{
-					if(ld.IsDisposed) continue;
-					Vector2D p1 = view.ToScreen(ld.Start.Position);
-					Vector2D p2 = view.ToScreen(ld.End.Position);
-					if(VisualMinimap.ClipLine(ref p1, ref p2, clip))
-						AddMinimapLine(p1, p2, colors.DetermineLinedefColor(ld, true).ToInt());
-				}
+				int k = i * 4;
+				Vector2D p1 = view.ToScreen(new Vector2D(mmlines[k], mmlines[k + 1]));
+				Vector2D p2 = view.ToScreen(new Vector2D(mmlines[k + 2], mmlines[k + 3]));
+				AddMinimapClippedLine(p1, p2, clip, mmlinecolors[i]);
 			}
 
-			if(things)
+			for(int i = 0; i < mmthingcount; i++)
 			{
-				minimapthings.Clear();
-				foreach(VisualBlockEntry entry in entries)
-				{
-					foreach(Thing th in entry.Things)
-					{
-						if(th.IsDisposed || !General.Map.ThingsFilter.IsThingVisible(th) || !minimapthings.Add(th)) continue;
-						Vector2D p = view.ToScreen(new Vector2D(th.Position.x, th.Position.y));
-						int c = colors.DetermineThingColor(th, true).ToInt();
-						AddMinimapClippedLine(new Vector2D(p.x - MINIMAP_THING_SIZE, p.y), new Vector2D(p.x + MINIMAP_THING_SIZE, p.y), clip, c);
-						AddMinimapClippedLine(new Vector2D(p.x, p.y - MINIMAP_THING_SIZE), new Vector2D(p.x, p.y + MINIMAP_THING_SIZE), clip, c);
-					}
-				}
-				minimapthings.Clear();
+				Vector2D p = view.ToScreen(new Vector2D(mmthings[i * 2], mmthings[i * 2 + 1]));
+				int c = mmthingcolors[i];
+				AddMinimapClippedLine(new Vector2D(p.x - MINIMAP_THING_SIZE, p.y), new Vector2D(p.x + MINIMAP_THING_SIZE, p.y), clip, c);
+				AddMinimapClippedLine(new Vector2D(p.x, p.y - MINIMAP_THING_SIZE), new Vector2D(p.x, p.y + MINIMAP_THING_SIZE), clip, c);
 			}
 
 			// View cone edges at the angle really on screen
@@ -2405,7 +2404,6 @@ namespace CodeImp.DoomBuilder.Rendering
 			double conelength = rect.Width * 0.3;
 			AddMinimapClippedLine(centre, view.ConeEdge(frustumfov * 0.5, true, conelength), clip, hl);
 			AddMinimapClippedLine(centre, view.ConeEdge(frustumfov * 0.5, false, conelength), clip, hl);
-			int arrowstart = minimapcount;
 
 			// Camera arrow along the facing
 			Vector2D dir = view.ConeEdge(0.0, false, 1.0) - centre;
@@ -2416,10 +2414,73 @@ namespace CodeImp.DoomBuilder.Rendering
 			AddMinimapVertex(back.x + side.x * 4.0, back.y + side.y * 4.0, hl);
 			AddMinimapVertex(back.x - side.x * 4.0, back.y - side.y * 4.0, hl);
 
-			graphics.Draw(PrimitiveType.TriangleList, 0, 2, minimapverts);
-			graphics.Draw(PrimitiveType.LineList, linestart, (arrowstart - linestart) / 2, minimapverts);
-			graphics.Draw(PrimitiveType.TriangleList, arrowstart, 1, minimapverts);
+			graphics.Draw(PrimitiveType.TriangleList, 0, minimapcount / 3, minimapverts);
 			FrameTiming.Lap(FrameBucket.Minimap);
+		}
+
+		// Regathers the minimap's lines and things when the camera cell, settings, blockmap or map changed
+		private void UpdateMinimapCache(VisualBlockMap blockmap, bool things, Vector2D camera, VisualMinimapMode mode)
+		{
+			int range = General.Settings.VisualMinimapRange;
+			RectangleF box = VisualMinimap.GatherBox(camera, range, mode, out int cellx, out int celly);
+			long change = General.Map.UndoRedo != null ? General.Map.UndoRedo.ChangeVersion : 0;
+			if(ReferenceEquals(blockmap, mmblockmap) && blockmap.Version == mmblockversion && change == mmchange
+				&& range == mmrange && mode == mmmode && cellx == mmcellx && celly == mmcelly && things == mmshowthings
+				&& ReferenceEquals(General.Map.ThingsFilter, mmfilter) && ReferenceEquals(General.Colors, mmcolors))
+				return;
+
+			mmblockmap = blockmap;
+			mmblockversion = blockmap.Version;
+			mmchange = change;
+			mmrange = range;
+			mmmode = mode;
+			mmcellx = cellx;
+			mmcelly = celly;
+			mmshowthings = things;
+			mmfilter = General.Map.ThingsFilter;
+			mmcolors = General.Colors;
+			mmlinecount = 0;
+			mmthingcount = 0;
+
+			Renderer2D colors = General.Map.CRenderer2D;
+			List<VisualBlockEntry> entries = blockmap.GetBlocks(box);
+			foreach(VisualBlockEntry entry in entries)
+			{
+				foreach(Linedef ld in entry.Lines)
+				{
+					if(ld.IsDisposed) continue;
+					if(mmlinecount == mmlinecolors.Length)
+					{
+						Array.Resize(ref mmlinecolors, mmlinecount * 2);
+						Array.Resize(ref mmlines, mmlinecount * 8);
+					}
+					int k = mmlinecount * 4;
+					mmlines[k] = ld.Start.Position.x;
+					mmlines[k + 1] = ld.Start.Position.y;
+					mmlines[k + 2] = ld.End.Position.x;
+					mmlines[k + 3] = ld.End.Position.y;
+					mmlinecolors[mmlinecount++] = colors.DetermineLinedefColor(ld, true).ToInt();
+				}
+			}
+
+			if(!things) return;
+			minimapthings.Clear();
+			foreach(VisualBlockEntry entry in entries)
+			{
+				foreach(Thing th in entry.Things)
+				{
+					if(th.IsDisposed || !General.Map.ThingsFilter.IsThingVisible(th) || !minimapthings.Add(th)) continue;
+					if(mmthingcount == mmthingcolors.Length)
+					{
+						Array.Resize(ref mmthingcolors, mmthingcount * 2);
+						Array.Resize(ref mmthings, mmthingcount * 4);
+					}
+					mmthings[mmthingcount * 2] = th.Position.x;
+					mmthings[mmthingcount * 2 + 1] = th.Position.y;
+					mmthingcolors[mmthingcount++] = colors.DetermineThingColor(th, true).ToInt();
+				}
+			}
+			minimapthings.Clear();
 		}
 
 		private void AddMinimapVertex(double x, double y, int c)
@@ -2434,10 +2495,16 @@ namespace CodeImp.DoomBuilder.Rendering
 			minimapcount++;
 		}
 
+		// A 1 px line as two triangles, so the whole inset is one draw
 		private void AddMinimapLine(Vector2D a, Vector2D b, int c)
 		{
-			AddMinimapVertex(a.x, a.y, c);
-			AddMinimapVertex(b.x, b.y, c);
+			Vector2D o = VisualMinimap.LineOffset(a, b);
+			AddMinimapVertex(a.x - o.x, a.y - o.y, c);
+			AddMinimapVertex(b.x - o.x, b.y - o.y, c);
+			AddMinimapVertex(b.x + o.x, b.y + o.y, c);
+			AddMinimapVertex(a.x - o.x, a.y - o.y, c);
+			AddMinimapVertex(b.x + o.x, b.y + o.y, c);
+			AddMinimapVertex(a.x + o.x, a.y + o.y, c);
 		}
 
 		private void AddMinimapClippedLine(Vector2D a, Vector2D b, RectangleF clip, int c)
