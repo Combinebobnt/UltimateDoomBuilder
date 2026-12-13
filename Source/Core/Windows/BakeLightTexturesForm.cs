@@ -86,7 +86,7 @@ namespace CodeImp.DoomBuilder.Windows
 			qualitybox.SelectedIndex = Array.IndexOf(QUALITY_PRESETS, (LightmapQualityPreset?)(preset == LightmapQualityPreset.Custom ? LightmapQualityPreset.Final : preset));
 			lightspecials = new CheckBox { Text = "Bake sectors with light specials (their light stops changing)", Location = new Point(12, 150), AutoSize = true };
 			glowingplanes = new CheckBox { Text = "Bake glowing planes (the glow stays on top)", Location = new Point(12, 174), AutoSize = true };
-			stretchedshaders = new CheckBox { Text = "Bake textures with texture-space shaders (their pattern stretches)", Location = new Point(12, 198), AutoSize = true };
+			stretchedshaders = new CheckBox { Text = "Also bake shader surfaces whose pattern would stretch (e.g. caustic water)", Location = new Point(12, 198), AutoSize = true };
 
 			Label packcaption = new Label { Text = "Pack:", Location = new Point(12, 230), AutoSize = true };
 			packlabel = new Label { Location = new Point(130, 230), Size = new Size(400, 18), AutoEllipsis = true, Anchor = across };
@@ -157,8 +157,9 @@ namespace CodeImp.DoomBuilder.Windows
 			tips.SetToolTip(qualitylabel, qualitytip);
 			tips.SetToolTip(qualitybox, qualitytip);
 			tips.SetToolTip(packbutton, "Choose the pack the light textures are written to");
-			tips.SetToolTip(stretchedshaders, "A GLDEFS shader that draws its pattern in texture coordinates is kept on a baked texture only when it is "
-				+ "the base's size; on a larger one its pattern stretches by the size ratio. Off, such surfaces are left unbaked.");
+			tips.SetToolTip(stretchedshaders, "Off (default): surfaces whose GLDEFS shader draws its pattern across the whole texture, like caustic water, are left "
+				+ "unbaked and keep their shader as-is, unless the baked texture would be the original's size. On: they get baked light, "
+				+ "but the pattern stretches because the baked texture is larger than the original.");
 			UpdateAvailability();
 		}
 
