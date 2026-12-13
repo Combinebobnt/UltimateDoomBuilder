@@ -787,6 +787,7 @@ namespace CodeImp.DoomBuilder
 			options.ReadSelectionGroups();
 
 			options.ReadGroups3D();
+			int detachedcomments = options.ReadComments(maprestored);
 
 			// Bind any methods
 			General.Actions.BindMethods(this);
@@ -803,6 +804,7 @@ namespace CodeImp.DoomBuilder
 			// Autosaver
 			General.AutoSaver.InitializeTimer();
 
+			ReportDetachedComments(detachedcomments);
 			SeedLightmapBake(maprestored);
 
 			// Success
@@ -902,6 +904,7 @@ namespace CodeImp.DoomBuilder
 			options.ReadSelectionGroups();
 
 			options.ReadGroups3D();
+			int detachedcomments = options.ReadComments(maprestored);
 
 			if(General.Editing.Mode != null)
 			{
@@ -938,6 +941,7 @@ namespace CodeImp.DoomBuilder
 			// Autosaver
 			General.AutoSaver.InitializeTimer();
 
+			ReportDetachedComments(detachedcomments);
 			SeedLightmapBake(maprestored);
 
 			// Success
@@ -951,6 +955,13 @@ namespace CodeImp.DoomBuilder
 		}
 
 		//mxd
+		private static void ReportDetachedComments(int count)
+		{
+			if(count == 0) return;
+			General.WriteLogLine(count + " stored comments found no map element.");
+			General.Interface.DisplayStatus(StatusType.Warning, count + (count == 1 ? " comment" : " comments") + " lost their map element. See the Comments panel.");
+		}
+
 		private bool CreateMapSet(MapSet newmap, string filepathname, MapOptions options, out bool maprestored)
 		{
 			maprestored = false;
@@ -4670,6 +4681,8 @@ namespace CodeImp.DoomBuilder
 			if(oldiotype == typeof(UniversalMapSetIO) && !(io is UniversalMapSetIO))
 			{
 				foreach(Linedef l in General.Map.Map.Linedefs) l.TranslateFromUDMF();
+				foreach(Sidedef sd in General.Map.Map.Sidedefs) sd.TranslateFromUDMF(null); // after the linedefs, so a sidedef comment can move onto its line; no offset fold, as before
+				foreach(Sector s in General.Map.Map.Sectors) s.TranslateFromUDMF();
 				foreach(Thing t in General.Map.Map.Things) t.TranslateFromUDMF();
 			}
 			else if(oldiotype == typeof(DoomMapSetIO))

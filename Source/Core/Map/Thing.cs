@@ -395,7 +395,7 @@ namespace CodeImp.DoomBuilder.Map
 		internal void ClearUDMFProperties()
 		{
 			// Clear UDMF-related properties
-			this.Fields.Clear();
+			this.Fields.ClearExceptEditorFields();
 			scaleX = 1.0f;
 			scaleY = 1.0f;
 			pitch = 0;

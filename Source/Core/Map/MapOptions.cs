@@ -362,6 +362,7 @@ namespace CodeImp.DoomBuilder.Map
 			//mxd. Save selection groups
 			General.Map.Map.WriteSelectionGroups(mapconfig);
 			General.Map.Map.WriteGroups3D(mapconfig);
+			BinaryMapComments.Write(General.Map.Map, General.Map.Map.DetachedComments, mapconfig, General.Map.UDMF);
 
 			//mxd. Save Tag Labels
 			if(tagLabels.Count > 0) 
@@ -618,6 +619,15 @@ namespace CodeImp.DoomBuilder.Map
 			General.Map.Map.ReadSelectionGroups(mapconfig);
 		}
 		
+		// Attaches the stored comments to the map and returns how many found no element
+		internal int ReadComments(bool maprestored)
+		{
+			General.Map.Map.DetachedComments.Clear();
+			bool elements = !General.Map.UDMF && BinaryMapComments.ShouldReadElements(maprestored);
+			General.Map.Map.DetachedComments.AddRange(BinaryMapComments.Read(mapconfig, General.Map.Map, !elements));
+			return General.Map.Map.DetachedComments.Count;
+		}
+
 		internal void ReadGroups3D()
 		{
 			General.Map.Map.ReadGroups3D(mapconfig);

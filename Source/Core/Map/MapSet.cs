@@ -113,7 +113,11 @@ namespace CodeImp.DoomBuilder.Map
 		#endregion
 
 		#region ================== Properties
-		
+
+		/// <summary>Comments whose map element was not found when the map loaded (BinaryMapComments). Kept until removed; not part of undo.</summary>
+		public List<DetachedComment> DetachedComments { get { return detachedcomments; } }
+		private readonly List<DetachedComment> detachedcomments = new List<DetachedComment>();
+
 		/// <summary>Returns the number of selected sectors.</summary>
 		public int SelectedSectorsCount { get { return sel_sectors.Count; } }
 

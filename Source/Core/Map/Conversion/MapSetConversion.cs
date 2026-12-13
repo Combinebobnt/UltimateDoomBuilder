@@ -55,7 +55,7 @@ namespace CodeImp.DoomBuilder.Map.Conversion
 			if(from == null || to == null) return null;
 
 			List<string> folded;
-			MapRecords records = Read(map, from.Format, sourceconfig.LinedefActivationsFilter, out folded);
+			MapRecords records = Read(map, from.Format, to.IsBinary, sourceconfig.LinedefActivationsFilter, out folded);
 			records.HasScripts = hasscripts;
 			ConversionReport report = new ConversionReport();
 			return new MapSetConversion(from, to, MapFormatConverter.Convert(records, from, to, report), folded, report);
@@ -80,11 +80,21 @@ namespace CodeImp.DoomBuilder.Map.Conversion
 
 		#region ================== Read
 
-		private static MapRecords Read(MapSet map, MapFormat format, int activationfilter, out List<string> folded)
+		private static MapRecords Read(MapSet map, MapFormat format, bool binarytarget, int activationfilter, out List<string> folded)
 		{
 			MapRecords m = new MapRecords { VertexCount = map.Vertices.Count, SidedefCount = map.Sidedefs.Count };
 			HashSet<string> longnames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 			bool udmf = format == MapFormat.Udmf;
+
+			// Comments survive a binary target (the .dbs stores them), so they aren't reported as lost; a sidedef's moves to its linedef in map order, as Apply does
+			string keep = binarytarget ? UniFields.CommentField : null;
+			HashSet<Sidedef> movingcomments = new HashSet<Sidedef>();
+			if(binarytarget)
+			{
+				HashSet<Linedef> received = new HashSet<Linedef>();
+				foreach(Sidedef sd in map.Sidedefs)
+					if(sd.CommentMovesToLine() && received.Add(sd.Line)) movingcomments.Add(sd);
+			}
 
 			foreach(Vertex v in map.Vertices)
 			{
@@ -94,7 +104,7 @@ namespace CodeImp.DoomBuilder.Map.Conversion
 				if(!udmf) continue;
 				if(!double.IsNaN(v.ZFloor)) Count(m.VertexFields, "zfloor");
 				if(!double.IsNaN(v.ZCeiling)) Count(m.VertexFields, "zceiling");
-				foreach(string f in v.Fields.Keys) Count(m.VertexFields, f);
+				foreach(string f in v.Fields.Keys) if(f != keep) Count(m.VertexFields, f);
 			}
 
 			// TranslateFromUDMF's choice depends on the current format, so it is made now and replayed in Apply
@@ -125,12 +135,12 @@ namespace CodeImp.DoomBuilder.Map.Conversion
 						r.Flags = new Dictionary<string, bool>(l.Flags);
 						r.Tags = new List<int>(l.Tags);
 						l.Args.CopyTo(r.Args, 0);
-						r.Fields.AddRange(l.Fields.Keys);
+						foreach(string f in l.Fields.Keys) if(f != keep) r.Fields.Add(f);
 						// Convert, not GetValue<double>: an alpha stored as an int (alpha = 0;) would read as the default
 						if(l.Fields.ContainsKey("alpha")) r.Alpha = Convert.ToDouble(l.Fields["alpha"].Value, CultureInfo.InvariantCulture);
 						r.Additive = string.Equals(l.Fields.GetValue("renderstyle", ""), "add", StringComparison.OrdinalIgnoreCase);
-						if(l.Front != null) AddSidedefFields(l.Front, "front.", parts[l.Front], r.Fields);
-						if(l.Back != null) AddSidedefFields(l.Back, "back.", parts[l.Back], r.Fields);
+						if(l.Front != null) AddSidedefFields(l.Front, "front.", parts[l.Front], movingcomments.Contains(l.Front), r.Fields);
+						if(l.Back != null) AddSidedefFields(l.Back, "back.", parts[l.Back], movingcomments.Contains(l.Back), r.Fields);
 						break;
 				}
 				m.Lines.Add(r);
@@ -150,7 +160,7 @@ namespace CodeImp.DoomBuilder.Map.Conversion
 				{
 					r.Flags = new Dictionary<string, bool>(s.Flags);
 					foreach(string f in s.Fields.Keys)
-						if(f != MapSet.VirtualSectorField) r.Fields.Add(f);
+						if(f != MapSet.VirtualSectorField && f != keep) r.Fields.Add(f);
 					if(s.FloorSlope.GetLengthSq() > 0) r.Fields.Add("floorplane");
 					if(s.CeilSlope.GetLengthSq() > 0) r.Fields.Add("ceilingplane");
 				}
@@ -169,7 +179,7 @@ namespace CodeImp.DoomBuilder.Map.Conversion
 				if(udmf)
 				{
 					r.Flags = new Dictionary<string, bool>(t.Flags);
-					r.Fields.AddRange(t.Fields.Keys);
+					foreach(string f in t.Fields.Keys) if(f != keep) r.Fields.Add(f);
 					if(t.Pitch != 0) r.Fields.Add("pitch");
 					if(t.Roll != 0) r.Fields.Add("roll");
 					if(t.ScaleX != 1.0 || t.ScaleY != 1.0) r.Fields.Add("scale");
@@ -216,11 +226,14 @@ namespace CodeImp.DoomBuilder.Map.Conversion
 			return RawBits(raw, flags) & ~activationfilter;
 		}
 
-		private static void AddSidedefFields(Sidedef sd, string side, string folded, List<string> fields)
+		private static void AddSidedefFields(Sidedef sd, string side, string folded, bool commentmoves, List<string> fields)
 		{
 			// TranslateFromUDMF folds one part's offsets into the sidedef's own, so those two aren't lost
 			foreach(string f in sd.Fields.Keys)
+			{
+				if(commentmoves && f == UniFields.CommentField) continue;
 				if(folded == null || (f != "offsetx_" + folded && f != "offsety_" + folded)) fields.Add(side + f);
+			}
 			foreach(KeyValuePair<string, bool> f in sd.Flags)
 				if(f.Value) fields.Add(side + f.Key);
 		}
@@ -256,7 +269,7 @@ namespace CodeImp.DoomBuilder.Map.Conversion
 				{
 					if(fromudmf)
 					{
-						l.Fields.Clear();
+						l.Fields.ClearExceptEditorFields();
 						l.ExtraFloorFlag = false;
 					}
 					int raw = r.Bits | r.Activate;
@@ -286,7 +299,7 @@ namespace CodeImp.DoomBuilder.Map.Conversion
 				{
 					v.ZFloor = double.NaN;
 					v.ZCeiling = double.NaN;
-					v.Fields.Clear();
+					v.Fields.ClearExceptEditorFields();
 				}
 			}
 

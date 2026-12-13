@@ -491,7 +491,7 @@ namespace CodeImp.DoomBuilder.Map
 		{
 			// Clear UDMF-related properties (but keep VirtualSectorField!)
 			bool isvirtual = this.Fields.ContainsKey(MapSet.VirtualSectorField);
-			this.Fields.Clear();
+			this.Fields.ClearExceptEditorFields();
 			if(isvirtual) this.Fields.Add(MapSet.VirtualSectorField, MapSet.VirtualSectorValue);
 			this.Flags.Clear();
 			this.fogmode = SectorFogMode.NONE;

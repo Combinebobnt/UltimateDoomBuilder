@@ -570,7 +570,7 @@ namespace CodeImp.DoomBuilder.Map
 		internal void TranslateFromUDMF()
 		{
 			//mxd. Clear UDMF-related properties
-			this.Fields.Clear();
+			this.Fields.ClearExceptEditorFields();
 			ExtraFloorFlag = false;
 			
 			// Make copy of the flags

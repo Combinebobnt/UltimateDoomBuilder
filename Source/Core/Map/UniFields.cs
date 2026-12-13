@@ -16,6 +16,9 @@ namespace CodeImp.DoomBuilder.Map
 	{
 		#region ================== Variables
 
+		/// <summary>The field holding an element's editor comment, in every map format.</summary>
+		public const string CommentField = "comment";
+
 		// Owner of this list
 		private MapElement owner;
 
@@ -93,6 +96,15 @@ namespace CodeImp.DoomBuilder.Map
 			{
 				return defaultvalue;
 			}
+		}
+
+		/// <summary>Removes every field except the editor's own comment field, which every map format keeps (binary formats store it in the .dbs).</summary>
+		public void ClearExceptEditorFields()
+		{
+			UniValue comment;
+			bool hascomment = TryGetValue(CommentField, out comment);
+			Clear();
+			if(hascomment) Add(CommentField, comment);
 		}
 
 		#endregion

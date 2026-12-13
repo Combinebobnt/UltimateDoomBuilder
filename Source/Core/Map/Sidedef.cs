@@ -291,9 +291,24 @@ namespace CodeImp.DoomBuilder.Map
 				offsety += (int)UniFields.GetFloat(this.Fields, "offsety_" + part);
 			}
 
+			// Binary formats have no sidedef comments: the comment moves to the linedef when it has none
+			if(CommentMovesToLine()) this.Line.Fields[UniFields.CommentField] = new UniValue(this.Fields[UniFields.CommentField]);
+
 			// Clear UDMF-related properties
 			this.Fields.Clear();
 			this.Flags.Clear();
+		}
+
+		// True when this sidedef's comment can move to its linedef, which has no comment of its own
+		internal bool CommentMovesToLine()
+		{
+			return HasComment() && this.Line != null && !this.Line.Fields.ContainsKey(UniFields.CommentField);
+		}
+
+		internal bool HasComment()
+		{
+			UniValue v;
+			return this.Fields.TryGetValue(UniFields.CommentField, out v) && v.Value is string && ((string)v.Value).Length > 0;
 		}
 
 		internal string FoldedOffsetPart()
