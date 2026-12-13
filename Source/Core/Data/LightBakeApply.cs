@@ -364,32 +364,19 @@ namespace CodeImp.DoomBuilder.Data
 			return write;
 		}
 
-		// Sets the terrain of every light entry this bake made or reused, or the open map uses, whose base is loaded:
-		// a map opened without its mod mustn't clear terrain, and other maps' entries in a shared pack keep theirs
+		// Refreshes the terrain of every light entry this bake made or reused, or the open map uses
 		private static void RefreshTerrain(LightBakeWrite write, GeneratedPack pack, GeneratedManifest manifest,
 			Dictionary<GeneratedEntry, List<LightBakeRecord>> records, GeneratedUser user, LightBakeMapRules rules)
 		{
-			string blocked = LightBakeBases.TerrainBlock(pack, manifest);
-			bool loaded = rules.TerrainLoaded();
 			HashSet<string> made = new HashSet<string>(write.NewTextures, StringComparer.OrdinalIgnoreCase);
-			foreach(GeneratedEntry e in manifest.Entries)
-			{
-				if(e.Light == null || !(records.ContainsKey(e) || e.Users.Contains(user)) || !rules.BaseLoaded(e.Light.Base)) continue;
-				string terrain = LightBakeBases.TerrainFor(rules.FloorTerrain, e.Light.Base, e.Light.BaseKind);
-				if(blocked != null)
-				{
-					if(terrain.Length > 0) write.TerrainBlocked = blocked;
-					continue;
-				}
-				if(!LightBakeBases.TerrainChanges(terrain, e.Light.Terrain, loaded)) continue;
-				if(!made.Contains(e.Name))
-				{
-					if(terrain.Length == 0) write.TerrainCleared++;
-					else write.TerrainUpdated++;
-				}
-				e.Light.Terrain = terrain;
-			}
-			write.TerrainCarried = manifest.TerrainEntries.Count();
+			GeneratedTerrainRefresh refresh = GeneratedTerrain.Refresh(manifest, pack,
+				manifest.Entries.Where(e => e.Light != null && (records.ContainsKey(e) || e.Users.Contains(user))).ToList(),
+				made, rules.FloorTerrain, rules.BaseLoaded, rules.TerrainLoaded());
+			write.TerrainUpdated += refresh.Updated;
+			write.TerrainCleared += refresh.Cleared;
+			if(refresh.Blocked != null) write.TerrainBlocked = refresh.Blocked;
+			// Aligned flats carry terrain too, but the light summary counts light entries only
+			write.TerrainCarried = manifest.TerrainEntries.Count(e => e.Light != null);
 		}
 
 		internal static bool ShaderRefusal(string refusal)

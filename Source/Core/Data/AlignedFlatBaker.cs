@@ -473,7 +473,7 @@ namespace CodeImp.DoomBuilder.Data
 				resolve = LightBakeBases.FromData(General.Map.Data, General.Map.Config.MixTexturesFlats);
 				sources = LightBakeSourceHash.Compute(General.Map.Map, General.Map.EmissiveDigest);
 				patchowners = Pack.Manifest.Entries.Where(e => e.Light != null).ToDictionary(e => e.Light.Patch, e => e.Name, StringComparer.OrdinalIgnoreCase);
-				terrainblocked = LightBakeBases.TerrainBlock(Pack, Pack.Manifest) != null;
+				terrainblocked = GeneratedTerrain.Block(Pack, Pack.Manifest) != null;
 				terrainloaded = General.Map.Data.HasModFloorTerrain;
 			}
 

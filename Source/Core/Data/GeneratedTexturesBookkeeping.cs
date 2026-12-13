@@ -29,6 +29,85 @@ namespace CodeImp.DoomBuilder.Data
 		internal bool IsUnused { get { return Entry.Users.Count == 0 && !UsedByOpenMap && !InHistory && !UsedByRecipe; } }
 	}
 
+	// What one terrain refresh changed. Withheld: the candidates that had terrain to carry when Blocked stopped it.
+	internal sealed class GeneratedTerrainRefresh
+	{
+		internal int Updated, Cleared;
+		internal string Blocked;
+		internal readonly HashSet<GeneratedEntry> Withheld = new HashSet<GeneratedEntry>();
+	}
+
+	// The TERRAIN floor mapping a generated flat carries from its base, decided the same way by every baker and by staleness
+	internal static class GeneratedTerrain
+	{
+		// The flat whose mapping entry carries, or null when it carries none
+		internal static string Base(GeneratedEntry entry)
+		{
+			if(entry.Light != null) return entry.Light.BaseKind == GeneratedEntryKind.Flat ? entry.Light.Base : null;
+			bool aligned = entry.Kind == GeneratedEntryKind.Flat && entry.Recipe != null && entry.Recipe.SourceKind == GeneratedEntryKind.Flat;
+			return aligned && entry.Recipe.Format == GeneratedOutputFormat.ZDoom ? entry.Recipe.SourceName : null;
+		}
+
+		// The terrain a copy of basename carries: the last TERRAIN floor mapping of a flat base, else empty
+		internal static string For(Func<string, string> floorterrain, string basename, GeneratedEntryKind basekind)
+		{
+			if(basekind != GeneratedEntryKind.Flat || floorterrain == null) return string.Empty;
+			string terrain = floorterrain(basename);
+			if(string.IsNullOrEmpty(terrain)) return string.Empty;
+			if(GeneratedManifest.IsValidTerrain(terrain)) return terrain;
+			General.WriteLogLine("Generated textures: TERRAIN maps " + basename + " to a terrain name with a quote, backslash or line break; not carried.");
+			return string.Empty;
+		}
+
+		// Whether an entry storing stored should take current. With no mod's floor mappings loaded (the mod left out),
+		// a missing mapping proves nothing, so a stored terrain is kept.
+		internal static bool Changes(string current, string stored, bool terrainloaded)
+		{
+			return !string.Equals(current, stored, StringComparison.Ordinal) && (current.Length > 0 || terrainloaded);
+		}
+
+		// Why no terrain can be carried, or null: the derived lump would collide with a texture or a lump of that name
+		internal static string Block(GeneratedPack pack, GeneratedManifest manifest)
+		{
+			if(manifest.Find(GeneratedManifest.TERRAIN) != null) return "the pack has a texture named TERRAIN; rename it to carry terrain";
+			if(pack != null && pack.HasUnownedLump(GeneratedManifest.TERRAIN)) return "the pack has a TERRAIN lump UDB doesn't own; move it to another resource to carry terrain";
+			return null;
+		}
+
+		// Sets the terrain of each candidate whose base is loaded: a map opened without its mod mustn't clear terrain.
+		// Callers pass only entries the open map's bake made or uses, so other maps' entries in a shared pack keep theirs.
+		// made: names new in this bake, which don't count as updated or cleared.
+		internal static GeneratedTerrainRefresh Refresh(GeneratedManifest manifest, GeneratedPack pack, IEnumerable<GeneratedEntry> candidates,
+			ICollection<string> made, Func<string, string> floorterrain, Func<string, bool> baseloaded, bool terrainloaded)
+		{
+			GeneratedTerrainRefresh result = new GeneratedTerrainRefresh();
+			string blocked = Block(pack, manifest);
+			foreach(GeneratedEntry e in candidates)
+			{
+				string basename = Base(e);
+				if(basename == null || !baseloaded(basename)) continue;
+				string terrain = For(floorterrain, basename, GeneratedEntryKind.Flat);
+				if(blocked != null)
+				{
+					if(terrain.Length > 0)
+					{
+						result.Blocked = blocked;
+						result.Withheld.Add(e);
+					}
+					continue;
+				}
+				if(!Changes(terrain, e.Terrain, terrainloaded)) continue;
+				if(made == null || !made.Contains(e.Name))
+				{
+					if(terrain.Length == 0) result.Cleared++;
+					else result.Updated++;
+				}
+				e.Terrain = terrain;
+			}
+			return result;
+		}
+	}
+
 	// Users, unused and stale entries of a generated pack's manifest
 	internal static class GeneratedTexturesBookkeeping
 	{
@@ -381,7 +460,7 @@ namespace CodeImp.DoomBuilder.Data
 				return GeneratedEntryState.Stale;
 			}
 			// Only a bake of a map using the entry refreshes its terrain, so other maps' entries never go stale for it
-			if(!terrainblocked && entry.Users.Contains(user) && LightBakeBases.TerrainChanges(found.Terrain, light.Terrain, terrainloaded))
+			if(!terrainblocked && entry.Users.Contains(user) && GeneratedTerrain.Changes(found.Terrain, entry.Terrain, terrainloaded))
 			{
 				reason = light.Base + " terrain changed";
 				return GeneratedEntryState.Stale;

@@ -190,33 +190,6 @@ namespace CodeImp.DoomBuilder.Data
 			return new LightBakeBase(name, f.Width, f.Height, LightBakeComposite.PixelHash(f.Pixels, f.Width, f.Height), f.WorldPanning, f.Shader, space, f.ShaderSpeed, f.Terrain);
 		}
 
-		// The terrain a light-baked copy of basename carries: the last TERRAIN floor mapping of a flat base, else empty.
-		// Both the bake and Generated Textures' staleness ask this, so they never disagree.
-		internal static string TerrainFor(Func<string, string> floorterrain, string basename, GeneratedEntryKind basekind)
-		{
-			if(basekind != GeneratedEntryKind.Flat || floorterrain == null) return string.Empty;
-			string terrain = floorterrain(basename);
-			if(string.IsNullOrEmpty(terrain)) return string.Empty;
-			if(GeneratedManifest.IsValidTerrain(terrain)) return terrain;
-			General.WriteLogLine("Light bake: TERRAIN maps " + basename + " to a terrain name with a quote, backslash or line break; not carried.");
-			return string.Empty;
-		}
-
-		// Whether an entry storing stored should take current. With no mod's floor mappings loaded (the mod left out),
-		// a missing mapping proves nothing, so a stored terrain is kept.
-		internal static bool TerrainChanges(string current, string stored, bool terrainloaded)
-		{
-			return !string.Equals(current, stored, StringComparison.Ordinal) && (current.Length > 0 || terrainloaded);
-		}
-
-		// Why no terrain can be carried, or null: the derived lump would collide with a texture or a lump of that name
-		internal static string TerrainBlock(GeneratedPack pack, GeneratedManifest manifest)
-		{
-			if(manifest.Find(GeneratedManifest.TERRAIN) != null) return "the pack has a texture named TERRAIN; rename it to carry terrain";
-			if(pack != null && pack.HasUnownedLump(GeneratedManifest.TERRAIN)) return "the pack has a TERRAIN lump UDB doesn't own; move it to another resource to carry terrain";
-			return null;
-		}
-
 		// Each light-baked texture's base, by its LB name
 		internal static Dictionary<string, string> BaseNames(GeneratedManifest manifest)
 		{
@@ -290,7 +263,7 @@ namespace CodeImp.DoomBuilder.Data
 		private static LightBakeBaseFacts Facts(DataManager data, string name, bool flat, bool mixtexturesflats)
 		{
 			LightBakeBaseFacts f = new LightBakeBaseFacts();
-			f.Terrain = TerrainFor(data.FloorTerrain, name, flat ? GeneratedEntryKind.Flat : GeneratedEntryKind.Texture);
+			f.Terrain = GeneratedTerrain.For(data.FloorTerrain, name, flat ? GeneratedEntryKind.Flat : GeneratedEntryKind.Texture);
 			ImageData image = flat ? data.GetFlatImage(name) : data.GetTextureImage(name);
 			if(image == null || image is UnknownImage || image == data.UnknownImage || image == data.WhiteTexture) return f;
 			f.Found = true;

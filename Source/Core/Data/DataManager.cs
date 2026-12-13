@@ -4280,7 +4280,7 @@ namespace CodeImp.DoomBuilder.Data
 			{
 				currentreader = dr;
 				IEnumerable<TextResourceData> streams = dr.GetTextLumpData(ScriptType.TERRAIN, false, false);
-				// A generated pack only maps its own light-baked names
+				// A generated pack only maps its own light-baked and aligned flat names
 				bool generated = dr.GetLumpNames().Contains(GeneratedManifest.LUMP_NAME, StringComparer.OrdinalIgnoreCase);
 
 				// Parse the data

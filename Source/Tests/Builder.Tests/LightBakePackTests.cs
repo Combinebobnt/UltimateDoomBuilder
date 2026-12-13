@@ -503,7 +503,7 @@ namespace Builder.Tests
 			// Terrain compares after the hash, exactly; a pack whose TERRAIN texture blocks the carry ignores it
 			Assert.Equal(GeneratedEntryState.Stale, GeneratedTexturesBookkeeping.LightStaleness(flat, new LightBakeBase("FLOOR0_1", 64, 64, HashA, terrain: "Water"), null!, null!, Map01, null!, out reason));
 			Assert.Equal("FLOOR0_1 terrain changed", reason);
-			flat.Light.Terrain = "Water";
+			flat.Terrain = "Water";
 			Assert.Equal(GeneratedEntryState.Stale, state(flat, HashA, null));
 			Assert.Equal("FLOOR0_1 terrain changed", reason);
 			Assert.Equal(GeneratedEntryState.Current, GeneratedTexturesBookkeeping.LightStaleness(flat, new LightBakeBase("FLOOR0_1", 64, 64, HashA), null!, null!, Map01, null!, out reason, terrainblocked: true));
@@ -514,7 +514,7 @@ namespace Builder.Tests
 			Assert.Equal(GeneratedEntryState.Current, GeneratedTexturesBookkeeping.LightStaleness(flat, new LightBakeBase("FLOOR0_1", 64, 64, HashA, terrain: "Lava"), null!, null!, new GeneratedUser("/maps/b.wad", "MAP01"), null!, out reason));
 			Assert.Equal(GeneratedEntryState.Stale, state(flat, HashB, null));
 			Assert.Equal("FLOOR0_1 changed", reason);
-			flat.Light.Terrain = string.Empty;
+			flat.Terrain = string.Empty;
 
 			west.Fields.Add("xpanningfloor", new UniValue(CodeImp.DoomBuilder.Types.UniversalType.Float, 8.0));
 			Set(upper, "offsetx", 8);
@@ -871,8 +871,8 @@ namespace Builder.Tests
 			GeneratedManifest manifest = ShaderManifest();
 			manifest.Entries.Add(Patch("LP000003", "FLAT5"));
 			manifest.Entries.Add(Lit("LB000003", "LP000003", "FLAT5", HashC));
-			manifest.Find("LB000003").Light.Terrain = "Slime Pit";
-			manifest.Find("LB000001").Light.Terrain = "Water";
+			manifest.Find("LB000003").Terrain = "Slime Pit";
+			manifest.Find("LB000001").Terrain = "Water";
 			return manifest;
 		}
 
@@ -884,7 +884,7 @@ namespace Builder.Tests
 			GeneratedManifest parsed = GeneratedManifest.Parse(text);
 			Assert.Equal(GeneratedManifest.TERRAIN_VERSION, parsed.Version);
 			Assert.Equal(text, parsed.ToText());
-			Assert.Equal(("Water", "Slime Pit", ""), (parsed.Find("LB000001").Light.Terrain, parsed.Find("LB000003").Light.Terrain, parsed.Find("LB000002").Light.Terrain));
+			Assert.Equal(("Water", "Slime Pit", ""), (parsed.Find("LB000001").Terrain, parsed.Find("LB000003").Terrain, parsed.Find("LB000002").Terrain));
 			Assert.Equal(new[] { GeneratedManifest.TEXTURES, GeneratedManifest.GLDEFS, GeneratedManifest.TERRAIN }, parsed.SharedLumps);
 
 			// Sorted by name, quoted, one comment line; TerrainParser reads it back
@@ -895,7 +895,7 @@ namespace Builder.Tests
 			Assert.Equal(new[] { "LB000001=Water", "LB000003=Slime Pit" }, parser.FloorTerrains.Select(p => p.Key + "=" + p.Value).OrderBy(s => s));
 
 			// No terrain left: back to the shader version, then the light version, and no TERRAIN
-			foreach(GeneratedEntry e in parsed.Entries.Where(e => e.Light != null)) e.Light.Terrain = string.Empty;
+			foreach(GeneratedEntry e in parsed.Entries.Where(e => e.Light != null)) e.Terrain = string.Empty;
 			Assert.Equal(GeneratedManifest.SHADER_VERSION, GeneratedManifest.Parse(parsed.ToText()).Version);
 			Assert.DoesNotContain(GeneratedManifest.TERRAIN, parsed.SharedLumps);
 			Assert.DoesNotContain("terrain", parsed.ToText());
@@ -909,12 +909,12 @@ namespace Builder.Tests
 			Assert.Throws<FormatException>(() => GeneratedManifest.Parse(text.Replace("\"Water\"", "\"\"")));
 			// A trailing backslash would escape the closing quote in the engine's scanner
 			GeneratedManifest backslash = TerrainManifest();
-			backslash.Find("LB000001").Light.Terrain = "Water\\";
+			backslash.Find("LB000001").Terrain = "Water\\";
 			Assert.Contains("invalid terrain", Assert.Throws<FormatException>(() => GeneratedManifest.Parse(backslash.ToText())).Message);
-			Assert.Equal("", LightBakeBases.TerrainFor(n => "Wa\\ter", "FLOOR0_1", GeneratedEntryKind.Flat));
-			Assert.Equal("Water", LightBakeBases.TerrainFor(n => "Water", "FLOOR0_1", GeneratedEntryKind.Flat));
+			Assert.Equal("", GeneratedTerrain.For(n => "Wa\\ter", "FLOOR0_1", GeneratedEntryKind.Flat));
+			Assert.Equal("Water", GeneratedTerrain.For(n => "Water", "FLOOR0_1", GeneratedEntryKind.Flat));
 			GeneratedManifest wall = TerrainManifest();
-			wall.Find("LB000002").Light.Terrain = "Water";
+			wall.Find("LB000002").Terrain = "Water";
 			Assert.Contains("invalid terrain", Assert.Throws<FormatException>(() => GeneratedManifest.Parse(wall.ToText())).Message);
 		}
 
@@ -941,7 +941,7 @@ namespace Builder.Tests
 
 			// Dropping the last terrain drops the lump
 			GeneratedManifest plain = GeneratedManifest.Parse(pack.Manifest.ToText());
-			foreach(GeneratedEntry e in plain.Entries.Where(e => e.Light != null)) e.Light.Terrain = string.Empty;
+			foreach(GeneratedEntry e in plain.Entries.Where(e => e.Light != null)) e.Terrain = string.Empty;
 			pack.Write(plain, null);
 			using(WAD wad = new WAD(path, true)) Assert.Null(wad.FindLump(GeneratedManifest.TERRAIN));
 			pack = GeneratedPack.Open(path);

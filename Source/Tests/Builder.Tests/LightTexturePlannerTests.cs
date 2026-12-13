@@ -854,16 +854,16 @@ namespace Builder.Tests
 			string afloor = r.A.FloorTexture, wall = r.South.Front.MiddleTexture;
 			Assert.StartsWith("LB", afloor);
 			Assert.StartsWith("LB", wall);
-			Assert.Equal(("Water", "", ""), (manifest.Find(afloor).Light.Terrain, manifest.Find(r.B.FloorTexture).Light.Terrain, manifest.Find(wall).Light.Terrain));
+			Assert.Equal(("Water", "", ""), (manifest.Find(afloor).Terrain, manifest.Find(r.B.FloorTexture).Terrain, manifest.Find(wall).Terrain));
 			Assert.Equal((1, 0, 0), (first.TerrainCarried, first.TerrainUpdated, first.TerrainCleared));
 			Assert.Contains("TERRAIN (splashes, footclip, damage) carried to 1 light-baked texture(s).", LightTextureBakeSession.Summary(first, 0));
 
 			// A pack baked before terrain was carried gets it from a bake that misses that floor, which keeps its bake
-			foreach(GeneratedEntry e in manifest.Entries.Where(e => e.Light != null)) e.Light.Terrain = string.Empty;
+			foreach(GeneratedEntry e in manifest.Entries.Where(e => e.Light != null)) e.Terrain = string.Empty;
 			LightBakeWrite second = bake(user, onlyB);
 			Assert.NotEmpty(second.Edits);
 			Assert.Equal(afloor, r.A.FloorTexture);
-			Assert.Equal("Water", manifest.Find(afloor).Light.Terrain);
+			Assert.Equal("Water", manifest.Find(afloor).Terrain);
 			Assert.Equal((1, 1, 0), (second.TerrainCarried, second.TerrainUpdated, second.TerrainCleared));
 			Assert.Contains("carried to 1 light-baked texture(s), 1 updated.", LightTextureBakeSession.Summary(second, 0));
 			byte[] terrain = manifest.TerrainData();
@@ -876,22 +876,22 @@ namespace Builder.Tests
 			r.Rules.FloorTerrain = n => null!;
 			r.Rules.BaseLoaded = n => n != "FLOOR";
 			Assert.Equal(0, bake(user, onlyB).TerrainUpdated);
-			Assert.Equal("Water", manifest.Find(afloor).Light.Terrain);
+			Assert.Equal("Water", manifest.Find(afloor).Terrain);
 
 			// An entry only another map uses keeps its terrain
 			r.Rules.BaseLoaded = n => true;
 			bake(new GeneratedUser("/maps/n.wad", "MAP01"), onlyB);
-			Assert.Equal("Water", manifest.Find(afloor).Light.Terrain);
+			Assert.Equal("Water", manifest.Find(afloor).Terrain);
 
 			// With no mod's floor mappings loaded (the mod left out), a lost mapping clears nothing
 			r.Rules.TerrainLoaded = () => false;
 			LightBakeWrite kept = bake(user, onlyB);
-			Assert.Equal(("Water", 1, 0, 0), (manifest.Find(afloor).Light.Terrain, kept.TerrainCarried, kept.TerrainUpdated, kept.TerrainCleared));
+			Assert.Equal(("Water", 1, 0, 0), (manifest.Find(afloor).Terrain, kept.TerrainCarried, kept.TerrainUpdated, kept.TerrainCleared));
 
 			// A base that lost its mapping is cleared, and the summary says so
 			r.Rules.TerrainLoaded = () => true;
 			LightBakeWrite cleared = bake(user, onlyB);
-			Assert.Equal(("", 0, 0, 1), (manifest.Find(afloor).Light.Terrain, cleared.TerrainCarried, cleared.TerrainUpdated, cleared.TerrainCleared));
+			Assert.Equal(("", 0, 0, 1), (manifest.Find(afloor).Terrain, cleared.TerrainCarried, cleared.TerrainUpdated, cleared.TerrainCleared));
 			string clearedsummary = LightTextureBakeSession.Summary(cleared, 0);
 			Assert.Contains("TERRAIN removed from 1 light-baked texture(s).", clearedsummary);
 			Assert.DoesNotContain("carried", clearedsummary);
@@ -939,7 +939,7 @@ namespace Builder.Tests
 				var bake = TerrainRooms(r, manifest, path);
 				r.Rules.FloorTerrain = Wet;
 				LightBakeWrite blocked = bake(new GeneratedUser("/maps/m.wad", "MAP01"), null);
-				Assert.Equal("", manifest.Find(r.A.FloorTexture).Light.Terrain);
+				Assert.Equal("", manifest.Find(r.A.FloorTexture).Terrain);
 				Assert.Equal(0, blocked.TerrainCarried);
 				string summary = LightTextureBakeSession.Summary(blocked, 0);
 				Assert.Contains("Not carried: the pack has a TERRAIN lump UDB doesn't own; move it to another resource to carry terrain.", summary);
@@ -971,7 +971,7 @@ namespace Builder.Tests
 			var bake = TerrainRooms(r, manifest);
 			r.Rules.FloorTerrain = Wet;
 			LightBakeWrite blocked = bake(new GeneratedUser("/maps/m.wad", "MAP01"), null);
-			Assert.Equal("", manifest.Find(r.A.FloorTexture).Light.Terrain);
+			Assert.Equal("", manifest.Find(r.A.FloorTexture).Terrain);
 			Assert.Equal((0, 0), (blocked.TerrainCarried, blocked.TerrainUpdated));
 			Assert.Contains("Not carried: the pack has a texture named TERRAIN; rename it to carry terrain.", LightTextureBakeSession.Summary(blocked, 0));
 			Assert.DoesNotContain(GeneratedManifest.TERRAIN, manifest.SharedLumps);
