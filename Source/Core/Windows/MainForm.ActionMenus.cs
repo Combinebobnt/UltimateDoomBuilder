@@ -27,6 +27,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private ToolStripMenuItem itemtogglehighlight;
 		private ToolStripMenuItem itemenhancedrendering;
 		private ToolStripMenuItem itemcommandpalette;
+		private ToolStripMenuItem itemradialmenu;
 		private ToolStripMenuItem itemtestmapfromview;
 		private ToolStripMenuItem itemlogtoggle;
 		private ToolStripMenuItem itemlogmark;
@@ -71,12 +72,14 @@ namespace CodeImp.DoomBuilder.Windows
 			view.Insert(view.IndexOf(separatorrendering) + 1, itemenhancedrendering);
 
 			itemcommandpalette = ActionItem("Command &Palette...", "builder_opencommandpalette");
+			itemradialmenu = ActionItem("&Radial Menu...", "builder_radialmenu");
 			itemtestmapfromview = ActionItem("Test Map from Current &Position", "builder_testmapfromview");
 			itemlogtoggle = ActionItem("Perf Trace (Interaction Log)", "builder_interactionlogtoggle");
 			itemlogmark = ActionItem("Mark Interaction Log Moment", "builder_interactionlogmark");
 			ToolStripItemCollection tools = menutools.DropDownItems;
 			tools.Insert(0, itemcommandpalette);
-			tools.Insert(1, new ToolStripSeparator());
+			tools.Insert(1, itemradialmenu);
+			tools.Insert(2, new ToolStripSeparator());
 			tools.Insert(tools.IndexOf(itemtestmap) + 1, itemtestmapfromview);
 			tools.Insert(tools.IndexOf(itemtestoptions) + 1, itemlogtoggle);
 			tools.Insert(tools.IndexOf(itemlogtoggle) + 1, itemlogmark);
@@ -176,6 +179,7 @@ namespace CodeImp.DoomBuilder.Windows
 			itemenhancedrendering.Enabled = maploaded;
 
 			itemcommandpalette.Enabled = maploaded;
+			itemradialmenu.Enabled = maploaded;
 			itemtestmapfromview.Visible = maploaded;
 			itemtestmapfromview.Enabled = (mode is VisualMode);
 			itemlogtoggle.Checked = InteractionLog.Enabled;

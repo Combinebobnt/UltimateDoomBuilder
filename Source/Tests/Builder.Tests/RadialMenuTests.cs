@@ -9,6 +9,8 @@ using CodeImp.DoomBuilder.Controls;
 using CodeImp.DoomBuilder.IO;
 using CodeImp.DoomBuilder.Macros;
 using CodeImp.DoomBuilder.Map;
+using CodeImp.DoomBuilder.Windows;
+using System.Windows.Forms;
 
 namespace Builder.Tests
 {
@@ -221,6 +223,73 @@ namespace Builder.Tests
 					}
 				}
 			}
+		}
+
+		private const BindingFlags Methods = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+
+		private static int Offset(List<KeyValuePair<int, MethodBase>> calls, string name)
+		{
+			return calls.First(call => call.Value.Name == name).Key;
+		}
+
+		private static bool InFinally(MethodInfo method, int offset)
+		{
+			return method.GetMethodBody().ExceptionHandlingClauses.Any(clause => clause.Flags == ExceptionHandlingClauseOptions.Finally
+				&& offset >= clause.HandlerOffset && offset < clause.HandlerOffset + clause.HandlerLength);
+		}
+
+		// A leaked break level leaves Visual mode's mouse look off; a nested pick isn't recorded by macros
+		[Fact]
+		public void MenuBalancesItsMouseBreakAndRunsThePickOutsideItsOwnAction()
+		{
+			MethodInfo handler = typeof(MainForm).GetMethod("ShowRadialMenu", Methods);
+			var calls = TexturePaletteTests.Calls(handler);
+			Assert.True(Offset(calls, "BreakExclusiveMouseInput") < Offset(calls, "Choose"));
+			Assert.True(InFinally(handler, Offset(calls, "ResumeExclusiveMouseInput")));
+			Assert.True(Offset(calls, "Choose") < Offset(calls, "BeginInvoke"));
+			Assert.False(calls.Any(call => call.Value.Name == "InvokeUserAction" || call.Value.Name == "InvokeAction"));
+
+			MethodInfo run = typeof(MainForm).GetMethod("RunRadialPick", Methods);
+			var runcalls = TexturePaletteTests.Calls(run);
+			Assert.True(InFinally(run, Offset(runcalls, "ResumeExclusiveMouseInput")));
+			Assert.True(Offset(runcalls, "display_MouseEnter") < Offset(runcalls, "display_MouseMove"));
+			Assert.True(Offset(runcalls, "display_MouseMove") < Offset(runcalls, "get_HighlightedObject"));
+			Assert.True(Offset(runcalls, "get_HighlightedObject") < Offset(runcalls, "InvokeUserAction"));
+			Assert.True(Offset(runcalls, "BeginAmbient") < Offset(runcalls, "InvokeUserAction"));
+			Assert.True(InFinally(run, Offset(runcalls, "EndAmbient")));
+			Assert.False(runcalls.Any(call => call.Value.Name == "BreakExclusiveMouseInput"));
+
+			// The posted delegate is a compiler-made lambda: it must call RunRadialPick
+			Type[] nested = typeof(MainForm).GetNestedTypes(BindingFlags.NonPublic);
+			IEnumerable<MethodInfo> lambdas = typeof(MainForm).GetMethods(Methods).Concat(nested.SelectMany(t => t.GetMethods(Methods)))
+				.Where(m => m.Name.Contains("ShowRadialMenu") && m != handler && m.GetMethodBody() != null);
+			Assert.Contains(lambdas, m => TexturePaletteTests.Calls(m).Any(call => call.Value.Name == "RunRadialPick"));
+		}
+
+		[Fact]
+		public void RadialMenuActionIsNotRecordedButItsPickIs()
+		{
+			Assert.Contains("builder_radialmenu", MacroRecording.NotRecordable);
+			Assert.False(MacroRecording.Classify("buildermodes_resettexture", 0, 0, false, false, true).Reason != null);
+			Assert.True(MacroRecording.Classify("builder_radialmenu", 0, 0, false, false, true).Reason != null);
+		}
+
+		private sealed class PressProbe : CursorPopupForm
+		{
+			internal void Press(MouseButtons b) { NotePress(b); }
+			internal bool Release(MouseButtons b) { return TakeMatchedRelease(b); }
+		}
+
+		// The release of the mouse button that opened the menu must not pick or cancel
+		[Fact]
+		public void ReleaseActsOnlyAfterAMatchingPressInside()
+		{
+			PressProbe probe = Uninitialized.Create<PressProbe>();
+			Assert.False(probe.Release(MouseButtons.XButton1));
+			probe.Press(MouseButtons.Left);
+			Assert.False(probe.Release(MouseButtons.Right));
+			Assert.True(probe.Release(MouseButtons.Left));
+			Assert.False(probe.Release(MouseButtons.Left));
 		}
 
 		internal static IEnumerable<string> ActionNames(Assembly asm)
