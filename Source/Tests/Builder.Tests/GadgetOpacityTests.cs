@@ -213,6 +213,70 @@ namespace Builder.Tests
 			finally { settings.SetValue(null, previous); }
 		}
 
+		// Over the palette's already faded background a cell must blend once with the screen, not twice
+		[Fact]
+		public void PaletteCellOverAFadedBackgroundBlendsOnce()
+		{
+			FieldInfo settings = typeof(General).GetField("settings", BindingFlags.NonPublic | BindingFlags.Static);
+			object previous = settings.GetValue(null);
+			ProgramConfiguration config = new ProgramConfiguration();
+			typeof(ProgramConfiguration).GetField("blackbrowsers", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(config, true);
+			settings.SetValue(null, config);
+			try
+			{
+				const int alpha = 128;
+				using(Bitmap thumb = new Bitmap(16, 16))
+				using(Bitmap bmp = new Bitmap(120, 140))
+				using(Graphics g = Graphics.FromImage(bmp))
+				{
+					using(Graphics t = Graphics.FromImage(thumb)) t.Clear(Color.Lime);
+					// The panel's background pass: screen, then the faded fill over all of it
+					g.Clear(Under);
+					using(SolidBrush faded = new SolidBrush(Color.FromArgb(alpha, Color.Black))) g.FillRectangle(faded, 0, 0, 120, 140);
+					Action<Graphics, Rectangle, Color> backdrop = (cg, cell, fill) =>
+					{
+						using(SolidBrush screen = new SolidBrush(Under)) cg.FillRectangle(screen, cell);
+						using(SolidBrush f = new SolidBrush(Color.FromArgb(alpha, fill))) cg.FillRectangle(f, cell);
+					};
+					ImageBrowserItem item = new ImageBrowserItem(new TestImage("CELL", thumb), "", true);
+					ImageBrowserItem.SetBrushes(true, 20, 20, 64, 64);
+					item.Draw(g, thumb, 20, 20, 64, 64, false, false, true, false, alpha, backdrop);
+
+					Color gap = bmp.GetPixel(5, 5);
+					Color cellpixel = bmp.GetPixel(21, 21);
+					AssertBlend(Color.Black, Under, alpha, gap);
+					AssertBlend(Color.Black, Under, alpha, cellpixel);
+				}
+			}
+			finally { settings.SetValue(null, previous); }
+
+			// The palette's list passes its cell backdrop to every item
+			Assert.Contains(TexturePaletteTests.Calls(typeof(ImageSelectorPanel).GetMethod("DrawTextures", Methods)), call => call.Value.Name == "get_CellBackdrop");
+			Assert.Contains(TexturePaletteTests.Calls(typeof(TextureHistoryView).GetMethod("SetBackdrop", Methods)), call => call.Value.Name == "set_CellBackdrop");
+		}
+
+		// At the default 100 % a popup takes no snapshot, so the palette paints as before; the ring always does
+		[Fact]
+		public void OnlyAFadedPopupTakesASnapshot()
+		{
+			FieldInfo settings = typeof(General).GetField("settings", BindingFlags.NonPublic | BindingFlags.Static);
+			object previous = settings.GetValue(null);
+			PropertyInfo wants = typeof(CursorPopupForm).GetProperty("WantsBackdrop", Methods);
+			try
+			{
+				ProgramConfiguration config = new ProgramConfiguration();
+				settings.SetValue(null, config);
+				using(CursorPopupForm popup = new CursorPopupForm())
+				{
+					Assert.False((bool)wants.GetValue(popup));
+					config.GadgetOpacity = 95;
+					Assert.True((bool)wants.GetValue(popup));
+				}
+				Assert.True(typeof(RadialMenuForm).GetProperty("WantsBackdrop", Methods).DeclaringType == typeof(RadialMenuForm));
+			}
+			finally { settings.SetValue(null, previous); }
+		}
+
 		[Fact]
 		public void PopupsSnapshotARepaintedScreen()
 		{

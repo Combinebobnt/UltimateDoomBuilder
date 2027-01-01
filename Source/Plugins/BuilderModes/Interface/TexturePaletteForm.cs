@@ -126,6 +126,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			{
 				if(!owner.PaintBackdrop(e.Graphics, this, BackColor)) base.OnPaintBackground(e);
 			}
+
+			protected override void OnPaint(PaintEventArgs e)
+			{
+				if(owner.Backdrop == null || !PopupBackdrop.NeedsHalo(GadgetAlpha)) { base.OnPaint(e); return; }
+				using(StringFormat format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+				using(SolidBrush brush = new SolidBrush(ForeColor))
+					PopupBackdrop.DrawHaloString(e.Graphics, Text, Font, brush, BackColor, ClientRectangle, format);
+			}
 		}
 	}
 }

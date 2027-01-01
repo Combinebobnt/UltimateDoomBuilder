@@ -149,8 +149,10 @@ namespace CodeImp.DoomBuilder.Controls
             }
         }
 
-		// bgalpha below 255 fades the cell fill over what is already drawn (a popup's backdrop); the name then gets a halo
-		internal void Draw(Graphics g, Image bmp, int x, int y, int w, int h, bool selected, bool used, bool classicview, bool favorite = false, int bgalpha = 255)
+		// bgalpha below 255 fades the cell fill (the name then gets a halo); backdrop, when set, repaints what is under the
+		// cell and fades the fill itself, so a cell over an already faded background isn't blended twice
+		internal void Draw(Graphics g, Image bmp, int x, int y, int w, int h, bool selected, bool used, bool classicview, bool favorite = false,
+			int bgalpha = 255, Action<Graphics, Rectangle, Color> backdrop = null)
 		{
 			if(bmp == null) return;
 
@@ -178,6 +180,7 @@ namespace CodeImp.DoomBuilder.Controls
 
 			// Item bg
 			if(bgalpha >= 255) g.FillRectangle(bgbrush, x - 2, y - 2, w + 3, h + 8 + messageBoxFontHeight);
+			else if(backdrop != null) backdrop(g, new Rectangle(x - 2, y - 2, w + 3, h + 8 + messageBoxFontHeight), bgcolor);
 			else
 			{
 				using(SolidBrush faded = new SolidBrush(Color.FromArgb(Math.Max(0, bgalpha), bgcolor)))

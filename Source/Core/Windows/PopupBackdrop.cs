@@ -26,13 +26,6 @@ namespace CodeImp.DoomBuilder.Windows
 
 		#endregion
 
-		#region ================== Properties
-
-		// The captured screen rectangle
-		public Rectangle Area { get { return area; } }
-
-		#endregion
-
 		#region ================== Constructor / Disposer
 
 		private PopupBackdrop(Bitmap image, Rectangle area)
@@ -84,15 +77,21 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			Rectangle target = c.RectangleToScreen(clientrect);
 			Rectangle? source = image != null ? SourceRect(area, target) : null;
-			if(!source.HasValue || source.Value.Size != target.Size)
-			{
-				using(SolidBrush opaque = new SolidBrush(Color.FromArgb(255, fill))) g.FillRectangle(opaque, clientrect);
-			}
+			Rectangle dest = Rectangle.Empty;
 			if(source.HasValue)
 			{
 				Rectangle src = source.Value;
-				Rectangle dest = new Rectangle(clientrect.X + src.X + area.X - target.X, clientrect.Y + src.Y + area.Y - target.Y, src.Width, src.Height);
+				dest = new Rectangle(clientrect.X + src.X + area.X - target.X, clientrect.Y + src.Y + area.Y - target.Y, src.Width, src.Height);
 				g.DrawImage(image, dest, src, GraphicsUnit.Pixel);
+			}
+			if(dest.Size != clientrect.Size)
+			{
+				using(SolidBrush opaque = new SolidBrush(Color.FromArgb(255, fill)))
+				using(Region outside = new Region(clientrect))
+				{
+					outside.Exclude(dest);
+					g.FillRegion(opaque, outside);
+				}
 			}
 			if(alpha > 0)
 			{

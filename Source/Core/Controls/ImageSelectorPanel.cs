@@ -119,6 +119,9 @@ namespace CodeImp.DoomBuilder.Controls
 		// Cell fill alpha passed to each item; 255 is opaque
 		internal int CellAlpha { get; set; } = 255;
 
+		// Repaints what is under a faded cell and fades its fill (graphics, cell, fill colour); null fills over the background
+		internal Action<Graphics, Rectangle, Color> CellBackdrop { get; set; }
+
 		public bool HideSelection
 		{
 			get { return !allowselection; }
@@ -907,7 +910,8 @@ namespace CodeImp.DoomBuilder.Controls
             // Draw group name
             Brush fgbrush = (blackbrowsers ? Brushes.White : SystemBrushes.ControlText);
             Font bf = new Font(SystemFonts.MessageBoxFont, FontStyle.Bold);
-            g.DrawString(text, bf, fgbrush, rec.X, rec.Y);
+            if(PopupBackdrop.NeedsHalo(CellAlpha)) PopupBackdrop.DrawHaloString(g, text, bf, fgbrush, BackColor, rec.X, rec.Y);
+            else g.DrawString(text, bf, fgbrush, rec.X, rec.Y);
         }
 
 		private void DrawTextures(Graphics g)
@@ -945,7 +949,7 @@ namespace CodeImp.DoomBuilder.Controls
 
 						Image bmp = GetPreview(items[i], imagesize);
 						items[i].Draw(g, bmp, rec.X, rec.Y - y, rec.Width, rec.Height, selection.Contains(items[i]), items[i].Icon.UsedInMap, classicview,
-							IsFavorite != null && IsFavorite(items[i]), CellAlpha);
+							IsFavorite != null && IsFavorite(items[i]), CellAlpha, CellBackdrop);
 					}
 				}
 			}

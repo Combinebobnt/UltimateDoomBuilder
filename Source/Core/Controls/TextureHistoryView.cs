@@ -98,11 +98,13 @@ namespace CodeImp.DoomBuilder.Controls
 			if(backdrop == null)
 			{
 				list.BackgroundPainter = null;
+				list.CellBackdrop = null;
 				list.CellAlpha = 255;
 			}
 			else
 			{
 				list.BackgroundPainter = (c, e) => backdrop.Paint(e.Graphics, c, c.ClientRectangle, c.BackColor, alpha);
+				list.CellBackdrop = (g, cell, fill) => backdrop.Paint(g, list, cell, fill, alpha);
 				list.CellAlpha = alpha;
 			}
 			list.Invalidate();
