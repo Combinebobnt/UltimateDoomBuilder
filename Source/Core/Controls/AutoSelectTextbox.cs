@@ -17,6 +17,7 @@
 #region ================== Namespaces
 
 using System;
+using System.Reflection;
 using System.Windows.Forms;
 
 #endregion
@@ -31,8 +32,13 @@ namespace CodeImp.DoomBuilder.Controls
 
 		#region ================== Variables
 
+		// Mono's stock edit menu is the private TextBox.menu; the public ContextMenu property hides it
+		private static readonly FieldInfo monostockmenu = Type.GetType("Mono.Runtime") == null ? null :
+			typeof(TextBox).GetField("menu", BindingFlags.Instance | BindingFlags.NonPublic);
+
 		private int eventcount;
 		private bool selectallonclick = true;
+		private bool inmonomenuloop;
 
 		#endregion
 
@@ -44,6 +50,17 @@ namespace CodeImp.DoomBuilder.Controls
 		#endregion
 
 		#region ================== Constructor / Disposer
+
+		public AutoSelectTextbox()
+		{
+			// Mono's ContextMenu.Show raises Popup, runs its menu loop until the menu closes, then raises Collapse
+			ContextMenu stock = monostockmenu == null ? null : monostockmenu.GetValue(this) as ContextMenu;
+			if(stock != null)
+			{
+				stock.Popup += delegate { inmonomenuloop = true; };
+				stock.Collapse += delegate { inmonomenuloop = false; };
+			}
+		}
 
 		#endregion
 
@@ -82,6 +99,13 @@ namespace CodeImp.DoomBuilder.Controls
 		{
 			base.OnKeyDown(e);
 			eventcount++;
+		}
+
+		// Mono's menu loop closes the menu on Escape or Enter but reports the key unhandled, so Cancel or OK fired too
+		protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+		{
+			if(base.ProcessCmdKey(ref msg, keyData)) return true;
+			return inmonomenuloop && (keyData == Keys.Escape || keyData == Keys.Return);
 		}
 
 		//mxd
