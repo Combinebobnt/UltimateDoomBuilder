@@ -53,11 +53,10 @@ namespace Builder.Tests
 		// The popup lives in the internal Menu.Wnd field until Mono's menu loop ends
 		private static bool MenuShown(TextBox box)
 		{
-			FieldInfo stock = typeof(TextBox).GetField("menu", BindingFlags.Instance | BindingFlags.NonPublic);
-			FieldInfo wndfield = typeof(Menu).GetField("Wnd", BindingFlags.Instance | BindingFlags.NonPublic);
-			Menu menu = stock == null ? null : stock.GetValue(box) as Menu;
-			Control wnd = (menu == null || wndfield == null) ? null : wndfield.GetValue(menu) as Control;
-			return wnd != null && wnd.Visible;
+			const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+			var menu = typeof(TextBox).GetField("menu", flags)?.GetValue(box);
+			var menuType = typeof(TextBox).Assembly.GetType("System.Windows.Forms.Menu");
+			return menu != null && menuType?.GetField("Wnd", flags)?.GetValue(menu) is Control wnd && wnd.Visible;
 		}
 
 		private static object Private(object owner, Type type, string name)

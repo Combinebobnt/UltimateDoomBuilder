@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.Sockets;
 using CodeImp.DoomBuilder.Collab;
+using CloseReason = CodeImp.DoomBuilder.Collab.CloseReason;
 
 namespace Builder.Tests
 {

@@ -265,7 +265,7 @@ namespace Builder.Tests
 			form.Show();
 			Pump();
 			bool ran = false;
-			form.Controls[0].BeginInvoke(new MethodInvoker(() => ran = true));
+			form.Controls[0].BeginInvoke(new System.Windows.Forms.MethodInvoker(() => ran = true));
 			form.Close();
 			form.Dispose();
 			Assert.Equal(0, Sweep());

@@ -196,7 +196,7 @@ namespace Builder.Tests
 			using(var timeout = new System.Windows.Forms.Timer { Interval = 5000 })
 			{
 				timeout.Tick += (s, e) => dialog.Close();
-				dialog.Load += (s, e) => dialog.BeginInvoke(new MethodInvoker(() =>
+				dialog.Load += (s, e) => dialog.BeginInvoke(new System.Windows.Forms.MethodInvoker(() =>
 				{
 					if(nested) ShowModal(dialog, false);
 					dialog.DialogResult = DialogResult.OK;
