@@ -447,6 +447,21 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void TitleSegmentsKeepTheirEdgeSpaces()
+		{
+			using(Bitmap bmp = new Bitmap(10, 10))
+			using(Graphics g = Graphics.FromImage(bmp))
+			using(Font font = new Font(FontFamily.GenericSansSerif, 9f))
+			{
+				TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+				int plain = CommandPaletteControl.SegmentWidth(g, "Export", font, flags);
+				Assert.True(CommandPaletteControl.SegmentWidth(g, "Export ", font, flags) > plain);
+				Assert.True(CommandPaletteControl.SegmentWidth(g, " Export", font, flags) > plain);
+				Assert.True(CommandPaletteControl.SegmentWidth(g, " ", font, flags) > 0);
+			}
+		}
+
+		[Fact]
 		public void ReopenIsIdempotentAndUncountedBreaksAreNotResumed()
 		{
 			Run((form, host, palette) =>

@@ -488,6 +488,17 @@ namespace CodeImp.DoomBuilder.Controls
 				TextRenderer.DrawText(g, second, smallfont, new Rectangle(r.X + pad, line2, Math.Max(0, r.Width - pad * 2), smallfont.Height), muted, FLAGS | TextFormatFlags.EndEllipsis);
 		}
 
+		// MeasureText drops edge spaces, which glued a bold match to the word before it
+		internal static int SegmentWidth(IDeviceContext g, string text, Font font, TextFormatFlags flags)
+		{
+			if(string.IsNullOrEmpty(text)) return 0;
+			int spaces = (text.Length - text.TrimStart(' ').Length) + (text.Length - text.TrimEnd(' ').Length);
+			if(text.Trim(' ').Length == 0) spaces = text.Length;
+			int space = TextRenderer.MeasureText(g, "a a", font, Size.Empty, flags).Width - TextRenderer.MeasureText(g, "aa", font, Size.Empty, flags).Width;
+			int core = text.Trim(' ').Length == 0 ? 0 : TextRenderer.MeasureText(g, text.Trim(' '), font, Size.Empty, flags).Width;
+			return core + spaces * Math.Max(1, space);
+		}
+
 		private void DrawTitle(Graphics g, string title, List<int[]> spans, Rectangle box, Color color, TextFormatFlags flags)
 		{
 			if(spans == null || spans.Count == 0)
@@ -513,7 +524,7 @@ namespace CodeImp.DoomBuilder.Controls
 			int[] widths = new int[parts.Count];
 			for(int i = 0; i < parts.Count; i++)
 			{
-				widths[i] = TextRenderer.MeasureText(g, parts[i].Key, parts[i].Value ? boldfont : Font, Size.Empty, flags).Width;
+				widths[i] = SegmentWidth(g, parts[i].Key, parts[i].Value ? boldfont : Font, flags);
 				total += widths[i];
 			}
 			if(total > box.Width)
