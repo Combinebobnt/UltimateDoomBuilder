@@ -1241,8 +1241,12 @@ namespace CodeImp.DoomBuilder.Windows
 			// Update status description
 			status = newstatus;
 			status.displayed = true;
+#if MONO_WINFORMS
 			statustext = status.ToString() ?? string.Empty; //mxd. message -> ToString()
 			FitStatusText();
+#else
+			statuslabel.Text = status.ToString(); //mxd. message -> ToString()
+#endif
 			
 			// Update icon as well
 			UpdateStatusIcon();
