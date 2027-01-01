@@ -91,11 +91,19 @@ namespace CodeImp.DoomBuilder.Controls
 		{
 			get
 			{
-				Control ac = FindActiveControl();
-				
 				// We have focus when we need the keyboard for input
 				// Otherwise we don't want the focus and the docker may collapse
-				return (ac is TextBox) || (ac is RichTextBox) || (ac is NumericUpDown) || (ac is ComboBox);
+				return (FocusedInput != null);
+			}
+		}
+
+		// The keyboard input control inside the dockers that has the focus, or null
+		internal Control FocusedInput
+		{
+			get
+			{
+				Control ac = FindActiveControl();
+				return IsKeyboardInput(ac) ? ac : null;
 			}
 		}
 		
@@ -130,6 +138,11 @@ namespace CodeImp.DoomBuilder.Controls
 			}
 			
 			return c;
+		}
+
+		internal static bool IsKeyboardInput(Control c)
+		{
+			return (c is TextBox) || (c is RichTextBox) || (c is NumericUpDown) || (c is ComboBox);
 		}
 
 		// Selection key of a docker; the Help docker has no full name, so fall back to its title

@@ -808,18 +808,21 @@ namespace CodeImp.DoomBuilder.Windows
 			//UpdateInterface();
 			ResumeExclusiveMouseInput();
 			ReleaseAllKeys();
-			FocusDisplay();
 #if MONO_WINFORMS
+			if(!RestoreDockerInput()) FocusDisplay();
 			ArmDisplayRecheck();
+#else
+			FocusDisplay();
 #endif
 		}
-		
+
 		// Window loses focus
 		private void MainForm_Deactivate(object sender, EventArgs e)
 		{
 #if MONO_WINFORMS
 			suppresscharkey = Keys.None;
 			DisarmDisplayRecheck();
+			RememberDockerInput();
 #endif
 			windowactive = false;
 			if(popupwatchkey == Keys.None) popupheldkey = Keys.None;
@@ -881,6 +884,70 @@ namespace CodeImp.DoomBuilder.Windows
 			foreach(Form f in Application.OpenForms)
 				if((f != this) && f.Visible) return false;
 			return true;
+		}
+
+		// The docker text input given the keyboard back on activation: the one that had it on deactivation, or the one
+		// clicked to activate the window. Mono drops both before Activated runs, so they are recorded here.
+		private Control dockerinput;
+		private DockerClickWatch dockerclickwatch;
+
+		private sealed class DockerClickWatch : IMessageFilter
+		{
+			private const int WM_LBUTTONDOWN = 0x201;
+			private readonly MainForm form;
+
+			public DockerClickWatch(MainForm form) { this.form = form; }
+
+			public bool PreFilterMessage(ref Message m)
+			{
+				if(m.Msg != WM_LBUTTONDOWN) return false;
+				Control c = Control.FromHandle(m.HWnd);
+				if((c == null) || (c.FindForm() != form)) return false;
+				// A click on a combo box's or spinner's inner edit
+				if(!DockersControl.IsKeyboardInput(c) && DockersControl.IsKeyboardInput(c.Parent)) c = c.Parent;
+				form.dockerinput = form.IsDockerInput(c) ? c : null;
+				return false;
+			}
+		}
+
+		private bool IsDockerInput(Control c)
+		{
+			return (c != null) && !c.IsDisposed && DockersControl.IsKeyboardInput(c) && (dockerspanel != null) && dockerspanel.Contains(c);
+		}
+
+		private void RememberDockerInput()
+		{
+			dockerinput = (dockerspanel != null) ? dockerspanel.FocusedInput : null;
+			if(dockerclickwatch == null)
+			{
+				dockerclickwatch = new DockerClickWatch(this);
+				Application.AddMessageFilter(dockerclickwatch);
+			}
+		}
+
+		private void ForgetDockerInput()
+		{
+			dockerinput = null;
+			if(dockerclickwatch == null) return;
+			Application.RemoveMessageFilter(dockerclickwatch);
+			dockerclickwatch = null;
+		}
+
+		// Gives the keyboard back to the recorded docker input when nothing else has taken it
+		private bool RestoreDockerInput()
+		{
+			Control c = dockerinput;
+			ForgetDockerInput();
+			if(!IsDockerInput(c) || !c.CanFocus || dockerspanel.IsCollpased) return false;
+			if((Form.ActiveForm != this) || (InputBlocker.Active != 0) || MainMenuOpen()) return false;
+			if((commandpalette != null) && commandpalette.Visible) return false;
+			return c.Focus();
+		}
+
+		protected override void OnFormClosed(FormClosedEventArgs e)
+		{
+			ForgetDockerInput();
+			base.OnFormClosed(e);
 		}
 #endif
 
