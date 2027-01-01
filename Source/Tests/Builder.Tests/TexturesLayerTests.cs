@@ -392,6 +392,23 @@ namespace Builder.Tests
 			Assert.Equal(Argb(128, 209, 75, 90), pixels[0]);
 		}
 
+		// The engines' blend written out independently of LayerBlend (patch-blocks.md, Blend)
+		private static int ReferenceBlend(int c, TexturePathBlendStyle style, PixelColor color)
+		{
+			int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+			if(style == TexturePathBlendStyle.BLEND)
+			{
+				r = r * (color.r * 65536 / 255) >> 16; g = g * (color.g * 65536 / 255) >> 16; b = b * (color.b * 65536 / 255) >> 16;
+			}
+			else if(style == TexturePathBlendStyle.TINT)
+			{
+				int f = color.a * 65536 / 255, inv = 65536 - f;
+				r = (r * inv + color.r * f) >> 16; g = (g * inv + color.g * f) >> 16; b = (b * inv + color.b * f) >> 16;
+			}
+			else return c;
+			return (c & unchecked((int)0xFF000000)) | (r << 16) | (g << 8) | b;
+		}
+
 		// The compositor blends each layer pixel as it reads it, because the layer may be the cache's shared array:
 		// the result must equal blending a copy first, and the layer must be left as it was
 		[Theory]
@@ -406,8 +423,7 @@ namespace Builder.Tests
 			int[] original = (int[])layer.Clone();
 			foreach(TexturePathRenderStyle style in Enum.GetValues(typeof(TexturePathRenderStyle)))
 			{
-				int[] blended = (int[])layer.Clone();
-				TEXTURESImage.ApplyBlend(blended, blend, color);
+				int[] blended = layer.Select(c => ReferenceBlend(c, blend, color)).ToArray();
 				int[] expected = { d, d, d, d };
 				TEXTURESImage.CompositeLayer(expected, 4, 1, blended, 4, 1, -1, 0, style, 32768);
 				int[] canvas = { d, d, d, d };

@@ -30,8 +30,8 @@ namespace CodeImp.DoomBuilder.Data
 
 	internal delegate LayerSource LayerSourceBuilder(out bool cacheable);
 
-	// Layer sources shared by the composite builds of one resource load. Threads that miss one key together wait for
-	// a single build, unless waiting would close a cycle of builders waiting on each other.
+	// Layer sources shared by one resource load's composite builds, emptied whenever its loaders go idle. Threads that
+	// miss one key together wait for a single build, unless waiting would close a cycle of builders waiting on each other.
 	internal sealed class LayerSourceCache
 	{
 		public const long DEFAULT_CAPACITY = 64L * 1024 * 1024;
@@ -171,9 +171,9 @@ namespace CodeImp.DoomBuilder.Data
 			return true;
 		}
 
-		private bool Store(object key, LayerSource source)
+		private void Store(object key, LayerSource source)
 		{
-			if(source.Bytes > capacity) return false;
+			if(source.Bytes > capacity) return;
 			LinkedListNode<KeyValuePair<object, LayerSource>> old;
 			if(entries.TryGetValue(key, out old))
 			{
@@ -185,7 +185,6 @@ namespace CodeImp.DoomBuilder.Data
 			bytes += source.Bytes;
 			Trim();
 			if(bytes > peakbytes) peakbytes = bytes;
-			return entries.ContainsKey(key);
 		}
 
 		private void Trim()

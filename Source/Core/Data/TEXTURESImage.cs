@@ -156,21 +156,25 @@ namespace CodeImp.DoomBuilder.Data
 			}
 
 			// The layers are drawn straight into the bitmap's memory: a managed canvas would be one more large object per texture
-			Bitmap bitmap;
-			try { bitmap = new Bitmap(width, height, PixelFormat.Format32bppArgb); }
-			catch(Exception e) when(e is ArgumentException || e is OutOfMemoryException)
+			Bitmap bitmap = null;
+			BitmapData data;
+			try
 			{
+				bitmap = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+				data = bitmap.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.ReadWrite, PixelFormat.Format32bppArgb);
+			}
+			catch(Exception e)
+			{
+				bitmap?.Dispose();
 				messages.Add(new LogMessage(ErrorType.Error, "Unable to load texture image \"" + this.Name + "\". " + e.GetType().Name + ": " + e.Message));
 				return new LocalLoadResult(null, messages);
 			}
 
 			int missingpatches = 0; //mxd
 			bool completed = false;
-			BitmapData data = null;
 			loadingstack.Add(this);
 			try
 			{
-				data = bitmap.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.ReadWrite, PixelFormat.Format32bppArgb);
 				int pitch = data.Stride / 4;
 				int* canvas = (int*)data.Scan0;
 				for(int y = 0; y < height; y++)
@@ -202,15 +206,15 @@ namespace CodeImp.DoomBuilder.Data
 			}
 			finally
 			{
-				if(data != null) bitmap.UnlockBits(data);
 				loadingstack.RemoveAt(loadingstack.Count - 1);
 				// An exception must not leave cycle marks for a later load on this thread
 				if(!completed)
 				{
-					bitmap.Dispose();
 					cyclemembers.Remove(this);
 					if(loadingstack.Count == 0) cyclemembers.Clear();
 				}
+				bitmap.UnlockBits(data);
+				if(!completed) bitmap.Dispose();
 			}
 
 			string through;
