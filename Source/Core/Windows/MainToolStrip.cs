@@ -15,10 +15,32 @@ namespace CodeImp.DoomBuilder.Windows
 		#region ================== Variables
 
 		private bool pointerleft; // A leave arrived with no enter since
+		private readonly DropDownEscRelease escrelease;
+
+		#endregion
+
+		#region ================== Constructor
+
+		public MainToolStrip()
+		{
+			escrelease = new DropDownEscRelease(this, ProcessDialogKey);
+		}
 
 		#endregion
 
 		#region ================== Events
+
+		protected override void OnItemAdded(ToolStripItemEventArgs e)
+		{
+			base.OnItemAdded(e);
+			escrelease.ItemAdded(e.Item);
+		}
+
+		protected override void OnItemRemoved(ToolStripItemEventArgs e)
+		{
+			base.OnItemRemoved(e);
+			escrelease.ItemRemoved(e.Item);
+		}
 
 		protected override void OnMouseEnter(EventArgs e)
 		{
@@ -43,4 +65,85 @@ namespace CodeImp.DoomBuilder.Windows
 		#endregion
 #endif
 	}
+
+	// The main window's status bar
+	internal sealed class MainStatusStrip : StatusStrip
+	{
+#if MONO_WINFORMS
+		private readonly DropDownEscRelease escrelease;
+
+		public MainStatusStrip()
+		{
+			escrelease = new DropDownEscRelease(this, ProcessDialogKey);
+		}
+
+		protected override void OnItemAdded(ToolStripItemEventArgs e)
+		{
+			base.OnItemAdded(e);
+			escrelease.ItemAdded(e.Item);
+		}
+
+		protected override void OnItemRemoved(ToolStripItemEventArgs e)
+		{
+			base.OnItemRemoved(e);
+			escrelease.ItemRemoved(e.Item);
+		}
+#endif
+	}
+
+#if MONO_WINFORMS
+	// Mono gives a strip the keyboard capture when Esc closes one of its drop-downs. The strip then takes every key until
+	// a click, so its keyboard mode is ended right after, through the strip's own Esc handling.
+	internal sealed class DropDownEscRelease
+	{
+		private readonly ToolStrip strip;
+		private readonly Func<Keys, bool> processdialogkey; // The strip's protected ProcessDialogKey
+		private bool pending; // A release is posted
+
+		public DropDownEscRelease(ToolStrip strip, Func<Keys, bool> processdialogkey)
+		{
+			this.strip = strip;
+			this.processdialogkey = processdialogkey;
+		}
+
+		public void ItemAdded(ToolStripItem item)
+		{
+			ToolStripDropDownItem ddi = item as ToolStripDropDownItem;
+			if(ddi == null) return;
+			ddi.DropDown.Closed -= DropDown_Closed;
+			ddi.DropDown.Closed += DropDown_Closed;
+		}
+
+		public void ItemRemoved(ToolStripItem item)
+		{
+			ToolStripDropDownItem ddi = item as ToolStripDropDownItem;
+			if(ddi != null) ddi.DropDown.Closed -= DropDown_Closed;
+		}
+
+		private void DropDown_Closed(object sender, ToolStripDropDownClosedEventArgs e)
+		{
+			if(e.CloseReason != ToolStripDropDownCloseReason.Keyboard || pending || !strip.IsHandleCreated || strip.IsDisposed) return;
+
+			// Posted, so it runs after Mono's Esc handling has made the strip the capture
+			pending = true;
+			strip.BeginInvoke(new MethodInvoker(Release));
+		}
+
+		private void Release()
+		{
+			pending = false;
+			if(strip.IsDisposed) return;
+
+			// A keyboard move into the next drop-down keeps the strip's keyboard mode
+			foreach(ToolStripItem item in strip.Items)
+			{
+				ToolStripDropDownItem ddi = item as ToolStripDropDownItem;
+				if(ddi != null && ddi.DropDown.Visible) return;
+			}
+
+			// Esc on a strip in keyboard mode ends it and releases the capture; otherwise a no-op
+			processdialogkey(Keys.Escape);
+		}
+	}
+#endif
 }
