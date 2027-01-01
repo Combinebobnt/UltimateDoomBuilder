@@ -210,6 +210,7 @@ namespace CodeImp.DoomBuilder.Data
 
 		//mxd
 		internal IEnumerable<DataReader> Containers { get { return containers; } }
+		internal string LumpFilterKey { get { return lumpfilterkey; } }
 		internal LayerSourceCache LayerSources { get { return layersources; } }
 
 		public Playpal Palette { get { return palette; } }

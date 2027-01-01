@@ -1,3 +1,4 @@
+using CodeImp.DoomBuilder.GZBuilder.Data;
 using CodeImp.DoomBuilder.ZDoom.Scripting;
 
 namespace Builder.Tests
@@ -56,6 +57,22 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void AcsFilesMemoizedPerReaderAndPruned()
+		{
+			AcsLibraryCache cache = new AcsLibraryCache();
+			int reads = 0;
+			Func<string[]> read = () => { reads++; return new[] { "acs_src/a.acs" }; };
+			cache.AcsFiles(1, "", read);
+			Assert.Equal("acs_src/a.acs", cache.AcsFiles(1, "", read)[0]);
+			Assert.Equal(1, reads);
+			cache.AcsFiles(1, "x", read);
+			Assert.Equal(2, reads);
+			cache.Prune(new long[0]);
+			cache.AcsFiles(1, "x", read);
+			Assert.Equal(3, reads);
+		}
+
+		[Fact]
 		public void BehaviorReusedOnlyForEqualBytes()
 		{
 			AcsLibraryCache cache = new AcsLibraryCache();
@@ -66,6 +83,18 @@ namespace Builder.Tests
 			AcsObjectScripts b = cache.Behavior(other);
 			Assert.NotSame(a, b);
 			Assert.Equal("Other", b.Named[0].Name);
+		}
+
+		[Fact]
+		public void SortByNameIgnoresCaseAndPutsIncludesLast()
+		{
+			List<ScriptItem> items = new List<ScriptItem>
+			{
+				new ScriptItem("beta", 0, false), new ScriptItem("Lib", 0, true), new ScriptItem("ALPHA", 0, false),
+				new ScriptItem("alp", 0, false), new ScriptItem("Beta2", 0, false), new ScriptItem("abc", 0, true),
+			};
+			items.Sort(ScriptItem.SortByName);
+			Assert.Equal("alp,ALPHA,beta,Beta2,abc,Lib", string.Join(",", items.Select(x => x.Name)));
 		}
 
 		[Fact]

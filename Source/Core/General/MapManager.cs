@@ -4341,7 +4341,7 @@ namespace CodeImp.DoomBuilder
 				if(dr is PK3StructuredReader)
 				{
 					PK3StructuredReader pkr = (PK3StructuredReader)dr;
-					string[] acsfiles = pkr.GetFilesWithExt("", "acs", true);
+					string[] acsfiles = acscache.AcsFiles(pkr.Serial, data.LumpFilterKey, () => pkr.GetFilesWithExt("", "acs", true));
 					foreach(string acsfile in acsfiles)
 					{
 						if(!existingacsfiles.ContainsKey(pkr.Location.location) || !existingacsfiles[pkr.Location.location].Contains(acsfile))
@@ -4384,6 +4384,7 @@ namespace CodeImp.DoomBuilder
 
 			SetScriptNames(result.Named, result.Numbered);
 			General.WriteLogLine("Script names from compiled BEHAVIOR (" + result.Format + "): " + result.Named.Count + " named, " + result.Numbered.Count + " numbered");
+			timing.Mark("script lists");
 		}
 
 		// Refreshes the LOADACS libraries' scripts; the BEHAVIOR imports are cleared until the fallback reads them

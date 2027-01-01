@@ -27,7 +27,7 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 		}
 	}
 
-	// Parsed ACS libraries and LOADACS names per resource reader, and the map's last BEHAVIOR, kept across reloads.
+	// Parsed ACS libraries, LOADACS names and .acs file lists per resource reader, and the map's last BEHAVIOR, kept across reloads.
 	// A reader is keyed by its serial, so a rebuilt reader asks again; an entry also stores the lump filter key it
 	// was read under. Parsed modules are shared, never modified. No editor state, so tests drive it directly.
 	internal sealed class AcsLibraryCache
@@ -40,6 +40,7 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 
 		private readonly Dictionary<long, Dictionary<string, Entry<AcsLibraryLookup>>> libraries = new Dictionary<long, Dictionary<string, Entry<AcsLibraryLookup>>>();
 		private readonly Dictionary<long, Entry<List<string>>> loadacs = new Dictionary<long, Entry<List<string>>>();
+		private readonly Dictionary<long, Entry<string[]>> acsfiles = new Dictionary<long, Entry<string[]>>();
 		private byte[] behaviorbytes;
 		private AcsObjectScripts behavior;
 
@@ -72,6 +73,17 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 			return names;
 		}
 
+		// A reader's .acs source file list; callers must not modify the returned array
+		internal string[] AcsFiles(long serial, string filterkey, Func<string[]> read)
+		{
+			Entry<string[]> entry;
+			if(acsfiles.TryGetValue(serial, out entry) && entry.FilterKey == filterkey) return entry.Value;
+
+			string[] files = read();
+			acsfiles[serial] = new Entry<string[]> { FilterKey = filterkey, Value = files };
+			return files;
+		}
+
 		// The map's BEHAVIOR parsed (null when unreadable), reused while its bytes stay the same
 		internal AcsObjectScripts Behavior(byte[] bytes)
 		{
@@ -89,6 +101,8 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 				if(!keep.Contains(serial)) libraries.Remove(serial);
 			foreach(long serial in new List<long>(loadacs.Keys))
 				if(!keep.Contains(serial)) loadacs.Remove(serial);
+			foreach(long serial in new List<long>(acsfiles.Keys))
+				if(!keep.Contains(serial)) acsfiles.Remove(serial);
 		}
 
 		private static bool SameBytes(byte[] a, byte[] b)
