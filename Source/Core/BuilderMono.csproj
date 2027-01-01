@@ -149,7 +149,9 @@
     <Compile Include="Collab\ImageParser.cs" />
     <Compile Include="Collab\ImageState.cs" />
     <Compile Include="Collab\ImageTable.cs" />
+    <Compile Include="Collab\PeerSession.cs" />
     <Compile Include="Collab\SessionApply.cs" />
+    <Compile Include="Collab\SessionAudit.cs" />
     <Compile Include="Collab\SessionStart.cs" />
     <Compile Include="Collab\SessionTaps.cs" />
     <Compile Include="Compilers\AccCompiler.cs" />
