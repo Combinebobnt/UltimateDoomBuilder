@@ -12,7 +12,7 @@ using CodeImp.DoomBuilder.Windows;
 
 namespace CodeImp.DoomBuilder.BuilderModes
 {
-	// Line drawing in Visual mode: Select adds a point where the aim meets the drawing plane, Edit finishes.
+	// Line drawing in Visual mode: Select adds a point where the aim meets the drawing plane, or on a wall's linedef, Edit finishes.
 	// The plane is the first point's surface; the points are map positions, committed as a 2D draw would.
 	internal sealed class VisualDrawSession : IVisualToolSession
 	{
@@ -176,7 +176,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		#region ================== Aim
 
-		// Where the next point would land: the aim on the drawing plane, snapped as 2D drawing snaps
+		// Where the next point would land: the aim on the drawing plane, snapped as 2D drawing snaps, or on a wall's linedef
 		private void UpdateCursor()
 		{
 			hascursor = false;
