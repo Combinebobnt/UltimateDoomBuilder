@@ -47,7 +47,7 @@ namespace Builder.Tests
 			}
 			ElementKey key = new ElementKey(ElementRegistry.RecordTypeOf(e.ElementType), id);
 			sb.Length = 0;
-			Describe(e, registry, sb);
+			Describe(e, registry, null, sb);
 			Prints[key] = Fnv(sb);
 			Indices[key] = e.Index;
 			Order.Add(key);
@@ -58,7 +58,7 @@ namespace Builder.Tests
 		{
 			if(e == null || e.IsDisposed) return 0;
 			StringBuilder sb = new StringBuilder(256);
-			Describe(e, registry, sb);
+			Describe(e, registry, null, sb);
 			return Fnv(sb);
 		}
 
@@ -66,7 +66,16 @@ namespace Builder.Tests
 		{
 			if(e == null || e.IsDisposed) return "(not in the map)";
 			StringBuilder sb = new StringBuilder(256);
-			Describe(e, registry, sb);
+			Describe(e, registry, null, sb);
+			return sb.ToString();
+		}
+
+		// The same text with every other element written as the namer says
+		public static string TextBy(MapElement e, Func<MapElement, string> namer)
+		{
+			if(e == null || e.IsDisposed) return "(not in the map)";
+			StringBuilder sb = new StringBuilder(256);
+			Describe(e, null, namer, sb);
 			return sb.ToString();
 		}
 
@@ -84,8 +93,8 @@ namespace Builder.Tests
 		}
 
 		// Leaves out the index and what other elements say about this one, so a neighbour's edit is not this element's.
-		// With no registry, other elements are named by index.
-		private static void Describe(MapElement e, ElementRegistry registry, StringBuilder sb)
+		// With no registry and no namer, other elements are named by index.
+		private static void Describe(MapElement e, ElementRegistry registry, Func<MapElement, string> namer, StringBuilder sb)
 		{
 			if(e is Vertex v)
 			{
@@ -95,7 +104,7 @@ namespace Builder.Tests
 			else if(e is Linedef l)
 			{
 				sb.Append("l ");
-				Ref(sb, l.Start, registry); Ref(sb, l.End, registry); Ref(sb, l.Front, registry); Ref(sb, l.Back, registry);
+				Ref(sb, l.Start, registry, namer); Ref(sb, l.End, registry, namer); Ref(sb, l.Front, registry, namer); Ref(sb, l.Back, registry, namer);
 				sb.Append(l.RawFlags).Append(' ');
 				Flags(sb, l.Flags);
 				sb.Append(l.Action).Append(' ').Append(l.Activate).Append(" t[");
@@ -107,7 +116,7 @@ namespace Builder.Tests
 			else if(e is Sidedef sd)
 			{
 				sb.Append("sd ");
-				Ref(sb, sd.Sector, registry);
+				Ref(sb, sd.Sector, registry, namer);
 				sb.Append(sd.OffsetX).Append(' ').Append(sd.OffsetY).Append(' ');
 				Str(sb, sd.HighTexture); Str(sb, sd.MiddleTexture); Str(sb, sd.LowTexture);
 				Flags(sb, sd.Flags);
@@ -171,10 +180,11 @@ namespace Builder.Tests
 			sb.Append("} ");
 		}
 
-		private static void Ref(StringBuilder sb, MapElement e, ElementRegistry registry)
+		private static void Ref(StringBuilder sb, MapElement e, ElementRegistry registry, Func<MapElement, string> namer)
 		{
 			long id;
 			if(e == null) sb.Append("- ");
+			else if(namer != null) sb.Append('[').Append(namer(e)).Append("] ");
 			else if(registry == null) sb.Append('#').Append(e.Index).Append(' ');
 			else if(registry.TryGetId(e, out id)) sb.Append(ElementId.PeerOf(id)).Append(':').Append(ElementId.CounterOf(id)).Append(' ');
 			else sb.Append("(no ID) ");

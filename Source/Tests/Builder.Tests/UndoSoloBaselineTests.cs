@@ -43,7 +43,35 @@ namespace Builder.Tests
 			{ "IgnoredPropertyChangesAreNotUndone/doom", "e76764ad2418eba2c7e994235fbe7cd1d448daf4adec8bce7288680378f7ce3a" },
 		};
 
-		private static void CheckLevels(UndoRig rig, string scenario, bool udmf)
+		// Each scenario by name, so it can run again on another rig (a mapper in a session)
+		internal static readonly Dictionary<string, Action<UndoRig>> Scenarios = new Dictionary<string, Action<UndoRig>>(StringComparer.Ordinal)
+		{
+			{ "PropertyChanges", PropertyChangesIn },
+			{ "ThingCreatedAndDeleted", ThingCreatedAndDeletedIn },
+			{ "RoomsDrawn", RoomsDrawnIn },
+			{ "LinesDeletedWithTheirSides", LinesDeletedWithTheirSidesIn },
+			{ "LinesSplit", LinesSplitIn },
+			{ "VerticesMerged", VerticesMergedIn },
+			{ "SectorsJoined", SectorsJoinedIn },
+			{ "LinesFlipped", LinesFlippedIn },
+			{ "IndicesChanged", IndicesChangedIn },
+			{ "GroupedEditsShareALevel", GroupedEditsShareALevelIn },
+			{ "DiscardedBranchRestoredBothWays", DiscardedBranchRestoredBothWaysIn },
+			{ "WithdrawLeavesNoLevelAndAnUnchangedMap", WithdrawLeavesNoLevelAndAnUnchangedMapIn },
+			{ "CompoundRunEndedRolledBackAndEmpty", CompoundRunEndedRolledBackAndEmptyIn },
+			{ "IgnoredPropertyChangesAreNotUndone", IgnoredPropertyChangesAreNotUndoneIn },
+		};
+
+		private static void Solo(string scenario, bool udmf)
+		{
+			using(UndoRig rig = new UndoRig(UndoTest.Format(udmf)))
+			{
+				Scenarios[scenario](rig);
+				CheckLevels(rig, scenario, udmf);
+			}
+		}
+
+		internal static void CheckLevels(UndoRig rig, string scenario, bool udmf)
 		{
 			string key = scenario + (udmf ? "/udmf" : "/doom");
 			string actual = rig.Finish();
@@ -122,362 +150,337 @@ namespace Builder.Tests
 		[Theory]
 		[InlineData(true)]
 		[InlineData(false)]
-		public void PropertyChanges(bool udmf)
+		public void PropertyChanges(bool udmf) { Solo("PropertyChanges", udmf); }
+
+		private static void PropertyChangesIn(UndoRig rig)
 		{
-			using(UndoRig rig = new UndoRig(UndoTest.Format(udmf)))
-			{
-				RoundTrip(rig,
-					("Raise floor", () => { Sector s = rig.Map.Sectors.First(); s.FloorHeight += 16; s.Brightness = 200; }),
-					("Move thing", () => rig.Map.Things.First().Move(new Vector3D(40, 48, 8))),
-					("Edit line", () => { Linedef l = Between(rig, 128, 0, 128, 128); l.Action = 80; l.Tag = 5; l.Front.SetTextureHigh("BRICK1"); }),
-					("Move vertex", () => At(rig, 0, 0).Move(new Vector2D(-8, -8))),
-					("Custom field", () =>
-					{
-						Sector s = rig.Map.Sectors.Last();
-						s.Fields.BeforeFieldsChange();
-						s.Fields["comment"] = new UniValue(UniversalType.String, "hello");
-					}));
-				CheckLevels(rig, "PropertyChanges", udmf);
-			}
-		}
-
-		[Theory]
-		[InlineData(true)]
-		[InlineData(false)]
-		public void ThingCreatedAndDeleted(bool udmf)
-		{
-			using(UndoRig rig = new UndoRig(UndoTest.Format(udmf)))
-			{
-				// Deleting the second thing moves the last one into its place, which undo has to put back
-				RoundTrip(rig,
-					("Insert thing", () => InsertThing(rig, 2035, 200, 200)),
-					("Delete thing", () => rig.Map.Things.ElementAt(1).Dispose()),
-					("Delete inserted thing", () => rig.Map.Things.Single(t => t.Type == 2035).Dispose()));
-				CheckLevels(rig, "ThingCreatedAndDeleted", udmf);
-			}
-		}
-
-		[Theory]
-		[InlineData(true)]
-		[InlineData(false)]
-		public void RoomsDrawn(bool udmf)
-		{
-			using(UndoRig rig = new UndoRig(UndoTest.Format(udmf)))
-			{
-				RoundTrip(rig,
-					("Draw room in the void", () => Draw(512, 0, 640, 0, 640, 128, 512, 128, 512, 0)),
-					("Draw room in a sector", () => Draw(32, 32, 96, 32, 96, 96, 32, 96, 32, 32)),
-					("Draw across a wall", () => Draw(0, 192, 256, 192)));
-				CheckLevels(rig, "RoomsDrawn", udmf);
-			}
-		}
-
-		[Theory]
-		[InlineData(true)]
-		[InlineData(false)]
-		public void LinesDeletedWithTheirSides(bool udmf)
-		{
-			using(UndoRig rig = new UndoRig(UndoTest.Format(udmf)))
-			{
-				RoundTrip(rig,
-					("Delete shared wall", () => Between(rig, 128, 0, 128, 128).Dispose()),
-					("Delete outer wall", () => Between(rig, 0, 128, 0, 256).Dispose()));
-				CheckLevels(rig, "LinesDeletedWithTheirSides", udmf);
-			}
-		}
-
-		[Theory]
-		[InlineData(true)]
-		[InlineData(false)]
-		public void LinesSplit(bool udmf)
-		{
-			using(UndoRig rig = new UndoRig(UndoTest.Format(udmf)))
-			{
-				RoundTrip(rig,
-					("Split wall", () =>
-					{
-						Vertex middle = rig.Map.CreateVertex(new Vector2D(128, 64));
-						Assert.NotNull(Between(rig, 128, 0, 128, 128).Split(middle));
-					}),
-					("Split under a vertex", () =>
-					{
-						Vertex middle = rig.Map.CreateVertex(new Vector2D(256, 192));
-						Assert.True(MapSet.SplitLinesByVertices(new List<Linedef>(rig.Map.Linedefs), new List<Vertex> { middle }, 0.01f, null));
-					}));
-				CheckLevels(rig, "LinesSplit", udmf);
-			}
-		}
-
-		[Theory]
-		[InlineData(true)]
-		[InlineData(false)]
-		public void VerticesMerged(bool udmf)
-		{
-			using(UndoRig rig = new UndoRig(UndoTest.Format(udmf)))
-			{
-				RoundTrip(rig,
-					("Join vertices", () => At(rig, 384, 256).Join(At(rig, 384, 128))),
-					("Move and stitch", () =>
-					{
-						Vertex moved = At(rig, 0, 256);
-						rig.Map.ClearAllMarks(false);
-						moved.Marked = true;
-						moved.Move(new Vector2D(0, 128));
-						rig.Map.Update(true, false);
-						Assert.True(rig.Map.StitchGeometry(MergeGeometryMode.CLASSIC));
-					}));
-				CheckLevels(rig, "VerticesMerged", udmf);
-			}
-		}
-
-		[Theory]
-		[InlineData(true)]
-		[InlineData(false)]
-		public void SectorsJoined(bool udmf)
-		{
-			using(UndoRig rig = new UndoRig(UndoTest.Format(udmf)))
-			{
-				RoundTrip(rig,
-					("Join sectors", () => rig.Map.Sectors.First().Join(rig.Map.Sectors.ElementAt(1))),
-					("Join more sectors", () => rig.Map.Sectors.Last().Join(rig.Map.Sectors.First())));
-				CheckLevels(rig, "SectorsJoined", udmf);
-			}
-		}
-
-		[Theory]
-		[InlineData(true)]
-		[InlineData(false)]
-		public void LinesFlipped(bool udmf)
-		{
-			using(UndoRig rig = new UndoRig(UndoTest.Format(udmf)))
-			{
-				RoundTrip(rig,
-					("Flip line", () => { Linedef l = Between(rig, 128, 0, 128, 128); l.FlipVertices(); l.FlipSidedefs(); }),
-					("Flip sector lines", () => Tools.FlipSectorLinedefs(new List<Sector> { rig.Map.Sectors.First() }, false)));
-				CheckLevels(rig, "LinesFlipped", udmf);
-			}
-		}
-
-		[Theory]
-		[InlineData(true)]
-		[InlineData(false)]
-		public void IndicesChanged(bool udmf)
-		{
-			using(UndoRig rig = new UndoRig(UndoTest.Format(udmf)))
-			{
-				RoundTrip(rig,
-					("Reorder line", () => Between(rig, 128, 0, 128, 128).ChangeIndex(0)),
-					("Reorder the rest", () =>
-					{
-						rig.Map.Things.Last().ChangeIndex(0);
-						rig.Map.Sectors.Last().ChangeIndex(1);
-						At(rig, 384, 256).ChangeIndex(2);
-					}));
-				CheckLevels(rig, "IndicesChanged", udmf);
-			}
-		}
-
-		[Theory]
-		[InlineData(true)]
-		[InlineData(false)]
-		public void GroupedEditsShareALevel(bool udmf)
-		{
-			using(UndoRig rig = new UndoRig(UndoTest.Format(udmf)))
-			{
-				Sector s = rig.Map.Sectors.First();
-				string start = rig.Dump();
-				Assert.True(rig.EditGrouped("Raise floor", 7, 1, () => s.FloorHeight += 8) > 0);
-				Assert.Equal(-1, rig.EditGrouped("Raise floor", 7, 1, () => s.FloorHeight += 8));
-				string raised = rig.Dump();
-				Assert.Equal("undo: Raise floor | redo: - | branch: -", rig.Shape());
-
-				// Another tag, then another group, each start a level
-				Assert.True(rig.EditGrouped("Raise floor", 7, 2, () => s.FloorHeight += 8) > 0);
-				string raisedagain = rig.Dump();
-				Assert.True(rig.EditGrouped("Lower ceiling", 8, 2, () => s.CeilHeight -= 8) > 0);
-				string lowered = rig.Dump();
-				Assert.Equal("undo: Lower ceiling, Raise floor, Raise floor | redo: - | branch: -", rig.Shape());
-
-				rig.UndoLevels(1);
-				UndoTest.SameMap(raisedagain, rig.Dump(), "undo of the ceiling");
-				rig.UndoLevels(1);
-				UndoTest.SameMap(raised, rig.Dump(), "undo of the third raise");
-				rig.UndoLevels(1);
-				UndoTest.SameMap(start, rig.Dump(), "undo of the grouped raises");
-				Assert.Equal("undo: - | redo: Raise floor, Raise floor, Lower ceiling | branch: -", rig.Shape());
-				rig.RedoLevels(3);
-				UndoTest.SameMap(lowered, rig.Dump(), "redo of all three");
-
-				// An undo ends the group, so the same group and tag start a level again
-				Assert.True(rig.EditGrouped("Lower ceiling", 8, 2, () => s.CeilHeight -= 8) > 0);
-				CheckLevels(rig, "GroupedEditsShareALevel", udmf);
-			}
-		}
-
-		[Theory]
-		[InlineData(true)]
-		[InlineData(false)]
-		public void DiscardedBranchRestoredBothWays(bool udmf)
-		{
-			using(UndoRig rig = new UndoRig(UndoTest.Format(udmf)))
-			{
-				Sector s = rig.Map.Sectors.First();
-				rig.Edit("A", () => s.FloorHeight += 8);
-				string a = rig.Dump();
-				rig.Edit("B", () => InsertThing(rig, 2035, 200, 200));
-				rig.Edit("C", () => Between(rig, 128, 0, 128, 128).Dispose());
-				string abc = rig.Dump();
-
-				rig.UndoLevels(2);
-				UndoTest.SameMap(a, rig.Dump(), "undo of C and B");
-				Assert.Equal("undo: A | redo: B, C | branch: -", rig.Shape());
-
-				rig.Edit("D", () => At(rig, 0, 0).Move(new Vector2D(-16, 0)));
-				string ad = rig.Dump();
-				Assert.Equal("undo: D, A | redo: - | branch: B, C", rig.Shape());
-				Assert.Contains("Info: 2 undone changes kept: Edit > Restore Discarded Changes.", rig.Host.Status);
-
-				rig.RestoreBranch();
-				UndoTest.SameMap(abc, rig.Dump(), "first restore");
-				Assert.Equal("undo: C, B, A | redo: - | branch: D", rig.Shape());
-				Assert.Equal("Action: Restored 2 changes. Restore again to switch back.", rig.Host.Status.Last());
-
-				rig.RestoreBranch();
-				UndoTest.SameMap(ad, rig.Dump(), "second restore");
-				Assert.Equal("undo: D, A | redo: - | branch: B, C", rig.Shape());
-				Assert.Equal("Action: Restored 1 changes. Restore again to switch back.", rig.Host.Status.Last());
-
-				// An undo below the swap keeps the other branch restorable
-				rig.UndoLevels(1);
-				UndoTest.SameMap(a, rig.Dump(), "undo of D");
-				Assert.Equal("undo: A | redo: D | branch: B, C", rig.Shape());
-				CheckLevels(rig, "DiscardedBranchRestoredBothWays", udmf);
-			}
-		}
-
-		[Theory]
-		[InlineData(true)]
-		[InlineData(false)]
-		public void WithdrawLeavesNoLevelAndAnUnchangedMap(bool udmf)
-		{
-			using(UndoRig rig = new UndoRig(UndoTest.Format(udmf)))
-			{
-				string start = rig.Dump();
-				Vertex corner = At(rig, 0, 0);
-				Thing first = rig.Map.Things.First();
-				corner.Selected = true;
-				first.Selected = true;
-
-				// Building the start map marked it changed; a map as loaded is not
-				CollabTest.Set(rig.Peer.Manager, "changed", false);
-
-				rig.Edit("Insert thing", () => { InsertThing(rig, 2035, 200, 200); corner.Move(new Vector2D(-8, -8)); });
-				Assert.True(rig.Peer.Manager.MapDataChanged);
-				rig.Withdraw();
-				UndoTest.SameMap(start, rig.Dump(), "withdraw of the first level");
-				Assert.Equal("undo: - | redo: - | branch: -", rig.Shape());
-				Assert.Equal(1, rig.Host.Withdrawn);
-
-				// The map was unchanged when the level was made, so it is unchanged again
-				Assert.False(rig.Peer.Manager.MapDataChanged);
-
-				// The selection the level was made on is back, on the elements at the same indices
-				Assert.Equal(new[] { 0 }, rig.Map.Vertices.Where(v => v.Selected).Select(v => v.Index).ToArray());
-				Assert.Equal(new[] { 0 }, rig.Map.Things.Where(t => t.Selected).Select(t => t.Index).ToArray());
-
-				rig.Edit("Kept", () => rig.Map.Sectors.First().FloorHeight += 8);
-				string kept = rig.Dump();
-				rig.Edit("Cancelled", () => Between(rig, 128, 0, 128, 128).Dispose());
-				rig.Withdraw();
-				UndoTest.SameMap(kept, rig.Dump(), "withdraw above a kept level");
-				Assert.Equal("undo: Kept | redo: - | branch: -", rig.Shape());
-				Assert.True(rig.Peer.Manager.MapDataChanged);
-				CheckLevels(rig, "WithdrawLeavesNoLevelAndAnUnchangedMap", udmf);
-			}
-		}
-
-		[Theory]
-		[InlineData(true)]
-		[InlineData(false)]
-		public void CompoundRunEndedRolledBackAndEmpty(bool udmf)
-		{
-			using(UndoRig rig = new UndoRig(UndoTest.Format(udmf)))
-			{
-				Sector s = rig.Map.Sectors.First();
-				rig.Edit("A", () => s.FloorHeight += 8);
-				string a = rig.Dump();
-
-				rig.Do(() =>
+			RoundTrip(rig,
+				("Raise floor", () => { Sector s = rig.Map.Sectors.First(); s.FloorHeight += 16; s.Brightness = 200; }),
+				("Move thing", () => rig.Map.Things.First().Move(new Vector3D(40, 48, 8))),
+				("Edit line", () => { Linedef l = Between(rig, 128, 0, 128, 128); l.Action = 80; l.Tag = 5; l.Front.SetTextureHigh("BRICK1"); }),
+				("Move vertex", () => At(rig, 0, 0).Move(new Vector2D(-8, -8))),
+				("Custom field", () =>
 				{
-					Assert.True(rig.Undo.BeginCompound("Macro") > 0);
-					Assert.Equal(-1, rig.Undo.CreateUndo("Step 1"));
-					InsertThing(rig, 2035, 200, 200);
-					Assert.Equal(-1, rig.Undo.CreateUndo("Step 2"));
-					Between(rig, 128, 0, 128, 128).Dispose();
-					rig.Undo.EndCompound();
-				});
-				string macro = rig.Dump();
-				Assert.Equal("undo: Macro, A | redo: - | branch: -", rig.Shape());
-
-				rig.UndoLevels(1);
-				UndoTest.SameMap(a, rig.Dump(), "undo of the run");
-				Assert.Equal("undo: A | redo: Macro | branch: -", rig.Shape());
-
-				// A run that records nothing leaves the redo level alone
-				rig.Do(() =>
-				{
-					rig.Undo.BeginCompound("Empty");
-					rig.Undo.EndCompound();
-				});
-				Assert.Equal("undo: A | redo: Macro | branch: -", rig.Shape());
-				rig.RedoLevels(1);
-				UndoTest.SameMap(macro, rig.Dump(), "redo of the run");
-
-				rig.Do(() =>
-				{
-					rig.Undo.BeginCompound("Rolled back");
-					rig.Undo.CreateUndo("Step 1");
-					At(rig, 0, 0).Move(new Vector2D(-16, 0));
-					rig.Undo.CreateUndo("Step 2");
-					s.CeilHeight -= 8;
-					Assert.True(rig.Undo.RollbackCompound());
-				});
-				UndoTest.SameMap(macro, rig.Dump(), "rollback of a run");
-				Assert.Equal("undo: Macro, A | redo: - | branch: -", rig.Shape());
-
-				rig.UndoLevels(2);
-				Assert.Equal("undo: - | redo: A, Macro | branch: -", rig.Shape());
-				CheckLevels(rig, "CompoundRunEndedRolledBackAndEmpty", udmf);
-			}
+					Sector s = rig.Map.Sectors.Last();
+					s.Fields.BeforeFieldsChange();
+					s.Fields["comment"] = new UniValue(UniversalType.String, "hello");
+				}));
 		}
 
 		[Theory]
 		[InlineData(true)]
 		[InlineData(false)]
-		public void IgnoredPropertyChangesAreNotUndone(bool udmf)
-		{
-			using(UndoRig rig = new UndoRig(UndoTest.Format(udmf)))
-			{
-				Sector first = rig.Map.Sectors.First(), last = rig.Map.Sectors.Last();
-				int firstlight = first.Brightness;
-				rig.Edit("Light", () =>
-				{
-					first.Brightness = 96;
-					rig.Undo.IgnorePropChanges = true;
-					last.Brightness = 64;
-					rig.Undo.IgnorePropChanges = false;
-					rig.Map.Things.First().Move(new Vector3D(40, 48, 8));
-				});
-				string edited = rig.Dump();
+		public void ThingCreatedAndDeleted(bool udmf) { Solo("ThingCreatedAndDeleted", udmf); }
 
-				rig.UndoLevels(1);
-				Assert.Equal(firstlight, first.Brightness);
-				Assert.Equal(64, last.Brightness);
-				Assert.NotEqual(new Vector3D(40, 48, 8), rig.Map.Things.First().Position);
-				rig.RedoLevels(1);
-				UndoTest.SameMap(edited, rig.Dump(), "redo");
-				CheckLevels(rig, "IgnoredPropertyChangesAreNotUndone", udmf);
-			}
+		private static void ThingCreatedAndDeletedIn(UndoRig rig)
+		{
+			// Deleting the second thing moves the last one into its place, which undo has to put back
+			RoundTrip(rig,
+				("Insert thing", () => InsertThing(rig, 2035, 200, 200)),
+				("Delete thing", () => rig.Map.Things.ElementAt(1).Dispose()),
+				("Delete inserted thing", () => rig.Map.Things.Single(t => t.Type == 2035).Dispose()));
+		}
+
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void RoomsDrawn(bool udmf) { Solo("RoomsDrawn", udmf); }
+
+		private static void RoomsDrawnIn(UndoRig rig)
+		{
+			RoundTrip(rig,
+				("Draw room in the void", () => Draw(512, 0, 640, 0, 640, 128, 512, 128, 512, 0)),
+				("Draw room in a sector", () => Draw(32, 32, 96, 32, 96, 96, 32, 96, 32, 32)),
+				("Draw across a wall", () => Draw(0, 192, 256, 192)));
+		}
+
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void LinesDeletedWithTheirSides(bool udmf) { Solo("LinesDeletedWithTheirSides", udmf); }
+
+		private static void LinesDeletedWithTheirSidesIn(UndoRig rig)
+		{
+			RoundTrip(rig,
+				("Delete shared wall", () => Between(rig, 128, 0, 128, 128).Dispose()),
+				("Delete outer wall", () => Between(rig, 0, 128, 0, 256).Dispose()));
+		}
+
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void LinesSplit(bool udmf) { Solo("LinesSplit", udmf); }
+
+		private static void LinesSplitIn(UndoRig rig)
+		{
+			RoundTrip(rig,
+				("Split wall", () =>
+				{
+					Vertex middle = rig.Map.CreateVertex(new Vector2D(128, 64));
+					Assert.NotNull(Between(rig, 128, 0, 128, 128).Split(middle));
+				}),
+				("Split under a vertex", () =>
+				{
+					Vertex middle = rig.Map.CreateVertex(new Vector2D(256, 192));
+					Assert.True(MapSet.SplitLinesByVertices(new List<Linedef>(rig.Map.Linedefs), new List<Vertex> { middle }, 0.01f, null));
+				}));
+		}
+
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void VerticesMerged(bool udmf) { Solo("VerticesMerged", udmf); }
+
+		private static void VerticesMergedIn(UndoRig rig)
+		{
+			RoundTrip(rig,
+				("Join vertices", () => At(rig, 384, 256).Join(At(rig, 384, 128))),
+				("Move and stitch", () =>
+				{
+					Vertex moved = At(rig, 0, 256);
+					rig.Map.ClearAllMarks(false);
+					moved.Marked = true;
+					moved.Move(new Vector2D(0, 128));
+					rig.Map.Update(true, false);
+					Assert.True(rig.Map.StitchGeometry(MergeGeometryMode.CLASSIC));
+				}));
+		}
+
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void SectorsJoined(bool udmf) { Solo("SectorsJoined", udmf); }
+
+		private static void SectorsJoinedIn(UndoRig rig)
+		{
+			// Picked before the edits: the first join moves the last sector into the first one's place, and only outside a session
+			Sector first = rig.Map.Sectors.First(), second = rig.Map.Sectors.ElementAt(1);
+			Sector last = rig.Map.Sectors.Last(), beforelast = rig.Map.Sectors.ElementAt(rig.Map.Sectors.Count - 2);
+			RoundTrip(rig,
+				("Join sectors", () => first.Join(second)),
+				("Join more sectors", () => beforelast.Join(last)));
+		}
+
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void LinesFlipped(bool udmf) { Solo("LinesFlipped", udmf); }
+
+		private static void LinesFlippedIn(UndoRig rig)
+		{
+			RoundTrip(rig,
+				("Flip line", () => { Linedef l = Between(rig, 128, 0, 128, 128); l.FlipVertices(); l.FlipSidedefs(); }),
+				("Flip sector lines", () => Tools.FlipSectorLinedefs(new List<Sector> { rig.Map.Sectors.First() }, false)));
+		}
+
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void IndicesChanged(bool udmf) { Solo("IndicesChanged", udmf); }
+
+		private static void IndicesChangedIn(UndoRig rig)
+		{
+			RoundTrip(rig,
+				("Reorder line", () => Between(rig, 128, 0, 128, 128).ChangeIndex(0)),
+				("Reorder the rest", () =>
+				{
+					rig.Map.Things.Last().ChangeIndex(0);
+					rig.Map.Sectors.Last().ChangeIndex(1);
+					At(rig, 384, 256).ChangeIndex(2);
+				}));
+		}
+
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void GroupedEditsShareALevel(bool udmf) { Solo("GroupedEditsShareALevel", udmf); }
+
+		private static void GroupedEditsShareALevelIn(UndoRig rig)
+		{
+			Sector s = rig.Map.Sectors.First();
+			string start = rig.Dump();
+			Assert.True(rig.EditGrouped("Raise floor", 7, 1, () => s.FloorHeight += 8) > 0);
+			Assert.Equal(-1, rig.EditGrouped("Raise floor", 7, 1, () => s.FloorHeight += 8));
+			string raised = rig.Dump();
+			Assert.Equal("undo: Raise floor | redo: - | branch: -", rig.Shape());
+
+			// Another tag, then another group, each start a level
+			Assert.True(rig.EditGrouped("Raise floor", 7, 2, () => s.FloorHeight += 8) > 0);
+			string raisedagain = rig.Dump();
+			Assert.True(rig.EditGrouped("Lower ceiling", 8, 2, () => s.CeilHeight -= 8) > 0);
+			string lowered = rig.Dump();
+			Assert.Equal("undo: Lower ceiling, Raise floor, Raise floor | redo: - | branch: -", rig.Shape());
+
+			rig.UndoLevels(1);
+			UndoTest.SameMap(raisedagain, rig.Dump(), "undo of the ceiling");
+			rig.UndoLevels(1);
+			UndoTest.SameMap(raised, rig.Dump(), "undo of the third raise");
+			rig.UndoLevels(1);
+			UndoTest.SameMap(start, rig.Dump(), "undo of the grouped raises");
+			Assert.Equal("undo: - | redo: Raise floor, Raise floor, Lower ceiling | branch: -", rig.Shape());
+			rig.RedoLevels(3);
+			UndoTest.SameMap(lowered, rig.Dump(), "redo of all three");
+
+			// An undo ends the group, so the same group and tag start a level again
+			Assert.True(rig.EditGrouped("Lower ceiling", 8, 2, () => s.CeilHeight -= 8) > 0);
+		}
+
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void DiscardedBranchRestoredBothWays(bool udmf) { Solo("DiscardedBranchRestoredBothWays", udmf); }
+
+		private static void DiscardedBranchRestoredBothWaysIn(UndoRig rig)
+		{
+			Sector s = rig.Map.Sectors.First();
+			rig.Edit("A", () => s.FloorHeight += 8);
+			string a = rig.Dump();
+			rig.Edit("B", () => InsertThing(rig, 2035, 200, 200));
+			rig.Edit("C", () => Between(rig, 128, 0, 128, 128).Dispose());
+			string abc = rig.Dump();
+
+			rig.UndoLevels(2);
+			UndoTest.SameMap(a, rig.Dump(), "undo of C and B");
+			Assert.Equal("undo: A | redo: B, C | branch: -", rig.Shape());
+
+			rig.Edit("D", () => At(rig, 0, 0).Move(new Vector2D(-16, 0)));
+			string ad = rig.Dump();
+			Assert.Equal("undo: D, A | redo: - | branch: B, C", rig.Shape());
+			Assert.Contains("Info: 2 undone changes kept: Edit > Restore Discarded Changes.", rig.Host.Status);
+
+			rig.RestoreBranch();
+			UndoTest.SameMap(abc, rig.Dump(), "first restore");
+			Assert.Equal("undo: C, B, A | redo: - | branch: D", rig.Shape());
+			Assert.Equal("Action: Restored 2 changes. Restore again to switch back.", rig.Host.Status.Last());
+
+			rig.RestoreBranch();
+			UndoTest.SameMap(ad, rig.Dump(), "second restore");
+			Assert.Equal("undo: D, A | redo: - | branch: B, C", rig.Shape());
+			Assert.Equal("Action: Restored 1 changes. Restore again to switch back.", rig.Host.Status.Last());
+
+			// An undo below the swap keeps the other branch restorable
+			rig.UndoLevels(1);
+			UndoTest.SameMap(a, rig.Dump(), "undo of D");
+			Assert.Equal("undo: A | redo: D | branch: B, C", rig.Shape());
+		}
+
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void WithdrawLeavesNoLevelAndAnUnchangedMap(bool udmf) { Solo("WithdrawLeavesNoLevelAndAnUnchangedMap", udmf); }
+
+		private static void WithdrawLeavesNoLevelAndAnUnchangedMapIn(UndoRig rig)
+		{
+			string start = rig.Dump();
+			Vertex corner = At(rig, 0, 0);
+			Thing first = rig.Map.Things.First();
+			corner.Selected = true;
+			first.Selected = true;
+
+			// Building the start map marked it changed; a map as loaded is not
+			CollabTest.Set(rig.Peer.Manager, "changed", false);
+
+			rig.Edit("Insert thing", () => { InsertThing(rig, 2035, 200, 200); corner.Move(new Vector2D(-8, -8)); });
+			Assert.True(rig.Peer.Manager.MapDataChanged);
+			rig.Withdraw();
+			UndoTest.SameMap(start, rig.Dump(), "withdraw of the first level");
+			Assert.Equal("undo: - | redo: - | branch: -", rig.Shape());
+			Assert.Equal(1, rig.Host.Withdrawn);
+
+			// The map was unchanged when the level was made, so it is unchanged again
+			Assert.False(rig.Peer.Manager.MapDataChanged);
+
+			// The selection the level was made on is back, on the elements at the same indices
+			Assert.Equal(new[] { 0 }, rig.Map.Vertices.Where(v => v.Selected).Select(v => v.Index).ToArray());
+			Assert.Equal(new[] { 0 }, rig.Map.Things.Where(t => t.Selected).Select(t => t.Index).ToArray());
+
+			rig.Edit("Kept", () => rig.Map.Sectors.First().FloorHeight += 8);
+			string kept = rig.Dump();
+			rig.Edit("Cancelled", () => Between(rig, 128, 0, 128, 128).Dispose());
+			rig.Withdraw();
+			UndoTest.SameMap(kept, rig.Dump(), "withdraw above a kept level");
+			Assert.Equal("undo: Kept | redo: - | branch: -", rig.Shape());
+			Assert.True(rig.Peer.Manager.MapDataChanged);
+		}
+
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void CompoundRunEndedRolledBackAndEmpty(bool udmf) { Solo("CompoundRunEndedRolledBackAndEmpty", udmf); }
+
+		private static void CompoundRunEndedRolledBackAndEmptyIn(UndoRig rig)
+		{
+			Sector s = rig.Map.Sectors.First();
+			rig.Edit("A", () => s.FloorHeight += 8);
+			string a = rig.Dump();
+
+			rig.Do(() =>
+			{
+				Assert.True(rig.Undo.BeginCompound("Macro") > 0);
+				Assert.Equal(-1, rig.Undo.CreateUndo("Step 1"));
+				InsertThing(rig, 2035, 200, 200);
+				Assert.Equal(-1, rig.Undo.CreateUndo("Step 2"));
+				Between(rig, 128, 0, 128, 128).Dispose();
+				rig.Undo.EndCompound();
+			});
+			string macro = rig.Dump();
+			Assert.Equal("undo: Macro, A | redo: - | branch: -", rig.Shape());
+
+			rig.UndoLevels(1);
+			UndoTest.SameMap(a, rig.Dump(), "undo of the run");
+			Assert.Equal("undo: A | redo: Macro | branch: -", rig.Shape());
+
+			// A run that records nothing leaves the redo level alone
+			rig.Do(() =>
+			{
+				rig.Undo.BeginCompound("Empty");
+				rig.Undo.EndCompound();
+			});
+			Assert.Equal("undo: A | redo: Macro | branch: -", rig.Shape());
+			rig.RedoLevels(1);
+			UndoTest.SameMap(macro, rig.Dump(), "redo of the run");
+
+			rig.Do(() =>
+			{
+				rig.Undo.BeginCompound("Rolled back");
+				rig.Undo.CreateUndo("Step 1");
+				At(rig, 0, 0).Move(new Vector2D(-16, 0));
+				rig.Undo.CreateUndo("Step 2");
+				s.CeilHeight -= 8;
+				Assert.True(rig.Undo.RollbackCompound());
+			});
+			UndoTest.SameMap(macro, rig.Dump(), "rollback of a run");
+			Assert.Equal("undo: Macro, A | redo: - | branch: -", rig.Shape());
+
+			rig.UndoLevels(2);
+			Assert.Equal("undo: - | redo: A, Macro | branch: -", rig.Shape());
+		}
+
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void IgnoredPropertyChangesAreNotUndone(bool udmf) { Solo("IgnoredPropertyChangesAreNotUndone", udmf); }
+
+		private static void IgnoredPropertyChangesAreNotUndoneIn(UndoRig rig)
+		{
+			Sector first = rig.Map.Sectors.First(), last = rig.Map.Sectors.Last();
+			int firstlight = first.Brightness;
+			rig.Edit("Light", () =>
+			{
+				first.Brightness = 96;
+				rig.Undo.IgnorePropChanges = true;
+				last.Brightness = 64;
+				rig.Undo.IgnorePropChanges = false;
+				rig.Map.Things.First().Move(new Vector3D(40, 48, 8));
+			});
+			string edited = rig.Dump();
+
+			rig.UndoLevels(1);
+			Assert.Equal(firstlight, first.Brightness);
+			Assert.Equal(64, last.Brightness);
+			Assert.NotEqual(new Vector3D(40, 48, 8), rig.Map.Things.First().Position);
+			rig.RedoLevels(1);
+			UndoTest.SameMap(edited, rig.Dump(), "redo");
 		}
 	}
 }

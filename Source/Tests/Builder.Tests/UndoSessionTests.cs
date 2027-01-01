@@ -6,102 +6,7 @@ using CodeImp.DoomBuilder.Map;
 
 namespace Builder.Tests
 {
-	// One mapper with a real undo manager in a session of one, where the authority accepts every delta
-	internal sealed class UndoSessionRig : ISessionSink, IDisposable
-	{
-		public readonly SimStandIn Peer;
-		public readonly UndoManager Undo;
-		public readonly UndoSessionGuard Guard;
-		public readonly Authority Authority;
-		public readonly List<RefusedEdit> Refused = new List<RefusedEdit>();
-
-		private readonly List<Delta> outbox = new List<Delta>();
-		private readonly SimStandIn.Scope scope;
-
-		public UndoSessionRig(Type io)
-		{
-			Peer = new SimStandIn(io, true);
-			Undo = Peer.Undo!;
-			scope = Peer.Enter();
-			SimMaps.Grid(Peer, 3, 2, 5);
-			ImageLimits limits = ImageLimits.ForFormat(Peer.IO);
-			ElementRegistry registry = ElementRegistry.FromMap(Peer.Map, 1);
-			SessionStartResult start = SessionStart.Capture(Peer.Map, registry, limits);
-			Assert.True(start.Ok);
-			Authority = new Authority(start.Entries, limits);
-			Authority.RecordCheck = Authority.ParseCheck(limits);
-			Guard = UndoSessionGuard.Join(Undo, Peer.Map, registry, 1, start.Entries, limits, this, d => outbox.Add(d), Peer.Refresh);
-		}
-
-		public void Dispose() { scope.Dispose(); }
-
-		public MapSet Map { get { return Peer.Map; } }
-		public void EditRefused(RefusedEdit refused) { Refused.Add(refused); }
-		public void AuditFound(RecordType type, long id) { }
-
-		public T Find<T>(long id) where T : MapElement { return Guard.Registry.Find<T>(id); }
-
-		public long IdOf(MapElement e)
-		{
-			long id;
-			Assert.True(Guard.Registry.TryGetId(e, out id), "element has no ID");
-			return id;
-		}
-
-		// The mapper's flush, the authority's answers and the drain that takes them in
-		public void Sync()
-		{
-			Guard.Session.Flush();
-			foreach(Delta d in outbox) Guard.Session.Receive(Authority.Submit(d.Copy()).ToSender.Copy());
-			outbox.Clear();
-			Guard.Session.Drain();
-			Assert.True(Refused.Count == 0, Refused.Count == 0 ? "" : Refused[0].Reason);
-			Assert.Empty(Guard.Session.Pending);
-		}
-
-		public void Edit(string description, Action change)
-		{
-			Undo.CreateUndo(description);
-			change();
-			Peer.Refresh();
-			Sync();
-		}
-
-		public void UndoLevels(int levels)
-		{
-			Undo.PerformUndo(levels);
-			Sync();
-		}
-
-		public void RedoLevels(int levels)
-		{
-			Undo.PerformRedo(levels);
-			Sync();
-		}
-
-		// Every element's fingerprint by ID, other elements named by ID: equal dictionaries are equal maps whatever the array order
-		public Dictionary<ElementKey, ulong> Prints()
-		{
-			PublicState state = PublicState.Read(Map, Guard.Registry);
-			Assert.True(state.Faults.Count == 0, string.Join("\n", state.Faults));
-			return state.Prints;
-		}
-
-		public void Same(Dictionary<ElementKey, ulong> expected, string what)
-		{
-			Dictionary<ElementKey, ulong> actual = Prints();
-			foreach(KeyValuePair<ElementKey, ulong> e in expected)
-			{
-				ulong print;
-				if(!actual.TryGetValue(e.Key, out print)) Assert.Fail(what + ": " + e.Key + " is missing");
-				if(print != e.Value) Assert.Fail(what + ": " + e.Key + " differs: " + PublicState.TextOf(Guard.Registry.Find(e.Key.Type, e.Key.Id), Guard.Registry));
-			}
-			foreach(ElementKey key in actual.Keys)
-				if(!expected.ContainsKey(key)) Assert.Fail(what + ": " + key + " should not be in the map");
-		}
-	}
-
-	// Undo and redo inside a shared session: levels name elements by ID, and what an undo brings back keeps its ID
+	// Undo and redo inside a shared session of one mapper: levels name elements by ID, and what an undo brings back keeps its ID
 	[Collection("GeneralStatics")]
 	public class UndoSessionTests
 	{
@@ -110,7 +15,7 @@ namespace Builder.Tests
 		[InlineData(false)]
 		public void DeletedElementsComeBackUnderTheirIds(bool udmf)
 		{
-			using(UndoSessionRig rig = new UndoSessionRig(UndoTest.Format(udmf)))
+			using(UndoRig rig = new UndoRig(UndoTest.Format(udmf), true))
 			{
 				Linedef wall = CollabToolSpikeTests.Between(rig.Map, 128, 0, 128, 128);
 				Thing thing = rig.Map.Things.ElementAt(1);
@@ -154,7 +59,7 @@ namespace Builder.Tests
 		[InlineData(false)]
 		public void DrawnRoomsAndMovedVerticesUndoAndRedoById(bool udmf)
 		{
-			using(UndoSessionRig rig = new UndoSessionRig(UndoTest.Format(udmf)))
+			using(UndoRig rig = new UndoRig(UndoTest.Format(udmf), true))
 			{
 				Dictionary<ElementKey, ulong> start = rig.Prints();
 				rig.Edit("Draw room in a sector", () => Assert.True(Tools.DrawLines(CollabToolSpikeTests.Points(32, 32, 96, 32, 96, 96, 32, 96, 32, 32))));
@@ -174,6 +79,139 @@ namespace Builder.Tests
 				rig.Same(start, "undo of all four");
 				rig.RedoLevels(1);
 				rig.Same(drawn, "redo of the first room");
+			}
+		}
+
+		// Every solo scenario but the index changes, which a session does not record: the scenario's own checks hold in a session,
+		// and after every step the map reads as it does for a mapper editing alone
+		[Theory]
+		[InlineData("PropertyChanges", true)]
+		[InlineData("PropertyChanges", false)]
+		[InlineData("ThingCreatedAndDeleted", true)]
+		[InlineData("ThingCreatedAndDeleted", false)]
+		[InlineData("RoomsDrawn", true)]
+		[InlineData("RoomsDrawn", false)]
+		[InlineData("LinesDeletedWithTheirSides", true)]
+		[InlineData("LinesDeletedWithTheirSides", false)]
+		[InlineData("LinesSplit", true)]
+		[InlineData("LinesSplit", false)]
+		[InlineData("VerticesMerged", true)]
+		[InlineData("VerticesMerged", false)]
+		[InlineData("SectorsJoined", true)]
+		[InlineData("SectorsJoined", false)]
+		[InlineData("LinesFlipped", true)]
+		[InlineData("LinesFlipped", false)]
+		[InlineData("GroupedEditsShareALevel", true)]
+		[InlineData("GroupedEditsShareALevel", false)]
+		[InlineData("DiscardedBranchRestoredBothWays", true)]
+		[InlineData("DiscardedBranchRestoredBothWays", false)]
+		[InlineData("WithdrawLeavesNoLevelAndAnUnchangedMap", true)]
+		[InlineData("WithdrawLeavesNoLevelAndAnUnchangedMap", false)]
+		[InlineData("CompoundRunEndedRolledBackAndEmpty", true)]
+		[InlineData("CompoundRunEndedRolledBackAndEmpty", false)]
+		[InlineData("IgnoredPropertyChangesAreNotUndone", true)]
+		[InlineData("IgnoredPropertyChangesAreNotUndone", false)]
+		public void SoloScenariosReadTheSameInASession(string scenario, bool udmf)
+		{
+			List<string> alone, shared;
+			using(UndoRig rig = new UndoRig(UndoTest.Format(udmf)))
+			{
+				UndoSoloBaselineTests.Scenarios[scenario](rig);
+				alone = rig.Trace;
+			}
+			using(UndoRig rig = new UndoRig(UndoTest.Format(udmf), true))
+			{
+				UndoSoloBaselineTests.Scenarios[scenario](rig);
+				shared = rig.Trace;
+
+				// The session saw the edits: every step that changed the map sent a delta
+				Assert.True(rig.Authority!.LastSeq > 0);
+			}
+
+			Assert.Equal(alone.Count, shared.Count);
+			Assert.True(alone.Distinct().Count() > 1, scenario + " never changed the map");
+			for(int i = 0; i < alone.Count; i++) UndoTest.SameMap(alone[i], shared[i], scenario + ", step " + i + " in a session");
+		}
+
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void IndexChangesRecordNothingInASession(bool udmf)
+		{
+			using(UndoRig rig = new UndoRig(UndoTest.Format(udmf), true))
+			{
+				Linedef wall = CollabToolSpikeTests.Between(rig.Map, 128, 0, 128, 128);
+				rig.Undo.CreateUndo("Reorder");
+				wall.ChangeIndex(0);
+				rig.Map.Things.Last().ChangeIndex(0);
+				rig.Map.Sectors.Last().ChangeIndex(1);
+				CollabToolSpikeTests.At(rig.Map, 384, 256).ChangeIndex(2);
+				Assert.Equal(0, wall.Index);
+
+				// The session's own sort owns the order, so no record is written and no delta leaves
+				Assert.Equal(0, (int)CollabTest.Get(rig.Undo, "commandswritten")!);
+				rig.Sync();
+				Assert.Equal(0L, rig.Authority!.LastSeq);
+			}
+		}
+
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void SessionBoundariesClearTheHistoryAndSoloRecordsHoldAfterwards(bool udmf)
+		{
+			using(UndoRig rig = new UndoRig(UndoTest.Format(udmf)))
+			{
+				// Twice: alone, then in a session. Every edit is taken back by hand, so the map ends as it began
+				for(int round = 0; round < 2; round++)
+				{
+					Sector room = rig.Map.Sectors.First();
+					rig.Edit("Up", () => room.FloorHeight += 8);
+					rig.Edit("Down", () => room.FloorHeight -= 8);
+					rig.Edit("B", () => rig.Map.Things.First().Move(new Vector3D(40, 48, 8)));
+					rig.Edit("C", () => room.CeilHeight -= 8);
+					rig.UndoLevels(2);
+					rig.Edit("D", () => CollabToolSpikeTests.Between(rig.Map, 128, 0, 128, 128).Tag = 5);
+					rig.UndoLevels(1);
+					Assert.Equal("undo: Down, Up | redo: D | branch: B, C", rig.Shape());
+
+					if(round == 0) rig.Join(); else rig.Leave();
+					Assert.Equal("undo: - | redo: - | branch: -", rig.Shape());
+					Assert.False(rig.Undo.HasDiscardedBranch);
+				}
+
+				// The same manager records a solo scenario byte for byte as a fresh one does
+				rig.ForgetLevels();
+				UndoSoloBaselineTests.Scenarios["ThingCreatedAndDeleted"](rig);
+				UndoSoloBaselineTests.CheckLevels(rig, "ThingCreatedAndDeleted", udmf);
+			}
+		}
+
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void AWithdrawSelectsByIdWhatTheLevelDeleted(bool udmf)
+		{
+			using(UndoRig rig = new UndoRig(UndoTest.Format(udmf), true))
+			{
+				Vertex corner = CollabToolSpikeTests.At(rig.Map, 0, 0);
+				Thing thing = rig.Map.Things.ElementAt(1);
+				long thingid = rig.IdOf(thing);
+				int thingindex = thing.Index;
+				corner.Selected = true;
+				thing.Selected = true;
+
+				rig.Edit("Delete", () => { thing.Dispose(); corner.Move(new Vector2D(-8, -8)); });
+				rig.Withdraw();
+				Assert.Equal("undo: - | redo: - | branch: -", rig.Shape());
+
+				// The thing is a new object at the end of its array; the selection found it by its ID, not at its old index
+				Thing back = rig.Find<Thing>(thingid);
+				Assert.NotSame(thing, back);
+				Assert.NotEqual(thingindex, back.Index);
+				Assert.Equal(new[] { thingid }, rig.Map.Things.Where(t => t.Selected).Select(t => rig.IdOf(t)).ToArray());
+				Assert.Equal(new[] { 0 }, rig.Map.Vertices.Where(v => v.Selected).Select(v => v.Index).ToArray());
+				Assert.Equal(new Vector2D(0, 0), corner.Position);
 			}
 		}
 	}
