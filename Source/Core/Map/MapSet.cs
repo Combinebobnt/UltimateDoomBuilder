@@ -3541,7 +3541,7 @@ namespace CodeImp.DoomBuilder.Map
 							if(Math.Max(s1.x, e1.x) + 1.0 < Math.Min(s2.x, e2.x) || Math.Max(s2.x, e2.x) + 1.0 < Math.Min(s1.x, e1.x)
 								|| Math.Max(s1.y, e1.y) + 1.0 < Math.Min(s2.y, e2.y) || Math.Max(s2.y, e2.y) + 1.0 < Math.Min(s1.y, e1.y)) continue;
 
-							// Only split where a moving line (or one split off it) crosses another line
+							// Only split pairs with a line in changedlines: moving lines, and the halves of lines split this stitch
 							if(!changedlines.Contains(l1) && !changedlines.Contains(l2)) continue;
 
 							// Check for intersection

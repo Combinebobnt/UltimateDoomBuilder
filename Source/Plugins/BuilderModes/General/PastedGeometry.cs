@@ -36,63 +36,63 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Map.Map.BeginAddRemove();
 			try
 			{
-			foreach(Sidedef s in newsides)
-			{
-				// Connected to a virtual sector?
-				if(s.Marked && s.Sector.Fields.ContainsKey(MapSet.VirtualSectorField))
+				foreach(Sidedef s in newsides)
 				{
-					bool joined = false;
-
-					// Keep reference to virtual sector
-					vsector = s.Sector;
-
-					// Not virtual on both sides?
-					// Pascal 3-1-08: I can't remember why I have this check here, but it causes problems when
-					// pasting a single linedef that refers to the same sector on both sides (the line then
-					// loses both its sidedefs because it doesn't join any sector)
-					//if((s.Other != null) && !s.Other.Sector.Fields.ContainsKey(MapSet.VirtualSectorField))
+					// Connected to a virtual sector?
+					if(s.Marked && s.Sector.Fields.ContainsKey(MapSet.VirtualSectorField))
 					{
-						// Find out in which sector this was pasted
-						Vector2D testpoint = s.Line.GetSidePoint(!s.IsFront);
-						Linedef nl = MapSet.NearestLinedef(blockmap, testpoint); //mxd
-						if(nl != null)
+						bool joined = false;
+
+						// Keep reference to virtual sector
+						vsector = s.Sector;
+
+						// Not virtual on both sides?
+						// Pascal 3-1-08: I can't remember why I have this check here, but it causes problems when
+						// pasting a single linedef that refers to the same sector on both sides (the line then
+						// loses both its sidedefs because it doesn't join any sector)
+						//if((s.Other != null) && !s.Other.Sector.Fields.ContainsKey(MapSet.VirtualSectorField))
 						{
-							Sidedef joinsidedef = (nl.SideOfLine(testpoint) <= 0 ? nl.Front : nl.Back);
-
-							// Join?
-							if(joinsidedef != null)
+							// Find out in which sector this was pasted
+							Vector2D testpoint = s.Line.GetSidePoint(!s.IsFront);
+							Linedef nl = MapSet.NearestLinedef(blockmap, testpoint); //mxd
+							if(nl != null)
 							{
-								// Join!
-								s.SetSector(joinsidedef.Sector);
-								s.Marked = false;
-								joined = true;
+								Sidedef joinsidedef = (nl.SideOfLine(testpoint) <= 0 ? nl.Front : nl.Back);
 
-								// If we have no parent sector yet, then this is it!
-								if(parent == null) parent = joinsidedef.Sector;
+								// Join?
+								if(joinsidedef != null)
+								{
+									// Join!
+									s.SetSector(joinsidedef.Sector);
+									s.Marked = false;
+									joined = true;
+
+									// If we have no parent sector yet, then this is it!
+									if(parent == null) parent = joinsidedef.Sector;
+								}
 							}
 						}
-					}
 
-					// Not joined any sector?
-					if(!joined)
-					{
-						Linedef l = s.Line;
-
-						// Remove the sidedef
-						s.Dispose();
-
-						// Correct the linedef
-						if((l.Front == null) && (l.Back != null))
+						// Not joined any sector?
+						if(!joined)
 						{
-							l.FlipVertices();
-							l.FlipSidedefs();
-						}
+							Linedef l = s.Line;
 
-						// Correct the sided flags
-						l.ApplySidedFlags();
+							// Remove the sidedef
+							s.Dispose();
+
+							// Correct the linedef
+							if((l.Front == null) && (l.Back != null))
+							{
+								l.FlipVertices();
+								l.FlipSidedefs();
+							}
+
+							// Correct the sided flags
+							l.ApplySidedFlags();
+						}
 					}
 				}
-			}
 			}
 			finally { General.Map.Map.EndAddRemove(); }
 

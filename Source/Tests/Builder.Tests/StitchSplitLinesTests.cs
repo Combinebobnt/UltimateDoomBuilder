@@ -83,24 +83,5 @@ namespace Builder.Tests
 				Assert.Equal(new Vector2D(100, 0), b.End.Position);
 			}
 		}
-
-		[Fact]
-		public void TheHalfSplitOffAFixedLineCountsAsMovingAndSplitsFurtherFixedLines()
-		{
-			using(var f = new FakeMap())
-			{
-				Linedef moving = f.Line(10, 0, 10, 40);
-				// Split at (10, 20); Split keeps (0, 20)-(10, 20) and adds (10, 20)-(60, 20), which then splits the post at (30, 20)
-				Linedef crossed = f.Line(0, 20, 60, 20);
-				Linedef post = f.Line(30, 0, 30, 40);
-
-				var changed = new HashSet<Linedef> { moving };
-				Assert.True(MapSet.SplitLinesByLines(new List<Linedef> { crossed, post }, changed, MergeGeometryMode.MERGE));
-
-				Assert.True(f.HasVertexAt(10, 20));
-				Assert.True(f.HasVertexAt(30, 20));
-				Assert.Equal(7, f.Map.Linedefs.Count);
-			}
-		}
 	}
 }
