@@ -134,6 +134,17 @@ namespace CodeImp.DoomBuilder.AutomapMode
 			ApplyColorPreset(menusform.ColorPreset);
 		}
 
+		// After disengage, which unregistered the menu form
+		public override void Dispose()
+		{
+			if(!isdisposed)
+			{
+				if(menusform != null) menusform.Dispose();
+				menusform = null;
+				base.Dispose();
+			}
+		}
+
 		#endregion
 
 		#region ================== Methods

@@ -17,6 +17,7 @@
 			{
 				components.Dispose();
 			}
+			if(disposing) DisposeLentItems();
 			base.Dispose(disposing);
 		}
 

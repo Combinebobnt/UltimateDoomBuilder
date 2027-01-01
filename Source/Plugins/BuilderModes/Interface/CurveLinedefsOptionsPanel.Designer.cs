@@ -17,6 +17,7 @@
 			{
 				components.Dispose();
 			}
+			if(disposing) MenusForm.DisposePanelItems(menu, lentitems);
 			base.Dispose(disposing);
 		}
 

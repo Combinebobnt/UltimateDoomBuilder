@@ -34,10 +34,13 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 		#region ================== Constructor
 
 		private ToolStripMenuItem menu;
+		private readonly ToolStripItem[] lentitems; // toolstrip's items, which Register moves to the main toolbar
 
 		public CurveLinedefsOptionsPanel()
 		{
 			InitializeComponent();
+			lentitems = new ToolStripItem[toolstrip.Items.Count];
+			toolstrip.Items.CopyTo(lentitems, 0);
 		}
 
 		#endregion
@@ -90,7 +93,6 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 			General.Interface.BeginToolbarUpdate();
 			General.Interface.RemoveButton(cancel);
 			General.Interface.RemoveButton(apply);
-			General.Interface.RemoveButton(anglelabel);
 			General.Interface.RemoveButton(separator2);
 			General.Interface.RemoveButton(fixedcurve);
 			General.Interface.RemoveButton(separator1);

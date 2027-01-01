@@ -90,6 +90,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			{
 				// Clean up
 				if(hintlabel != null) hintlabel.Dispose();
+				if(panel != null) panel.Dispose(); // after disengage: nothing reads it later
+				panel = null;
 
 				// Done
 				base.Dispose();
@@ -189,7 +191,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		private void AddInterface()
 		{
-			panel = new CurveLinedefsOptionsPanel();
+			// The constructor's panel; a second one would never be released
+			if(panel == null) panel = new CurveLinedefsOptionsPanel();
 			int vertices = General.Settings.ReadPluginSetting("curvelinedefsmode.vertices", DEFAULT_VERTICES_COUNT);
 			int distance = General.Settings.ReadPluginSetting("curvelinedefsmode.distance", DEFAULT_DISTANCE);
 			int angle = General.Settings.ReadPluginSetting("curvelinedefsmode.angle", DEFAULT_ANGLE);

@@ -70,6 +70,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			{
 				// Clean up
 				if(hintlabel != null) hintlabel.Dispose();
+				if(panel != null) panel.Dispose(); // after disengage: nothing reads it later
+				panel = null;
 
 				// Done
 				base.Dispose();

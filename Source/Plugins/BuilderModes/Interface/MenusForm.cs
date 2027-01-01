@@ -685,6 +685,30 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Interface.AddMenu(menu);
 		}
 
+		// For a panel's Dispose, after Unregister: the lent items left its strip and the menu was never in its container.
+		// Mono keeps any drop-down that got a handle in its static window list, holding the panel through its handlers.
+		internal static void DisposePanelItems(ToolStripMenuItem menu, IEnumerable<ToolStripItem> lentitems)
+		{
+			if(menu != null) DisposeItem(menu);
+			if(lentitems == null) return;
+			foreach(ToolStripItem item in lentitems) DisposeItem(item);
+		}
+
+		// Mono's item Dispose leaves its drop-down and that drop-down's items alive. An item without
+		// sub-items can still have a drop-down with a handle, so its DropDown is disposed too (made if missing).
+		private static void DisposeItem(ToolStripItem item)
+		{
+			ToolStripDropDownItem dropdownitem = item as ToolStripDropDownItem;
+			if(dropdownitem != null)
+			{
+				ToolStripItem[] children = new ToolStripItem[dropdownitem.DropDownItems.Count];
+				dropdownitem.DropDownItems.CopyTo(children, 0);
+				foreach(ToolStripItem child in children) DisposeItem(child);
+				dropdownitem.DropDown.Dispose();
+			}
+			item.Dispose();
+		}
+
 		// A menu click doesn't toggle the button, so flip it before the shared handler reads it
 		private static void FlipFromMenu(object sender, ToolStripButton button)
 		{

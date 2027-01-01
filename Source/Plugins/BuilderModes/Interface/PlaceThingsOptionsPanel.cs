@@ -26,6 +26,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private readonly ToolStripButton[] toolbuttons;
 		private readonly ToolStripMenuItem menu;
 		private readonly ToolStripMenuItem setseed;
+		private readonly ToolStripItem[] lentitems; // toolStrip1's items, which Register moves to the main toolbar
 		private int seedvalue;
 		private PlaceThingsTool tool;
 		private bool blockevents;
@@ -47,6 +48,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public PlaceThingsOptionsPanel()
 		{
 			InitializeComponent();
+			lentitems = new ToolStripItem[toolStrip1.Items.Count];
+			toolStrip1.Items.CopyTo(lentitems, 0);
 
 			toolplace.Image = LoadIcon("PlaceThingsPlace.png");
 			toolbrush.Image = LoadIcon("PlaceThingsBrush.png");

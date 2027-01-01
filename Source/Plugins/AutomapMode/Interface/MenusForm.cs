@@ -17,12 +17,37 @@ namespace CodeImp.DoomBuilder.AutomapMode
 		public bool ShowTextures { get { return showtextures.Checked; } set { showtextures.Checked = value; } }
 		private ToolStripMenuItem automapmenu;
 		private ToolStripMenuItem showlocksitem;
+		private readonly ToolStripItem[] lentitems; // toolStrip1's items, which Register moves to the main toolbar
 
 		internal AutomapMode.ColorPreset ColorPreset { get { return (AutomapMode.ColorPreset)colorpreset.SelectedIndex; } set { colorpreset.SelectedIndex = (int)value; } }
 		
 		public MenusForm()
 		{
 			InitializeComponent();
+			lentitems = new ToolStripItem[toolStrip1.Items.Count];
+			toolStrip1.Items.CopyTo(lentitems, 0);
+		}
+
+		// For Dispose, after Unregister: the lent items left toolStrip1 and the menu was never in components.
+		// Mono keeps any drop-down that got a handle in its static window list, holding this form through its handlers.
+		private void DisposeLentItems()
+		{
+			if(automapmenu != null) DisposeItem(automapmenu);
+			foreach(ToolStripItem item in lentitems) DisposeItem(item);
+		}
+
+		// Mono's item Dispose leaves its drop-down and that drop-down's items alive
+		private static void DisposeItem(ToolStripItem item)
+		{
+			ToolStripDropDownItem dropdownitem = item as ToolStripDropDownItem;
+			if(dropdownitem != null)
+			{
+				ToolStripItem[] children = new ToolStripItem[dropdownitem.DropDownItems.Count];
+				dropdownitem.DropDownItems.CopyTo(children, 0);
+				foreach(ToolStripItem child in children) DisposeItem(child);
+				dropdownitem.DropDown.Dispose();
+			}
+			item.Dispose();
 		}
 
 		public void Register()

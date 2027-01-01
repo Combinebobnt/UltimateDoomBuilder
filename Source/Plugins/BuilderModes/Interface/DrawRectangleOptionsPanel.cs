@@ -25,10 +25,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public bool PlaceThingsAtVertices { get { return placethingsatvertices.Checked; } set { placethingsatvertices.Checked = value; } }
 
 		private ToolStripMenuItem menu;
+		private readonly ToolStripItem[] lentitems; // toolStrip1's items, which Register moves to the main toolbar
 
 		public DrawRectangleOptionsPanel() 
 		{
 			InitializeComponent();
+			lentitems = new ToolStripItem[toolStrip1.Items.Count];
+			toolStrip1.Items.CopyTo(lentitems, 0);
 		}
 
 		public void Register() 
