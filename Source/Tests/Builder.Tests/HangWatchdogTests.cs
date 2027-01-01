@@ -46,6 +46,97 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void PolicyResyncDropsTimeTheProcessWasFrozen()
+		{
+			HangPolicy p = new HangPolicy();
+			p.Arm(0);
+			p.Resync(T[2] * 2);
+			Assert.Equal(0, p.Check(T[2] * 2 + T[0]));
+			Assert.Equal(1, p.Check(T[2] * 2 + T[0] + 1));
+		}
+
+		[Fact]
+		public void DumpBlockCutAfterAFrameIsNotClosed()
+		{
+			Assert.True(MonoThreadDump.Find(MonoThreadDump.Parse(DUMP), "Main Application").Closed);
+			Assert.True(MonoThreadDump.Find(MonoThreadDump.Parse(DUMP), "Worker").Closed);
+
+			string cut = DUMP.Substring(0, DUMP.IndexOf("  at Sample.Editor.Main", StringComparison.Ordinal));
+			DumpThread ui = MonoThreadDump.Find(MonoThreadDump.Parse(cut), "Main Application");
+			Assert.Equal(3, ui.Frames.Count);
+			Assert.False(ui.Closed);
+
+			string dir = ScratchDir();
+			try
+			{
+				File.WriteAllText(Path.Combine(dir, "c.tdump"), cut);
+				DumpRead read = HangWatchdog.ReadDumps(dir, new[] { "c.tdump" }, "Main Application", p => new FileInfo(p).Length);
+				Assert.Equal("unparsed", read.Status);
+				Assert.Equal("c.tdump", read.File);
+				Assert.True(File.Exists(Path.Combine(dir, "c.tdump")));
+			}
+			finally { Directory.Delete(dir, true); }
+		}
+
+		[Fact]
+		public void OtherThreadsWithEqualStacksShareALineAndEmptyOnesAreSkipped()
+		{
+			string pool = "\n\"Pool\"  at Sample.Pool.Wait () [0x00001] in <0123456789abcdef0123456789abcdef>:0\n";
+			List<DumpThread> threads = MonoThreadDump.Parse(DUMP + pool + pool + "\n\"Idle\"\n" + pool.Replace("Wait", "Run"));
+			List<HangWatchdog.ThreadGroup> groups = HangWatchdog.GroupThreads(threads);
+			Assert.Equal(3, groups.Count);
+			Assert.Equal("Worker", groups[0].Name);
+			Assert.Equal("Pool", groups[1].Name);
+			Assert.Equal(2, groups[1].Count);
+			Assert.Equal("Sample.Pool.Wait () [0x00001]", groups[1].Stack);
+			Assert.Equal(1, groups[2].Count);
+			Assert.Equal("Sample.Pool.Run () [0x00001]", groups[2].Stack);
+		}
+
+		[Fact]
+		public void QueuedLinesWaitForTheLockOnceAndStaleDropsLeaveNoCount()
+		{
+			HangWatchdog.Disarm();
+			string dir = ScratchDir();
+			string path = Path.Combine(dir, InteractionLog.FILE_NAME);
+			object writelock = typeof(InteractionLog).GetField("writelock", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).GetValue(null);
+			ManualResetEvent held = new ManualResetEvent(false), release = new ManualResetEvent(false);
+			Thread holder = new Thread(() => { lock(writelock) { held.Set(); release.WaitOne(); } }) { IsBackground = true };
+			try
+			{
+				Assert.True(InteractionLog.Open(path));
+				HangWatchdog.ArmEpoch();
+				int gen = InteractionLog.Generation, ep = HangWatchdog.Epoch;
+				holder.Start();
+				Assert.True(held.WaitOne(5000));
+
+				// The editor's thread holds the lock: one wait, then the rest queue without one, past the queue's size
+				var sw = System.Diagnostics.Stopwatch.StartNew();
+				for(int i = 0; i < 20; i++) Assert.False(InteractionLog.TryWriteAt(i, "hang-thread", 300, gen, ep, "n", "2"));
+				Assert.True(sw.ElapsedMilliseconds < 1500, sw.ElapsedMilliseconds + " ms");
+
+				// A toggle makes them stale; they and their dropped count go, and the next line carries no count
+				HangWatchdog.ArmEpoch();
+				release.Set();
+				holder.Join(5000);
+				Assert.True(InteractionLog.FlushHang(1000));
+				Assert.True(InteractionLog.TryWriteAt(50, "hang-ready", 1000, gen, HangWatchdog.Epoch, "stack", "ok"));
+				InteractionLog.Stop();
+
+				string[] lines = File.ReadAllLines(path);
+				Assert.Equal(2, lines.Length);
+				Assert.Equal("t=50.0\tev=hang-ready\tstack=ok", lines[0]);
+			}
+			finally
+			{
+				release.Set();
+				InteractionLog.Stop();
+				HangWatchdog.Disarm();
+				Directory.Delete(dir, true);
+			}
+		}
+
+		[Fact]
 		public void DumpParsesEachThreadAndCleansFrames()
 		{
 			List<DumpThread> threads = MonoThreadDump.Parse(DUMP);

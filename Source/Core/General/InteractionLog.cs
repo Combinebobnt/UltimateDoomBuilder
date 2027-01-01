@@ -838,12 +838,14 @@ namespace CodeImp.DoomBuilder
 		{
 			HangLine line = new HangLine { T = t, Ev = ev, Generation = generation, Epoch = epoch, Fields = fields };
 			if(hangdryrun) return FlushHang(waitms, line);
+			bool backlog;
 			lock(hanglock)
 			{
+				backlog = hangqueue.Count > 0; // an earlier line already waited for the lock: don't wait again per line
 				if(hangqueue.Count >= HANG_QUEUE_MAX) hangdropped++;
 				else hangqueue.Add(line);
 			}
-			return FlushHang(waitms, null);
+			return FlushHang(backlog ? 0 : waitms, null);
 		}
 
 		// False while writelock stayed busy and lines remain queued
@@ -882,8 +884,8 @@ namespace CodeImp.DoomBuilder
 					}
 					string text = FormatLine(l.T, l.Ev, f); // also in a dry run, which writes nothing
 					if(dry != null) return true;
-					if(!live) continue;
-					WriteLineLocked(text);
+					if(live) WriteLineLocked(text);
+					// A dropped stale line takes its count along, so it never lands in the next session
 					if(dropped > 0) lock(hanglock) hangdropped -= dropped;
 				}
 			}

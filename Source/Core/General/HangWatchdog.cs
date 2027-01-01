@@ -46,6 +46,12 @@ namespace CodeImp.DoomBuilder
 			return n;
 		}
 
+		// The whole process was frozen (SIGSTOP, a debugger, a VM pause): the time away is no UI thread stall
+		public void Resync(long now)
+		{
+			if(armed) lastping = now;
+		}
+
 		public long StallMs(long now)
 		{
 			return now - lastping;
@@ -62,6 +68,7 @@ namespace CodeImp.DoomBuilder
 	{
 		public string Name;
 		public readonly List<string> Frames = new List<string>();
+		public bool Closed; // a blank line or the next thread followed it, so no frame is missing
 	}
 
 	// Reads Mono's thread dump: a block per thread, starting with its quoted name, then "  at " frame lines
@@ -71,11 +78,13 @@ namespace CodeImp.DoomBuilder
 		{
 			List<DumpThread> threads = new List<DumpThread>();
 			DumpThread current = null;
-			foreach(string raw in (text ?? "").Split('\n'))
+			string[] lines = (text ?? "").Split('\n');
+			for(int i = 0; i < lines.Length; i++)
 			{
-				string line = raw.TrimEnd('\r');
+				string line = lines[i].TrimEnd('\r');
 				if(line.StartsWith("\""))
 				{
+					if(current != null) current.Closed = true;
 					int close = line.IndexOf('"', 1);
 					if(close < 0) { current = null; continue; }
 					current = new DumpThread { Name = line.Substring(1, close - 1) };
@@ -91,6 +100,8 @@ namespace CodeImp.DoomBuilder
 				}
 				else if(line.Trim().Length == 0)
 				{
+					// The split's last piece is no line, so a file cut just after a frame leaves its block open
+					if(current != null && i < lines.Length - 1) current.Closed = true;
 					current = null;
 				}
 			}
@@ -222,6 +233,7 @@ namespace CodeImp.DoomBuilder
 		public List<DumpThread> Threads;
 		public string DumpFile;
 		public double DumpMs = -1;
+		public bool Late; // the stack came from an earlier sample's file, left late by a stuck finalizer
 	}
 
 	internal sealed class DumpRead
@@ -229,7 +241,8 @@ namespace CodeImp.DoomBuilder
 		public string Status;
 		public List<string> Frames;
 		public List<DumpThread> Threads;
-		public string File;
+		public string File; // kept, for unparsed
+		public string Name; // the file read and deleted, for ok
 	}
 
 	// Samples the UI thread while the interaction log's heartbeat stops pinging: its /proc state, then a Mono thread
@@ -239,6 +252,7 @@ namespace CodeImp.DoomBuilder
 		internal const string UI_THREAD = "Main Application";
 		internal const string THREAD_NAME = "UI hang watchdog";
 		private const int POLL_MS = 250;
+		private const int FROZEN_MS = 2000; // a poll's sleep this much over means the whole process was stopped
 		private const int WRITE_WAIT_MS = 500;
 		private const int DUMP_POLL_MS = 15;
 		private const int DUMP_DEADLINE_MS = 2000;
@@ -330,14 +344,19 @@ namespace CodeImp.DoomBuilder
 			return Environment.OSVersion.Platform == PlatformID.Unix;
 		}
 
-		// The calling thread's kernel id, or 0; glibc before 2.30 has no gettid wrapper
+		// The calling thread's kernel id, or 0; glibc before 2.30 has no gettid wrapper, and /proc/thread-self needs no syscall
 		internal static int CurrentTid()
 		{
 			int tid = 0;
 			try { tid = gettid(); }
 			catch(Exception)
 			{
-				try { tid = (int)syscall(new IntPtr(186)); }
+				try
+				{
+					string stat = File.ReadAllText("/proc/thread-self/stat");
+					int space = stat.IndexOf(' ');
+					if(space <= 0 || !int.TryParse(stat.Substring(0, space), NumberStyles.Integer, CultureInfo.InvariantCulture, out tid)) tid = 0;
+				}
 				catch(Exception) { }
 			}
 			return tid > 0 && Directory.Exists("/proc/self/task/" + tid.ToString(CultureInfo.InvariantCulture)) ? tid : 0;
@@ -375,6 +394,7 @@ namespace CodeImp.DoomBuilder
 		private static void Run()
 		{
 			Warm();
+			long lastloop = clock.ElapsedMilliseconds;
 			while(true)
 			{
 				Thread.Sleep(POLL_MS);
@@ -386,6 +406,7 @@ namespace CodeImp.DoomBuilder
 					lock(sync)
 					{
 						long now = clock.ElapsedMilliseconds;
+						if(now - lastloop > POLL_MS + FROZEN_MS) policy.Resync(now);
 						n = policy.Check(now);
 						gap = policy.StallMs(now);
 						ep = epoch;
@@ -398,10 +419,11 @@ namespace CodeImp.DoomBuilder
 					InteractionLog.FlushHang(WRITE_WAIT_MS);
 				}
 				catch(Exception) { }
+				lastloop = clock.ElapsedMilliseconds; // after a sample's own work, so only the sleep is timed
 			}
 		}
 
-		private static void Sample(int n, double gap, int generation, int ep)
+		private static HangSample Sample(int n, double gap, int generation, int ep)
 		{
 			double t = InteractionLog.Now;
 			HangSample s = Capture(n, uiname, uitid, dumpdir, nodump, n == 1, FileLength);
@@ -409,6 +431,7 @@ namespace CodeImp.DoomBuilder
 			if(n == 1) lastframes = null;
 			Emit(s, t, generation, ep, lastframes);
 			if(s.Frames != null) lastframes = s.Frames;
+			return s;
 		}
 
 		// Mono compiles a method and a native call's wrapper at the first call, which a hang may block: one full sample
@@ -419,17 +442,20 @@ namespace CodeImp.DoomBuilder
 			string status;
 			try
 			{
-				HangSample s = Capture(1, uiname, uitid, dumpdir, nodump, true, FileLength);
-				status = s.Frames != null ? "ok" : s.Stack;
 				InteractionLog.BeginHangDryRun();
 				try
 				{
-					Emit(s, 0, 0, 0, null);
+					HangSample s = Sample(1, 0, 0, 0);
+					status = s.Frames != null ? "ok" : s.Stack;
 					s.N = 2;
 					Emit(s, 0, 0, 0, s.Frames);
 					InteractionLog.HangReady(0, 0, 0, status, 0);
 				}
-				finally { InteractionLog.EndHangDryRun(); }
+				finally
+				{
+					InteractionLog.EndHangDryRun();
+					lastframes = null;
+				}
 				HangPolicy scratch = new HangPolicy();
 				scratch.Arm(0);
 				scratch.Check(HangPolicy.ThresholdsMs[0] + 1);
@@ -472,12 +498,18 @@ namespace CodeImp.DoomBuilder
 					s.Stack = "timeout";
 					return s;
 				}
+				HashSet<string> late = new HashSet<string>(pending);
 				pending.Clear();
 				DumpRead read = ReadDumps(dir, fresh, target, restat);
 				s.Stack = read.Status;
 				s.Frames = read.Frames;
 				s.Threads = read.Threads;
 				s.DumpFile = read.File;
+				if(read.Name != null && late.Contains(read.Name))
+				{
+					s.Late = true;
+					s.DumpFile = read.Name;
+				}
 			}
 			catch(Exception) { s.Stack = "error"; }
 			return s;
@@ -509,7 +541,7 @@ namespace CodeImp.DoomBuilder
 			return NewDumps(dir, before);
 		}
 
-		// The newest file holding the target's block wins; it is deleted unless it grew after being read
+		// The newest file holding the target's block wins; it is deleted unless the block was cut off or the file grew
 		internal static DumpRead ReadDumps(string dir, IList<string> names, string target, Func<string, long> restat)
 		{
 			for(int i = names.Count - 1; i >= 0; i--)
@@ -519,9 +551,9 @@ namespace CodeImp.DoomBuilder
 				List<DumpThread> threads = MonoThreadDump.Parse(Encoding.UTF8.GetString(data));
 				DumpThread ui = MonoThreadDump.Find(threads, target);
 				if(ui == null) continue;
-				if(restat(path) != data.Length) return new DumpRead { Status = "unparsed", File = names[i] };
+				if(!ui.Closed || restat(path) != data.Length) return new DumpRead { Status = "unparsed", File = names[i] };
 				TryDelete(path);
-				return new DumpRead { Status = "ok", Frames = ui.Frames, Threads = threads };
+				return new DumpRead { Status = "ok", Frames = ui.Frames, Threads = threads, Name = names[i] };
 			}
 			return new DumpRead { Status = "unparsed", File = names.Count > 0 ? names[names.Count - 1] : null };
 		}
@@ -546,6 +578,7 @@ namespace CodeImp.DoomBuilder
 			{
 				Add(f, "stack", s.Stack);
 			}
+			if(s.Late) Add(f, "late", "1");
 			Add(f, "dump", s.DumpFile);
 			if(s.DumpMs >= 0) Add(f, "dump_ms", InteractionLog.Ms(s.DumpMs));
 			InteractionLog.Hang(t, generation, ep, f.ToArray());
@@ -553,12 +586,39 @@ namespace CodeImp.DoomBuilder
 			if(s.N == 1 && s.Tasks != null) InteractionLog.HangTasks(t, generation, ep, s.Tasks);
 			if(s.N == 2 && s.Threads != null)
 			{
-				foreach(DumpThread other in s.Threads)
+				foreach(ThreadGroup g in GroupThreads(s.Threads))
 				{
-					if(Array.IndexOf(quietthreads, other.Name) >= 0 || other.Name == uiname) continue;
-					InteractionLog.HangThread(t, generation, ep, other.Name, other.Frames.Count, JoinFrames(other.Frames, THREAD_FRAMES));
+					string name = g.Count > 1 ? g.Name + "*" + g.Count.ToString(CultureInfo.InvariantCulture) : g.Name;
+					InteractionLog.HangThread(t, generation, ep, name, g.Frames, g.Stack);
 				}
 			}
+		}
+
+		internal sealed class ThreadGroup
+		{
+			public string Name;
+			public int Frames;
+			public string Stack;
+			public int Count;
+		}
+
+		// The other threads worth a line: none with no managed frames, and equal name and stack once (a pool's idle workers)
+		internal static List<ThreadGroup> GroupThreads(List<DumpThread> threads)
+		{
+			List<ThreadGroup> groups = new List<ThreadGroup>();
+			Dictionary<string, ThreadGroup> bykey = new Dictionary<string, ThreadGroup>();
+			foreach(DumpThread other in threads)
+			{
+				if(other.Frames.Count == 0 || Array.IndexOf(quietthreads, other.Name) >= 0 || other.Name == uiname) continue;
+				string stack = JoinFrames(other.Frames, THREAD_FRAMES);
+				string key = other.Name + "\n" + stack;
+				ThreadGroup g;
+				if(bykey.TryGetValue(key, out g)) { g.Count++; continue; }
+				g = new ThreadGroup { Name = other.Name, Frames = other.Frames.Count, Stack = stack, Count = 1 };
+				bykey[key] = g;
+				groups.Add(g);
+			}
+			return groups;
 		}
 
 		private static void Add(List<string> f, string key, string value)
@@ -615,8 +675,5 @@ namespace CodeImp.DoomBuilder
 
 		[DllImport("libc")]
 		private static extern int gettid();
-
-		[DllImport("libc")]
-		private static extern IntPtr syscall(IntPtr number);
 	}
 }
