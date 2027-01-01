@@ -56,6 +56,23 @@ namespace CodeImp.DoomBuilder.Geometry
 
 		#endregion
 
+		#region ================== Fast paths
+
+		// Exact twins of the quadratic steps for sectors with many holes or islands: null uses them past the thresholds below,
+		// true always, false never (tests compare both sides)
+		internal static bool? ForceFastPaths;
+		internal static int FastTracePasses = 16;
+		internal static int FastTreePolygons = 16;
+		internal static int FastCutHoles = 8;
+		internal static int FastReflexes = 64;
+
+		private static bool UseFast(int count, int threshold)
+		{
+			return ForceFastPaths ?? (count >= threshold);
+		}
+
+		#endregion
+
 		#region ================== Variables
 
 		// Number of vertices per island
