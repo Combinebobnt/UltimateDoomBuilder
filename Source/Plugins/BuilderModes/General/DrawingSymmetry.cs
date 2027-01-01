@@ -331,6 +331,195 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		#endregion
 
+		#region ================== Composition
+
+		public const string MIRROR_NEEDS_CURSOR = "Mirror drawing needs the 2D cursor (Edit > 2D Cursor > Place by Click).";
+		public const string RADIAL_NEEDS_CURSOR = "Radial symmetry needs the 2D cursor (Edit > 2D Cursor > Place by Click).";
+
+		// The drawing's paths with the active symmetry applied: mirror copies, then radial copies of the originals, which
+		// replace the mirror when both are on. A copy outside the bounds or an unset pivot draws the originals alone, with
+		// a warning. With several paths the fallback covers the whole drawing, and a segment an earlier path's group
+		// already holds is dropped from later groups. suffix is the status text describing the copies, or "".
+		public static List<List<DrawnVertex>> Apply(List<List<DrawnVertex>> paths, SymmetryOptions o, bool pivotset, Vector2D pivot,
+			double left, double right, double top, double bottom, int decimals, out string warning, out string suffix)
+		{
+			warning = null;
+			suffix = "";
+			List<List<List<DrawnVertex>>> groups = new List<List<List<DrawnVertex>>>(paths.Count);
+			foreach(List<DrawnVertex> p in paths) groups.Add(new List<List<DrawnVertex>> { new List<DrawnVertex>(p) });
+			bool copied = false;
+
+			if(o.MirrorX || o.MirrorY)
+			{
+				if(!pivotset)
+				{
+					warning = MIRROR_NEEDS_CURSOR;
+				}
+				else
+				{
+					List<List<List<DrawnVertex>>> mirrored = new List<List<List<DrawnVertex>>>(paths.Count);
+					foreach(List<DrawnVertex> p in paths) mirrored.Add(Mirror(p, pivot, o.MirrorX, o.MirrorY));
+					if(AnyOutside(Flatten(mirrored), left, right, top, bottom))
+					{
+						warning = "The mirror copy was outside the map, so only the original was drawn.";
+					}
+					else
+					{
+						groups = mirrored;
+						copied = true;
+					}
+				}
+			}
+
+			for(int i = 0; i < groups.Count; i++)
+				if(groups[i].Count > 1 || groups[i][0].Count != paths[i].Count) suffix = " (mirrored)";
+
+			if(o.Radial)
+			{
+				if(!pivotset)
+				{
+					warning = RADIAL_NEEDS_CURSOR;
+				}
+				else
+				{
+					int skipped = 0, total = 0;
+					List<List<List<DrawnVertex>>> radial = new List<List<List<DrawnVertex>>>(paths.Count);
+					foreach(List<DrawnVertex> p in paths)
+					{
+						int s;
+						List<List<DrawnVertex>> c = Radial(p, pivot, o.Copies, decimals, out s);
+						radial.Add(c);
+						skipped += s;
+						total += c.Count;
+					}
+
+					if(AnyOutside(Flatten(radial), left, right, top, bottom))
+					{
+						warning = "A radial copy was outside the map, so only the original was drawn.";
+					}
+					else if(total > 0)
+					{
+						groups = radial;
+						copied = true;
+						if(total > paths.Count || skipped > 0) suffix = " (radial, " + o.Copies + " copies" + (skipped > 0 ? ", " + skipped + " skipped" : "") + ")";
+					}
+				}
+			}
+
+			if(!copied || groups.Count < 2) return Flatten(groups);
+			return WithoutEarlierSegments(groups);
+		}
+
+		private static List<List<DrawnVertex>> Flatten(List<List<List<DrawnVertex>>> groups)
+		{
+			List<List<DrawnVertex>> result = new List<List<DrawnVertex>>();
+			foreach(List<List<DrawnVertex>> g in groups) result.AddRange(g);
+			return result;
+		}
+
+		// Each group's paths minus the segments earlier groups hold, split where a segment drops. A closed path
+		// that loses a segment is reopened just after it, so its pieces stay as long as they can.
+		private static List<List<DrawnVertex>> WithoutEarlierSegments(List<List<List<DrawnVertex>>> groups)
+		{
+			List<List<DrawnVertex>> result = new List<List<DrawnVertex>>();
+			HashSet<SegmentKey> seen = new HashSet<SegmentKey>();
+			foreach(List<List<DrawnVertex>> g in groups)
+			{
+				foreach(List<DrawnVertex> p in g)
+				{
+					List<DrawnVertex> path = p;
+					int n = path.Count;
+					if(n > 2 && Same(path[0].pos, path[n - 1].pos))
+					{
+						int first = -1;
+						for(int i = 0; i + 1 < n && first < 0; i++) if(seen.Contains(new SegmentKey(path[i].pos, path[i + 1].pos))) first = i;
+						if(first >= 0)
+						{
+							path = new List<DrawnVertex>(n);
+							for(int i = first + 1; i < n; i++) path.Add(p[i]);
+							for(int i = 1; i <= first + 1; i++) path.Add(p[i]);
+						}
+					}
+
+					List<DrawnVertex> piece = new List<DrawnVertex> { path[0] };
+					for(int i = 1; i < path.Count; i++)
+					{
+						if(seen.Contains(new SegmentKey(path[i - 1].pos, path[i].pos)))
+						{
+							if(piece.Count > 1) result.Add(piece);
+							piece = new List<DrawnVertex>();
+						}
+						piece.Add(path[i]);
+					}
+					if(piece.Count > 1) result.Add(piece);
+				}
+
+				foreach(List<DrawnVertex> p in g)
+					for(int i = 1; i < p.Count; i++) seen.Add(new SegmentKey(p[i - 1].pos, p[i].pos));
+			}
+			return result;
+		}
+
+		// Unordered segment, endpoints quantized to the coincidence tolerance
+		private struct SegmentKey : IEquatable<SegmentKey>
+		{
+			private readonly long ax, ay, bx, by;
+
+			public SegmentKey(Vector2D p, Vector2D q)
+			{
+				long px = Q(p.x), py = Q(p.y), qx = Q(q.x), qy = Q(q.y);
+				bool swap = px > qx || (px == qx && py > qy);
+				ax = swap ? qx : px;
+				ay = swap ? qy : py;
+				bx = swap ? px : qx;
+				by = swap ? py : qy;
+			}
+
+			private static long Q(double v) { return (long)Math.Round(v / EPSILON); }
+			public bool Equals(SegmentKey o) { return ax == o.ax && ay == o.ay && bx == o.bx && by == o.by; }
+			public override bool Equals(object obj) { return obj is SegmentKey && Equals((SegmentKey)obj); }
+			public override int GetHashCode() { return ax.GetHashCode() ^ (ay.GetHashCode() * 31) ^ (bx.GetHashCode() * 397) ^ (by.GetHashCode() * 7919); }
+		}
+
+		#endregion
+
+		#region ================== Snapping
+
+		// Moves pos within range of an active mirror axis through pivot onto it, unless ongeometry says it sits on geometry
+		public static Vector2D SnapToMirrorAxis(Vector2D pos, Vector2D pivot, bool mirrorx, bool mirrory, double range, Func<Vector2D, bool> ongeometry)
+		{
+			if(ongeometry != null && ongeometry(pos)) return pos;
+			if(mirrorx && Math.Abs(pos.x - pivot.x) < range) pos.x = pivot.x;
+			if(mirrory && Math.Abs(pos.y - pivot.y) < range) pos.y = pivot.y;
+			return pos;
+		}
+
+		// Moves pos onto the unrounded radial copy of a drawn point nearest rawpos within range, unless ongeometry says pos
+		// sits on geometry. Measured from rawpos (the unsnapped aim), since grid snap can move pos away from it.
+		public static Vector2D SnapToRadialCopy(Vector2D pos, Vector2D rawpos, Vector2D pivot, int copies, IList<DrawnVertex> points, double range, Func<Vector2D, bool> ongeometry)
+		{
+			if(ongeometry != null && ongeometry(pos)) return pos;
+
+			double best = range * range;
+			Vector2D result = pos;
+			foreach(DrawnVertex v in points)
+			{
+				for(int k = 1; k < copies; k++)
+				{
+					Vector2D c = RadialCopy(v.pos, pivot, k, copies);
+					double d = Vector2D.DistanceSq(c, rawpos);
+					if(d < best)
+					{
+						best = d;
+						result = c;
+					}
+				}
+			}
+			return result;
+		}
+
+		#endregion
+
 		#region ================== Drawing
 
 		// Draws each path as if accepted by hand in turn. The caller creates the undo and runs the
@@ -384,5 +573,27 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		}
 
 		#endregion
+	}
+
+	// The Draw Lines symmetry toggles and radial copy count, as stored in the plugin settings
+	public struct SymmetryOptions
+	{
+		public bool MirrorX;
+		public bool MirrorY;
+		public bool Radial;
+		public int Copies;
+
+		public bool Any { get { return MirrorX || MirrorY || Radial; } }
+
+		// Draw Lines writes these when it is left, so while another mode runs the stored values are current
+		public static SymmetryOptions Load()
+		{
+			SymmetryOptions o = new SymmetryOptions();
+			o.MirrorX = General.Settings.ReadPluginSetting("drawlinesmode.mirrorx", false);
+			o.MirrorY = General.Settings.ReadPluginSetting("drawlinesmode.mirrory", false);
+			o.Radial = General.Settings.ReadPluginSetting("drawlinesmode.radialsymmetry", false);
+			o.Copies = General.Clamp(General.Settings.ReadPluginSetting("drawlinesmode.radialcopies", 4), DrawGeometryMode.RADIAL_MIN_COPIES, DrawGeometryMode.RADIAL_MAX_COPIES);
+			return o;
+		}
 	}
 }

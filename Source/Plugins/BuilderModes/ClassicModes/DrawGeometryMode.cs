@@ -46,8 +46,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		#region ================== Constants
 
 		protected const float LINE_THICKNESS = 0.8f;
-		private const string MIRROR_NEEDS_CURSOR = "Mirror drawing needs the 2D cursor (Edit > 2D Cursor > Place by Click).";
-		private const string RADIAL_NEEDS_CURSOR = "Radial symmetry needs the 2D cursor (Edit > 2D Cursor > Place by Click).";
+		private const string MIRROR_NEEDS_CURSOR = DrawingSymmetry.MIRROR_NEEDS_CURSOR;
+		private const string RADIAL_NEEDS_CURSOR = DrawingSymmetry.RADIAL_NEEDS_CURSOR;
 		public const int RADIAL_MIN_COPIES = 2;
 		public const int RADIAL_MAX_COPIES = 64;
 
@@ -453,55 +453,22 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		protected DrawnVertex GetCurrentPosition()
 		{
 			DrawnVertex p = GetCurrentPosition(mousemappos, snaptonearest, snaptogrid, snaptocardinaldirection, usefourcardinaldirections, renderer, points);
-			if(MirrorActive && snaptonearest && !snaptocardinaldirection) p.pos = SnappedToMirrorAxis(p.pos);
-			if(RadialActive && snaptonearest && !snaptocardinaldirection) p.pos = SnappedToRadialCopy(p.pos);
+			double range = BuilderPlug.Me.StitchRange / renderer.Scale;
+			if(MirrorActive && snaptonearest && !snaptocardinaldirection)
+				p.pos = DrawingSymmetry.SnapToMirrorAxis(p.pos, General.Map.Cursor2D.Position, mirrorx, mirrory, range,
+					q => OnDrawnPointOrVertex(points, q) || General.Map.Map.NearestLinedefRange(q, 0.01) != null);
+			if(RadialActive && snaptonearest && !snaptocardinaldirection)
+				p.pos = DrawingSymmetry.SnapToRadialCopy(p.pos, mousemappos, General.Map.Cursor2D.Position, radialcopies, points, range,
+					q => OnDrawnPointOrVertex(points, q));
 			return p;
 		}
 
-		// Moves the position onto the unrounded copy of a drawn point within stitch range of the mouse,
-		// unless it sits on a drawn point or a vertex. Measured from the mouse, as grid snap can move it away.
-		private Vector2D SnappedToRadialCopy(Vector2D pos)
-		{
-			if(OnDrawnPointOrVertex(pos)) return pos;
-
-			Vector2D pivot = General.Map.Cursor2D.Position;
-			double range = BuilderPlug.Me.StitchRange / renderer.Scale;
-			double best = range * range;
-			Vector2D result = pos;
-			foreach(DrawnVertex v in points)
-			{
-				for(int k = 1; k < radialcopies; k++)
-				{
-					Vector2D c = DrawingSymmetry.RadialCopy(v.pos, pivot, k, radialcopies);
-					double d = Vector2D.DistanceSq(c, mousemappos);
-					if(d < best)
-					{
-						best = d;
-						result = c;
-					}
-				}
-			}
-			return result;
-		}
-
-		private bool OnDrawnPointOrVertex(Vector2D pos)
+		// True on a drawn point or an existing vertex, where the symmetry snaps leave a point alone
+		internal static bool OnDrawnPointOrVertex(IList<DrawnVertex> points, Vector2D pos)
 		{
 			foreach(DrawnVertex v in points)
 				if(Vector2D.DistanceSq(v.pos, pos) < 0.000001) return true;
 			return General.Map.Map.NearestVertexSquareRange(pos, 0.001) != null;
-		}
-
-		// Moves a position within stitch range of an active mirror axis onto it, unless it sits on geometry
-		private Vector2D SnappedToMirrorAxis(Vector2D pos)
-		{
-			if(OnDrawnPointOrVertex(pos)) return pos;
-			if(General.Map.Map.NearestLinedefRange(pos, 0.01) != null) return pos;
-
-			Vector2D pivot = General.Map.Cursor2D.Position;
-			double range = BuilderPlug.Me.StitchRange / renderer.Scale;
-			if(mirrorx && Math.Abs(pos.x - pivot.x) < range) pos.x = pivot.x;
-			if(mirrory && Math.Abs(pos.y - pivot.y) < range) pos.y = pivot.y;
-			return pos;
 		}
 		
 		// This draws a point at a specific location
@@ -766,52 +733,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				word = (points.Count > adjectives.Length) ? "very " + word : word;
 				string a = ((word[0] == 'a') || (word[0] == 'e') || (word[0] == 'o') || (word[0] == 'u')) ? "an " : "a ";
 
-				// Mirror copies, falling back to the original alone
-				List<List<DrawnVertex>> paths = new List<List<DrawnVertex>> { new List<DrawnVertex>(points) };
-				string warning = null;
-				if(mirrorx || mirrory)
-				{
-					if(!General.Map.Cursor2D.IsSet)
-					{
-						warning = MIRROR_NEEDS_CURSOR;
-					}
-					else
-					{
-						List<List<DrawnVertex>> mirrored = DrawingSymmetry.Mirror(points, General.Map.Cursor2D.Position, mirrorx, mirrory);
-						if(DrawingSymmetry.AnyOutside(mirrored, General.Map.Config.LeftBoundary, General.Map.Config.RightBoundary,
-							General.Map.Config.TopBoundary, General.Map.Config.BottomBoundary))
-							warning = "The mirror copy was outside the map, so only the original was drawn.";
-						else
-							paths = mirrored;
-					}
-				}
-
-				string suffix = (paths.Count > 1 || paths[0].Count != points.Count) ? " (mirrored)" : "";
-
-				// Radial copies, with the same fallback
-				if(radial)
-				{
-					if(!General.Map.Cursor2D.IsSet)
-					{
-						warning = RADIAL_NEEDS_CURSOR;
-					}
-					else
-					{
-						int skipped;
-						List<List<DrawnVertex>> copies = DrawingSymmetry.Radial(points, General.Map.Cursor2D.Position, radialcopies,
-							General.Map.FormatInterface.VertexDecimals, out skipped);
-						if(DrawingSymmetry.AnyOutside(copies, General.Map.Config.LeftBoundary, General.Map.Config.RightBoundary,
-							General.Map.Config.TopBoundary, General.Map.Config.BottomBoundary))
-						{
-							warning = "A radial copy was outside the map, so only the original was drawn.";
-						}
-						else if(copies.Count > 0)
-						{
-							paths = copies;
-							if(copies.Count > 1 || skipped > 0) suffix = " (radial, " + radialcopies + " copies" + (skipped > 0 ? ", " + skipped + " skipped" : "") + ")";
-						}
-					}
-				}
+				// Mirror and radial copies, falling back to the original alone
+				SymmetryOptions symmetry = new SymmetryOptions { MirrorX = mirrorx, MirrorY = mirrory, Radial = radial, Copies = radialcopies };
+				string warning, suffix;
+				List<List<DrawnVertex>> paths = DrawingSymmetry.Apply(new List<List<DrawnVertex>> { new List<DrawnVertex>(points) }, symmetry,
+					General.Map.Cursor2D.IsSet, General.Map.Cursor2D.Position, General.Map.Config.LeftBoundary, General.Map.Config.RightBoundary,
+					General.Map.Config.TopBoundary, General.Map.Config.BottomBoundary, General.Map.FormatInterface.VertexDecimals, out warning, out suffix);
 
 				General.Interface.DisplayStatus(StatusType.Action, "Created " + a + word + " drawing" + suffix + ".");
 

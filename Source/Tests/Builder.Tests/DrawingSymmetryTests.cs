@@ -402,5 +402,226 @@ namespace Builder.Tests
 			Assert.Equal(0, skipped);
 			Equal(Path(5.5, 7.25), r[0]);
 		}
+
+		private static SymmetryOptions Sym(bool mx, bool my, bool radial, int copies = 4)
+		{
+			return new SymmetryOptions { MirrorX = mx, MirrorY = my, Radial = radial, Copies = copies };
+		}
+
+		private static List<List<DrawnVertex>> Apply(List<List<DrawnVertex>> paths, SymmetryOptions o, bool pivotset, out string warning, out string suffix, double bound = 4096)
+		{
+			return DrawingSymmetry.Apply(paths, o, pivotset, P, -bound, bound, bound, -bound, 0, out warning, out suffix);
+		}
+
+		private static List<List<DrawnVertex>> One(List<DrawnVertex> p) { return new List<List<DrawnVertex>> { p }; }
+
+		private static int SegmentCount(List<List<DrawnVertex>> paths, out int distinct)
+		{
+			HashSet<string> seen = new HashSet<string>();
+			int total = 0;
+			foreach(List<DrawnVertex> p in paths)
+			{
+				for(int i = 1; i < p.Count; i++)
+				{
+					Vector2D a = p[i - 1].pos, b = p[i].pos;
+					bool swap = a.x > b.x || (a.x == b.x && a.y > b.y);
+					seen.Add(swap ? b + "|" + a : a + "|" + b);
+					total++;
+				}
+			}
+			distinct = seen.Count;
+			return total;
+		}
+
+		[Fact]
+		public void ApplyWithNothingOnReturnsTheOriginals()
+		{
+			string warning, suffix;
+			List<DrawnVertex> p = Path(0, 0, 32, 0, 32, 64);
+			List<List<DrawnVertex>> r = Apply(One(p), Sym(false, false, false), false, out warning, out suffix);
+			Assert.Single(r);
+			Equal(p, r[0]);
+			Assert.Null(warning);
+			Assert.Equal("", suffix);
+		}
+
+		[Fact]
+		public void ApplyMirrorOnlyEqualsMirror()
+		{
+			string warning, suffix;
+			List<DrawnVertex> p = Path(0, 0, 32, 0, 32, 64);
+			List<List<DrawnVertex>> r = Apply(One(p), Sym(true, true, false), true, out warning, out suffix);
+			List<List<DrawnVertex>> m = DrawingSymmetry.Mirror(p, P, true, true);
+			Assert.Equal(m.Count, r.Count);
+			for(int i = 0; i < m.Count; i++) Equal(m[i], r[i]);
+			Assert.Null(warning);
+			Assert.Equal(" (mirrored)", suffix);
+		}
+
+		[Fact]
+		public void ApplyRadialOnlyEqualsRadialWithCountsInSuffix()
+		{
+			string warning, suffix;
+			List<DrawnVertex> p = Path(100, 32, 132, 32);
+			List<List<DrawnVertex>> r = Apply(One(p), Sym(false, false, true, 3), true, out warning, out suffix);
+			int skipped;
+			List<List<DrawnVertex>> c = DrawingSymmetry.Radial(p, P, 3, 0, out skipped);
+			Assert.Equal(c.Count, r.Count);
+			for(int i = 0; i < c.Count; i++) Equal(c[i], r[i]);
+			Assert.Equal(" (radial, 3 copies)", suffix);
+
+			// A square centred on the pivot repeats itself: the skips are named
+			List<DrawnVertex> square = Path(P.x - 32, P.y - 32, P.x + 32, P.y - 32, P.x + 32, P.y + 32, P.x - 32, P.y + 32, P.x - 32, P.y - 32);
+			r = Apply(One(square), Sym(false, false, true, 4), true, out warning, out suffix);
+			Assert.Single(r);
+			Assert.Equal(" (radial, 4 copies, 3 skipped)", suffix);
+		}
+
+		[Fact]
+		public void ApplyRadialReplacesMirrorWhenBothAreOn()
+		{
+			string warning, suffix;
+			List<DrawnVertex> p = Path(100, 32, 132, 32);
+			List<List<DrawnVertex>> r = Apply(One(p), Sym(true, false, true, 3), true, out warning, out suffix);
+			int skipped;
+			List<List<DrawnVertex>> c = DrawingSymmetry.Radial(p, P, 3, 0, out skipped);
+			Assert.Equal(c.Count, r.Count);
+			for(int i = 0; i < c.Count; i++) Equal(c[i], r[i]);
+			Assert.StartsWith(" (radial", suffix);
+		}
+
+		[Fact]
+		public void ApplyWithoutPivotWarnsAndDrawsTheOriginal()
+		{
+			string warning, suffix;
+			List<DrawnVertex> p = Path(0, 0, 32, 0);
+			List<List<DrawnVertex>> r = Apply(One(p), Sym(true, false, false), false, out warning, out suffix);
+			Assert.Single(r);
+			Equal(p, r[0]);
+			Assert.Equal(DrawingSymmetry.MIRROR_NEEDS_CURSOR, warning);
+
+			// Radial's warning wins when both are on
+			Apply(One(p), Sym(true, false, true), false, out warning, out suffix);
+			Assert.Equal(DrawingSymmetry.RADIAL_NEEDS_CURSOR, warning);
+			Assert.Equal("", suffix);
+		}
+
+		[Fact]
+		public void ApplyOutsideFallbackCoversEveryPath()
+		{
+			// Only the second path's mirror copy leaves the map: the whole drawing falls back
+			string warning, suffix;
+			List<List<DrawnVertex>> paths = new List<List<DrawnVertex>> { Path(0, 0, 32, 0), Path(-400, 0, -400, 32) };
+			List<List<DrawnVertex>> r = Apply(paths, Sym(true, false, false), true, out warning, out suffix, 500);
+			Assert.Equal(2, r.Count);
+			Equal(paths[0], r[0]);
+			Equal(paths[1], r[1]);
+			Assert.Contains("outside the map", warning);
+			Assert.Equal("", suffix);
+
+			r = Apply(paths, Sym(false, false, true, 2), true, out warning, out suffix, 500);
+			Assert.Equal(2, r.Count);
+			Assert.Contains("radial copy was outside", warning);
+		}
+
+		[Fact]
+		public void ApplyDropsSegmentsEarlierPathsAlreadyHold()
+		{
+			// A 2x2 grid centred on the pivot: outline, vertical and horizontal divider
+			double l = P.x - 64, r0 = P.x + 64, b = P.y - 64, t = P.y + 64;
+			List<List<DrawnVertex>> grid = new List<List<DrawnVertex>>
+			{
+				Path(l, b, l, t, r0, t, r0, b, l, b),
+				Path(P.x, b, P.x, t),
+				Path(l, P.y, r0, P.y),
+			};
+			string warning, suffix;
+			foreach(SymmetryOptions o in new[] { Sym(false, false, true, 4), Sym(true, true, false) })
+			{
+				List<List<DrawnVertex>> r = Apply(grid, o, true, out warning, out suffix);
+				int distinct;
+				int total = SegmentCount(r, out distinct);
+				Assert.True(total == distinct, $"{total} segments drawn, {distinct} distinct (radial {o.Radial})");
+				Assert.Equal(6, distinct);
+				Assert.Null(warning);
+			}
+		}
+
+		[Fact]
+		public void ApplyReopensAClosedPathAfterADroppedSegment()
+		{
+			// The second square shares its left edge with the first square's mirror copy across x = 64
+			string warning, suffix;
+			List<List<DrawnVertex>> paths = new List<List<DrawnVertex>>
+			{
+				Path(0, 0, 32, 0, 32, 32, 0, 32, 0, 0),
+				Path(96, 0, 96, 32, 160, 32, 160, 0, 96, 0),
+			};
+			List<List<DrawnVertex>> r = Apply(paths, Sym(true, false, false), true, out warning, out suffix);
+			int distinct;
+			int total = SegmentCount(r, out distinct);
+			Assert.Equal(distinct, total);
+
+			// The first group is untouched; the second rectangle loses (96,0)-(96,32) and stays one open path
+			Equal(paths[0], r[0]);
+			List<DrawnVertex> open = r.Find(p => p.Count == 4 && p[0].pos == new Vector2D(96, 32));
+			Assert.True(open != null, "no reopened path: " + string.Join(" / ", r.ConvertAll(Show)));
+			Equal(Path(96, 32, 160, 32, 160, 0, 96, 0), open);
+
+			// Its mirror copy loses the edge it shares with the first square, (32,32)-(32,0)
+			List<DrawnVertex> mirror = r.Find(p => p.Count == 4 && p[0].pos == new Vector2D(32, 0));
+			Assert.True(mirror != null, "no reopened mirror: " + string.Join(" / ", r.ConvertAll(Show)));
+			Equal(Path(32, 0, -32, 0, -32, 32, 32, 32), mirror);
+		}
+
+		[Fact]
+		public void ApplyKeepsOnePathsOwnSharedEdges()
+		{
+			// A closed square with its left edge on the axis: original and mirror share that edge, as before Apply
+			string warning, suffix;
+			List<DrawnVertex> p = Path(64, 0, 96, 0, 96, 32, 64, 32, 64, 0);
+			List<List<DrawnVertex>> r = Apply(One(p), Sym(true, false, false), true, out warning, out suffix);
+			List<List<DrawnVertex>> m = DrawingSymmetry.Mirror(p, P, true, false);
+			Assert.Equal(m.Count, r.Count);
+			for(int i = 0; i < m.Count; i++) Equal(m[i], r[i]);
+		}
+
+		[Fact]
+		public void SnapToMirrorAxisInAndOutOfRange()
+		{
+			Vector2D s = DrawingSymmetry.SnapToMirrorAxis(new Vector2D(P.x + 3, P.y - 2), P, true, true, 4, null);
+			Exactly(new Vector2D(P.x, P.y), s, "both axes in range");
+
+			s = DrawingSymmetry.SnapToMirrorAxis(new Vector2D(P.x + 3, P.y + 5), P, true, false, 4, null);
+			Exactly(new Vector2D(P.x, P.y + 5), s, "x axis only");
+
+			s = DrawingSymmetry.SnapToMirrorAxis(new Vector2D(P.x + 4, P.y + 100), P, true, true, 4, null);
+			Exactly(new Vector2D(P.x + 4, P.y + 100), s, "range is exclusive");
+
+			s = DrawingSymmetry.SnapToMirrorAxis(new Vector2D(P.x + 3, P.y), P, true, false, 4, q => true);
+			Exactly(new Vector2D(P.x + 3, P.y), s, "on geometry");
+		}
+
+		[Fact]
+		public void SnapToRadialCopyMeasuresFromTheRawAim()
+		{
+			List<DrawnVertex> pts = Path(P.x + 100, P.y);
+			Vector2D copy = DrawingSymmetry.RadialCopy(pts[0].pos, P, 1, 4);
+
+			// The snapped position is far from the copy, the raw aim near it
+			Vector2D s = DrawingSymmetry.SnapToRadialCopy(new Vector2D(0, 0), new Vector2D(copy.x + 2, copy.y - 2), P, 4, pts, 4, null);
+			Exactly(copy, s, "raw aim in range");
+
+			s = DrawingSymmetry.SnapToRadialCopy(new Vector2D(0, 0), new Vector2D(copy.x + 4, copy.y), P, 4, pts, 4, null);
+			Exactly(new Vector2D(0, 0), s, "raw aim out of range");
+
+			s = DrawingSymmetry.SnapToRadialCopy(new Vector2D(0, 0), copy, P, 4, pts, 4, q => true);
+			Exactly(new Vector2D(0, 0), s, "on geometry");
+
+			// The nearest of several copies wins
+			Vector2D far = DrawingSymmetry.RadialCopy(pts[0].pos, P, 2, 4);
+			s = DrawingSymmetry.SnapToRadialCopy(new Vector2D(0, 0), new Vector2D(far.x + 1, far.y), P, 4, pts, 8, null);
+			Exactly(far, s, "nearest copy");
+		}
 	}
 }
