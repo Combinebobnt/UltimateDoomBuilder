@@ -22,6 +22,7 @@ using System.IO;
 using System.Linq;
 using CodeImp.DoomBuilder.Config;
 using CodeImp.DoomBuilder.ZDoom;
+using CodeImp.DoomBuilder.ZDoom.Scripting;
 
 #endregion
 
@@ -871,6 +872,35 @@ namespace CodeImp.DoomBuilder.Data
 			}
 			string name = FindFirstFile("SWITCHES", false);
 			return string.IsNullOrEmpty(name) ? null : LoadFile(name);
+		}
+
+		public override IEnumerable<TextResourceData> GetLoadAcsData()
+		{
+			if(issuspended) throw new Exception("Data reader is suspended");
+			List<TextResourceData> result = new List<TextResourceData>();
+			foreach(string s in GetAllFilesWithTitle("", "LOADACS", false))
+				result.Add(new TextResourceData(this, LoadFile(s), s, true));
+			foreach(WADReader wr in wads)
+				result.AddRange(wr.GetLoadAcsData());
+			return result;
+		}
+
+		// Embedded WADs load after the archive, so they are asked first; then the last acs/ file with that short name
+		public override Stream GetAcsLibraryData(string lumpname)
+		{
+			if(issuspended) throw new Exception("Data reader is suspended");
+			for(int i = wads.Count - 1; i >= 0; i--)
+			{
+				Stream data = wads[i].GetAcsLibraryData(lumpname);
+				if(data != null) return data;
+			}
+			string[] files = GetAllFiles("acs", true);
+			for(int i = files.Length - 1; i >= 0; i--)
+			{
+				if(AcsLibraries.LumpName(Path.GetFileNameWithoutExtension(files[i])) == lumpname)
+					return LoadFile(files[i]);
+			}
+			return null;
 		}
 
 		#endregion

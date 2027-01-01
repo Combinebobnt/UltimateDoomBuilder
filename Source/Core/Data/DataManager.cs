@@ -4140,6 +4140,34 @@ namespace CodeImp.DoomBuilder.Data
 		// True when the engine treats a wall texture of this name as a switch
 		internal bool IsSwitchTexture(string name) { return !string.IsNullOrEmpty(name) && switchtextures.Contains(name); }
 
+		// Every LOADACS lump, in container (load) order
+		internal List<TextResourceData> GetLoadAcsData()
+		{
+			List<TextResourceData> result = new List<TextResourceData>();
+			if(containers == null) return result;
+			foreach(DataReader reader in containers) result.AddRange(reader.GetLoadAcsData());
+			return result;
+		}
+
+		// A compiled ACS library by lump name; the last-loaded container wins. Null when none has it.
+		internal byte[] GetAcsLibraryData(string lumpname)
+		{
+			if(containers == null) return null;
+			for(int i = containers.Count - 1; i >= 0; i--)
+			{
+				using(Stream stream = containers[i].GetAcsLibraryData(lumpname))
+				{
+					if(stream == null) continue;
+					using(MemoryStream data = new MemoryStream())
+					{
+						stream.CopyTo(data);
+						return data.ToArray();
+					}
+				}
+			}
+			return null;
+		}
+
 		private void ReplaceAnimationImage(ImageData original, ImageData replacement)
 		{
 			int key;

@@ -1230,6 +1230,33 @@ namespace CodeImp.DoomBuilder.Data
 			return index >= 0 ? file.Lumps[index].GetSafeStream() : null;
 		}
 
+		public override IEnumerable<TextResourceData> GetLoadAcsData()
+		{
+			if(issuspended) throw new Exception("Data reader is suspended");
+			return GetAllLumpsData("LOADACS");
+		}
+
+		// The last lump of that name between A_START and A_END, the engines' ACS library namespace
+		public override Stream GetAcsLibraryData(string lumpname)
+		{
+			if(issuspended) throw new Exception("Data reader is suspended");
+			Lump found = null;
+			int start = file.FindLumpIndex("A_START");
+			while(start != -1)
+			{
+				int end = file.FindLumpIndex("A_END", start + 1);
+				if(end == -1) break;
+				int index = file.FindLumpIndex(lumpname, start + 1, end - 1);
+				while(index != -1)
+				{
+					found = file.Lumps[index];
+					index = file.FindLumpIndex(lumpname, index + 1, end - 1);
+				}
+				start = file.FindLumpIndex("A_START", end + 1);
+			}
+			return found != null ? found.GetSafeStream() : null;
+		}
+
 		//mxd
 		private IEnumerable<TextResourceData> GetFirstLumpData(string name)
 		{

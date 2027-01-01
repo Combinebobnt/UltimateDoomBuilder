@@ -135,6 +135,8 @@ namespace CodeImp.DoomBuilder
 		//mxd
 		private Dictionary<string, ScriptItem> namedscripts;
 		private Dictionary<int, ScriptItem> numberedscripts;
+		private AcsObjectScripts loadacslibraries = new AcsObjectScripts(); // Libraries every LOADACS lump names
+		private AcsObjectScripts importlibraries = new AcsObjectScripts(); // Libraries the map's compiled BEHAVIOR imports
 
 		// Disposing
 		private bool isdisposed;
@@ -457,8 +459,9 @@ namespace CodeImp.DoomBuilder
 			map.Update();
 			thingsfilter.Update();
 
-			namedscripts = new Dictionary<string, ScriptItem>(StringComparer.OrdinalIgnoreCase); //mxd
-			numberedscripts = new Dictionary<int, ScriptItem>(); //mxd
+			// The engine loads LOADACS libraries for every map, so a new map lists their scripts
+			LoadLibraryScripts();
+			SetScriptNames(new List<ScriptItem>(), new List<ScriptItem>());
 
 			// Bind any methods
 			General.Actions.BindMethods(this);
@@ -4211,6 +4214,8 @@ namespace CodeImp.DoomBuilder
 		//mxd. Update script numbers and names, collect loose ACS files.
 		private void LoadACS()
 		{
+			LoadLibraryScripts();
+
 			///////////////////////////////////////////
 			// Step 1: Update script numbers and names
 			///////////////////////////////////////////
@@ -4292,9 +4297,8 @@ namespace CodeImp.DoomBuilder
 						}
 						else
 						{
-							// Clear collections
-							namedscripts.Clear();
-							numberedscripts.Clear();
+							// No own scripts; LOADACS libraries stay listed
+							SetScriptNames(new List<ScriptItem>(), new List<ScriptItem>());
 							scriptsfailed = true;
 						}
 
@@ -4360,23 +4364,60 @@ namespace CodeImp.DoomBuilder
 			AcsObjectScripts result = (stream != null && stream.Length > 0) ? AcsObjectReader.Read(stream.ToArray()) : null;
 			if(result == null)
 			{
-				namedscripts.Clear();
-				numberedscripts.Clear();
+				SetScriptNames(new List<ScriptItem>(), new List<ScriptItem>());
 				return;
 			}
 
+			// Its compiled #imports, read only here: with a SCRIPTS source, its parsed #import lines are the truth
+			if(result.Libraries.Count > 0)
+				importlibraries = CollectLibraries("BEHAVIOR imports", result.Libraries, new List<string>());
+
 			SetScriptNames(result.Named, result.Numbered);
-			General.WriteLogLine("Script names from compiled BEHAVIOR (" + result.Format + "): " + namedscripts.Count + " named, " + numberedscripts.Count + " numbered");
+			General.WriteLogLine("Script names from compiled BEHAVIOR (" + result.Format + "): " + result.Named.Count + " named, " + result.Numbered.Count + " numbered");
+		}
+
+		// Refreshes the LOADACS libraries' scripts; the BEHAVIOR imports are cleared until the fallback reads them
+		private void LoadLibraryScripts()
+		{
+			importlibraries = new AcsObjectScripts();
+			List<string> names = new List<string>();
+			try
+			{
+				foreach(TextResourceData trd in data.GetLoadAcsData())
+				{
+					if(trd.Stream == null) continue;
+					trd.Stream.Position = 0;
+					using(StreamReader reader = new StreamReader(trd.Stream, Encoding.ASCII, false, 1024, true))
+						names.AddRange(AcsLibraries.ParseLoadAcs(reader.ReadToEnd()));
+				}
+			}
+			catch(Exception e)
+			{
+				General.WriteLogLine("ACS libraries: LOADACS could not be read: " + e.Message);
+			}
+			loadacslibraries = CollectLibraries("LOADACS", new List<string>(), names);
+		}
+
+		private AcsObjectScripts CollectLibraries(string route, List<string> imports, List<string> loadacs)
+		{
+			if(imports.Count == 0 && loadacs.Count == 0) return new AcsObjectScripts();
+			Stopwatch timer = Stopwatch.StartNew();
+			List<string> missing = new List<string>();
+			List<string> loaded = new List<string>();
+			AcsObjectScripts result = AcsLibraries.Collect(imports, loadacs, data.GetAcsLibraryData, missing, loaded);
+			General.WriteLogLine("ACS libraries (" + route + ", " + timer.ElapsedMilliseconds + " ms): " + string.Join(", ", loaded)
+				+ (missing.Count > 0 ? (loaded.Count > 0 ? "; " : "") + "not found: " + string.Join(", ", missing) : ""));
+			return result;
 		}
 
 		//mxd
 		internal void UpdateScriptNames(AcsParserSE parser)
 		{
+			importlibraries = new AcsObjectScripts();
 			if(parser.HasError)
 			{
-				// Clear collections
-				namedscripts.Clear();
-				numberedscripts.Clear();
+				// No own scripts; LOADACS libraries stay listed
+				SetScriptNames(new List<ScriptItem>(), new List<ScriptItem>());
 			}
 			else
 			{
@@ -4386,6 +4427,12 @@ namespace CodeImp.DoomBuilder
 
 		private void SetScriptNames(List<ScriptItem> named, List<ScriptItem> numbered)
 		{
+			// Library scripts after the map's own, in engine precedence: imports, then LOADACS
+			named = new List<ScriptItem>(named);
+			numbered = new List<ScriptItem>(numbered);
+			AcsLibraries.Merge(named, numbered, importlibraries);
+			AcsLibraries.Merge(named, numbered, loadacslibraries);
+
 			// Add to collections
 			namedscripts = new Dictionary<string, ScriptItem>(named.Count, StringComparer.OrdinalIgnoreCase);
 			numberedscripts = new Dictionary<int, ScriptItem>(numbered.Count);

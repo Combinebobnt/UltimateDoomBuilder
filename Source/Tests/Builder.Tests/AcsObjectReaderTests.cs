@@ -173,5 +173,65 @@ namespace Builder.Tests
 			r = AcsObjectReader.Read(Patch(Bytes(ZDOOM_ACC), SNAM_SIZE, 0x1c));
 			Assert.Equal("NamedOne", Names(r));
 		}
+
+		// ZDoom acc: `#library "testlib"`, script "LibOne" (void), script 3 (void)
+		internal const string ACC_LIBRARY =
+			"41435300 50000000 01010000 01000000 53505452 10000000 ffff0000 08000000" +
+			"03000000 09000000 534e414d 10000000 01000000 08000000 4c69624f 6e650000" +
+			"414c4942 00000000 10000000 41435365 00000000 00000000";
+
+		// ZDoom acc: `#import "testlib.acs"`, script 1 (void)
+		internal const string ACC_IMPORTER =
+			"41435300 38000000 01000000 01000000 53505452 08000000 01000000 08000000" +
+			"4c4f4144 08000000 74657374 6c696200 10000000 41435365 01000000 01000000" +
+			"0c000000 00000000 00000000";
+
+		// A bare ACSE object holding only the given chunk
+		internal static byte[] BareWithChunk(string tag, byte[] body)
+		{
+			List<byte> b = new List<byte>();
+			b.AddRange(new byte[] { (byte)'A', (byte)'C', (byte)'S', (byte)'E' });
+			b.AddRange(BitConverter.GetBytes(8));
+			b.AddRange(tag.Select(c => (byte)c));
+			b.AddRange(BitConverter.GetBytes(body.Length));
+			b.AddRange(body);
+			return b.ToArray();
+		}
+
+		[Fact]
+		public void CompiledImportListsTheLibraryName()
+		{
+			AcsObjectScripts r = AcsObjectReader.Read(Bytes(ACC_IMPORTER));
+			Assert.Equal("1", Numbers(r));
+			Assert.Equal("testlib", string.Join(",", r.Libraries.ToArray()));
+			Assert.False(r.Numbered[0].IsInclude);
+			Assert.Empty(AcsObjectReader.Read(Bytes(ACC_LIBRARY)).Libraries);
+		}
+
+		[Fact]
+		public void LibraryScriptsAreMarkedIncluded()
+		{
+			AcsObjectScripts r = AcsObjectReader.Read(Bytes(ACC_LIBRARY), true);
+			Assert.Equal("LibOne", Names(r));
+			Assert.Equal("3", Numbers(r));
+			Assert.True(r.Named[0].IsInclude);
+			Assert.True(r.Numbered[0].IsInclude);
+			Assert.False(AcsObjectReader.Read(Bytes(ACC_LIBRARY)).Named[0].IsInclude);
+			Assert.True(AcsObjectReader.Read(Bytes(HEXEN_ACS0), true).Numbered[0].IsInclude);
+		}
+
+		[Fact]
+		public void LoadChunkSkipsEmptyNamesAndKeepsAnUnterminatedLastOne()
+		{
+			// No SPTR: a library with no scripts can still import others
+			byte[] body = System.Text.Encoding.ASCII.GetBytes("one\0\0two\0last");
+			AcsObjectScripts r = AcsObjectReader.Read(BareWithChunk("LOAD", body));
+			Assert.Equal("one,two,last", string.Join(",", r.Libraries.ToArray()));
+			Assert.Empty(r.Named);
+			Assert.Empty(r.Numbered);
+
+			Assert.Empty(AcsObjectReader.Read(BareWithChunk("LOAD", new byte[0])).Libraries);
+			Assert.Empty(AcsObjectReader.Read(Bytes(HEXEN_ACS0)).Libraries);
+		}
 	}
 }

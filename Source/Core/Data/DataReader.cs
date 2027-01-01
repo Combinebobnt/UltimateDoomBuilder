@@ -273,6 +273,9 @@ namespace CodeImp.DoomBuilder.Data
 		public abstract IEnumerable<TextResourceData> GetTextLumpData(ScriptType scripttype, bool singular, bool partialtitlematch);
 		public virtual Stream GetAnimatedData() { return null; }
 		public virtual Stream GetSwitchesData() { return null; }
+		// LOADACS lumps (autoloaded ACS libraries), and a compiled library by its uppercased 8-character lump name
+		public virtual IEnumerable<TextResourceData> GetLoadAcsData() { return new List<TextResourceData>(); }
+		public virtual Stream GetAcsLibraryData(string lumpname) { return null; }
 		internal List<ImageData> AnimationTextures { get; set; }
 		internal List<ImageData> AnimationFlats { get; set; }
 		// TEXTURES graphic and sprite definitions, layer sources only; later entries win

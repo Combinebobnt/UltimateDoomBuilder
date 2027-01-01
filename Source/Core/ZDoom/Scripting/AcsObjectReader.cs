@@ -15,6 +15,7 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 		internal List<ScriptItem> Named = new List<ScriptItem>();
 		internal List<ScriptItem> Numbered = new List<ScriptItem>();
 		internal bool Complete = true; // False when a chunk, directory entry or name had to be skipped
+		internal List<string> Libraries = new List<string>(); // The LOAD chunk's names (the compiled #imports)
 	}
 
 	// Reads the script directory (SPTR) and script names (SNAM) of an ACS object, as the engines' loaders do.
@@ -22,7 +23,10 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 	internal static class AcsObjectReader
 	{
 		// Null when the data isn't an ACS object or its script directory can't be found
-		internal static AcsObjectScripts Read(byte[] data)
+		internal static AcsObjectScripts Read(byte[] data) { return Read(data, false); }
+
+		// A library's scripts are marked as included, so lists show them after the map's own
+		internal static AcsObjectScripts Read(byte[] data, bool islibrary)
 		{
 			if(data == null || data.Length < 8 || data[0] != 'A' || data[1] != 'C' || data[2] != 'S') return null;
 
@@ -45,7 +49,7 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 				{
 					if(dirofs < 8 || dirofs + 4 > data.Length) return null;
 					result.Format = "ACS0";
-					ReadOldDirectory(data, dirofs, result);
+					ReadOldDirectory(data, dirofs, result, islibrary);
 					return result;
 				}
 			}
@@ -63,8 +67,8 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 
 			if(chunkstart < 8 || chunkstart > chunkend) return null;
 
-			// Find the first SPTR and SNAM chunks
-			long sptr = -1, sptrsize = 0, snam = -1, snamsize = 0;
+			// Find the first SPTR, SNAM and LOAD chunks
+			long sptr = -1, sptrsize = 0, snam = -1, snamsize = 0, load = -1, loadsize = 0;
 			long pos = chunkstart;
 			while(pos + 8 <= chunkend)
 			{
@@ -73,9 +77,11 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 				if(size < 0 || pos + 8 + size > chunkend) { result.Complete = false; break; }
 				if(tag == "SPTR" && sptr == -1) { sptr = pos + 8; sptrsize = size; }
 				else if(tag == "SNAM" && snam == -1) { snam = pos + 8; snamsize = size; }
+				else if(tag == "LOAD" && load == -1) { load = pos + 8; loadsize = size; }
 				pos += 8 + size;
 			}
 
+			if(load != -1) ReadLibraries(data, load, loadsize, result.Libraries);
 			if(sptr == -1) return result; // A valid object with no scripts
 			string[] names = (snam == -1 ? new string[0] : ReadNames(data, snam, snamsize));
 
@@ -88,13 +94,13 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 					// A named script: its number is -1 - its index in SNAM
 					int index = -number - 1;
 					if(index < names.Length && names[index] != null)
-						result.Named.Add(new ScriptItem(names[index], new List<string>(), -1, false, false));
+						result.Named.Add(new ScriptItem(names[index], new List<string>(), -1, islibrary, false));
 					else
 						result.Complete = false;
 				}
 				else
 				{
-					result.Numbered.Add(NumberedItem(number));
+					result.Numbered.Add(NumberedItem(number, islibrary));
 				}
 			}
 
@@ -102,14 +108,32 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 		}
 
 		// Old Hexen directory: count, then (number, address, argc) per script; type is number / 1000
-		private static void ReadOldDirectory(byte[] data, long dirofs, AcsObjectScripts result)
+		private static void ReadOldDirectory(byte[] data, long dirofs, AcsObjectScripts result, bool islibrary)
 		{
 			long count = Int32(data, dirofs);
 			if(count < 0) { result.Complete = false; return; }
 			long fit = (data.Length - dirofs - 4) / 12;
 			if(count > fit) { result.Complete = false; count = fit; }
 			for(long i = 0; i < count; i++)
-				result.Numbered.Add(NumberedItem((int)(Int32(data, dirofs + 4 + i * 12) % 1000)));
+				result.Numbered.Add(NumberedItem((int)(Int32(data, dirofs + 4 + i * 12) % 1000), islibrary));
+		}
+
+		// LOAD body: NUL-separated library names; a last name with no NUL runs to the chunk end
+		private static void ReadLibraries(byte[] data, long body, long size, List<string> libraries)
+		{
+			StringBuilder name = new StringBuilder();
+			for(long c = body; c <= body + size; c++)
+			{
+				if(c == body + size || data[c] == 0)
+				{
+					if(name.Length > 0) libraries.Add(name.ToString());
+					name.Clear();
+				}
+				else
+				{
+					name.Append((char)data[c]);
+				}
+			}
 		}
 
 		// SNAM body: count, count offsets from the body start, NUL-terminated names. Null for an unreadable name.
@@ -137,9 +161,9 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 			return names;
 		}
 
-		private static ScriptItem NumberedItem(int number)
+		private static ScriptItem NumberedItem(int number, bool islibrary)
 		{
-			return new ScriptItem(number, "Script " + number, new List<string>(), -1, false, false, false);
+			return new ScriptItem(number, "Script " + number, new List<string>(), -1, islibrary, false, false);
 		}
 
 		// Callers check that the 4 bytes are inside the data
