@@ -261,7 +261,7 @@ namespace CodeImp.DoomBuilder.BuilderEffects
 
 		private void JitterVerticesForm_FormClosing(object sender, FormClosingEventArgs e) 
 		{
-			if(this.DialogResult == DialogResult.Cancel)
+			if(this.DialogResult != DialogResult.OK)
 				General.Map.UndoRedo.WithdrawUndo(); //undo changes
 		}
 

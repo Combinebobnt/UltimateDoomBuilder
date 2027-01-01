@@ -345,6 +345,7 @@
     <Compile Include="Editing\UndoBranchStash.cs" />
     <Compile Include="Editing\UndoCompound.cs" />
     <Compile Include="Editing\UndoChangedBaseline.cs" />
+    <Compile Include="Editing\UndoWithdrawSelection.cs" />
     <Compile Include="Macros\Macro.cs" />
     <Compile Include="Windows\DialogCancelWatch.cs" />
     <Compile Include="Macros\MacroManager.cs" />

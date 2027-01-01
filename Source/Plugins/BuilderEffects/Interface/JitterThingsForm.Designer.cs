@@ -532,8 +532,10 @@
 			// 
 			// JitterThingsForm
 			// 
+			this.AcceptButton = this.bApply;
 			this.AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
 			this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
+			this.CancelButton = this.bCancel;
 			this.ClientSize = new System.Drawing.Size(303, 428);
 			this.Controls.Add(this.scalegroup);
 			this.Controls.Add(this.groupBox2);

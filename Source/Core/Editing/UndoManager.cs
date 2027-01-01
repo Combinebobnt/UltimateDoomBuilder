@@ -123,6 +123,7 @@ namespace CodeImp.DoomBuilder.Editing
 
 		// Lets a withdraw of the newest level restore an unchanged map's flag
 		private UndoChangedBaseline baseline;
+		private readonly UndoWithdrawSelection withdrawselection = new UndoWithdrawSelection();
 
 		// Background thread
 		private volatile bool dobackgroundwork;
@@ -176,6 +177,7 @@ namespace CodeImp.DoomBuilder.Editing
 		/// on sectors, linedefs, sidedefs and vertices, references changes and property changes on vertices.
 		/// </summary>
 		public bool GeometryChanged { get { return geometrychanged; } }
+		public bool RestoringSelection { get; private set; }
 
 		/// <summary>
 		/// After undo or redo, this returns if things were added/removed. This does not include thing property changes.
@@ -698,6 +700,7 @@ namespace CodeImp.DoomBuilder.Editing
 		{
 			DropCompound();
 			baseline.Invalidate();
+			withdrawselection.Invalidate();
 			ClearUndos();
 			if(DropBranch("undo history cleared")) RaiseBranchChanged();
 			General.MainWindow.UpdateInterface();
@@ -708,6 +711,7 @@ namespace CodeImp.DoomBuilder.Editing
 		{
 			DropCompound();
 			baseline.Invalidate();
+			withdrawselection.Invalidate();
 			ClearRedos();
 			if(DropBranch("undo history cleared")) RaiseBranchChanged();
 			General.MainWindow.UpdateInterface();
@@ -803,6 +807,7 @@ namespace CodeImp.DoomBuilder.Editing
 				
 				// Map changes!
 				baseline.Record(ticketid, General.Map.MapDataChanged);
+				withdrawselection.Record(ticketid, General.Map.Map);
 				General.Map.IsChanged = true;
 
 				// Update
@@ -845,9 +850,10 @@ namespace CodeImp.DoomBuilder.Editing
 			UndoSnapshot top = NextUndo;
 			int levelsbefore = UndoLevelCount;
 			bool clearchanged = (top != null) && baseline.ShouldClear(top.TicketID);
+			UndoWithdrawSelection.Selection keep = top != null ? withdrawselection.Take(top.TicketID) : null;
 
 			if(InteractionLog.Enabled) InteractionLog.BeginWithdraw();
-			try { PerformUndo(1, false); }
+			try { PerformUndo(1, false, keep); }
 			finally { InteractionLog.EndWithdraw(); }
 
 			// The withdrawn level's redo is not user work, so it is disposed rather than stashed
@@ -899,6 +905,7 @@ namespace CodeImp.DoomBuilder.Editing
 
 			compoundpreviouschanged = General.Map.IsChanged;
 			baseline.Invalidate();
+			withdrawselection.Invalidate();
 			lastgroupplugin = null;
 			if(++ticketid == int.MaxValue) ticketid = 1;
 			General.WriteLogLine("Creating compound undo snapshot \"" + description + "\", Ticket ID " + ticketid + "...");
@@ -987,6 +994,7 @@ namespace CodeImp.DoomBuilder.Editing
 		{
 			if(!compound.Active) return;
 			baseline.Invalidate();
+			withdrawselection.Invalidate();
 			General.WriteLogLine("Undo history cleared during a compound run; the run stops.");
 			compound.Drop();
 			CommitParked();
@@ -1055,7 +1063,13 @@ namespace CodeImp.DoomBuilder.Editing
 		public void PerformUndo(int levels) { PerformUndo(levels, true); }
 		private void PerformUndo(int levels, bool showmessage)
 		{
+			PerformUndo(levels, showmessage, null);
+		}
+
+		private void PerformUndo(int levels, bool showmessage, UndoWithdrawSelection.Selection keep)
+		{
 			baseline.Invalidate();
+			withdrawselection.Invalidate();
 			if(compound.Active && !compoundrollback)
 			{
 				compound.Abort("an undo was requested");
@@ -1067,6 +1081,7 @@ namespace CodeImp.DoomBuilder.Editing
 			Cursor oldcursor = Cursor.Current;
 			Cursor.Current = Cursors.WaitCursor;
 			int levelsundone = 0;
+			int undoneticket = 0;
 			double ilogstart = InteractionLog.Enabled ? InteractionLog.Now : 0;
 			
 			// Anything to undo?
@@ -1163,6 +1178,7 @@ namespace CodeImp.DoomBuilder.Editing
 							data.Dispose();
 								
 							// Done with this snapshot
+							undoneticket = u.TicketID;
 							u = null;
 							levelsundone++;
 							if(!compoundrollback) lock(branch) branch.LevelUndone();
@@ -1175,6 +1191,24 @@ namespace CodeImp.DoomBuilder.Editing
 							
 						// Remove selection
 						General.Map.Map.ClearAllSelected();
+						// Cancelling a volatile mode can withdraw a level itself, changing which ticket we played.
+						bool restored = false;
+						if(keep != null)
+						{
+							if(levelsundone != 1 || undoneticket != keep.Ticket)
+								General.WriteLogLine("Withdrawn undo selection skipped: playback did not match the recorded level.");
+							else if(!(General.Editing.Mode is ClassicMode))
+								General.WriteLogLine("Withdrawn undo selection skipped outside classic mode.");
+							else
+							{
+								MapSet map = General.Map.Map;
+								int skipped = keep.Apply(map);
+								restored = true;
+								General.WriteLogLine("Withdrawn undo kept the selection: v" + map.SelectedVertices.Count
+									+ ",l" + map.SelectedLinedefs.Count + ",s" + map.SelectedSectors.Count + ",t" + map.SelectedThings.Count
+									+ (skipped == 0 ? "" : ", skipped " + skipped));
+							}
+						}
 							
 						// Update map
 						General.Map.Map.Update();
@@ -1188,8 +1222,13 @@ namespace CodeImp.DoomBuilder.Editing
 						General.Map.IsChanged = true;
 							
 						// Done
-						General.Editing.Mode.OnUndoEnd();
-						General.Plugins.OnUndoEnd();
+						RestoringSelection = restored;
+						try
+						{
+							General.Editing.Mode.OnUndoEnd();
+							General.Plugins.OnUndoEnd();
+						}
+						finally { RestoringSelection = false; }
 
 						// Update interface
 						General.Editing.Mode.UpdateSelectionInfo(); //mxd
@@ -1216,6 +1255,7 @@ namespace CodeImp.DoomBuilder.Editing
 		private void PerformRedo(int levels, bool showmessage)
 		{
 			baseline.Invalidate();
+			withdrawselection.Invalidate();
 			if(compound.Active)
 			{
 				compound.Abort("a redo was requested");

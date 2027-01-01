@@ -232,7 +232,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public int MaxEventLines { get { return maxeventlines; } internal set { maxeventlines = value; } } // Controls maxinum number of event lines
 		public bool EventLineDistinctColors { get { return eventlinedistinctcolors; } internal set { eventlinedistinctcolors = value; } }
 		public bool UseOppositeSmartPivotHandle { get { return useoppositesmartpivothandle; } internal set { useoppositesmartpivothandle = value; } }
-		public bool SelectChangedafterUndoRedo { get { return selectchangedafterundoredo; } internal set { selectchangedafterundoredo = value; } }
+		public bool SelectChangedafterUndoRedo { get { return selectchangedafterundoredo && !General.Map.UndoRedo.RestoringSelection; } internal set { selectchangedafterundoredo = value; } }
 		public bool SelectAdjacentVisualVertexSlopeHandles { get { return selectadjacentvisualvertexslopehandles; } internal set { selectadjacentvisualvertexslopehandles = value; } }
 		public bool UseBuggyFloodSelect { get { return usebuggyfloodselect; } internal set { usebuggyfloodselect = value; } }
 
@@ -1230,8 +1230,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				return;
 			}
 
-			ImageExportSettingsForm form = new ImageExportSettingsForm();
-			form.ShowDialog();
+			using(ImageExportSettingsForm form = new ImageExportSettingsForm())
+				form.ShowDialog(General.Interface);
 		}
 
 		#endregion

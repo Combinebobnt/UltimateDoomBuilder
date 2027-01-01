@@ -19,6 +19,7 @@
 
 using System;
 using System.ComponentModel;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 using CodeImp.DoomBuilder.Actions;
@@ -122,6 +123,11 @@ namespace CodeImp.DoomBuilder.SoundPropagationMode
 			if((General.Map.IsChanged || !BuilderPlug.Me.SoundEnvironmentIsUpdated) && !worker.IsBusy) 
 			{
 				General.Interface.DisplayStatus(StatusType.Busy, "Updating sound environments");
+				BuilderPlug.Me.SoundEnvironmentIsUpdated = false;
+				BuilderPlug.Me.SoundEnvironments.Clear();
+				BuilderPlug.Me.BlockingLinedefs.Clear();
+				BuilderPlug.Me.OverlayGeometry = null;
+				panel.BeginUpdate();
 				worker.RunWorkerAsync();
 			} 
 			else if(!worker.IsBusy) 
@@ -285,7 +291,10 @@ namespace CodeImp.DoomBuilder.SoundPropagationMode
 
 		private void worker_RunWorkerCompleted(object sender, RunWorkerCompletedEventArgs e)
 		{
-			if(e.Cancelled) return;
+			panel.EndUpdate();
+			if(e.Cancelled || e.Error != null) return;
+			BuilderPlug.Me.OverlayGeometry = (FlatVertex[])e.Result;
+			BuilderPlug.Me.SoundEnvironmentIsUpdated = true;
 
 			panel.HighlightSoundEnvironment(highlightedsoundenvironment); //mxd. Expand highlighted node in the treeview
 			General.Interface.DisplayStatus(StatusType.Ready, "Finished updating sound environments");
@@ -294,7 +303,10 @@ namespace CodeImp.DoomBuilder.SoundPropagationMode
 
 		private void worker_ProgressChanged(object sender, ProgressChangedEventArgs e)
 		{
-			SoundEnvironment se = e.UserState as SoundEnvironment;
+			var progress = (Tuple<SoundEnvironment, List<Linedef>>)e.UserState;
+			SoundEnvironment se = progress.Item1;
+			BuilderPlug.Me.SoundEnvironments.Add(se);
+			BuilderPlug.Me.BlockingLinedefs.AddRange(progress.Item2);
 			General.Interface.DisplayStatus(StatusType.Busy, "Updating sound environments (" + e.ProgressPercentage + "%)");
 			panel.AddSoundEnvironment(se);
 			General.Interface.RedrawDisplay();
@@ -305,6 +317,10 @@ namespace CodeImp.DoomBuilder.SoundPropagationMode
 		{
 			base.OnDisengage();
 
+			// A completion already queued on the UI thread must not update the next mode's panel.
+			panel.OnShowWarningsOnlyChanged -= PanelOnOnShowWarningsOnlyChanged;
+			worker.ProgressChanged -= worker_ProgressChanged;
+			worker.RunWorkerCompleted -= worker_RunWorkerCompleted;
 			worker.CancelAsync();
 			worker.Dispose();
 			General.Interface.RemoveButton(BuilderPlug.Me.MenusForm.ColorConfiguration);
@@ -312,6 +328,9 @@ namespace CodeImp.DoomBuilder.SoundPropagationMode
 			General.Interface.RemoveDocker(docker);
 			panel.Dispose(); //mxd
 			panel = null; //mxd
+			docker = null;
+			worker = null;
+			blockmap = null;
 
 			// Hide highlight info
 			General.Interface.HideInfo();

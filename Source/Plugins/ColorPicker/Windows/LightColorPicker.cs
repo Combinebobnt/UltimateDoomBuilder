@@ -113,6 +113,7 @@ namespace CodeImp.DoomBuilder.ColorPicker.Windows
 			else 
 			{
 				ICollection<Thing> list = General.Map.Map.GetSelectedThings(true);
+				if(list.Count == 0) list.Add((Thing)General.Editing.Mode.HighlightedObject);
 				foreach(Thing t in list) 
 				{
 					if (t.DynamicLightType != null)
@@ -392,7 +393,7 @@ namespace CodeImp.DoomBuilder.ColorPicker.Windows
 
 		private void LightColorPicker_FormClosing(object sender, FormClosingEventArgs e) 
 		{
-			if(this.DialogResult == DialogResult.Cancel) General.Map.UndoRedo.WithdrawUndo();
+			if(this.DialogResult != DialogResult.OK) General.Map.UndoRedo.WithdrawUndo();
 		}
 
 		private void cbRelativeMode_CheckStateChanged(object sender, EventArgs e) 

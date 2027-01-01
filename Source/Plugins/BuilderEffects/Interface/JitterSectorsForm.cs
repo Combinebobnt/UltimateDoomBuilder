@@ -772,7 +772,7 @@ namespace CodeImp.DoomBuilder.BuilderEffects
 
 		private void JitterSectorsForm_FormClosing(object sender, FormClosingEventArgs e) 
 		{
-			if(this.DialogResult == DialogResult.Cancel)
+			if(this.DialogResult != DialogResult.OK)
 				General.Map.UndoRedo.WithdrawUndo(); //undo changes
 		}
 

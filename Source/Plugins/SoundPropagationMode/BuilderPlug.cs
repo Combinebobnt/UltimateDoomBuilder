@@ -95,7 +95,7 @@ namespace CodeImp.DoomBuilder.SoundPropagationMode
 		public List<SoundEnvironment> SoundEnvironments { get { return soundenvironments; } set { soundenvironments = value; } }
 		public List<Linedef> BlockingLinedefs { get { return blockinglinedefs; } set { blockinglinedefs = value; } }
 		public FlatVertex[] OverlayGeometry { get { return overlayGeometry; } set { overlayGeometry = value; } }
-		public bool SoundEnvironmentIsUpdated { get { return soundenvironmentisupdated; } }
+		public bool SoundEnvironmentIsUpdated { get { return soundenvironmentisupdated; } internal set { soundenvironmentisupdated = value; } }
 		public bool DataIsDirty { get { return dataisdirty; } set { dataisdirty = value; } }
 
 		#endregion
@@ -237,10 +237,6 @@ namespace CodeImp.DoomBuilder.SoundPropagationMode
 			Dictionary<Thing, PixelColor> secolor = new Dictionary<Thing, PixelColor>();
 			Dictionary<Thing, int> senumber = new Dictionary<Thing, int>();
 
-			soundenvironments.Clear();
-			blockinglinedefs.Clear();
-			SoundEnvironmentMode.SoundEnvironmentPanel.BeginUpdate(); //mxd
-
 			// Keep track of all the sectors in the map. Sectors that belong to a sound environment
 			// will be removed from the list, so in the end only sectors that don't belong to any
 			// sound environment will be in this list
@@ -332,6 +328,7 @@ namespace CodeImp.DoomBuilder.SoundPropagationMode
 
 				// Create the data for the overlay geometry
 				List<FlatVertex> severtslist = new List<FlatVertex>(environment.Sectors.Count * 3); //mxd
+				var blockers = new List<Linedef>();
 				int environmentcolor = environment.Color.WithAlpha(128).ToInt();
 				foreach (Sector s in environment.Sectors)
 				{
@@ -346,28 +343,12 @@ namespace CodeImp.DoomBuilder.SoundPropagationMode
 					foreach(Sidedef sd in s.Sidedefs)
 					{
 						if(!LinedefBlocksSoundEnvironment(sd.Line)) continue;
-						lock(blockinglinedefs)
-						{
-							blockinglinedefs.Add(sd.Line);
-						}
+						blockers.Add(sd.Line);
 					}
 				}
 
 				//mxd. Store sector environment verts
 				environment.SectorsGeometry = severtslist.ToArray();
-
-				// Update the overlay geometry with the newly added sectors
-				if(overlayGeometry == null)
-				{
-					overlayGeometry = vertsList.ToArray();
-				}
-				else
-				{
-					lock(overlayGeometry)
-					{
-						overlayGeometry = vertsList.ToArray();
-					}
-				}
 
 				environment.Things = environment.Things.OrderBy(o => o.Index).ToList();
 				environment.Linedefs = environment.Linedefs.OrderBy(o => o.Index).ToList();
@@ -405,14 +386,9 @@ namespace CodeImp.DoomBuilder.SoundPropagationMode
 				//mxd. Still no suitable name?..
 				if(environment.Name == SoundEnvironment.DEFAULT_NAME) environment.Name += " " + environment.ID;
 
-				lock(soundenvironments)
-				{
-					soundenvironments.Add(environment);
-				}
-
-				// Tell the worker that discovering a sound environment is finished. This will update the tree view, and also
-				// redraw the interface, so the sectors of this sound environment are colored
-				worker.ReportProgress((int)((1.0f - (soundenvironmenthings.Count / (float)numthings)) * 100), environment);
+				// Only the still-engaged mode may publish progress into the shared cache.
+				worker.ReportProgress((int)((1.0f - (soundenvironmenthings.Count / (float)numthings)) * 100),
+					Tuple.Create(environment, blockers));
 			}
 
 			// Create overlay geometry for sectors that don't belong to a sound environment
@@ -425,20 +401,7 @@ namespace CodeImp.DoomBuilder.SoundPropagationMode
 				vertsList.AddRange(fv);
 			}
 
-			if(overlayGeometry == null)
-			{
-				overlayGeometry = vertsList.ToArray();
-			}
-			else
-			{
-				lock(overlayGeometry)
-				{
-					overlayGeometry = vertsList.ToArray();
-				}
-			}
-
-			soundenvironmentisupdated = true;
-			SoundEnvironmentMode.SoundEnvironmentPanel.EndUpdate(); //mxd
+			e.Result = vertsList.ToArray();
 		}
 
 		private static List<Thing> GetSoundEnvironmentThings(ICollection<Sector> sectors)

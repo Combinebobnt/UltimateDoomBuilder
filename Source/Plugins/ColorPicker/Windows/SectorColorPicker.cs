@@ -34,6 +34,7 @@ namespace CodeImp.DoomBuilder.ColorPicker.Windows
 			if(mode == "SectorsMode") 
 			{
 				selection = (List<Sector>)(General.Map.Map.GetSelectedSectors(true));
+				if(selection.Count == 0) selection.Add((Sector)General.Editing.Mode.HighlightedObject);
 			} 
 			else //should be Visual mode
 			{ 
@@ -129,7 +130,7 @@ namespace CodeImp.DoomBuilder.ColorPicker.Windows
 
 		private void SectorColorPicker_FormClosing(object sender, FormClosingEventArgs e) 
 		{
-			if(this.DialogResult == DialogResult.Cancel) General.Map.UndoRedo.WithdrawUndo();
+			if(this.DialogResult != DialogResult.OK) General.Map.UndoRedo.WithdrawUndo();
 		}
 
 		private void OnColorPickerControl1OnColorChanged(object sender, ColorChangedEventArgs e) 

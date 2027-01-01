@@ -77,6 +77,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private ICollection<Sector> selection;
 		private Sector editsector;
 		protected IList<SectorInfo> sectorinfo;
+		private List<UniValue[]> originalfields;
+		private string[] fieldnames;
 		private ImageData texture;
 		//private Vector2D selectionoffset;
 		private ModifyMode mode;
@@ -195,18 +197,35 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		}
 
 		// This restores all sectors to original values
+		public static UniValue[] CaptureFields(UniFields fields, string[] names)
+		{
+			UniValue[] values = new UniValue[names.Length];
+			for(int i = 0; i < names.Length; i++)
+			{
+				UniValue value;
+				if(fields.TryGetValue(names[i], out value)) values[i] = new UniValue(value);
+			}
+			return values;
+		}
+
+		public static void RestoreFields(UniFields fields, string[] names, UniValue[] values)
+		{
+			// Dictionary reuses free slots in reverse order when accept writes the preview again.
+			for(int i = names.Length - 1; i >= 0; i--)
+			{
+				if(values[i] == null) fields.Remove(names[i]);
+				else fields[names[i]] = values[i];
+			}
+		}
+
 		private void RestoreSectors()
 		{
+			if(originalfields == null) return;
 			int index = 0;
 			foreach(Sector s in selection)
 			{
-				SectorInfo si = sectorinfo[index];
 				s.Fields.BeforeFieldsChange();
-				s.Fields[RotationName] = new UniValue(UniversalType.AngleDegreesFloat, Angle2D.RadToDeg(si.rotation));
-				s.Fields[XScaleName] = new UniValue(UniversalType.Float, si.scale.x);
-				s.Fields[YScaleName] = new UniValue(UniversalType.Float, si.scale.y);
-				s.Fields[XOffsetName] = new UniValue(UniversalType.Float, si.offset.x);
-				s.Fields[YOffsetName] = new UniValue(UniversalType.Float, -si.offset.y);
+				RestoreFields(s.Fields, fieldnames, originalfields[index]);
 				s.UpdateNeeded = true;
 				s.UpdateCache();
 				index++;
@@ -620,9 +639,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			
 			// Cache the transformation values
 			sectorinfo = new List<SectorInfo>(selection.Count);
+			fieldnames = new[] { RotationName, XScaleName, YScaleName, XOffsetName, YOffsetName };
+			originalfields = new List<UniValue[]>(selection.Count);
 			foreach(Sector s in selection)
 			{
 				SectorInfo si;
+				originalfields.Add(CaptureFields(s.Fields, fieldnames));
 				si.rotation = Angle2D.DegToRad(s.Fields.GetValue(RotationName, 0.0));
 				si.scale.x = s.Fields.GetValue(XScaleName, 1.0);
 				si.scale.y = s.Fields.GetValue(YScaleName, 1.0);
@@ -710,6 +732,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				General.Map.IsChanged = true;
 				selection = null;
 				sectorinfo = null;
+				originalfields = null;
 				
 				// Return to previous stable mode
 				General.Editing.ChangeMode(General.Editing.PreviousStableMode.Name);

@@ -461,6 +461,8 @@ namespace CodeImp.DoomBuilder.Controls
 					page.Controls.Clear();
 					ValidationChainGuard.Forget(page);
 					tabs.TabPages.Remove(page);
+					page.Tag = null;
+					page.Dispose();
 					SyncPageVisibility();
 					Trace("Remove " + d.Title);
 					return true;
