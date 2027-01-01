@@ -768,6 +768,7 @@ namespace CodeImp.DoomBuilder
 			Application.SetCompatibleTextRenderingDefault(false); //mxd
 #if MONO_WINFORMS
 			Application.AddMessageFilter(new MonoWheelRouter());
+			MonoHwndSweep.Install();
 #endif
 			//Application.DoEvents();		// This must be here to work around a .NET bug
 
