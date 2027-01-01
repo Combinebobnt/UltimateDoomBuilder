@@ -223,11 +223,16 @@ namespace CodeImp.DoomBuilder.Geometry
 			// First remove all sides that refer to the same sector on both sides of the line
 			RemoveDoubleSidedefReferences(todosides, s.Sidedefs);
 
+			// Sidedefs the last trace marked visited, so only those need a reset
+			List<Sidedef> visited = new List<Sidedef>();
+			bool pruned = false;
+
 			// Continue until all sidedefs have been processed
 			while(todosides.Count > 0)
 			{
 				// Reset all visited indicators
-				foreach(Sidedef sd in s.Sidedefs) if(todosides.ContainsKey(sd)) todosides[sd] = false;
+				foreach(Sidedef sd in visited) if(todosides.ContainsKey(sd)) todosides[sd] = false;
+				visited.Clear();
 				
 				// Find the right-most vertex to start a trace with.
 				// This guarantees that we start out with an outer polygon and we just
@@ -239,7 +244,7 @@ namespace CodeImp.DoomBuilder.Geometry
 				if(start == null) break;
 				
 				// Trace to find a polygon
-				SidedefsTracePath path = DoTracePath(new SidedefsTracePath(), start, null, s, todosides);
+				SidedefsTracePath path = DoTracePath(new SidedefsTracePath(), start, null, s, todosides, visited);
 
 				// If tracing is not possible (sector not closed?)
 				// then add the start to the ignore list and try again later
@@ -247,6 +252,13 @@ namespace CodeImp.DoomBuilder.Geometry
 				{
 					// Ignore vertex as start
 					ignores.Add(start, start);
+
+					// The sector has unclosed lines: skip every start that can never close, once
+					if(!pruned)
+					{
+						MarkDeadStarts(todosides, ignores);
+						pruned = true;
+					}
 				}
 				else
 				{
@@ -285,7 +297,7 @@ namespace CodeImp.DoomBuilder.Geometry
 		// This recursively traces a path
 		// Returns the resulting TracePath when the search is complete
 		// or returns null when no path found.
-		private static SidedefsTracePath DoTracePath(SidedefsTracePath history, Vertex fromhere, Vertex findme, Sector sector, Dictionary<Sidedef, bool> sides)
+		private static SidedefsTracePath DoTracePath(SidedefsTracePath history, Vertex fromhere, Vertex findme, Sector sector, Dictionary<Sidedef, bool> sides, List<Sidedef> visited)
 		{
 			// Found the vertex we are tracing to?
 			if(fromhere == findme) return history;
@@ -336,10 +348,11 @@ namespace CodeImp.DoomBuilder.Geometry
 			{
 				// Mark sidedef as visited and move to next vertex
 				sides[s] = true;
+				visited.Add(s);
 				SidedefsTracePath nextpath = new SidedefsTracePath(history, s);
 				Vertex nextvertex = (s.Line.Start == fromhere ? s.Line.End : s.Line.Start);
 				
-				SidedefsTracePath result = DoTracePath(nextpath, nextvertex, findme, sector, sides);
+				SidedefsTracePath result = DoTracePath(nextpath, nextvertex, findme, sector, sides, visited);
 				if(result != null) return result;
 			}
 
@@ -366,6 +379,105 @@ namespace CodeImp.DoomBuilder.Geometry
 					}
 				}
 			}
+		}
+
+		// This ignores every vertex on no directed cycle of the remaining sidedefs (front: start to end, back: end to start).
+		// A trace only succeeds by returning to its start, so such a vertex can never start a polygon.
+		private static void MarkDeadStarts(Dictionary<Sidedef, bool> todosides, Dictionary<Vertex, Vertex> ignores)
+		{
+			// Number the vertices and collect the directed edges
+			Dictionary<Vertex, int> ids = new Dictionary<Vertex, int>();
+			List<Vertex> verts = new List<Vertex>();
+			int[] tails = new int[todosides.Count];
+			int[] heads = new int[todosides.Count];
+			int e = 0;
+			foreach(Sidedef sd in todosides.Keys)
+			{
+				Vertex from = sd.IsFront ? sd.Line.Start : sd.Line.End;
+				Vertex to = sd.IsFront ? sd.Line.End : sd.Line.Start;
+				int a, b;
+				if(!ids.TryGetValue(from, out a)) { a = verts.Count; ids.Add(from, a); verts.Add(from); }
+				if(!ids.TryGetValue(to, out b)) { b = verts.Count; ids.Add(to, b); verts.Add(to); }
+				tails[e] = a;
+				heads[e] = b;
+				e++;
+			}
+
+			// Adjacency in compressed rows: the edges of vertex v are adj[first[v]] to adj[first[v + 1] - 1]
+			int n = verts.Count;
+			int[] first = new int[n + 1];
+			for(int i = 0; i < e; i++) first[tails[i] + 1]++;
+			for(int i = 0; i < n; i++) first[i + 1] += first[i];
+			int[] adj = new int[e];
+			int[] fill = new int[n];
+			for(int i = 0; i < e; i++) adj[first[tails[i]] + fill[tails[i]]++] = heads[i];
+
+			// Tarjan's strongly connected components, iterative so long chains can't overflow the stack
+			int[] index = new int[n];
+			int[] low = new int[n];
+			int[] comp = new int[n];
+			int[] next = new int[n];
+			bool[] onstack = new bool[n];
+			int[] sccstack = new int[n];
+			int[] callstack = new int[n];
+			int counter = 0, sccsize = 0, comps = 0;
+			for(int i = 0; i < n; i++) index[i] = -1;
+			for(int root = 0; root < n; root++)
+			{
+				if(index[root] != -1) continue;
+				int depth = 0;
+				index[root] = low[root] = counter++;
+				next[root] = first[root];
+				sccstack[sccsize++] = root;
+				onstack[root] = true;
+				callstack[depth++] = root;
+				while(depth > 0)
+				{
+					int v = callstack[depth - 1];
+					if(next[v] < first[v + 1])
+					{
+						int w = adj[next[v]++];
+						if(index[w] == -1)
+						{
+							index[w] = low[w] = counter++;
+							next[w] = first[w];
+							sccstack[sccsize++] = w;
+							onstack[w] = true;
+							callstack[depth++] = w;
+						}
+						else if(onstack[w] && index[w] < low[v])
+						{
+							low[v] = index[w];
+						}
+					}
+					else
+					{
+						depth--;
+						if(low[v] == index[v])
+						{
+							int w;
+							do
+							{
+								w = sccstack[--sccsize];
+								onstack[w] = false;
+								comp[w] = comps;
+							}
+							while(w != v);
+							comps++;
+						}
+						if(depth > 0)
+						{
+							int p = callstack[depth - 1];
+							if(low[v] < low[p]) low[p] = low[v];
+						}
+					}
+				}
+			}
+
+			// A vertex is on a cycle when one of its edges stays inside its component (self-loops too)
+			bool[] live = new bool[n];
+			for(int i = 0; i < e; i++) if(comp[tails[i]] == comp[heads[i]]) live[tails[i]] = true;
+			for(int i = 0; i < n; i++) if(!live[i]) ignores[verts[i]] = verts[i];
 		}
 
 		// This finds the right-most vertex to start tracing with
