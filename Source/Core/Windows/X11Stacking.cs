@@ -1,6 +1,7 @@
 #region ================== Namespaces
 
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -28,7 +29,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private static MethodInfo handlefromobject;
 		private static bool opened;
 		private static bool disabled;
-		private static bool logged;
+		private static readonly HashSet<string> logged = new HashSet<string>();
 
 		#endregion
 
@@ -69,18 +70,19 @@ namespace CodeImp.DoomBuilder.Windows
 				}
 				return false;
 			}
-			catch(Exception)
+			catch(Exception ex)
 			{
-				// A window destroyed mid-walk throws when MONO_XEXCEPTIONS is set
+				// An X error thrown through Xlib (MONO_XEXCEPTIONS) leaves the connection unsafe to reuse
+				disabled = true;
+				LogFallback("X error, " + ex.GetType().Name);
 				return false;
 			}
 		}
 
-		// Logs once per process why the stacking lookup didn't help
+		// Logs each fallback reason once per process
 		internal static void LogFallback(string why)
 		{
-			if(logged) return;
-			logged = true;
+			if(!logged.Add(why)) return;
 			General.WriteLogLine("Wheel routing: X stacking lookup fell back to the window list (" + why + ").");
 		}
 

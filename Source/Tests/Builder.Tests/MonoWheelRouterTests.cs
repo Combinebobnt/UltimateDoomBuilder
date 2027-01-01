@@ -503,25 +503,78 @@ namespace Builder.Tests
 			}
 		}
 
+		// Menus drop the wheel, tooltips pass it through, other popups (autocomplete lists) keep Mono's default
 		[Fact]
-		public void PopupOnTopDropsTheWheelUnlessFocusIsInsideIt()
+		public void PopupKindDecidesWhereTheWheelGoes()
 		{
 			if(!IsMono) return;
 			var list = LongList();
-			var panel = new Panel { Dock = DockStyle.Top, Height = 40 };
 			var input = new TextBox { Dock = DockStyle.Top };
-			panel.Controls.Add(input);
-			using(Form form = ShowForm(list, panel))
-			using(var popup = new Panel())
+			using(Form form = ShowForm(list, input))
+			using(var menu = new ContextMenuStrip())
+			using(var autocomplete = new ListBox())
 			{
 				int listwheels = 0;
 				list.MouseWheel += (s, e) => listwheels++;
 				pointer = Center(list);
-				Assert.True(Wheel(InjectedRouter(true, popup), input, -120), "wheel over a popup not dropped");
+
+				Assert.True(Wheel(InjectedRouter(true, menu), input, -120), "wheel over a menu not dropped");
 				Assert.Equal(0, listwheels);
 				Assert.Null(MonoWheelRouter.WheelTarget);
 
-				Assert.False(Wheel(InjectedRouter(true, panel), input, -120), "focused control inside the popup lost Mono's default");
+				Assert.False(Wheel(InjectedRouter(true, autocomplete), input, -120), "autocomplete popup lost Mono's default");
+				Assert.Equal(0, listwheels);
+				Assert.Null(MonoWheelRouter.WheelTarget);
+
+				System.Type tiptype = typeof(ToolTip).GetNestedType("ToolTipWindow", BindingFlags.NonPublic);
+				if(tiptype == null) Assert.Fail("ToolTip.ToolTipWindow not found; Mono's tooltip layout changed");
+				using(var tip = (Control)Activator.CreateInstance(tiptype, true))
+				{
+					Assert.True(MonoWheelRouter.IsToolTip(tip));
+					Assert.False(MonoWheelRouter.IsToolTip(autocomplete));
+					Assert.True(Wheel(InjectedRouter(true, tip), input, -120), "wheel over a tooltip not passed through");
+					Assert.Equal(1, listwheels);
+				}
+			}
+		}
+
+		[Fact]
+		public void FocusedControlHostedInTheMenuKeepsMonoDefault()
+		{
+			if(!IsMono) return;
+			var hosted = new TextBox();
+			using(var menu = new ContextMenuStrip())
+			{
+				menu.Items.Add(new ToolStripControlHost(hosted));
+				menu.Show(new Point(60, 60));
+				Application.DoEvents();
+				try
+				{
+					Assert.True(menu.Visible, "menu did not open");
+					pointer = Center(hosted);
+					Assert.False(Wheel(InjectedRouter(true, menu), hosted, -120));
+				}
+				finally { menu.Close(); }
+			}
+		}
+
+		[Fact]
+		public void PointerOnAnotherWindowsBorderDropsTheWheel()
+		{
+			if(!IsMono) return;
+			var list = LongList();
+			var input = new TextBox { Dock = DockStyle.Top };
+			using(Form form = ShowForm(list, input))
+			using(Form other = ShowExtra(new Point(500, 40), new Size(150, 150), null, LongList()))
+			{
+				int listwheels = 0;
+				list.MouseWheel += (s, e) => listwheels++;
+				pointer = other.PointToScreen(new Point(-3, 20));
+				Assert.True(Wheel(InjectedRouter(true, other), input, -120), "wheel on another window's border not dropped");
+				Assert.Null(MonoWheelRouter.WheelTarget);
+
+				pointer = form.PointToScreen(new Point(-3, 20));
+				Assert.False(Wheel(InjectedRouter(true, form), input, -120), "own border lost Mono's default");
 				Assert.Equal(0, listwheels);
 			}
 		}
@@ -551,6 +604,9 @@ namespace Builder.Tests
 
 						pointer = Center(mainlist);
 						Assert.True(Wheel(InjectedRouter(true, main, ismodal), dialoginput, -120), "wheel over the blocked owner not dropped");
+						Assert.Equal(0, mainwheels);
+						// Focus left behind in the blocked window doesn't unblock it
+						Assert.True(Wheel(InjectedRouter(true, main, ismodal), mainlist, -120), "wheel with focus in the blocked window not dropped");
 						Assert.Equal(0, mainwheels);
 
 						pointer = Center(childlist);

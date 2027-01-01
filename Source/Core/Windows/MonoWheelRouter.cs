@@ -84,7 +84,6 @@ namespace CodeImp.DoomBuilder.Windows
 
 			Point p = pointer();
 			Control root = form;
-			bool samewindow = true;
 			Control top;
 			bool known = toplevelat(p, out top);
 			if(known && top == null)
@@ -94,20 +93,25 @@ namespace CodeImp.DoomBuilder.Windows
 				known = false;
 			}
 
+			if(known && !(top is Form))
+			{
+				// Menus don't use the wheel (a control hosted in one keeps Mono's default)
+				if(top is ToolStripDropDown) return top != focused && !top.Contains(focused);
+				// Autocomplete and combo lists scroll through their focused owner
+				if(!IsToolTip(top)) return false;
+				// A tooltip lets the wheel through to what is under it
+				known = false;
+			}
+
 			if(!known)
 			{
 				if(!form.RectangleToScreen(form.ClientRectangle).Contains(p) || OverOtherForm(form, p)) return false;
 			}
-			else if(!(top is Form))
-			{
-				// Open menus and popups don't use the wheel; a control hosted in one keeps Mono's default
-				return top != focused && !top.Contains(focused);
-			}
 			else
 			{
 				root = top;
-				samewindow = (top == form || top.Contains(form));
-				if(!samewindow && ModalBlocks((Form)top, ismodal)) return true;
+				bool samewindow = (top == form || top.Contains(form));
+				if(ModalBlocks((Form)top, ismodal)) return true;
 				if(!root.RectangleToScreen(root.ClientRectangle).Contains(p)) return !samewindow;
 			}
 
@@ -121,7 +125,7 @@ namespace CodeImp.DoomBuilder.Windows
 			WheelTarget = hovered;
 
 			// Focused control (or an implicit child the hit test can't see) is already the right target
-			bool overfocused = samewindow && focused.RectangleToScreen(focused.ClientRectangle).Contains(p);
+			bool overfocused = focused.RectangleToScreen(focused.ClientRectangle).Contains(p);
 			if(overfocused && (focused == hovered || hovered.Contains(focused))) return false;
 
 			Point local = hovered.PointToClient(p);
@@ -158,6 +162,12 @@ namespace CodeImp.DoomBuilder.Windows
 				if(!owner) return true;
 			}
 			return false;
+		}
+
+		// Mono's tooltip popup is an internal Control subclass
+		internal static bool IsToolTip(Control c)
+		{
+			return c.GetType().Name == "ToolTipWindow" && c.GetType().DeclaringType == typeof(ToolTip);
 		}
 
 		private static bool NoLookup(Point p, out Control top)
