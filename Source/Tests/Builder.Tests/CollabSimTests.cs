@@ -1070,11 +1070,25 @@ namespace Builder.Tests
 			return !string.IsNullOrEmpty(text) && long.TryParse(text, out value) ? value : fallback;
 		}
 
-		// Seeds 1 to 50 in the suite; UDB_COLLAB_SIM_FIRST and _COUNT pick another range, _SEED replays one seed with its event log,
+		// Seeds 1 to 50 in the suite, without undo here and with it in the test below; UDB_COLLAB_SIM_FIRST and _COUNT pick another range, _SEED replays one seed with its event log,
 		// _EVENTS caps a seed's events, _TEXTMAP starts every seed from a real map, _JUDGE=0 prints the counters without judging them,
 		// _UNDO=1 gives every mapper an undo history and mixes undo, redo, withdraw and branch restore into the edits
 		[Fact]
 		public void RandomSessionsConvergeWithNoLostEdit()
+		{
+			RunSeeds(Env("UDB_COLLAB_SIM_UNDO", 0) != 0);
+		}
+
+		// The same seeds with undo in the mix; a run that picks its own seeds or mode goes through the test above alone
+		[Fact]
+		public void RandomSessionsWithUndoConvergeAndNoHistoryActionIsLeftHalfDone()
+		{
+			foreach(string name in new[] { "SEED", "FIRST", "COUNT", "EVENTS", "TEXTMAP", "UNDO", "JUDGE" })
+				if(!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("UDB_COLLAB_SIM_" + name))) return;
+			RunSeeds(true);
+		}
+
+		private static void RunSeeds(bool undo)
 		{
 			long single = Env("UDB_COLLAB_SIM_SEED", 0);
 			long first = single > 0 ? single : Env("UDB_COLLAB_SIM_FIRST", 1);
@@ -1083,7 +1097,6 @@ namespace Builder.Tests
 			string? textmappath = Environment.GetEnvironmentVariable("UDB_COLLAB_SIM_TEXTMAP");
 			byte[]? textmap = string.IsNullOrEmpty(textmappath) ? null : File.ReadAllBytes(textmappath);
 
-			bool undo = Env("UDB_COLLAB_SIM_UNDO", 0) != 0;
 			SimCounters total = new SimCounters { Undo = undo };
 			List<string> failures = new List<string>();
 			for(long seed = first; seed < first + count; seed++)
