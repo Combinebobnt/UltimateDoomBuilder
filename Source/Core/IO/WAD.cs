@@ -39,6 +39,10 @@ namespace CodeImp.DoomBuilder.IO
 		// Encoder
 		public static readonly Encoding ENCODING = Encoding.ASCII;
 
+		// Official IWAD test results by full path, valid while the file's size and write time match
+		private struct IwadCheck { public long Length; public long Stamp; public bool Official; }
+		private static readonly Dictionary<string, IwadCheck> iwadchecks = new Dictionary<string, IwadCheck>(StringComparer.Ordinal);
+
 		//mxd. Official IWAD SHA1 hashes
 		// Source of hashes: https://github.com/Doom-Utils/iwad-patches
 		private static readonly HashSet<string> IWAD_HASHES = new HashSet<string>
@@ -374,10 +378,25 @@ namespace CodeImp.DoomBuilder.IO
 				// Read WAD type
 				if(ENCODING.GetString(r.ReadBytes(4)) == TYPE_IWAD)
 				{
-					// Rewind
-					r.BaseStream.Position = 0;
-					//isofficialiwad = IWAD_HASHES.Contains(MD5Hash.Get(r.BaseStream));
-					isofficialiwad = IWAD_HASHES.Contains(Hasher<SHA1>.Get(r.BaseStream));
+					// Hashing a whole IWAD is slow and every resource resume reopens it, so unchanged files reuse the result
+					string key = Path.GetFullPath(filename);
+					long length = fs.Length;
+					long stamp = File.GetLastWriteTimeUtc(filename).Ticks;
+					IwadCheck check;
+					bool cached;
+					lock(iwadchecks) cached = iwadchecks.TryGetValue(key, out check) && check.Length == length && check.Stamp == stamp;
+					if(cached)
+					{
+						isofficialiwad = check.Official;
+					}
+					else
+					{
+						// Rewind
+						r.BaseStream.Position = 0;
+						//isofficialiwad = IWAD_HASHES.Contains(MD5Hash.Get(r.BaseStream));
+						isofficialiwad = IWAD_HASHES.Contains(Hasher<SHA1>.Get(r.BaseStream));
+						lock(iwadchecks) iwadchecks[key] = new IwadCheck { Length = length, Stamp = stamp, Official = isofficialiwad };
+					}
 					if (!isreadonly && isofficialiwad) isreadonly = true;
 				}
 
