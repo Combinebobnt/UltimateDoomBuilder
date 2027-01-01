@@ -72,6 +72,7 @@ namespace CodeImp.DoomBuilder.Windows
 				menu.DropDownOpening -= g.Spill;
 				menu.DropDownClosed -= g.Closed;
 				guards.RemoveAt(i);
+				g.Release();
 			}
 		}
 
@@ -197,6 +198,20 @@ namespace CodeImp.DoomBuilder.Windows
 			}
 
 			moved.Clear();
+		}
+
+		// Mono keeps a shown dropdown's window until it is disposed. Deferred, since the click
+		// that removes the menu may still be running in More's dropdown; the rows are back by then
+		private void Release()
+		{
+			if(owner.IsHandleCreated && !owner.IsDisposed) owner.BeginInvoke(new MethodInvoker(DisposeMore));
+			else DisposeMore();
+		}
+
+		private void DisposeMore()
+		{
+			more.DropDown.Dispose();
+			more.Dispose();
 		}
 
 		#endregion
