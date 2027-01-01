@@ -140,6 +140,7 @@
     <Compile Include="Collab\ElementId.cs" />
     <Compile Include="Collab\ElementRecord.cs" />
     <Compile Include="Collab\ElementRegistry.cs" />
+    <Compile Include="Collab\Hash128.cs" />
     <Compile Include="Collab\ImageCodec.cs" />
     <Compile Include="Collab\ImageFieldPolicy.cs" />
     <Compile Include="Collab\ImageLimits.cs" />
