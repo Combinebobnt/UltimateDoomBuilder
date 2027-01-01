@@ -50,8 +50,8 @@ namespace CodeImp.DoomBuilder.Windows
 		// The Run tab's estimate label, once that tab is built
 		public Label Estimate { get; private set; }
 
-		// Locks the rows while a bake runs. Each control is disabled itself: on Mono a check box or a combo's drop arrow
-		// kept painting as enabled when only its tab page was disabled.
+		// Locks the rows while a bake runs. Each control is disabled itself: on Mono a combo's drop arrow kept painting as
+		// enabled when only its tab page was disabled.
 		public bool Busy
 		{
 			get { return busy; }
