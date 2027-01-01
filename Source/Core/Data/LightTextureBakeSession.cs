@@ -36,6 +36,16 @@ namespace CodeImp.DoomBuilder.Data
 		internal LightBakeMapRules Rules;
 		internal List<LightBakeGroup> Groups;
 		internal List<KeyValuePair<LightBakeGroup, LightBakeOutcome>> Baked;
+		// Sector levels (SectorLevels rules): what each sector shows now by index, where an earlier bake still holds it raised
+		// and Planned carries the level from before that bake; after Bake, each planned sector's level before and after
+		internal Dictionary<int, int> Shown = new Dictionary<int, int>();
+		internal Dictionary<int, LightBakeSectorLevel> Levels;
+	}
+
+	internal sealed class LightBakeSectorLevel
+	{
+		internal int Old, New;
+		internal bool Raised { get { return New > Old; } }
 	}
 
 	// The steps of Bake Light into Textures that don't need the dialog: scope, plan, bake, summary
@@ -78,7 +88,18 @@ namespace CodeImp.DoomBuilder.Data
 		internal static LightTextureBakePlan Plan(MapSet map, ILightBakeSource source, GeneratedManifest manifest, GeneratedUser user,
 			LightBakeScope scope, LightBakeBaseResolver resolve, LightBakeMapRules rules)
 		{
-			MapSet copy = map.Clone();			LightBakeRestore.Restore(copy, manifest, user, rules.SkyFlat, scope);
+			MapSet copy = map.Clone();
+			LightBakeRestore.Restore(copy, manifest, user, rules.SkyFlat, scope);
+			// A sector an out-of-scope bake still holds raised keeps showing that level; its surfaces' ambient is the old one
+			Dictionary<int, int> shown = new Dictionary<int, int>();
+			if(rules.SectorLevels)
+				foreach(Sector s in copy.Sectors)
+				{
+					int from = LightBakeRestore.RaisedFrom(manifest, user, s, rules.SkyFlat);
+					if(from < 0) continue;
+					shown[s.Index] = s.Brightness;
+					s.Brightness = from;
+				}
 			ILightBakeSource cloned = new ClonedMapBakeSource(source, copy, map);
 			HashSet<string> baked = new HashSet<string>(LightBakeBases.BaseNames(manifest).Keys, StringComparer.OrdinalIgnoreCase);
 			List<LightBakeGroup> groups = LightTexturePlanner.Plan(copy,
@@ -86,13 +107,14 @@ namespace CodeImp.DoomBuilder.Data
 				copy.Sectors.Where(s => scope.Plane(s, true)).ToList(),
 				copy.Sidedefs.Where(sd => scope.Side(sd)).ToList(),
 				cloned, RefuseBakedNames(resolve, baked), rules);
-			return new LightTextureBakePlan { Planned = copy, Source = cloned, Scope = scope, Rules = rules, Groups = groups };
+			return new LightTextureBakePlan { Planned = copy, Source = cloned, Scope = scope, Rules = rules, Groups = groups, Shown = shown };
 		}
 
 		// Rasterizes every group that isn't refused; progress gets the groups done so far. Safe off the UI thread.
 		// With FillUnlit, a second pass fills unlit groups whose sector holds baked light or shares a line with one that does.
 		internal static void Bake(LightTextureBakePlan plan, LightCurve target, CancellationToken cancel, Action<int> progress)
 		{
+			if(plan.Rules != null && plan.Rules.SectorLevels) { BakeSectorLevels(plan, cancel, progress); return; }
 			int count = plan.Groups.Count, done = 0;
 			LightBakeOutcome[] outcomes = new LightBakeOutcome[count];
 			for(int i = 0; i < count; i++)
@@ -122,6 +144,150 @@ namespace CodeImp.DoomBuilder.Data
 				}
 			}
 			plan.Baked = Enumerable.Range(0, count).Select(i => new KeyValuePair<LightBakeGroup, LightBakeOutcome>(plan.Groups[i], outcomes[i])).ToList();
+		}
+
+		// Rasters pass one keeps for pass two, so most groups rasterize once
+		private const long KeptRasterBudget = 256L << 20;
+
+		// Sector levels under Zandronum GL: a surface shows its sector's level (a wall plus fake contrast). A sector that can be
+		// raised goes to the level its brightest group needs and every surface it lights is refit to that, unlit ones filled
+		// whatever FillUnlit says; one that can't bakes at the level it shows, clipped. Pass one finds the levels, pass two bakes.
+		private static void BakeSectorLevels(LightTextureBakePlan plan, CancellationToken cancel, Action<int> progress)
+		{
+			int count = plan.Groups.Count;
+			HashSet<Sector> fixedlevel = Unraisable(plan);
+			Dictionary<Sector, LightBakeSectorLevel> levels = new Dictionary<Sector, LightBakeSectorLevel>();
+			int[] rel = new int[count];
+			bool[] first = new bool[count];
+			for(int i = 0; i < count; i++)
+			{
+				LightBakeGroup g = plan.Groups[i];
+				rel[i] = g.Sidedef != null ? LightTexturePlanner.FakeContrast(g.Sidedef, plan.Rules) : 0;
+				first[i] = g.Refusal == null && !g.Unlit && !fixedlevel.Contains(g.Sector);
+				if(levels.ContainsKey(g.Sector)) continue;
+				int shown;
+				if(!plan.Shown.TryGetValue(g.Sector.Index, out shown)) shown = Math.Max(0, Math.Min(255, g.Sector.Brightness));
+				levels.Add(g.Sector, new LightBakeSectorLevel { Old = shown, New = shown });
+			}
+			long units = 0, total = count + first.Count(f => f);
+			Action step = () => { if(progress != null) progress((int)(++units * count / Math.Max(1, total))); };
+
+			LightTextureRaster[][] kept = new LightTextureRaster[count][];
+			long keptbytes = 0;
+			for(int i = 0; i < count; i++)
+			{
+				if(!first[i]) continue;
+				LightBakeGroup g = plan.Groups[i];
+				LightTextureRaster[] rasters = Rasterize(g, plan.Source, cancel);
+				if(rasters.Any(r => r.HasLight))
+				{
+					LightBakeSectorLevel level = levels[g.Sector];
+					level.New = Math.Max(level.New, NeededLevel(rasters.Max(r => r.Peak), rel[i]));
+				}
+				if(keptbytes + g.RasterBytes <= KeptRasterBudget) { kept[i] = rasters; keptbytes += g.RasterBytes; }
+				step();
+			}
+
+			Dictionary<long, int[]> shared = new Dictionary<long, int[]>();
+			LightBakeOutcome[] outcomes = new LightBakeOutcome[count];
+			for(int i = 0; i < count; i++)
+			{
+				cancel.ThrowIfCancellationRequested();
+				LightBakeGroup g = plan.Groups[i];
+				LightBakeSectorLevel level = levels[g.Sector];
+				float denominator = LightCurves.ZandronumGlShown(level.New, rel[i]);
+				if(g.Refusal == null && g.Unlit)
+				{
+					if(level.Raised) outcomes[i] = FillAt(g, level.New, denominator, shared);
+				}
+				else if(g.Refusal == null)
+				{
+					LightTextureRaster[] rasters = kept[i] ?? Rasterize(g, plan.Source, cancel);
+					kept[i] = null;
+					outcomes[i] = level.Raised || rasters.Any(r => r.HasLight) ? Modulate(rasters, level.New, denominator) : new LightBakeOutcome(-1, null, 0);
+				}
+				step();
+			}
+
+			// Sectors left at their level fill as UDMF bakes do, at that level
+			if(plan.Rules.FillUnlit)
+			{
+				HashSet<int> near = NearLight(plan.Planned, Enumerable.Range(0, count)
+					.Where(i => outcomes[i] != null && outcomes[i].Level >= 0).Select(i => plan.Groups[i].Sector.Index));
+				for(int i = 0; i < count; i++)
+				{
+					LightBakeGroup g = plan.Groups[i];
+					LightBakeSectorLevel level = levels[g.Sector];
+					if(g.Refusal != null || level.Raised || !near.Contains(g.Sector.Index) || (outcomes[i] != null && outcomes[i].Level >= 0)) continue;
+					outcomes[i] = FillAt(g, level.New, LightCurves.ZandronumGlShown(level.New, rel[i]), shared);
+				}
+			}
+			for(int i = 0; i < count; i++)
+				if(outcomes[i] == null && plan.Groups[i].Refusal == null) outcomes[i] = new LightBakeOutcome(-1, null, 0);
+			plan.Levels = levels.ToDictionary(kv => kv.Key.Index, kv => kv.Value);
+			plan.Baked = Enumerable.Range(0, count).Select(i => new KeyValuePair<LightBakeGroup, LightBakeOutcome>(plan.Groups[i], outcomes[i])).ToList();
+		}
+
+		// The lowest sector level, from the curve's floor, at which a surface with this fake contrast shows peak
+		internal static int NeededLevel(double peak, int rel)
+		{
+			for(int level = LightCurves.ZandronumGl.MinimumLevel; level < 255; level++)
+				if(LightCurves.ZandronumGlShown(level, rel) + LightCurve.BrightnessTolerance >= peak) return level;
+			return 255;
+		}
+
+		private static LightTextureRaster[] Rasterize(LightBakeGroup g, ILightBakeSource source, CancellationToken cancel)
+		{
+			cancel.ThrowIfCancellationRequested();
+			return g.Parts.Select(p => LightTextureBaker.Rasterize(p.Width, p.Height, p.Ambient, p.Triangles, source.Sample, cancel)).ToArray();
+		}
+
+		private static LightBakeOutcome Modulate(LightTextureRaster[] rasters, int level, float denominator)
+		{
+			int[][] patches = new int[rasters.Length][];
+			int clipped = 0;
+			for(int k = 0; k < rasters.Length; k++)
+			{
+				int c;
+				patches[k] = LightTextureBaker.Modulation(rasters[k], denominator, out c);
+				clipped += c;
+				rasters[k] = null;
+			}
+			return new LightBakeOutcome(level, patches, clipped);
+		}
+
+		private static LightBakeOutcome FillAt(LightBakeGroup g, int level, float denominator, IDictionary<long, int[]> shared)
+		{
+			if(g.Parts.Count == 0) return new LightBakeOutcome(-1, null, 0);
+			return new LightBakeOutcome(level, g.Parts.Select(p => LightTextureBaker.UniformPatch(p.Base.Width, p.Base.Height, p.Ambient, denominator, shared)).ToArray(), 0, true);
+		}
+
+		// Sectors a bake keeps at their level: one with a surface that can't take a patch (a sky plane shows no sector light),
+		// a masked middle, a light special, a surface out of scope, or that is a light transfer source
+		internal static HashSet<Sector> Unraisable(LightTextureBakePlan plan)
+		{
+			HashSet<Sector> result = new HashSet<Sector>();
+			foreach(LightBakeGroup g in plan.Groups)
+				if(g.Refusal != null && g.Refusal != LightTexturePlanner.Sky) result.Add(g.Sector);
+			// Transfer_FloorLight and Transfer_CeilingLight take the control sector's level, Transfer_WallLight the front sector's
+			foreach(Linedef l in plan.Planned.Linedefs)
+			{
+				int action = plan.Rules.Action(l);
+				if((action == 210 || action == 211 || action == 16) && l.Front != null) result.Add(l.Front.Sector);
+			}
+			foreach(Sector s in plan.Planned.Sectors)
+			{
+				if(LightTexturePlanner.IsLightSpecial(s.Effect) || !Covered(s, false, plan) || !Covered(s, true, plan)) { result.Add(s); continue; }
+				foreach(Sidedef sd in s.Sidedefs)
+					if(!plan.Scope.Side(sd) || (sd.Other != null && !string.IsNullOrEmpty(sd.MiddleTexture) && sd.MiddleTexture != "-")) { result.Add(s); break; }
+			}
+			return result;
+		}
+
+		private static bool Covered(Sector s, bool ceiling, LightTextureBakePlan plan)
+		{
+			string texture = ceiling ? s.CeilTexture : s.FloorTexture;
+			return string.IsNullOrEmpty(texture) || texture == "-" || texture == plan.Rules.SkyFlat || plan.Scope.Plane(s, ceiling);
 		}
 
 		// The lit sectors and every sector sharing a linedef with one, by index
@@ -201,6 +367,8 @@ namespace CodeImp.DoomBuilder.Data
 				+ ", estimated texture memory " + Windows.LightmapBakeForm.FormatBytes(write.TextureBytes) + ".");
 			if(write.Unlit > 0) sb.AppendLine("Left as they are, no baked light: " + write.Unlit + ".");
 			if(write.Clipped > 0) sb.AppendLine("Light brighter than the engine can show, clipped: " + write.Clipped + ".");
+			if(write.RaisedSectors.Count > 0)
+				sb.AppendLine("Sector light levels raised so the baked light shows: " + write.RaisedSectors.Count + " (things in them render brighter; Restore puts the levels back).");
 			if(write.Refused.Count > 0)
 			{
 				sb.AppendLine("Refused, left as they are:");

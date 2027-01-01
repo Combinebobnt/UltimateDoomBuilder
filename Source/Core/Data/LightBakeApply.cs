@@ -99,6 +99,8 @@ namespace CodeImp.DoomBuilder.Data
 	internal sealed class LightBakeRestoreResult
 	{
 		internal int Planes, Sidedefs;
+		// Sectors whose light level a Doom- or Hexen-format bake raised and the restore put back
+		internal int Sectors;
 		internal readonly List<string> Unmatched = new List<string>();
 	}
 
@@ -117,6 +119,8 @@ namespace CodeImp.DoomBuilder.Data
 		private static LightBakeRestoreResult RestoreCore(MapSet map, GeneratedManifest manifest, GeneratedUser user, string skyflat, LightBakeScope scope)
 		{
 			LightBakeRestoreResult result = new LightBakeRestoreResult();
+			// Per sector, the last restored record that raised its level
+			Dictionary<Sector, LightBakeRecord> raised = new Dictionary<Sector, LightBakeRecord>();
 			foreach(Sector s in map.Sectors)
 				foreach(bool ceiling in new[] { false, true })
 				{
@@ -128,6 +132,7 @@ namespace CodeImp.DoomBuilder.Data
 					if(ceiling) s.SetCeilTexture(entry.Light.Base);
 					else s.SetFloorTexture(entry.Light.Base);
 					LightBakeFields.Restore(record, s.Fields, null);
+					if(record.RaisedLevel >= 0) raised[s] = record;
 					result.Planes++;
 				}
 			foreach(Sidedef sd in map.Sidedefs)
@@ -143,13 +148,49 @@ namespace CodeImp.DoomBuilder.Data
 					if(record == null) { result.Unmatched.Add("sidedef " + sd.Index + " " + GeneratedFormats.Name(part)); continue; }
 					SetTexture(sd, part, entry.Light.Base);
 					fields = fields ?? record;
+					if(record.RaisedLevel >= 0) raised[sd.Sector] = record;
 					any = true;
 				}
 				if(!any) continue;
 				LightBakeFields.Restore(fields, sd.Fields, sd);
 				result.Sidedefs++;
 			}
+			// A level the user changed since the bake stays; so does one while any surface the sector lights still shows a bake
+			foreach(var kv in raised)
+			{
+				if(kv.Key.Brightness != kv.Value.RaisedLevel || ShowsLightBake(manifest, kv.Key)) continue;
+				kv.Key.Brightness = kv.Value.SectorLevel;
+				result.Sectors++;
+			}
 			return result;
+		}
+
+		// A surface the sector lights (its planes and the sidedefs facing it) shows a light-baked texture
+		internal static bool ShowsLightBake(GeneratedManifest manifest, Sector s)
+		{
+			if(Light(manifest, s.FloorTexture) != null || Light(manifest, s.CeilTexture) != null) return true;
+			foreach(Sidedef sd in s.Sidedefs)
+				foreach(LightBakeSurface part in new[] { LightBakeSurface.Upper, LightBakeSurface.Middle, LightBakeSurface.Lower })
+					if(Light(manifest, Texture(sd, part)) != null) return true;
+			return false;
+		}
+
+		// The level a sector had before a bake raised it, while it still shows that bake; -1 when it isn't raised
+		internal static int RaisedFrom(GeneratedManifest manifest, GeneratedUser user, Sector s, string skyflat)
+		{
+			LightBakeRecord found = null;
+			Action<GeneratedEntry, LightBakeSurface, string> check = (entry, kind, geometry) =>
+			{
+				if(entry == null) return;
+				LightBakeRecord r = Find(entry, user, kind, geometry);
+				if(r != null && r.RaisedLevel == s.Brightness) found = r;
+			};
+			check(Light(manifest, s.FloorTexture), LightBakeSurface.Floor, LightBakeGeometry.Plane(s, false));
+			check(Light(manifest, s.CeilTexture), LightBakeSurface.Ceiling, LightBakeGeometry.Plane(s, true));
+			foreach(Sidedef sd in s.Sidedefs)
+				foreach(LightBakeSurface part in new[] { LightBakeSurface.Upper, LightBakeSurface.Middle, LightBakeSurface.Lower })
+					check(Light(manifest, Texture(sd, part)), part, LightBakeGeometry.Wall(sd, part, skyflat));
+			return found != null ? found.SectorLevel : -1;
 		}
 
 		private static GeneratedEntry Light(GeneratedManifest manifest, string name)
@@ -247,6 +288,9 @@ namespace CodeImp.DoomBuilder.Data
 		// Terrain alone never makes a bake: an Apply would put unlit surfaces back to their base.
 		internal int TerrainCarried, TerrainUpdated, TerrainCleared;
 		internal string TerrainBlocked;
+		// A Doom- or Hexen-format bake: surfaces get no light fields, and these sectors of the open map get a new level
+		internal bool SectorLevels;
+		internal readonly Dictionary<Sector, int> RaisedSectors = new Dictionary<Sector, int>();
 		// A restore alone is worth an Apply: it gives a refused surface its base's shader back, or a switch its texture
 		internal bool HasChanges { get { return Edits.Count > 0 || ShaderRestored > 0 || SwitchRestored > 0; } }
 	}
@@ -258,9 +302,11 @@ namespace CodeImp.DoomBuilder.Data
 		// when the light names run out.
 		internal static LightBakeWrite Prepare(GeneratedPack pack, GeneratedManifest manifest, MapSet map, MapSet planned,
 			IList<KeyValuePair<LightBakeGroup, LightBakeOutcome>> baked, GeneratedUser user, string bakeid, string curve,
-			LightBakeMapRules rules, Func<string, bool> takenelsewhere, string sources)
+			LightBakeMapRules rules, Func<string, bool> takenelsewhere, string sources, IDictionary<int, LightBakeSectorLevel> levels = null)
 		{
-			LightBakeWrite write = new LightBakeWrite { Manifest = manifest };
+			LightBakeWrite write = new LightBakeWrite { Manifest = manifest, SectorLevels = rules.SectorLevels };
+			if(levels != null)
+				foreach(var kv in levels) if(kv.Value.Raised) write.RaisedSectors[map.GetSectorByIndex(kv.Key)] = kv.Value.New;
 			int[] sides = ClonedMapBakeSource.SidedefMap(planned, map);
 			int counter = 1;
 			// Records go in per entry after the loop: one fill entry can hold thousands, and replacing one at a time scans them all per record
@@ -281,7 +327,8 @@ namespace CodeImp.DoomBuilder.Data
 				if(group.Refusal != null)
 				{
 					write.Refused[group.Refusal] = (write.Refused.TryGetValue(group.Refusal, out int n) ? n : 0) + 1;
-					if(isswitch) continue;
+					// An earlier bake of a refused surface would hold its sector at a level the plan didn't assume, so it goes back to base
+					if(isswitch || rules.SectorLevels) continue;
 					if(ShaderRefusal(group.Refusal) && ShowsLightBake(manifest, realsector, group.Ceiling, realside, light => light.Shader.Length == 0)) write.ShaderRestored++;
 					else if(realside != null) write.KeptSidedefs.Add(realside);
 					else write.KeptPlanes.Add(new KeyValuePair<Sector, bool>(realsector, group.Ceiling));
@@ -340,17 +387,23 @@ namespace CodeImp.DoomBuilder.Data
 					entry.AddUser(user);
 
 					LightBakeRecord record = new LightBakeRecord { User = user, Surface = part.Surface, Sources = sources ?? string.Empty };
+					LightBakeSectorLevel level;
+					if(levels != null && levels.TryGetValue(group.Sector.Index, out level) && level.Raised)
+					{
+						record.SectorLevel = level.Old;
+						record.RaisedLevel = level.New;
+					}
 					if(flat)
 					{
 						record.Geometry = LightBakeGeometry.Plane(realsector, group.Ceiling);
 						record.Mapping = LightBakeFields.PlaneMapping(group.Sector, group.Ceiling);
-						LightBakeFields.Capture(record, group.Sector.Fields, LightBakeFields.Plane(group.Ceiling));
+						if(!rules.SectorLevels) LightBakeFields.Capture(record, group.Sector.Fields, LightBakeFields.Plane(group.Ceiling));
 					}
 					else
 					{
 						record.Geometry = LightBakeGeometry.Wall(realside, part.Surface, rules.SkyFlat);
 						record.Mapping = LightBakeFields.WallMapping(group.Sidedef, part.Surface, rules);
-						LightBakeFields.CaptureSidedef(record, group.Sidedef);
+						if(!rules.SectorLevels) LightBakeFields.CaptureSidedef(record, group.Sidedef);
 					}
 					List<LightBakeRecord> pending;
 					if(!records.TryGetValue(entry, out pending)) records.Add(entry, pending = new List<LightBakeRecord>());
@@ -438,14 +491,15 @@ namespace CodeImp.DoomBuilder.Data
 					string name = edit.Names[edit.Ceiling ? LightBakeSurface.Ceiling : LightBakeSurface.Floor];
 					if(edit.Ceiling) edit.Sector.SetCeilTexture(name);
 					else edit.Sector.SetFloorTexture(name);
-					LightBakeFields.SetBaked(edit.Sector.Fields, LightBakeFields.Plane(edit.Ceiling), edit.Level);
+					if(!write.SectorLevels) LightBakeFields.SetBaked(edit.Sector.Fields, LightBakeFields.Plane(edit.Ceiling), edit.Level);
 				}
 				else
 				{
 					foreach(var part in edit.Names) LightBakeRestore.SetTexture(edit.Sidedef, part.Key, part.Value);
-					LightBakeFields.SetBaked(edit.Sidedef, edit.Level);
+					if(!write.SectorLevels) LightBakeFields.SetBaked(edit.Sidedef, edit.Level);
 				}
 			}
+			foreach(var kv in write.RaisedSectors) kv.Key.Brightness = kv.Value;
 			return restored;
 		}
 	}

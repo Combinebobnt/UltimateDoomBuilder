@@ -466,7 +466,7 @@ namespace CodeImp.DoomBuilder.Windows
 				// Prepare edits its manifest, so each try parses this text again
 				write = LightTextureBakeSession.PrepareChecked(manifest.ToText(), plan.Baked,
 					m => LightBakeWriter.Prepare(pack, m, General.Map.Map, plan.Planned, plan.Baked, AlignedFlatBaker.OpenMapUser, bakeid,
-						options.CurveName, rules, n => taken.Contains(n) || data.GetTextureExists(n) || data.GetFlatExists(n), sourcehash),
+						options.CurveName, rules, n => taken.Contains(n) || data.GetTextureExists(n) || data.GetFlatExists(n), sourcehash, plan.Levels),
 					(m, name, patches) => ZDoom.CompositeTexture.DependencyRefusal(m, name, pack.Path, patches, definitions), out refusal);
 			}
 			catch(InvalidOperationException e)
@@ -524,6 +524,7 @@ namespace CodeImp.DoomBuilder.Windows
 				+ (filled > 0 ? ", filled " + filled + " unlit one(s) at their own level" : "") + ", " + write.NewTextures.Count + " new texture(s)"
 				+ (write.ShaderRestored > 0 ? ", restored " + write.ShaderRestored + " to keep their shader" : "")
 				+ (write.SwitchRestored > 0 ? ", restored " + write.SwitchRestored + " so their switch flips" : "")
+				+ (write.RaisedSectors.Count > 0 ? ", raised the light level of " + write.RaisedSectors.Count + " sector(s)" : "")
 				+ (write.TerrainCarried > 0 ? ", terrain carried on " + write.TerrainCarried : "")
 				+ (write.TerrainCleared > 0 ? ", terrain removed from " + write.TerrainCleared : "")
 				+ (sources.Count > 0 ? ", cleared the skill flags of " + sources.Count + " light bake source(s)" : "") + ".";

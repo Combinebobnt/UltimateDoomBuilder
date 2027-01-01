@@ -4277,7 +4277,8 @@ namespace CodeImp.DoomBuilder.Windows
 				RefreshInfo();
 			}
 
-			string message = "Restored " + result.Planes + " plane(s) and " + result.Sidedefs + " sidedef(s)";
+			string message = "Restored " + result.Planes + " plane(s) and " + result.Sidedefs + " sidedef(s)"
+				+ (result.Sectors > 0 ? ", put back the light level of " + result.Sectors + " sector(s)" : "");
 			if(result.Unmatched.Count == 0)
 			{
 				DisplayStatus(StatusType.Info, message + ".");

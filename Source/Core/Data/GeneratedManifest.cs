@@ -180,10 +180,13 @@ namespace CodeImp.DoomBuilder.Data
 		internal readonly SortedDictionary<string, object> Fields = new SortedDictionary<string, object>(StringComparer.Ordinal);
 		internal readonly SortedSet<string> Absent = new SortedSet<string>(StringComparer.Ordinal);
 		internal readonly SortedDictionary<string, bool> Flags = new SortedDictionary<string, bool>(StringComparer.Ordinal);
+		// A Doom- or Hexen-format bake that raised the surface's sector: its level before and after; -1 when not raised
+		internal int SectorLevel = -1, RaisedLevel = -1;
 
 		internal LightBakeRecord CopyFor(GeneratedUser user)
 		{
-			LightBakeRecord copy = new LightBakeRecord { User = user, Surface = Surface, Geometry = Geometry, Mapping = Mapping, Sources = Sources };
+			LightBakeRecord copy = new LightBakeRecord { User = user, Surface = Surface, Geometry = Geometry, Mapping = Mapping, Sources = Sources,
+				SectorLevel = SectorLevel, RaisedLevel = RaisedLevel };
 			foreach(var f in Fields) copy.Fields.Add(f.Key, f.Value);
 			foreach(string a in Absent) copy.Absent.Add(a);
 			foreach(var f in Flags) copy.Flags.Add(f.Key, f.Value);
@@ -731,6 +734,14 @@ namespace CodeImp.DoomBuilder.Data
 					}
 				foreach(string field in Text(r, "absent").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
 					if(record.Fields.ContainsKey(field) || !record.Absent.Add(field)) throw new FormatException("Light-baked texture " + name + " lists field " + field + " twice.");
+				if(r.Contains("sectorlevel") || r.Contains("raisedlevel"))
+				{
+					if(!(r["sectorlevel"] is int) || !(r["raisedlevel"] is int) || (int)r["sectorlevel"] < 0 || (int)r["sectorlevel"] > 255
+						|| (int)r["raisedlevel"] < 0 || (int)r["raisedlevel"] > 255)
+						throw new FormatException("Light-baked texture " + name + " has an invalid sector level.");
+					record.SectorLevel = (int)r["sectorlevel"];
+					record.RaisedLevel = (int)r["raisedlevel"];
+				}
 				light.Records.Add(record);
 			}
 			return light;
@@ -832,6 +843,11 @@ namespace CodeImp.DoomBuilder.Data
 					ListDictionary flags = new ListDictionary();
 					foreach(var flag in record.Flags) flags.Add(flag.Key, flag.Value);
 					r.Add("flags", flags);
+				}
+				if(record.RaisedLevel >= 0)
+				{
+					r.Add("sectorlevel", record.SectorLevel);
+					r.Add("raisedlevel", record.RaisedLevel);
 				}
 				records.Add("record" + counter++, r);
 			}

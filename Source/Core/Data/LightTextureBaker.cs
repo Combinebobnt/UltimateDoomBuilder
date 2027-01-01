@@ -128,7 +128,12 @@ namespace CodeImp.DoomBuilder.Data
 		internal static int[] Modulation(LightTextureRaster part, LightCurve curve, int level, out int clipped)
 		{
 			if(level < 0 || level > 255) throw new ArgumentOutOfRangeException("level");
-			float denominator = curve.At(level);
+			return Modulation(part, curve.At(level), out clipped);
+		}
+
+		// denominator: the brightness the surface shows with a white texture
+		internal static int[] Modulation(LightTextureRaster part, float denominator, out int clipped)
+		{
 			clipped = 0;
 			int[] pixels = null;
 			int padding = Channel(part.Ambient, denominator) * 0x010101;
@@ -156,7 +161,12 @@ namespace CodeImp.DoomBuilder.Data
 		internal static int[] UniformPatch(int width, int height, float ambient, LightCurve curve, int level, IDictionary<long, int[]> shared = null)
 		{
 			if(level < 0 || level > 255) throw new ArgumentOutOfRangeException("level");
-			int channel = Channel(ambient, curve.At(level));
+			return UniformPatch(width, height, ambient, curve.At(level), shared);
+		}
+
+		internal static int[] UniformPatch(int width, int height, float ambient, float denominator, IDictionary<long, int[]> shared = null)
+		{
+			int channel = Channel(ambient, denominator);
 			if(channel == 255) return null;
 			long key = ((long)channel << 48) | ((long)width << 24) | (uint)height;
 			int[] pixels;

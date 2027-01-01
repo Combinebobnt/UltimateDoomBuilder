@@ -98,6 +98,10 @@ namespace CodeImp.DoomBuilder.Data
 		internal bool BakeLightSpecials, BakeGlowingPlanes, BakeStretchedShaders;
 		// Plans drawn surfaces the bake didn't light as Unlit groups, which the session fills near lit ones
 		internal bool FillUnlit;
+		// A Doom- or Hexen-format map: a surface shows its sector's level (a wall plus fake contrast), so the bake raises
+		// sector levels instead of setting surface fields, and plans every drawn surface
+		internal bool SectorLevels;
+		internal bool PlansUnlit { get { return FillUnlit || SectorLevels; } }
 		internal Func<int, int, bool> SectorTagArgument = (action, arg) => false;
 		// GLDEFS gives the sector's floor or ceiling flat a glow
 		internal Func<Sector, bool, bool> GldefsGlow = (s, ceiling) => false;
@@ -140,6 +144,7 @@ namespace CodeImp.DoomBuilder.Data
 				BaseLoaded = map.Data.GetFlatExists,
 				TerrainLoaded = () => map.Data.HasModFloorTerrain,
 				ConvertedLines = ConvertedLinesOf(map),
+				SectorLevels = !(map.FormatInterface is IO.UniversalMapSetIO),
 			};
 		}
 
@@ -321,19 +326,22 @@ namespace CodeImp.DoomBuilder.Data
 			bool absolute = sd.Fields.GetValue("lightabsolute", false), tierabsolute = sd.Fields.GetValue("lightabsolute_" + tier, false);
 			int level = Clamp(tierabsolute ? tierlight : absolute ? light + tierlight : Clamp(sd.Sector.Brightness) + light + tierlight);
 			if(level == 0) return 0;
-			int rel = 0;
-			if(!sd.IsFlagSet("nofakecontrast"))
-			{
-				Vector2D delta = sd.Line.End.Position - sd.Line.Start.Position;
-				if((rules.SmoothLighting || sd.IsFlagSet("smoothlighting")) && delta.x != 0)
-					rel = (int)Math.Floor(rules.HorizWallShade + Math.Abs(Math.Atan(delta.y / delta.x) / 1.57079) * (rules.VertWallShade - rules.HorizWallShade) + 0.5);
-				else
-					rel = delta.x == 0 ? rules.VertWallShade : delta.y == 0 ? rules.HorizWallShade : 0;
-			}
+			int rel = sd.IsFlagSet("nofakecontrast") ? 0 : FakeContrast(sd, rules);
 			if(Clamp(sd.Sector.Brightness) >= 253) rel = 0;
 			else if(level - rel > 256) rel = 256 - level + rel;
 			return Math.Max(1, Math.Min(255, level + rel));
 		}
+
+		// side_t::GetLightLevel's fake contrast by the line's direction, before any renderer clamps it
+		internal static int FakeContrast(Sidedef sd, LightBakeMapRules rules)
+		{
+			Vector2D delta = sd.Line.End.Position - sd.Line.Start.Position;
+			if((rules.SmoothLighting || sd.IsFlagSet("smoothlighting")) && delta.x != 0)
+				return (int)Math.Floor(rules.HorizWallShade + Math.Abs(Math.Atan(delta.y / delta.x) / 1.57079) * (rules.VertWallShade - rules.HorizWallShade) + 0.5);
+			return delta.x == 0 ? rules.VertWallShade : delta.y == 0 ? rules.HorizWallShade : 0;
+		}
+
+		internal static bool IsLightSpecial(int effect) { return lightspecials.Contains(effect & 0xff); }
 
 		private static int Clamp(int level) { return Math.Max(0, Math.Min(255, level)); }
 		private static bool PowerOfTwo(int n) { return n > 0 && (n & (n - 1)) == 0; }
@@ -356,7 +364,7 @@ namespace CodeImp.DoomBuilder.Data
 			for(int i = 2; flat != null && i < flat.Lightmap.Length && !lit; i += 9) lit = (int)flat.Lightmap[i] - 1 >= 0;
 			string texture = ceiling ? s.CeilTexture : s.FloorTexture;
 			if(string.IsNullOrEmpty(texture) || texture == "-") return null; // undrawn, as for walls
-			if(!lit && !rules.FillUnlit) return null;
+			if(!lit && !rules.PlansUnlit) return null;
 			LightBakeGroup group = new LightBakeGroup(s, ceiling) { Unlit = !lit };
 			SectorRefusal refusal;
 			refusals.TryGetValue(s, out refusal);
@@ -457,7 +465,7 @@ namespace CodeImp.DoomBuilder.Data
 				int layer;
 				anylit = source.GetWallCorners(sd.Index, LightmapWallPart.Middle, out layer) != null && layer >= 0;
 			}
-			if(!anylit && (!rules.FillUnlit || spans.Count == 0)) return null;
+			if(!anylit && (!rules.PlansUnlit || spans.Count == 0)) return null;
 			group.Unlit = !anylit;
 
 			SectorRefusal fr, br = null;

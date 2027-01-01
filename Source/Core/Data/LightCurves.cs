@@ -45,6 +45,52 @@ namespace CodeImp.DoomBuilder.Data
 
 		internal static readonly LightCurve ZandronumSoftware = Software();
 
+		// ZandronumGl by final light value (after the mode 3 remap and ambient clip), so fake contrast can be added after the remap
+		private static readonly float[] zandronumglfinal = FinalLight();
+
+		// Zandronum GL mode 3, ambient 20: gl_CalcLightLevel's remap and ambient clip (gl_lightdata.cpp)
+		internal static int ZandronumGlRemap(int level)
+		{
+			level = Math.Max(0, Math.Min(255, level));
+			if(level == 0) return 0;
+			int light = level < 192 ? (int)Math.Round(192 - (192 - level) * 1.95, MidpointRounding.AwayFromZero) : level;
+			return Math.Max(light, 20);
+		}
+
+		// A wall of a sector at level with fake contrast rel under Zandronum GL: GLWall::Process's rellight, then
+		// gl_CalcLightLevel, which adds it after the remap and halves a negative one at the ambient floor
+		internal static float ZandronumGlShown(int level, int rel)
+		{
+			level = Math.Max(0, Math.Min(255, level));
+			if(level == 0) return zandronumglfinal[0];
+			int rellight = level >= 253 ? 0 : level - rel > 256 ? 256 - level + rel : rel;
+			int raw = level < 192 ? (int)Math.Round(192 - (192 - level) * 1.95, MidpointRounding.AwayFromZero) : level;
+			if(raw < 20 && rellight < 0) rellight >>= 1;
+			return zandronumglfinal[Math.Max(0, Math.Min(255, Math.Max(raw, 20) + rellight))];
+		}
+
+		// Each level's brightness at its remapped light value; values no level reaches are interpolated
+		private static float[] FinalLight()
+		{
+			float[] result = new float[256];
+			bool[] known = new bool[256];
+			for(int level = 0; level < 256; level++)
+			{
+				int v = ZandronumGlRemap(level);
+				result[v] = Math.Max(result[v], ZandronumGl.At(level));
+				known[v] = true;
+			}
+			int last = 0;
+			for(int v = 1; v < 256; v++)
+			{
+				if(!known[v]) continue;
+				for(int k = last + 1; k < v; k++) result[k] = result[last] + (result[v] - result[last]) * (k - last) / (v - last);
+				last = v;
+			}
+			for(int k = last + 1; k < 256; k++) result[k] = result[last];
+			return result;
+		}
+
 		// UZDoom GL mode 1, gamma 2.2, unit whitepoint/contrast/saturation, no tonemap, bloom or SSAO.
 		internal static readonly LightCurve UZDoomGl = new LightCurve(Convert.FromBase64String(
 			"CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAkLDQ8RExUXGRsdHyEjJScoKiwuMDI0Njg6PD5AQkRGSElLTU9RU1VXWVtdX2BiZGZoamxucHFzdXd5e31+gIKEhoiKi42PkZOVl5ianJ6goqOlp6mrra6wsrS2uLm7vb/BwsTGyMrLzc/R09XX2Nrc3uDh4+Xn6ers7vDy9PX3+fv9/v///////////////////////////////////w=="));
