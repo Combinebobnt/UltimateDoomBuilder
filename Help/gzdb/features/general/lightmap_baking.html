@@ -29,7 +29,7 @@
 	<ul>
 		<li><b>Game configuration:</b> one of the UZDoom UDMF configurations (Doom, Heretic or Hexen). In other configurations the menu item is hidden.</li>
 		<li><b>Map format:</b> UDMF. UZDoom doesn't apply the LIGHTMAP lump of a Doom- or Hexen-format map, so such a map would be refused; convert it to UDMF (Edit &gt; Convert Map Format) first.</li>
-		<li><b>A ZDRay executable.</b> A package of the editor that includes the ZDRay fork's build lists it as <b>Bundled ZDRay fork</b>, and nothing needs setting up. Otherwise download the fork's build from <a href="https://github.com/Combinebobnt/ZDRay/releases">its releases page</a>, or build ZDRay yourself, and add the executable to the bake window's <a href="#bakers">baker list</a>. Upstream ZDRay works too, with fewer features.</li>
+		<li><b>A ZDRay executable.</b> If <b>Bundled ZDRay fork</b> appears in the bake window's <a href="#bakers">baker list</a>, nothing needs setting up. Otherwise add a ZDRay executable of your own. Upstream ZDRay works with fewer lighting features.</li>
 	</ul>
 
 	<h2>Placing lights</h2>
@@ -136,13 +136,13 @@ LAVA1                 color ff6020  intensity 1.0  distance 192  on flats
 		<b>Baker</b>, at the top of the Run tab, lists the ZDRay builds this computer can bake with; the selected one is the active baker. <a href="light_baked_textures.html">Bake Light into Textures</a> shows the same list, and a change in one window applies to the other. The list is kept in the editor's settings, not in the map.
 	</p>
 	<ul>
-		<li><b>Add...</b> selects a ZDRay executable (the fork's builds are on <a href="https://github.com/Combinebobnt/ZDRay/releases">its releases page</a>), adds it under its file name (a second <i>zdray</i> becomes <i>zdray 2</i>) and makes it active. <b>Remove</b> takes the selected build off the list; the file stays. The list's tooltip shows the active build's path.</li>
+		<li><b>Add...</b> selects a ZDRay executable, adds it under its file name (a second <i>zdray</i> becomes <i>zdray 2</i>) and makes it active. <b>Remove</b> takes the selected build off the list; the file stays. The list's tooltip shows the active build's path.</li>
 		<li>Each line ends with what the build is: <i>(stock ZDRay)</i> for upstream ZDRay, <i>(fork, N features)</i> for a build of the fork made from source, the release's label such as <i>(fork.60)</i> for one of its release builds, <i>(not found)</i> when the file is gone and <i>(did not answer)</i> when the executable did not respond.</li>
 		<li><b>Bundled ZDRay fork</b> is first on the list when the editor's folder has a <b>Baker</b> folder holding the build. It is the active baker until you pick another, and it can't be removed.</li>
 		<li>An executable set in an earlier version of the editor is added to the list (after Bundled ZDRay fork, when there is one) and stays the active baker.</li>
 	</ul>
 	<p>
-		A build that lacks a feature still bakes. Under the list, <b>This baker ignores on this map:</b> names what this map uses that the active baker will leave out: the sun turned off or its intensity, light bounces, ambient occlusion, sky light, and counts of surface lights, soft-shadow lights, lights with a falloff mode and EMITDEFS entries. The same line is the first line of the Output tab's log and is written to the editor's log file. Nothing shows when the baker bakes everything the map uses. <b>Get the fork build...</b> opens the fork's releases page; it shows while the line does, and while no baker can be used.<br>
+		A build that lacks a feature still bakes. Under the list, <b>This baker ignores on this map:</b> names what this map uses that the active baker will leave out: the sun turned off or its intensity, light bounces, ambient occlusion, sky light, and counts of surface lights, soft-shadow lights, lights with a falloff mode and EMITDEFS entries. The same line is the first line of the Output tab's log and is written to the editor's log file. Nothing shows when the baker bakes everything the map uses. If <b>Get the fork build...</b> leads to an unavailable page, use <b>Add...</b> to select a local ZDRay executable instead.<br>
 		<br>
 		Upstream ZDRay has no ambient occlusion setting: its GPU tracer always bakes it and its CPU tracer never does, so the line depends on <b>CPU ray tracing only</b>.<br>
 		<br>

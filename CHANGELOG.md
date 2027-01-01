@@ -8,6 +8,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 
 - **Geometry dragging:** Releasing a drag that joins many vertices on a large map is faster.
 - **Selection:** Cancelling an effect, edit or draw in classic modes keeps the selection, as does rolling back a failed edit.
+- **Edit Vertex:** closing the dialog without accepting it rolls back the edit, including when a field still has focus.
 - **View bookmarks:** View > Bookmarks saves named 2D views and Visual mode cameras per map, with ten bindable slots and a manager. Kept in the map's .dbs, outside undo.
 - **Map format conversion:** Edit > Convert Map Format converts between Doom, Hexen and UDMF in any direction, translating specials, flags and tags the way the engine reads them, with a report of anything the target format can't keep.
 - **Place Things mode:** a classic mode that places things by click, brush, line, shape outline or fill, from a template plus an optional type mix, with a live preview that marks stuck spots in red.
@@ -57,6 +58,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 - **Culling:** walls and flats are gathered only from the drawn view, and occlusion culling skips surfaces hidden behind solid walls and closed doors on dense maps.
 - **Visual grid:** the snap grid drawn on floors and ceilings, following grid size, rotation, the polar grid and slopes.
 - **Minimap:** a small map in the corner of the 3D view with the camera's position and facing (View > Visual Mode Rendering).
+- **Medium Move Speed:** View > Medium Move Speed sets a flying speed between normal and Shift. Adjust it in Preferences > Advanced.
 - **Terrain sculpting:** Visual > Sculpt Terrain raises, lowers, smooths or flattens triangle terrain with a brush, writing UDMF vertex heights or Hexen vertex height things, one undo step per stroke.
 - **Drawing lines:** Visual > Draw > Draw Lines draws lines and sectors on the floor or ceiling aimed at, slopes and 3D floor tops included, with the grid and geometry snapping, sector splitting and single undo step of 2D Draw Lines.
 - **Drawing on walls:** a vertex aimed at a wall in Visual mode drawing lands on its linedef and splits it, the joined vertex or linedef is marked, and a grid patch shows around the cursor.
@@ -66,10 +68,12 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 ### Lightmaps
 
 - **Baked lightmaps:** in the UZDoom UDMF configurations, Tools > Bake Lightmaps runs ZDRay with sun, sky, bounce, ambient occlusion and quality settings, keeps the bake through edits that don't affect it, and previews it in Visual mode. Surface lights and EMITDEFS glowing textures need a ZDRay build that supports them.
-- **Baker list:** Bake Lightmaps and Bake Light into Textures pick the ZDRay build from a list with Add and Remove, labelled as stock ZDRay or the [ZDRay fork](https://github.com/Combinebobnt/ZDRay). A build that lacks a feature still bakes, and a line names what it ignores on the open map (bounces, sky light, surface lights, EMITDEFS and so on), with a link to the fork's releases.
+- **Baker list:** Bake Lightmaps and Bake Light into Textures share a list of ZDRay executables. Choose a build to see which lighting features it ignores on the open map. A texture bake that applies nothing leaves the map unchanged.
 
 ### Interface
 
+- **Command palette:** search by partial name, alias or shortcut. Results show menu paths and explain why a command is unavailable.
+- **Map Analysis:** the window remembers its position between checks and closes with the map.
 - **Docker focus:** Moving the pointer across the map while typing in a docker keeps the field focused. Click the map to use map shortcuts again.
 - **Menu bar coverage:** toolbar-only and key-only actions have menu entries, Visual mode has a Visual menu, and Unlock Cursor (Z) frees the mouse in Visual mode. Switching to Things mode on Windows no longer leaves stale entries in the old menu that could crash the editor.
 - **Menus that fit the screen:** long menus are grouped into submenus, and on Linux a menu taller than the screen folds its tail into More.
@@ -90,6 +94,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 - **Map file path:** File > Copy Map File Path and Open Containing Folder.
 - **Map save safety:** saves go to a sibling file and are swapped in, with atomic backups.
 - **UDMF saves:** large maps save faster by writing elements directly into the TEXTMAP text buffer.
+- **Saving and reloading:** saving no longer copies the entire map. Reloads reuse unchanged compiled ACS libraries, and textures can share decoded layers to reduce memory use.
 - **Script compilation:** ACS recompiles on Save Map after a script edit, a failed compile keeps the map unsaved, and BCS compiles with zt-bcc.
 - **External BEHAVIOR lock:** a map whose BEHAVIOR was compiled outside the editor (its SCRIPTS declares no scripts: absent, blank, or only includes and comments) opens with its SCRIPTS tab read-only, and nothing compiles over that BEHAVIOR until you click "Write SCRIPTS here..." and confirm.
 - **Script names from compiled BEHAVIOR:** a map with no SCRIPTS source (its BEHAVIOR compiled outside the editor) takes its script names and numbers from BEHAVIOR, so the Arguments script lists, the info panels and Map Analysis' unknown-script check know them. Argument names still need SCRIPTS.
@@ -107,6 +112,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 - **Linux node builder:** the bundled zdbsp runs on glibc 2.34.
 - **Camera textures:** the editor draws camera labels on the UI thread to avoid crashes in Mono's text rendering during map loading.
 - **Native file dialogs:** GTK file pickers through `zenity` when installed.
+- **Mouse wheel:** scrolling follows the control under the pointer, including in a window with several panels.
 - **Help on Linux:** F1 and the Help menu open the HTML manual in the browser, served locally from the AppImage (`UDB_HELP_SERVER=1` or `0` forces that). `MONO_HELP_VIEWER` keeps a CHM viewer.
 - **Mono UI fixes:** many fixes to buttons, panels, dialogs, checkboxes and doubled 2D-mode actions under Mono. Clicking an open menu's name closes it, and menus stop opening on hover once closed. Shortcuts work right after pinning or unpinning the docker panel or closing a toolbar or status bar drop-down, such as the things filter, with Escape, also one opened from a narrow toolbar's overflow menu, picking an entry from that overflow menu, clicking outside it or switching to another window closes the menu, an angle control's tooltip no longer pops up over the map after its dialog closes, and a quick script no longer leaves the next Execute Script stuck on a stale "Script finished" window. Escape or Enter in a text field's right-click edit menu now acts only on the menu, without also cancelling or accepting the dialog. Switching to another window and back keeps typing in a docker's text box, and clicking into one to bring the editor back focuses it. Cancelling a dialog such as Preferences, or closing it with Escape, while a docker's text box has the keyboard gives it back to that box, where keys used to go nowhere until a click. A script's option dialog (`UDB.QueryOptions`) is now built on the UI thread, removing a possible source of memory corruption in Mono's text drawing. A status bar message too long for its space ends in "..." with the whole line as its tooltip, instead of being drawn over the labels beside it. The game configuration's name in the status bar no longer loses its last character, the bake dialogs' log no longer ends up scrolled sideways with line starts cut off, and their option rows grey out fully during a bake.
 - **Memory on Mono:** windows closed during a session (dialogs, mode panels, toolbar buttons) no longer leave their records in memory for the rest of the session.
@@ -118,6 +124,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 
 ### Builds and diagnostics
 
+- **Perf Trace:** records why actions ended, pairs texture copies with pastes and samples the UI thread during hangs.
 - **Fork builds:** every push builds Windows x64 and x86 and runs the x64 tests. Releases (`R<upstream>-fork.<commits>`) ship Windows zips and a Linux AppImage, and check this fork's releases for updates.
 - **Diagnostics:** `UDB_GEOMETRY_LOG=1` logs texture browser window geometry, `UDB_UI_TIMING=1` dialog-open phases, `UDB_DOCKER_TRACE=1` side panel state, `UDB_INTERACTION_LOG=1` interaction timings (also Tools > Perf Trace), and `UDB_GL_CHECK_DRAWS=1` GL errors after every draw.
 

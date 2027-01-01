@@ -6,6 +6,9 @@
 
 Portable builds are published on the fork's [Releases](https://github.com/Combinebobnt/UltimateDoomBuilder/releases) page as `R<upstream revision>-fork.<commits>`: Windows x64/x86 zips and a Linux x86_64 AppImage that bundles Mono. These builds show the fork label and don't offer upstream updates.
 
+- **Windows:** extract the zip for your system and run `Builder.exe` from the extracted folder.
+- **Linux:** make the AppImage executable and run it. If FUSE is unavailable, set `APPIMAGE_EXTRACT_AND_RUN=1` when launching it.
+
 ## What this fork adds
 
 [![Four editor views in the dark theme, animated: the radial menu in Visual mode raising a floor to its neighbour, a baked lightmap preview of a sunlit courtyard, Array Duplicate turning arrow copies around the 2D cursor and adding them, and a terrain sculpt stroke raising a hill](.github/readme/features.webp)](.github/readme/features.jpg)
@@ -15,17 +18,17 @@ Highlights below; the full list is in [CHANGELOG.md](CHANGELOG.md).
 - **Linux:** runs under Mono or as a self-contained AppImage, with many stability fixes
 - **New modes:** Place Things, Measure, Extrude, Roughen, Inset Outline, Array Duplicate
 - **Map tools:** format conversion, Simplify Geometry, Find and Replace, Map Statistics
-- **Visual mode:** UZDoom lighting, materials, terrain sculpting, minimap
-- **Lightmaps:** bake with ZDRay (stock, or the [fork](https://github.com/Combinebobnt/ZDRay) with bounces, sky light and glowing surfaces) and preview the result in Visual mode
+- **Visual mode:** draw and move geometry, sculpt terrain, preview materials and lighting, navigate with a minimap
+- **Lightmaps:** add a ZDRay executable in the bake dialog and preview the result in Visual mode. The dialog lists lighting features your baker can't use.
 - **Workflow:** radial menu, macros, bookmarks, clipboard and texture history
 - **Interface:** dark themes, movable toolbars, menu entries for key-only actions
 
 ## What is tested
 
-Day-to-day use and testing happen on Linux under Mono, on an X11 desktop. Nothing else is tested, so treat these as unknown:
+Day-to-day use and testing happen on Linux under Mono, on an X11 desktop. Coverage elsewhere is limited:
 
 - **Wayland:** UDB is an X11 program (GLX rendering, Mono's X11 WinForms), so on a Wayland desktop it runs through XWayland. That path hasn't been tried.
-- **Windows (.NET Framework):** every push compiles the x64 and x86 builds and runs the unit tests on Windows, but the editor itself isn't run there.
+- **Windows:** every push to `main` builds x64 and x86. The x64 job runs the tests on .NET 8 and starts the .NET Framework editor under each theme with software rendering. This doesn't cover everyday editing on a Windows desktop.
 - **Flatpak:** the Flatpak files are unchanged from upstream and haven't been built for this fork.
 
 Reports from any of these are welcome.
@@ -130,4 +133,3 @@ You can also build the flatpak on Windows using WSL2.
 # Upstream
 
 This fork tracks [UltimateDoomBuilder/UltimateDoomBuilder](https://github.com/UltimateDoomBuilder/UltimateDoomBuilder). Upstream's README, forum thread and builds cover the official editor.
-
