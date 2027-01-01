@@ -21,7 +21,7 @@ namespace Builder.Tests
 
 		public readonly List<string> Status = new List<string>();
 		public bool Classic = true;
-		public int Created, Withdrawn;
+		public int Created, Withdrawn, UndoBegun, UndoEnds, RedoBegun, RedoEnds;
 
 		public HeadlessUndoHost(SimStandIn peer)
 		{
@@ -35,11 +35,11 @@ namespace Builder.Tests
 
 		public void UndoCreated() { Created++; }
 		public void UndoWithdrawn() { Withdrawn++; }
-		public bool BeginUndo() { return true; }
-		public bool BeginRedo() { return true; }
+		public bool BeginUndo() { UndoBegun++; return true; }
+		public bool BeginRedo() { RedoBegun++; return true; }
 		public void UpdateMapAfterPlayback() { peer.Refresh(); }
-		public void UndoEnded() { }
-		public void RedoEnded() { }
+		public void UndoEnded() { UndoEnds++; }
+		public void RedoEnded() { RedoEnds++; }
 		public void RefreshAfterUndo() { }
 		public void RefreshAfterRedo() { }
 		public bool CancelVolatileMode() { return false; }

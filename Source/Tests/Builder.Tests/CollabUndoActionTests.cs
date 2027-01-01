@@ -3,7 +3,9 @@ using CodeImp.DoomBuilder.Collab;
 using CodeImp.DoomBuilder.Editing;
 using CodeImp.DoomBuilder.Geometry;
 using CodeImp.DoomBuilder.Map;
+using CodeImp.DoomBuilder.Plugins;
 using CodeImp.DoomBuilder.Types;
+using CodeImp.DoomBuilder.Windows;
 using static Builder.Tests.CollabUndoTests;
 
 namespace Builder.Tests
@@ -123,9 +125,15 @@ namespace Builder.Tests
 			UndoManager undo = Undo(rig, 1);
 			long[] t = Branch(rig);
 
+			HeadlessUndoHost host = rig[1].Stand.UndoHost!;
+			int undos = host.UndoBegun - host.UndoEnds, redos = host.RedoBegun - host.RedoEnds;
 			undo.PlaybackProbe = level => { if(level.Description == failing) throw new InvalidOperationException("probe"); };
 			UndoRefusal refusal = Refused(rig, 1, m => m.RestoreDiscardedBranch());
 			Assert.Equal(UndoRefusalCause.Fault, refusal.Cause);
+
+			// The undo or redo that threw is ended with the host, and not the other one
+			Assert.Equal(undos, host.UndoBegun - host.UndoEnds);
+			Assert.Equal(redos, host.RedoBegun - host.RedoEnds);
 			Assert.True(refusal.TakenBack);
 			Assert.Equal(failing == "C" ? new[] { "C" } : new[] { "C", "B" }, refusal.Levels);
 			Assert.Equal(failing == "C" ? "Restore of C refused: it could not be played back." : "Restore of 2 changes refused at B: it could not be played back.", refusal.Sentence);
@@ -166,6 +174,88 @@ namespace Builder.Tests
 			// The branch is there, and blocked now
 			refusal = Refused(rig, 1, m => m.RestoreDiscardedBranch());
 			Assert.Equal(UndoRefusalCause.Blocked, refusal.Cause);
+			rig.Settle();
+			rig.AssertConverged();
+		}
+
+		[Fact]
+		public void ABranchRestoreRejectedAfterANewEditPutsItsLevelsBackOneByOneAndKeepsTheNewEdit()
+		{
+			SyncRig rig = new SyncRig(2, undo: true);
+			UndoManager undo = Undo(rig, 1);
+			long[] t = Branch(rig);
+			RemoteFirst(rig, t[1]);
+
+			Act(rig, 1, m => m.RestoreDiscardedBranch());
+			Assert.Equal("B,A|", Stacks(rig, 1));
+
+			// The new edit moves the history on before the answer, so the history from before the restore cannot come back whole
+			Move(rig, 1, "N", t[0], 24, 48);
+			Assert.Equal("N,B,A|", Stacks(rig, 1));
+			Assert.NotNull(rig.Flush(1));
+			rig.Submit(1);
+			rig.Drain(1);
+
+			UndoRefusal refusal = rig[1].Refusals.Single();
+			Assert.Equal(UndoRefusalCause.Rejected, refusal.Cause);
+			Assert.Equal("N,C,A|", Stacks(rig, 1));
+			Assert.Equal(new Vector2D(24, 48), Pos(rig, 1, t[0]));
+			Assert.Equal(Remote, Pos(rig, 1, t[1]));
+			Assert.Equal(new Vector2D(72, 48), Pos(rig, 1, t[2]));
+			rig.Settle();
+			rig.AssertConverged();
+		}
+
+		// The editor side with a mode that refuses every undo
+		private sealed class UndoRefusingHost : IUndoHost
+		{
+			private readonly IUndoHost inner;
+
+			public UndoRefusingHost(IUndoHost inner) { this.inner = inner; }
+
+			public Plugin FindGroupPlugin(object groupsource) { return inner.FindGroupPlugin(groupsource); }
+			public void UndoCreated() { inner.UndoCreated(); }
+			public void UndoWithdrawn() { inner.UndoWithdrawn(); }
+			public bool BeginUndo() { return false; }
+			public bool BeginRedo() { return inner.BeginRedo(); }
+			public void UpdateMapAfterPlayback() { inner.UpdateMapAfterPlayback(); }
+			public void UndoEnded() { inner.UndoEnded(); }
+			public void RedoEnded() { inner.RedoEnded(); }
+			public void RefreshAfterUndo() { inner.RefreshAfterUndo(); }
+			public void RefreshAfterRedo() { inner.RefreshAfterRedo(); }
+			public bool CancelVolatileMode() { return inner.CancelVolatileMode(); }
+			public bool IsClassicMode { get { return inner.IsClassicMode; } }
+			public void UpdateInterface() { inner.UpdateInterface(); }
+			public void DisplayStatus(StatusType type, string message) { inner.DisplayStatus(type, message); }
+			public void PostStatus(StatusType type, string message) { inner.PostStatus(type, message); }
+			public object BeginWait() { return inner.BeginWait(); }
+			public void EndWait(object previous) { inner.EndWait(previous); }
+			public string BranchRestoreShortcut { get { return inner.BranchRestoreShortcut; } }
+		}
+
+		[Fact]
+		public void ABranchRestoreWhoseWalkToTheBranchPointIsRefusedRestoresAndSendsNothing()
+		{
+			SyncRig rig = new SyncRig(2, undo: true);
+			UndoManager undo = Undo(rig, 1);
+			long[] t = Branch(rig);
+			IUndoHost host = (IUndoHost)CollabTest.Get(undo, "host")!;
+			CollabTest.Set(undo, "host", new UndoRefusingHost(host));
+
+			Act(rig, 1, m => m.RestoreDiscardedBranch());
+			CollabTest.Set(undo, "host", host);
+			Assert.Contains("Warning: Could not reach the branch point. Nothing restored.", rig[1].Stand.UndoHost!.Status);
+			Assert.Empty(rig[1].Refusals);
+			Assert.Null(rig.Flush(1));
+			Assert.Empty(rig[1].Outbox);
+			Assert.Equal("C,A|", Stacks(rig, 1));
+			Assert.Equal(1, undo.DiscardedBranchCount);
+			Assert.Equal(new Vector2D(72, 48), Pos(rig, 1, t[2]));
+
+			// Once the mode lets the undo through, the restore works
+			Act(rig, 1, m => m.RestoreDiscardedBranch());
+			Assert.Equal("B,A|", Stacks(rig, 1));
+			Assert.Equal(new Vector2D(56, 48), Pos(rig, 1, t[1]));
 			rig.Settle();
 			rig.AssertConverged();
 		}
@@ -319,6 +409,72 @@ namespace Builder.Tests
 			Assert.Equal(Remote, Pos(rig, 1, t[0]));
 			Assert.Equal(new Vector2D(72, 48), Pos(rig, 1, t[2]));
 			rig.Settle();
+			rig.AssertConverged();
+		}
+
+		[Fact]
+		public void ARejectedRedoComesBackUnderANewerRedoLevelParkedUnderARunWhoseLevelLeft()
+		{
+			SyncRig rig = new SyncRig(2, undo: true);
+			UndoManager undo = Undo(rig, 1);
+			long[] t = Three(rig);
+			for(int i = 0; i < 3; i++) Act(rig, 1, m => m.PerformUndo());
+			rig.Settle();
+			RemoteFirst(rig, t[0]);
+
+			// The redo of A waits for its answer while B is redone and undone again; B's redo level is parked under a run
+			Act(rig, 1, m => m.PerformRedo());
+			Act(rig, 1, m => m.PerformRedo());
+			Act(rig, 1, m => m.PerformUndo());
+			Act(rig, 1, m => m.BeginCompound("Run"));
+			Assert.Equal("Run,A|B,C", Stacks(rig, 1));
+
+			// The parser refuses the run's edit, so the run's level leaves and nothing newer stands on the undo side
+			Sector room = rig[1].Map.Sectors.First();
+			rig.Edit(1, map =>
+			{
+				undo.CreateUndo("Step");
+				room.Fields.BeforeFieldsChange();
+				room.Fields["user_count"] = new UniValue(UniversalType.Integer, 1.5);
+			});
+			Assert.Null(rig.Flush(1));
+			Assert.Equal("A|B,C", Stacks(rig, 1));
+			rig.Submit(1);
+			rig.Drain(1);
+
+			UndoRefusal refusal = rig[1].Refusals.Single();
+			Assert.Equal("Redo of A refused: mapper 2 changed 1 of its things.", refusal.Sentence);
+			Assert.Equal("|A,B,C", Stacks(rig, 1));
+			Act(rig, 1, m => m.EndCompound());
+			Assert.Equal("|A,B,C", Stacks(rig, 1));
+			Assert.Equal(Remote, Pos(rig, 1, t[0]));
+			rig.Settle();
+			rig.AssertConverged();
+		}
+
+		[Fact]
+		public void AThrowWhileAnUndoSendsItsResultStillEndsTheActionForTheNextEdit()
+		{
+			SyncRig rig = new SyncRig(2, undo: true);
+			UndoManager undo = Undo(rig, 1);
+			long[] t = Things(rig);
+			Move(rig, 1, "A", t[0], 40, 48);
+			rig.Settle();
+
+			// The undo's delta is out when the send throws, inside the end of the action
+			object send = CollabTest.Get(rig[1].Session, "send")!;
+			CollabTest.Set(rig[1].Session, "send", (Action<Delta>)(d => { rig[1].Outbox.Add(d); throw new InvalidOperationException("probe"); }));
+			Assert.Throws<InvalidOperationException>(() => Act(rig, 1, m => m.PerformUndo()));
+			CollabTest.Set(rig[1].Session, "send", send);
+			Assert.Single(rig[1].Outbox);
+
+			// The next edit's delta is its own level's, not the undo's
+			Move(rig, 1, "N", t[1], 56, 48);
+			Assert.NotNull(rig.Flush(1));
+			Assert.Single(undo.NextUndo.Session.Deltas);
+			rig.Settle();
+			Assert.Empty(rig[1].Refusals);
+			Assert.Equal(new Vector2D(56, 48), Pos(rig, 2, t[1]));
 			rig.AssertConverged();
 		}
 
