@@ -8,7 +8,7 @@ Portable builds are published on the fork's [Releases](https://github.com/Combin
 
 ## What this fork adds
 
-[![Four editor views in the dark theme, animated: the radial menu opening over Visual mode with the minimap, a baked lightmap preview of a sunlit courtyard, Array Duplicate adding copies around the 2D cursor, and a terrain sculpt stroke raising a hill](.github/readme/features.webp)](.github/readme/features.jpg)
+[![Four editor views in the dark theme, animated: the radial menu in Visual mode raising a floor to its neighbour, a baked lightmap preview of a sunlit courtyard, Array Duplicate turning arrow copies around the 2D cursor and adding them, and a terrain sculpt stroke raising a hill](.github/readme/features.webp)](.github/readme/features.jpg)
 
 Highlights below; the full list is in [CHANGELOG.md](CHANGELOG.md).
 
