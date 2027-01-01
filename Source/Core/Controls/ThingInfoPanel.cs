@@ -38,6 +38,7 @@ namespace CodeImp.DoomBuilder.Controls
 
 		private readonly int hexenformatwidth;
 		private readonly int doomformatwidth;
+		private readonly int argwidth; // Designer width of the value labels
 
 		// Constructor
 		public ThingInfoPanel()
@@ -50,6 +51,7 @@ namespace CodeImp.DoomBuilder.Controls
 			// Hide stuff when in Doom format
 			hexenformatwidth = infopanel.Width;
 			doomformatwidth = infopanel.Width - 190;
+			argwidth = arg1.Width;
 
 			if(Environment.OSVersion.Platform == PlatformID.Unix)
 				ParentDrawnBorder.Apply(panel1);
@@ -76,10 +78,6 @@ namespace CodeImp.DoomBuilder.Controls
 			action.Visible = General.Map.FormatInterface.HasThingAction;
 			labelaction.Visible = General.Map.FormatInterface.HasThingAction;
 
-			// Move panel
-			spritepanel.Left = infopanel.Left + infopanel.Width + infopanel.Margin.Right + spritepanel.Margin.Left;
-			flagsPanel.Left = spritepanel.Left + spritepanel.Width + spritepanel.Margin.Right + flagsPanel.Margin.Left; //mxd
-			
 			// Lookup thing info
 			ThingTypeInfo ti = General.Map.Data.GetThingInfo(t.Type);
 
@@ -219,6 +217,11 @@ namespace CodeImp.DoomBuilder.Controls
 			SetArgumentText(arginfo[2], arg3, t.Args[2]);
 			SetArgumentText(arginfo[3], arg4, t.Args[3]);
 			SetArgumentText(arginfo[4], arg5, t.Args[4]);
+			if(hasArgs) FitArgumentValues(args);
+
+			// Move panel
+			spritepanel.Left = infopanel.Left + infopanel.Width + infopanel.Margin.Right + spritepanel.Margin.Left;
+			flagsPanel.Left = spritepanel.Left + spritepanel.Width + spritepanel.Margin.Right + flagsPanel.Margin.Left; //mxd
 
 			//mxd. Flags
 			flags.Items.Clear();
@@ -265,6 +268,25 @@ namespace CodeImp.DoomBuilder.Controls
 			TypeHandler th = General.Types.GetArgumentHandler(info);
 			th.SetValue(value);
 			label.Text = th.GetStringValue();
+		}
+
+		// The box grows to fit long values: the panel follows the hover, so a tooltip here can't be reached
+		private void FitArgumentValues(Label[] args)
+		{
+			int innerright = infopanel.ClientSize.Width - 6;
+			int[] widths = new int[args.Length];
+			int[] rights = new int[args.Length];
+			for(int i = 0; i < args.Length; i++)
+			{
+				widths[i] = Math.Max(argwidth, args[i].GetPreferredSize(Size.Empty).Width);
+				rights[i] = args[i].Left + widths[i];
+			}
+			int grow = ArgFitLayout.InfoPanelGrow(innerright, rights, 250);
+			infopanel.Width += grow;
+			innerright += grow;
+
+			// Past the cap the value ends at the box edge with an ellipsis
+			for(int i = 0; i < args.Length; i++) args[i].Width = Math.Min(widths[i], innerright - args[i].Left);
 		}
 
 		// When visible changed

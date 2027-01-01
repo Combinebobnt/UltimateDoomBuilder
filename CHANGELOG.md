@@ -72,6 +72,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 - **Add script compilers without editing files:** Preferences > Compilers adds, edits and removes compilers, stored in your settings folder, including GDCC's ACS compiler (gdcc-acc).
 - **Dark interface theme:** Dark, Graphite and Slate themes, or System to follow the desktop (Preferences > Interface), on Linux and Windows 10 1809 or later.
 - **Settings export and import:** copy settings, macros included, between installs, by group and game configuration.
+- **Long script names fit:** the linedef and thing info panels widen to show a long script name or argument value, and the Arguments script name and number boxes grow into free space, with the full name as a tooltip when it still doesn't fit.
 
 ### Files, resources and game configurations
 

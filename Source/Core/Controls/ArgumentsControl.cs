@@ -46,6 +46,10 @@ namespace CodeImp.DoomBuilder.Controls
 		private bool arg0strreset; // An action change blanked the name box, so a blank name means clear it
 		private readonly Dictionary<object, KeyValuePair<int, int>> setupstate = new Dictionary<object, KeyValuePair<int, int>>(); // Each element's action and type at Setup
 		private int action;
+		private int appliedshift; // Splitter move made by FitScriptBox
+		private readonly int cbdefaultwidth; // Designer width of the String checkbox
+		private readonly int labelgap; // Designer gap between arg0label and its box
+		private bool fitpending; // FitScriptBox waits for the control to be shown
 		private ArgumentInfo[] arginfo;
 		private ArgZeroMode argzeromode;
         private ArgZeroMode Arg0Mode
@@ -65,6 +69,8 @@ namespace CodeImp.DoomBuilder.Controls
 		public ArgumentsControl()
 		{
 			InitializeComponent();
+			cbdefaultwidth = cbuseargstr.Width;
+			labelgap = arg0.Left - arg0label.Right;
 			if(Windows.UITheme.IsThemed)
 			{
 				arg0named.BackColor = Windows.UITheme.Palette.NamedArgBack;
@@ -434,6 +440,78 @@ namespace CodeImp.DoomBuilder.Controls
 				cbuseargstr.Checked = false;
                 Arg0Mode = ArgZeroMode.DEFAULT;
 			}
+
+			FitScriptBox();
+		}
+
+		// Widens the script name/number box into free room so a long name shows from its start
+		private void FitScriptBox()
+		{
+			if(arginfo == null || IsDisposed) return;
+			fitpending = false;
+
+			// Back to the designer layout first, so every other action looks exactly as before
+			if(appliedshift != 0)
+			{
+				splitcontainer.SplitterDistance -= appliedshift;
+				appliedshift = 0;
+			}
+			cbuseargstr.Width = cbdefaultwidth;
+			PinRowZero(arg0.Width);
+			tooltip.SetToolTip(arg0named, null);
+			tooltip.SetToolTip(arg0int, null);
+
+			// Visible is false before the form is shown, so pick the box the way UpdateScriptControls does
+			if(!arginfo[0].Str || Array.IndexOf(GZGeneral.ACS_SPECIALS, action) == -1) return;
+			ComboBox box = ((General.Map.UDMF && cbuseargstr.Checked) ? (ComboBox)arg0named : arg0int);
+
+			// Sizes and fonts settle only once the dialog is laid out and shown
+			if(!Visible)
+			{
+				fitpending = true;
+				return;
+			}
+
+			int overhead = SystemInformation.VerticalScrollBarWidth + 8; // Drop-down button and edges
+			int textwidth = TextRenderer.MeasureText(box.Text, box.Font).Width + 6;
+			int desired = Math.Max(box.DropDownWidth, textwidth) + overhead;
+			int cbwidth = Math.Min(cbdefaultwidth, TextRenderer.MeasureText(cbuseargstr.Text, cbuseargstr.Font).Width + 20); // Glyph and text
+			int minleft = (General.Map.UDMF ? cbuseargstr.Left + cbwidth + 6 : 6);
+			int panel2free = int.MaxValue;
+			foreach(Label l in new Label[] { arg3label, arg4label })
+				panel2free = Math.Min(panel2free, Math.Min(l.Left, l.Right - l.PreferredWidth));
+			panel2free -= 6;
+
+			int right = arg1.Right;
+			ScriptBoxFit fit = ArgFitLayout.FitScriptBox(right - arg0.Width, right, desired, minleft, arg0label.PreferredWidth, labelgap, panel2free);
+			if(fit.BoxWidth <= arg0.Width) return;
+			if(fit.SplitterShift > 0)
+			{
+				splitcontainer.SplitterDistance += fit.SplitterShift;
+				appliedshift = fit.SplitterShift;
+			}
+
+			// The checkbox paints its whole bounds, so it gives up its empty right part to the label
+			if(General.Map.UDMF) cbuseargstr.Width = cbwidth;
+			PinRowZero(arg0.Width);
+			box.Width = fit.BoxWidth;
+			box.Left = arg1.Right - fit.BoxWidth;
+			arg0label.Left = (box.Left - labelgap) - arg0label.Width;
+
+			if(fit.Truncated && !box.Focused) box.Select(0, 0);
+			if(textwidth - 6 > box.Width - overhead) tooltip.SetToolTip(box, box.Text);
+		}
+
+		// Mono doesn't move hidden anchored controls with the splitter, so row 0 follows arg1 by hand
+		private void PinRowZero(int boxwidth)
+		{
+			int right = arg1.Right;
+			foreach(Control c in new Control[] { arg0, arg0str, arg0named, arg0int })
+			{
+				if(c is ComboBox) c.Width = boxwidth;
+				c.Left = right - c.Width;
+			}
+			arg0label.Left = (arg0.Left - labelgap) - arg0label.Width;
 		}
 
 		private void UpdateArgument(ArgumentBox arg, Label label, ArgumentInfo info)
@@ -540,6 +618,18 @@ namespace CodeImp.DoomBuilder.Controls
 
 		#region ================== Events
 
+		protected override void OnVisibleChanged(EventArgs e)
+		{
+			base.OnVisibleChanged(e);
+			if(Visible && fitpending && IsHandleCreated) BeginInvoke(new MethodInvoker(FitScriptBox)); // After the show's own layout
+		}
+
+		protected override void OnHandleCreated(EventArgs e)
+		{
+			base.OnHandleCreated(e);
+			if(Visible && fitpending) BeginInvoke(new MethodInvoker(FitScriptBox));
+		}
+
 		private void cbuseargstr_CheckedChanged(object sender, EventArgs e)
 		{
 			if(!cbuseargstr.Visible) return;
@@ -549,9 +639,16 @@ namespace CodeImp.DoomBuilder.Controls
             arg0int.Visible = (!cbuseargstr.Checked && isacs);
             arg0.Visible = (!cbuseargstr.Checked && !isacs);
             Arg0Mode = (cbuseargstr.Checked ? ArgZeroMode.STRING : ArgZeroMode.INT);
+			FitScriptBox();
 		}
 
 		private void arg0int_TextChanged(object sender, EventArgs e)
+		{
+			UpdateNumberedScriptArguments();
+			FitScriptBox(); // Picked script's argument names relabel panel2
+		}
+
+		private void UpdateNumberedScriptArguments()
 		{
 			if(string.IsNullOrEmpty(arg0int.Text)) return;
 			ScriptItem item = null;
@@ -570,6 +667,12 @@ namespace CodeImp.DoomBuilder.Controls
 		}
 
 		private void arg0str_TextChanged(object sender, EventArgs e)
+		{
+			UpdateNamedScriptArguments();
+			FitScriptBox();
+		}
+
+		private void UpdateNamedScriptArguments()
 		{
 			if(string.IsNullOrEmpty(arg0named.Text)) return;
 			ScriptItem item = null;
@@ -619,6 +722,40 @@ namespace CodeImp.DoomBuilder.Controls
 			// change reset it: then the name goes, as the other args go to their defaults.
 			if(!string.IsNullOrWhiteSpace(text)) return NameBox.Write;
 			return (resetbyaction ? NameBox.Clear : NameBox.Leave);
+		}
+	}
+
+	internal struct ScriptBoxFit
+	{
+		public int BoxLeft; // After the splitter shift, in panel1 coordinates
+		public int BoxWidth;
+		public int LabelRight;
+		public int SplitterShift;
+		public bool Truncated;
+	}
+
+	// Pure layout maths for long script names, kept apart from WinForms for the tests
+	internal static class ArgFitLayout
+	{
+		internal static ScriptBoxFit FitScriptBox(int boxLeft, int boxRight, int desiredWidth, int minLeft, int labelWidth, int gap, int panel2Free)
+		{
+			int width = boxRight - boxLeft;
+			int need = desiredWidth - width;
+			if(need <= 0) return new ScriptBoxFit { BoxLeft = boxLeft, BoxWidth = width, LabelRight = boxLeft - gap };
+
+			// Free room left of the label goes first; the splitter moves only for the rest
+			int leftroom = Math.Max(0, boxLeft - gap - labelWidth - minLeft);
+			int extra = Math.Min(need, leftroom + Math.Max(0, panel2Free));
+			int shift = Math.Max(0, extra - leftroom);
+			int newleft = boxRight + shift - (width + extra);
+			return new ScriptBoxFit { BoxLeft = newleft, BoxWidth = width + extra, LabelRight = newleft - gap, SplitterShift = shift, Truncated = (extra < need) };
+		}
+
+		internal static int InfoPanelGrow(int innerRight, int[] valueRights, int cap)
+		{
+			int maxright = innerRight;
+			foreach(int r in valueRights) maxright = Math.Max(maxright, r);
+			return Math.Min(maxright - innerRight, cap);
 		}
 	}
 }

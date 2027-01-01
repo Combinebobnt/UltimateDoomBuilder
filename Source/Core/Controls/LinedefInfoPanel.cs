@@ -84,6 +84,7 @@ namespace CodeImp.DoomBuilder.Controls
 		public void ShowInfo(Linedef l, Sidedef highlightside)
 		{
 			string peggedness;
+			foreach(Label a in new Label[] { arg1, arg2, arg3, arg4, arg5 }) a.AutoSize = true; // FitArgumentValues may have turned it off
 			
 			// Show/hide stuff depending on format
 			if(!General.Map.FormatInterface.HasActionArgs)
@@ -322,6 +323,7 @@ namespace CodeImp.DoomBuilder.Controls
 			SetArgumentText(act.Args[2], arg3, l.Args[2]);
 			SetArgumentText(act.Args[3], arg4, l.Args[3]);
 			SetArgumentText(act.Args[4], arg5, l.Args[4]);
+			if(General.Map.FormatInterface.HasActionArgs) FitArgumentValues(args);
 
 			// Front side available?
 			if(l.Front != null)
@@ -709,6 +711,25 @@ namespace CodeImp.DoomBuilder.Controls
 			TypeHandler th = General.Types.GetArgumentHandler(info);
 			th.SetValue(value);
 			label.Text = th.GetStringValue();
+		}
+
+		// The box grows to fit long values: the panel follows the hover, so a tooltip here can't be reached
+		private void FitArgumentValues(Label[] args)
+		{
+			int innerright = infopanel.ClientSize.Width - 6;
+			int[] rights = new int[args.Length];
+			for(int i = 0; i < args.Length; i++) rights[i] = args[i].Left + args[i].GetPreferredSize(Size.Empty).Width; // Width lags on Mono
+			int grow = ArgFitLayout.InfoPanelGrow(innerright, rights, 250);
+			infopanel.Width += grow;
+			innerright += grow;
+
+			// Past the cap the value ends at the box edge with an ellipsis
+			for(int i = 0; i < args.Length; i++)
+			{
+				if(rights[i] <= innerright) continue;
+				args[i].AutoSize = false;
+				args[i].Width = innerright - args[i].Left;
+			}
 		}
 
 		// When visible changed
