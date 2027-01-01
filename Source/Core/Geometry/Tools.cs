@@ -124,21 +124,70 @@ namespace CodeImp.DoomBuilder.Geometry
 			return FindPotentialSectorAt(line, front, null);
 		}
 
-		// vertexorder is VerticesByX of the map's vertices, or null to scan them all
-		internal static List<LinedefSide> FindPotentialSectorAt(Linedef line, bool front, Vertex[] vertexorder)
+		// index: lookups over the current map for repeated traces, or null to scan the map each time
+		internal static List<LinedefSide> FindPotentialSectorAt(Linedef line, bool front, TraceIndex index)
 		{
 			List<LinedefSide> alllines = new List<LinedefSide>();
 
 			// Find the outer lines
-			EarClipPolygon p = FindOuterLines(line, front, alllines);
+			EarClipPolygon p = FindOuterLines(line, front, alllines, index);
 			if(p != null)
 			{
 				// Find the inner lines
-				FindInnerLines(p, alllines, vertexorder);
+				FindInnerLines(p, alllines, (index != null) ? index.VerticesByX : null);
 				return alllines;
 			}
 
 			return null;
+		}
+
+		// Map lookups for repeated sector traces, valid while no vertex or line moves, appears or goes away
+		internal sealed class TraceIndex
+		{
+			internal readonly Vertex[] VerticesByX;
+			private readonly List<Linedef>[] bands;
+			private readonly double bandtop;
+			private readonly double bandheight;
+			private static readonly List<Linedef> nolines = new List<Linedef>();
+
+			internal TraceIndex(MapSet map)
+			{
+				VerticesByX = Tools.VerticesByX(map.Vertices);
+
+				double lo = double.MaxValue, hi = double.MinValue;
+				foreach(Linedef l in map.Linedefs)
+				{
+					lo = Math.Min(lo, Math.Min(l.Start.Position.y, l.End.Position.y));
+					hi = Math.Max(hi, Math.Max(l.Start.Position.y, l.End.Position.y));
+				}
+
+				bands = new List<Linedef>[Math.Max(1, Math.Min(4096, map.Linedefs.Count / 8))];
+				bandtop = (lo <= hi) ? lo : 0.0;
+				bandheight = (lo <= hi) ? Math.Max((hi - lo) / bands.Length, 1.0) : 1.0;
+
+				// In index order, so each band lists its lines in the order the map does
+				foreach(Linedef l in map.Linedefs)
+				{
+					int last = Band(Math.Max(l.Start.Position.y, l.End.Position.y));
+					for(int b = Band(Math.Min(l.Start.Position.y, l.End.Position.y)); b <= last; b++)
+					{
+						if(bands[b] == null) bands[b] = new List<Linedef>();
+						bands[b].Add(l);
+					}
+				}
+			}
+
+			private int Band(double y)
+			{
+				double b = Math.Floor((y - bandtop) / bandheight);
+				return (b <= 0.0) ? 0 : (b >= bands.Length - 1) ? bands.Length - 1 : (int)b;
+			}
+
+			// Every line whose y range holds y (and some that don't), in index order
+			internal List<Linedef> LinesAcrossY(double y)
+			{
+				return bands[Band(y)] ?? nolines;
+			}
 		}
 
 		// Vertices by x descending, then index descending: the first one passing a test is the right-most, ties to the later index
@@ -294,7 +343,7 @@ namespace CodeImp.DoomBuilder.Geometry
 
 		// This finds the outer lines of the sector as a polygon
 		// Returns null when no valid outer polygon can be found
-		private static EarClipPolygon FindOuterLines(Linedef line, bool front, List<LinedefSide> alllines)
+		private static EarClipPolygon FindOuterLines(Linedef line, bool front, List<LinedefSide> alllines, TraceIndex index)
 		{
 			Linedef scanline = line;
 			bool scanfront = front;
@@ -351,7 +400,8 @@ namespace CodeImp.DoomBuilder.Geometry
 						double py = foundv.Position.y; //mxd
 						double scanlinefoundvdistance = double.MaxValue;
 
-						foreach(Linedef ld in General.Map.Map.Linedefs)
+						IEnumerable<Linedef> candidates = (index != null) ? (IEnumerable<Linedef>)index.LinesAcrossY(py) : General.Map.Map.Linedefs;
+						foreach(Linedef ld in candidates)
 						{
 							// Line to the right of start point?
 							if((ld.Start.Position.x > px) || (ld.End.Position.x > px)) 

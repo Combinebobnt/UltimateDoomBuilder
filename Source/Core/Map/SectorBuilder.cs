@@ -16,7 +16,7 @@ namespace CodeImp.DoomBuilder.Map
 
 		private List<LinedefSide> sector_edges;
 		private HashSet<Vertex> vertex_valid;
-		private readonly Vertex[] vertexorder;
+		private readonly Tools.TraceIndex traceindex;
 
 		// Current outline
 		private List<LinedefSide> o_edges;
@@ -38,10 +38,10 @@ namespace CodeImp.DoomBuilder.Map
 			o_edges = new List<LinedefSide>();
 		}
 
-		// vertexorder: Tools.VerticesByX of the map's vertices, valid while no vertex moves or is added
-		public SectorBuilder(Vertex[] vertexorder) : this()
+		// traceindex: built over the current map, valid while no vertex or line moves, appears or goes away
+		public SectorBuilder(Tools.TraceIndex traceindex) : this()
 		{
-			this.vertexorder = vertexorder;
+			this.traceindex = traceindex;
 		}
 
 		#endregion
@@ -54,7 +54,7 @@ namespace CodeImp.DoomBuilder.Map
             // [ZZ] There indeed already was an implementation of this.
             //      To do: make sure this works correctly. I don't understand what the old SectorBuilder was doing exactly, but from the looks of it FindPotentialSectorAt should be ok here.
             sector_edges.Clear();
-            List<LinedefSide> edges = Tools.FindPotentialSectorAt(line, front, vertexorder);
+            List<LinedefSide> edges = Tools.FindPotentialSectorAt(line, front, traceindex);
             if (edges == null)
                 return false;
             sector_edges.AddRange(edges);

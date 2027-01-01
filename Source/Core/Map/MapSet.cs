@@ -2347,10 +2347,26 @@ namespace CodeImp.DoomBuilder.Map
 
             // Split non-moving lines with selected vertices
             fixedlines = new HashSet<Linedef>(fixedlines.Where(fixedline => !fixedline.IsDisposed));
-			if (!SplitLinesByVertices(fixedlines, movingverts, STITCH_DISTANCE, movinglines, mergemode))
+			if(mergemode == MergeGeometryMode.REPLACE)
 			{
-				EndAddRemove(); // Unfreeze arrays before returning
-				return false;
+				// REPLACE's cleanup inside the split walks every passed line, so pass them all
+				if(!SplitLinesByVertices(fixedlines, movingverts, STITCH_DISTANCE, movinglines, mergemode))
+				{
+					EndAddRemove(); // Unfreeze arrays before returning
+					return false;
+				}
+			}
+			else
+			{
+				// Only lines within reach of a moving vertex can split; the blockmap keeps the full set's area and order
+				List<Linedef> nearfixed = LinesNearArea(fixedlines, CreateArea(movingverts), STITCH_DISTANCE + 1.0f);
+				int kept = nearfixed.Count;
+				if(!SplitLinesByVertices(nearfixed, movingverts, STITCH_DISTANCE, movinglines, mergemode, CreateArea(fixedlines)))
+				{
+					EndAddRemove(); // Unfreeze arrays before returning
+					return false;
+				}
+				for(int i = kept; i < nearfixed.Count; i++) fixedlines.Add(nearfixed[i]);
 			}
 			StitchPhase("splitfixed");
 
@@ -2522,10 +2538,15 @@ namespace CodeImp.DoomBuilder.Map
 				if(!byside.ContainsKey(edges[i].Line)) byside.Add(edges[i].Line, edges[i]);
 			}
 
-			// Build sectors (no vertex moves or is added while they are built)
-			SectorBuilder builder = new SectorBuilder(Tools.VerticesByX(General.Map.Map.Vertices));
+			// Build sectors (no vertex or line moves, appears or goes away while they are built)
+			SectorBuilder builder = new SectorBuilder(new Tools.TraceIndex(General.Map.Map));
 			List<Sector> sectors_reused = new List<Sector>();
 			StitchPhase("csrsetup");
+
+			// Arrays grow in steps instead of once per new sector and sidedef
+			General.Map.Map.BeginAddRemove();
+			try
+			{
 
             for (int i = 0; i < edgeCount; i++)
             {
@@ -2622,6 +2643,8 @@ namespace CodeImp.DoomBuilder.Map
 				// Create sector
 				builder.CreateSector(sector, null);
 			}
+			}
+			finally { General.Map.Map.EndAddRemove(); }
 			StitchPhase("create");
 
             // Remove any sides that weren't part of a sector
@@ -3230,13 +3253,18 @@ namespace CodeImp.DoomBuilder.Map
 		public static bool SplitLinesByVertices(ICollection<Linedef> lines, ICollection<Vertex> verts, float splitdist, ICollection<Linedef> changedlines) { return SplitLinesByVertices(lines, verts, splitdist, changedlines, MergeGeometryMode.CLASSIC); }
 		public static bool SplitLinesByVertices(ICollection<Linedef> lines, ICollection<Vertex> verts, float splitdist, ICollection<Linedef> changedlines, MergeGeometryMode mergemode)
 		{
+			return SplitLinesByVertices(lines, verts, splitdist, changedlines, mergemode, null);
+		}
+
+		// blockarea: the blockmap's area when lines is a subset of the set it should be sized for
+		internal static bool SplitLinesByVertices(ICollection<Linedef> lines, ICollection<Vertex> verts, float splitdist, ICollection<Linedef> changedlines, MergeGeometryMode mergemode, RectangleF? blockarea)
+		{
 			if(verts.Count == 0 || lines.Count == 0) return true; //mxd
 			
 			float splitdist2 = splitdist * splitdist;
 
 			//mxd. Create blockmap
-			RectangleF area = CreateArea(lines);
-			IncreaseArea(area, verts);
+			RectangleF area = blockarea ?? CreateArea(lines);
 			BlockMap<BlockEntry> blockmap = new BlockMap<BlockEntry>(area);
 			blockmap.AddVerticesSet(verts);
 			blockmap.AddLinedefsSet(lines);
@@ -3247,12 +3275,6 @@ namespace CodeImp.DoomBuilder.Map
 			//mxd
 			HashSet<Vertex> splitverts = new HashSet<Vertex>();
 			HashSet<Sector> changedsectors = (mergemode == MergeGeometryMode.REPLACE ? General.Map.Map.GetSectorsFromLinedefs(changedlines) : new HashSet<Sector>());
-			HashSet<Vertex> lineverts = new HashSet<Vertex>();
-			foreach(Linedef l in lines)
-			{
-				lineverts.Add(l.Start);
-				lineverts.Add(l.End);
-			}
 
 			foreach (Vertex v in verts)
 			{
@@ -3376,6 +3398,20 @@ namespace CodeImp.DoomBuilder.Map
                 while (verts.Remove(vert));
 
             return true;
+		}
+
+		// The lines whose bounding box, grown by margin, touches area, in the collection's order
+		private static List<Linedef> LinesNearArea(ICollection<Linedef> lines, RectangleF area, float margin)
+		{
+			double left = area.Left - margin, right = area.Right + margin, top = area.Top - margin, bottom = area.Bottom + margin;
+			List<Linedef> result = new List<Linedef>();
+			foreach(Linedef l in lines)
+			{
+				Vector2D s = l.Start.Position, e = l.End.Position;
+				if(Math.Max(s.x, e.x) < left || Math.Min(s.x, e.x) > right || Math.Max(s.y, e.y) < top || Math.Min(s.y, e.y) > bottom) continue;
+				result.Add(l);
+			}
+			return result;
 		}
 
 		/// <summary>Splits lines by lines. Adds new lines to the second collection. Returns false when the operation failed.</summary>
