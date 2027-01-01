@@ -1665,7 +1665,12 @@ namespace CodeImp.DoomBuilder.Windows
 			if(ctrl) mod |= (int)Keys.Control;
 
 			// Only send key events when the main window can be focused (i.e. no modal dialogs are open)
-			if (CanFocus)
+			bool forview = CanFocus;
+#if MONO_WINFORMS
+			// Mono bubbles every wheel up here, including one the router sent to a docker's list
+			forview = forview && MonoWheelRouter.DisplayOwnsWheel(display);
+#endif
+			if (forview)
 			{
 				// Scrollwheel up?
 				if (e.Delta > 0)

@@ -766,6 +766,9 @@ namespace CodeImp.DoomBuilder
 			// Enable OS visual styles
 			Application.EnableVisualStyles();
 			Application.SetCompatibleTextRenderingDefault(false); //mxd
+#if MONO_WINFORMS
+			Application.AddMessageFilter(new MonoWheelRouter());
+#endif
 			//Application.DoEvents();		// This must be here to work around a .NET bug
 
 			//mxd. Set CultureInfo
