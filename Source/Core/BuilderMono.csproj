@@ -159,6 +159,7 @@
     <Compile Include="Collab\Net\Connection.cs" />
     <Compile Include="Collab\Net\Handshake.cs" />
     <Compile Include="Collab\Net\MessageChunker.cs" />
+    <Compile Include="Collab\Net\NetSelfTest.cs" />
     <Compile Include="Collab\Net\RoomCode.cs" />
     <Compile Include="Collab\Net\TransportLimits.cs" />
     <Compile Include="Collab\Net\WireCodec.cs" />

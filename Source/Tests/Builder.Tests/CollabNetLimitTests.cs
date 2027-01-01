@@ -537,6 +537,15 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void TheServersSelfTestPasses()
+		{
+			List<string> lines = new List<string>();
+			bool passed = NetSelfTest.RunRange(1, 3, lines.Add);
+			Assert.True(passed, string.Join("\n", lines));
+			Assert.Equal("self-test: 3 passed, 0 failed", lines.Last());
+		}
+
+		[Fact]
 		public void StopAnswersWhatWasQueuedThenEndsEverySession()
 		{
 			AuthorityHost host = NetKit.HostWithMap();
