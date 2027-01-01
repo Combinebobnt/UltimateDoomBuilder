@@ -625,14 +625,11 @@ namespace CodeImp.DoomBuilder.Windows
 			if (commandpalette == null)
 			{
 				// We have to add the command palette control manually because trying to use the designer will make the form explode
-				commandpalette = new CommandPaletteControl();
+				commandpalette = new CommandPaletteControl(this);
 				Controls.Add(commandpalette);
-
-				// Send it somewhere to the background
-				Controls.SetChildIndex(commandpalette, 0xffff);
 			}
 
-			commandpalette.MakeVisible();
+			commandpalette.Open();
 		}
 
 		#endregion
@@ -1694,11 +1691,19 @@ namespace CodeImp.DoomBuilder.Windows
 		// This temporarely breaks exclusive mode and counts the break level, also while the visual cursor is unlocked
 		public void BreakExclusiveMouseInput()
 		{
+			TryBreakExclusiveMouseInput();
+		}
+
+		// The break, telling whether it was counted so a caller pairs exactly one resume with it
+		internal bool TryBreakExclusiveMouseInput()
+		{
 			// Stop special input device
 			if(mouseexclusive) StopMouseExclusive();
 
 			// Count the break level, so a relock inside the break waits for the last resume
-			if(mouseexclusive || VisualCursorFree) mouseexclusivebreaklevel++;
+			if(!mouseexclusive && !VisualCursorFree) return false;
+			mouseexclusivebreaklevel++;
+			return true;
 		}
 
 		// This resumes exclusive mode from a break when all breaks have been called to resume
@@ -1821,6 +1826,13 @@ namespace CodeImp.DoomBuilder.Windows
 
 		private void HandleEditorKeyDown(KeyEventArgs e)
 		{
+			// Keys typed into the command palette are its own, Escape included
+			if((commandpalette != null) && commandpalette.SwallowKeyDown(e.KeyCode))
+			{
+				// The auto-repeat of the key that closed it is not a new press either
+				if(!commandpalette.OwnsKeys) { e.Handled = true; e.SuppressKeyPress = true; }
+				return;
+			}
 			if(toolbardrag != null && toolbardrag.HandleKeyDown(e)) return;
 			// Auto-repeat of a key that opened a popup and is still held: not a new press
 			if(popupheldkey != Keys.None && e.KeyCode == popupheldkey)
@@ -1908,6 +1920,13 @@ namespace CodeImp.DoomBuilder.Windows
 #endif
 			if(popupwatchkey != Keys.None && e.KeyCode == popupwatchkey) popupwatchreleased = true;
 			if(popupheldkey != Keys.None && e.KeyCode == popupheldkey) popupheldkey = Keys.None;
+
+			// The release of the key that closed the command palette, or of one typed into it, never reaches the mode
+			if((commandpalette != null) && commandpalette.ConsumeKeyUp(e.KeyCode))
+			{
+				e.Handled = true;
+				return;
+			}
 			if(toolbardrag != null && toolbardrag.HandleKeyUp(e)) return;
 			modifierhints.KeyUp(e.KeyData);
 			UpdateModifierHintsPoll();

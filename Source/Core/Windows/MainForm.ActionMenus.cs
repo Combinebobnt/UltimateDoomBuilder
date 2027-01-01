@@ -281,7 +281,7 @@ namespace CodeImp.DoomBuilder.Windows
 			itemenhancedrendering.Enabled = maploaded;
 			itemvisualmediumspeed.Checked = General.Settings.VisualMediumMoveSpeed;
 
-			itemcommandpalette.Enabled = maploaded;
+			itemcommandpalette.Enabled = true; // Rows that need a map say so and refuse to run
 			itemradialmenu.Enabled = maploaded;
 			itemtestmapfromview.Visible = maploaded;
 			itemtestmapfromview.Enabled = (mode is VisualMode);

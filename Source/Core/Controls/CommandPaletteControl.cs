@@ -4,17 +4,17 @@
  * This program is free software: you can redistribute it and/or modify
  *
  * it under the terms of the GNU General Public License as published by
- * 
+ *
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  *    but WITHOUT ANY WARRANTY; without even the implied warranty of
- * 
+ *
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.See the
- * 
+ *
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program.If not, see<http://www.gnu.org/licenses/>.
  */
@@ -26,285 +26,334 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Linq;
 using System.Windows.Forms;
 using CodeImp.DoomBuilder.Actions;
-using CodeImp.DoomBuilder.Windows;
 
 #endregion
 
 namespace CodeImp.DoomBuilder.Controls
 {
+	// What the palette needs from the editor; MainForm implements it, tests pass a fake
+	internal interface ICommandPaletteHost
+	{
+		IList<CommandEntry> SnapshotCommands();
+		CommandEntry ResolveCommand(string id);
+		void DispatchCommand(string id);
+		void FocusEditor();
+		bool BreakMouseInput();
+		void ResumeMouseInput();
+		void ReleaseKeys();
+		Rectangle DisplayBounds { get; }
+	}
+
 	public partial class CommandPaletteControl : UserControl
 	{
 		#region ================== Constants
 
-		private const int MAX_ITEMS = 20;
-		private const int MAX_RECENT_ACTIONS = 5;
-		private const int GROUP_RECENT = 0;
-		private const int GROUP_USABLE = 1;
-		private const int GROUP_UNUSABLE = 2;
-
+		private const int MAX_VISIBLE_ROWS = 12;
+		private const int MAX_WIDTH = 720;
+		private const int EDGE = 8;
+		internal const string NO_RESULTS = "No matching commands";
+		internal const string GONE = "This command is no longer available";
 
 		#endregion
 
 		#region ================== Variables
 
-		private readonly List<Actions.Action> recentactions;
+		private readonly ICommandPaletteHost host;
+		private readonly CommandHistory history = new CommandHistory();
+		private IList<CommandEntry> entries = new List<CommandEntry>();
+		private List<CommandMatch> matches = new List<CommandMatch>();
+		private bool opened;
+		private bool mousebroken;
+		private int generation;
+		private Keys closekey = Keys.None;
+		private Control resizesource;
+		private Font boldfont;
+		private Font smallfont;
+
+		#endregion
+
+		#region ================== Properties
+
+		internal bool IsOpen { get { return opened; } }
+
+		// Keys go to the palette while it is open and holds the focus
+		internal bool OwnsKeys { get { return opened && ContainsFocus; } }
+
+		internal IList<CommandMatch> Matches { get { return matches.AsReadOnly(); } }
+		internal int SelectedIndex { get { return commandlist.SelectedIndex; } }
+		internal string Query { get { return commandsearch.Text; } set { commandsearch.Text = value; } }
+		internal string Message { get { return message.Visible ? message.Text : ""; } }
+		internal CommandHistory History { get { return history; } }
+		internal ListBox List { get { return commandlist; } }
+		internal TextBox SearchBox { get { return commandsearch; } }
 
 		#endregion
 
 		#region ================== Constructor
 
-		public CommandPaletteControl()
+		// For the designer only
+		public CommandPaletteControl() : this(null) { }
+
+		internal CommandPaletteControl(ICommandPaletteHost host)
 		{
 			InitializeComponent();
-
-			recentactions = new List<Actions.Action>();
-
+			this.host = host;
+			Visible = false;
 			Enabled = false;
+			commandlist.LostFocus += AnyLostFocus;
+			commandsearch.LostFocus += AnyLostFocus;
+			Leave += AnyLostFocus;
+			ApplyFonts();
+		}
+
+		private void ApplyFonts()
+		{
+			if(boldfont != null) boldfont.Dispose();
+			if(smallfont != null) smallfont.Dispose();
+			boldfont = new Font(Font, FontStyle.Bold);
+			smallfont = new Font(Font.FontFamily, Math.Max(6f, Font.Size * 0.9f), FontStyle.Regular);
+			commandlist.ItemHeight = Math.Min(255, Font.Height + smallfont.Height + 6);
+		}
+
+		protected override void OnFontChanged(EventArgs e)
+		{
+			base.OnFontChanged(e);
+			ApplyFonts();
+		}
+
+		private void ReleaseOnDispose()
+		{
+			Close(false);
+			if(boldfont != null) boldfont.Dispose();
+			if(smallfont != null) smallfont.Dispose();
+			boldfont = smallfont = null;
 		}
 
 		#endregion
 
-		#region ================== Methods
+		#region ================== Open and close
 
-		/// <summary>
-		/// Hides the palette. Disabled it and sends it to the background.
-		/// </summary>
-		/// <param name="sender">The sender</param>
-		/// <param name="e">The event args</param>
-		private void HidePalette(object sender, EventArgs e)
+		// Opens the palette with an empty query; opening it again only refocuses the search box
+		public void Open()
 		{
-			commandsearch.LostFocus -= HidePalette;
-			Enabled = false;
-
-			if (Parent is MainForm mf)
+			if(host == null) return;
+			if(opened)
 			{
-				mf.Resize -= Reposition;
-
-				mf.Controls.SetChildIndex(this, 0xffff);
-				mf.ActiveControl = null;
-				mf.Focus();
-			}
-		}
-
-		/// <summary>
-		/// Sets the color of the currently selected item.
-		/// </summary>
-		private void HighlightSelectedItem()
-		{
-			if (commandlist.SelectedItems.Count > 0)
-			{
-				commandlist.SelectedItems[0].BackColor = SystemColors.Highlight;
-				commandlist.SelectedItems[0].ForeColor = SystemColors.HighlightText;
-			}
-		}
-
-		/// <summary>
-		/// Shows the palette
-		/// </summary>
-		public void MakeVisible()
-		{
-			if (Parent is MainForm mf)
-			{
-				// Reset everything to a blank slate
-				commandsearch.Text = string.Empty;
-				//				commandsearch_TextChanged(this, EventArgs.Empty);
-				FillCommandList(withrecent: true);
-				HighlightSelectedItem();
-
-				// Set the width of each column to the max width of its fields
-				commandlist.Columns[0].Width = -1;
-				commandlist.Columns[1].Width = -1;
-				commandlist.Columns[2].Width = -1;
-
-				// Compute the new width. It's the width of the columns, the vertical scroll bar and some buffer
-				Width = commandlist.Columns[0].Width + commandlist.Columns[1].Width + commandlist.Columns[2].Width + SystemInformation.VerticalScrollBarWidth + commandlist.Location.X * 4;
-
-				// Center the control at the top middle
-				Location = new Point(mf.Display.Width / 2 - Width / 2, mf.Display.Location.Y + 5);
-
-				Enabled = true;
-
 				commandsearch.Focus();
+				commandsearch.SelectAll();
+				return;
+			}
 
-				// We want to hide the control when the focus is lost
-				commandsearch.LostFocus += HidePalette;
+			mousebroken = host.BreakMouseInput();
+			opened = true;
+			generation++;
+			closekey = Keys.None;
+			try
+			{
+				entries = host.SnapshotCommands() ?? new List<CommandEntry>();
+				commandsearch.Text = string.Empty;
+				Refill();
+				Enabled = true;
+				Visible = true;
+				BringToFront();
+				resizesource = Parent;
+				if(resizesource != null) resizesource.Resize += Reposition;
+				LayoutPalette();
+				commandsearch.Focus();
+			}
+			catch
+			{
+				Close(false);
+				throw;
+			}
 
-				// Bring it to the foreground
-				mf.Controls.SetChildIndex(this, 0);
+			// Keys held when it opened never see their release here; end them once the opening action is done
+			int gen = generation;
+			RunLater(delegate { if(opened && gen == generation) host.ReleaseKeys(); });
+		}
 
-				// Always keep the control in the center
-				mf.Resize += Reposition;
+		// Closes the palette. With returnfocus the editor gets the focus back, moved off the palette before it hides,
+		// but only when the palette has it: focus elsewhere (another control, dialog or program) is left alone.
+		internal void Close(bool returnfocus)
+		{
+			if(!opened) return;
+			opened = false;
+			generation++;
+			try
+			{
+				if(returnfocus && ContainsFocus && host != null) host.FocusEditor();
+				Visible = false;
+				Enabled = false;
+				message.Visible = false;
+				if(resizesource != null) resizesource.Resize -= Reposition;
+				resizesource = null;
+			}
+			finally
+			{
+				if(mousebroken)
+				{
+					mousebroken = false;
+					if(host != null) host.ResumeMouseInput();
+				}
 			}
 		}
 
-		/// <summary>
-		/// Keeps the control positioned in the top middle of the window when it is rezied.
-		/// </summary>
-		/// <param name="sender">The sender</param>
-		/// <param name="e">The event args</param>
+		private void RunLater(MethodInvoker action)
+		{
+			if(IsHandleCreated && !IsDisposed) BeginInvoke(action);
+		}
+
+		// Focus moving to a row stays open; only focus outside the whole palette closes it, checked once things settle
+		private void AnyLostFocus(object sender, EventArgs e)
+		{
+			if(!opened) return;
+			int gen = generation;
+			RunLater(delegate { if(opened && gen == generation && !ContainsFocus) Close(false); });
+		}
+
+		// MainForm's key routes ask this first: true swallows the key down (typed into the palette, or the
+		// auto-repeat of the key that closed it). Any other key forgets the closing key.
+		internal bool SwallowKeyDown(Keys key)
+		{
+			if(OwnsKeys) return true;
+			if(closekey != Keys.None && key == closekey) return true;
+			closekey = Keys.None;
+			return false;
+		}
+
+		internal bool ConsumeKeyUp(Keys key)
+		{
+			if(OwnsKeys) return true;
+			if(closekey != Keys.None && key == closekey)
+			{
+				closekey = Keys.None;
+				return true;
+			}
+			return false;
+		}
+
+		#endregion
+
+		#region ================== Layout
+
 		private void Reposition(object sender, EventArgs e)
 		{
-			// Center the control at the top middle
-			if (Parent is MainForm mf)
-				Location = new Point(mf.Display.Width / 2 - Width / 2, mf.Display.Location.Y + 5);
+			if(opened) LayoutPalette();
 		}
 
-		/// <summary>
-		/// Selects the item before or after the current item in the command list.
-		/// </summary>
-		/// <param name="changeindexby">By how much the index should be changed. Positive numbers mean that it will scroll up, negative numbers will scroll down.</param>
-		/// <param name="wraparound">If the selection should wrap around to the opposite side if the top or bottom of the list is reached</param>		
-		private void SetSelectedItem(int changeindexby, bool wraparound)
+		private Rectangle Bounds2D()
 		{
-			if (commandlist.Items.Count > 1)
+			Rectangle r = (host != null) ? host.DisplayBounds : Rectangle.Empty;
+			if((r.Width <= 0 || r.Height <= 0) && Parent != null) r = Parent.ClientRectangle;
+			return r;
+		}
+
+		// Width capped to the editor, whole rows only, centered at the top of the display
+		private void LayoutPalette()
+		{
+			Rectangle area = Bounds2D();
+			float scale = Font.Height / 13f;
+			int border = Height - ClientSize.Height;
+			int width = Math.Max(160, Math.Min((int)(MAX_WIDTH * scale), area.Width - EDGE * 2));
+			int inner = width - border;
+			int pad = 3;
+
+			commandsearch.SetBounds(pad, pad, inner - pad * 2, commandsearch.Height);
+			int y = commandsearch.Bottom + pad;
+
+			int msgheight = message.Visible ? Font.Height + pad : 0;
+			int fixedheight = y + msgheight + pad + border;
+			int maxrows = Math.Max(1, (area.Height - EDGE * 2 - fixedheight - 4) / Math.Max(1, commandlist.ItemHeight));
+			int rows = Math.Min(Math.Min(MAX_VISIBLE_ROWS, maxrows), matches.Count);
+
+			commandlist.Visible = rows > 0;
+			if(rows > 0)
 			{
-				int newindex = commandlist.SelectedIndices[0] + changeindexby;
-
-				if (newindex >= commandlist.Items.Count)
-				{
-					if (wraparound)
-						newindex = 0;
-					else
-						newindex = commandlist.Items.Count - 1;
-				}
-				else if (newindex < 0)
-				{
-					if (wraparound)
-						newindex = commandlist.Items.Count - 1;
-					else
-						newindex = 0;
-				}
-
-				// Reset the colors of the currently selected item to the defaults
-				commandlist.SelectedItems[0].BackColor = SystemColors.Window;
-				commandlist.SelectedItems[0].ForeColor = SystemColors.WindowText;
-
-				// Set the new item, scroll the list to it, and set the highlight color
-				commandlist.Items[newindex].Selected = true;
-				commandlist.EnsureVisible(newindex);
-				HighlightSelectedItem();
+				commandlist.SetBounds(pad, y, inner - pad * 2, rows * commandlist.ItemHeight + 4);
+				y = commandlist.Bottom + pad;
 			}
+			if(message.Visible)
+			{
+				message.SetBounds(pad * 2, y, inner - pad * 4, Font.Height);
+				y = message.Bottom + pad;
+			}
+
+			Size = new Size(width, y + border);
+			Location = new Point(area.X + (area.Width - width) / 2, area.Y + 5);
 		}
 
-		/// <summary>
-		/// Adds an action to the command list, either in the "usable" or "unsuable" group.
-		/// </summary>
-		/// <param name="action">The action to add</param>
-		private void AddActionToList(Actions.Action action, bool isrecent = false)
+		internal int VisibleRows { get { return Math.Max(1, commandlist.ClientSize.Height / Math.Max(1, commandlist.ItemHeight)); } }
+
+		#endregion
+
+		#region ================== Rows
+
+		// List items carry the row's full text for accessibility
+		private sealed class Row
 		{
-			string actiontitle = action.Title;
-			string catname = string.Empty;
-			bool isbound = action.BeginBound || action.EndBound;
-
-			if (General.Actions.Categories.ContainsKey(action.Category))
-				catname = General.Actions.Categories[action.Category];
-
-			ListViewItem item = commandlist.Items.Add(action.Name, actiontitle, 0);
-
-			// Store the action in the tag, so we can invoke the action later
-			item.Tag = action;
-
-			// Add the item to the appropriate group, either the "usable" (0) or "unusable" (1) one
-			if (isrecent)
-				item.Group = commandlist.Groups[GROUP_RECENT];
-			else
-				item.Group = commandlist.Groups[isbound ? GROUP_USABLE : GROUP_UNUSABLE];
-
-			item.SubItems.Add(catname);
-			item.SubItems.Add(action.ShortcutKeysDesc);
+			public readonly CommandMatch Match;
+			public Row(CommandMatch m) { Match = m; }
+			public override string ToString() { return CommandSearch.AccessibleText(Match.Entry); }
 		}
 
-		/// <summary>
-		/// Runs an action and adds it to the list of recent actions
-		/// </summary>
-		/// <param name="action"></param>
-		private void RunAction(Actions.Action action)
+		private void ShowMessage(string text)
 		{
-			// Remove the action (if it's in the list) and then insert it at the beginning
-			recentactions.Remove(action);
-			recentactions.Insert(0, action);
-
-			// Remove all actions that exceed the limit of the max number of recent actions
-			if (recentactions.Count > MAX_RECENT_ACTIONS)
-				recentactions.RemoveRange(4, recentactions.Count - MAX_RECENT_ACTIONS);
-
-			string ilogprevious = InteractionLog.BeginAmbient("palette");
-			try { General.Actions.InvokeUserAction(action.Name); }
-			finally { InteractionLog.EndAmbient(ilogprevious); }
+			message.Text = text ?? "";
+			message.Visible = !string.IsNullOrEmpty(text);
+			if(opened) LayoutPalette();
 		}
 
-		/// <summary>
-		/// Fills the control, filtering it so that only the actions that match the search string are shown.
-		/// </summary>
-		/// <param name="searchtext">Text to search for in the action name</param>
-		/// <param name="withrecent">If recently shown actions should be shown or not</param>
-		private void FillCommandList(string searchtext = "", bool withrecent = false)
+		private void Refill()
 		{
-			List<Actions.Action> usableactions = new List<Actions.Action>();
-			List<Actions.Action> unusableactions = new List<Actions.Action>();
-
+			matches = CommandSearch.Rank(commandsearch.Text, entries, history.Ids);
 			commandlist.BeginUpdate();
 			commandlist.Items.Clear();
+			foreach(CommandMatch m in matches) commandlist.Items.Add(new Row(m));
+			commandlist.EndUpdate();
+			if(matches.Count > 0) commandlist.SelectedIndex = 0;
+			ShowMessage(matches.Count == 0 ? NO_RESULTS : null);
+		}
 
-			Actions.Action[] actions = General.Actions.GetAllActions();
+		private void SelectRow(int index)
+		{
+			if(matches.Count == 0) return;
+			commandlist.SelectedIndex = Math.Max(0, Math.Min(matches.Count - 1, index));
+		}
 
-			// Crawl through all actions and check if they are usable or not in the current context
-			foreach (Actions.Action a in actions)
+		private void MoveSelection(int delta, bool wrap)
+		{
+			if(matches.Count == 0) return;
+			int index = commandlist.SelectedIndex < 0 ? 0 : commandlist.SelectedIndex + delta;
+			if(wrap) index = ((index % matches.Count) + matches.Count) % matches.Count;
+			SelectRow(index);
+		}
+
+		#endregion
+
+		#region ================== Activation
+
+		// The one path Enter and a row click take: re-check the live state, refuse with the reason, else close
+		// and run the action once. Returns true when it dispatched.
+		internal bool Activate(int index, Keys key)
+		{
+			if(!opened || host == null || index < 0 || index >= matches.Count) return false;
+			string id = matches[index].Entry.Id;
+			CommandEntry live = host.ResolveCommand(id);
+			if(live == null || !live.Enabled)
 			{
-				if (ActionSearch.Match(a.Title, searchtext))
-				{
-					if (a.BeginBound || a.EndBound)
-						usableactions.Add(a);
-					else
-						unusableactions.Add(a);
-				}
+				ShowMessage(live == null ? GONE : live.Reason);
+				return false;
 			}
 
-			// If there are matching actions we have to change the control's height and set the default selection
-			if (usableactions.Count + unusableactions.Count > 0)
-			{
-				noresults.Visible = false;
-				commandlist.Visible = true;
-
-				if (withrecent)
-					foreach (Actions.Action a in recentactions) if (a != null) AddActionToList(a, true);
-
-				// We have to do the sorting on our own, because otherwise the groups will screw with the selection logic when pressing the up/down keys
-				foreach (Actions.Action a in usableactions.OrderBy(o => o.Title)) AddActionToList(a);
-				foreach (Actions.Action a in unusableactions.OrderBy(o => o.Title)) AddActionToList(a);
-
-				// Mono lays out items only once the update ends, so row bounds read 0 before that
-				commandlist.EndUpdate();
-
-				// We want to show at most MAX_ITEMS items before having a scroll bar
-				int numitems = commandlist.Items.Count > MAX_ITEMS ? MAX_ITEMS : commandlist.Items.Count;
-
-				// Get the height of a row
-				int itemheight = commandlist.Items[0].GetBounds(ItemBoundsPortion.Entire).Height;
-
-				// Get the number of shown groups
-				int numgroups = (usableactions.Count == 0 ? 0 : 1) + (unusableactions.Count == 0 ? 0 : 1);
-
-				// Set the new height, which is the number of items times the row height, the groups, the search textbox and some buffer
-				Height = itemheight * numitems + commandsearch.Height + numgroups * (int)(itemheight * 1.4) + commandlist.Location.X * 5;
-
-				// Select the topmost item and highlight it
-				commandlist.Items[0].Selected = true;
-				HighlightSelectedItem();
-
-				noresults.Visible = false;
-			}
-			else // No matching actions, hide line command list and tell the user that there are no matches
-			{
-				commandlist.EndUpdate();
-				commandlist.Visible = false;
-				noresults.Visible = true;
-
-				Height = noresults.Location.Y + noresults.Height + noresults.Margin.Left * 2;
-			}
+			closekey = key;
+			Close(true);
+			history.Promote(id);
+			string ilogprevious = InteractionLog.BeginAmbient("palette");
+			try { host.DispatchCommand(id); }
+			finally { InteractionLog.EndAmbient(ilogprevious); }
+			return true;
 		}
 
 		#endregion
@@ -313,70 +362,138 @@ namespace CodeImp.DoomBuilder.Controls
 
 		private void commandsearch_TextChanged(object sender, EventArgs e)
 		{
-			string searchtext = commandsearch.Text.Trim();
-
-			if (string.IsNullOrWhiteSpace(searchtext))
-				FillCommandList(withrecent: true);
-			else
-				FillCommandList(searchtext);
+			if(!opened) return;
+			Refill();
+			LayoutPalette();
 		}
 
-		/// <summary>
-		/// Handles certain special keys. Esc will close the palette, the Up and Down keys will change the selection, and Enter will start the command.
-		/// </summary>
-		/// <param name="sender">The sender</param>
-		/// <param name="e">The event args</param>
 		private void commandsearch_KeyDown(object sender, KeyEventArgs e)
 		{
+			bool handled = true;
 			switch(e.KeyCode)
 			{
-				case Keys.Escape:
-				case Keys.Down:
-				case Keys.Up:
-				case Keys.PageDown:
-				case Keys.PageUp:
-				//case Keys.End:
-				//case Keys.Home:
-				case Keys.Enter:
-					e.Handled = true;
-					e.SuppressKeyPress = true;
-					break;
+				case Keys.Escape: closekey = Keys.Escape; Close(true); break;
+				case Keys.Down: MoveSelection(1, true); break;
+				case Keys.Up: MoveSelection(-1, true); break;
+				case Keys.PageDown: MoveSelection(VisibleRows, false); break;
+				case Keys.PageUp: MoveSelection(-VisibleRows, false); break;
+				case Keys.Enter: Activate(commandlist.SelectedIndex, Keys.Enter); break;
+				default: handled = false; break;
 			}
-
-			if (e.KeyCode == Keys.Escape)
-				HidePalette(this, EventArgs.Empty);
-			else if (e.KeyCode == Keys.Down)
-				SetSelectedItem(1, true);
-			else if (e.KeyCode == Keys.Up)
-				SetSelectedItem(-1, true);
-			else if (e.KeyCode == Keys.PageDown)
-				SetSelectedItem(MAX_ITEMS - 1, false);
-			else if (e.KeyCode == Keys.PageUp)
-				SetSelectedItem(-MAX_ITEMS + 1, false);
-			//else if (e.KeyCode == Keys.End)
-			//	SetSelectedItem(commandlist.Items.Count, false);
-			//else if (e.KeyCode == Keys.Home)
-			//	SetSelectedItem(0, false);
-			else if (e.KeyCode == Keys.Enter)
+			if(handled)
 			{
-				if (commandlist.Items.Count > 0)
-				{
-					HidePalette(this, EventArgs.Empty);
-					RunAction((Actions.Action)commandlist.SelectedItems[0].Tag);
-				}
+				e.Handled = true;
+				e.SuppressKeyPress = true;
 			}
 		}
 
-		/// <summary>
-		/// Run the command that was clicked on
-		/// </summary>
-		/// <param name="sender">The sender</param>
-		/// <param name="e">The event args</param>
-		private void commandlist_ItemActivate(object sender, EventArgs e)
+		private void commandlist_MouseClick(object sender, MouseEventArgs e)
 		{
-			HidePalette(this, EventArgs.Empty);
+			if(e.Button != MouseButtons.Left) return;
+			int index = commandlist.IndexFromPoint(e.Location);
+			if(index < 0 || index >= matches.Count || !commandlist.GetItemRectangle(index).Contains(e.Location))
+			{
+				if(opened) commandsearch.Focus();
+				return;
+			}
+			SelectRow(index);
+			if(!Activate(index, Keys.None) && opened) commandsearch.Focus();
+		}
 
-			RunAction((Actions.Action)commandlist.SelectedItems[0].Tag);
+		private void commandlist_DrawItem(object sender, DrawItemEventArgs e)
+		{
+			if(e.Index < 0 || e.Index >= matches.Count) return;
+			CommandMatch m = matches[e.Index];
+			CommandEntry entry = m.Entry;
+			bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+			Rectangle r = e.Bounds;
+			Graphics g = e.Graphics;
+
+			Color back = (selected && entry.Enabled) ? SystemColors.Highlight : SystemColors.Window;
+			Color fore = (selected && entry.Enabled) ? SystemColors.HighlightText : (entry.Enabled ? SystemColors.WindowText : SystemColors.GrayText);
+			Color muted = (selected && entry.Enabled) ? SystemColors.HighlightText : SystemColors.GrayText;
+			using(SolidBrush b = new SolidBrush(back)) g.FillRectangle(b, r);
+
+			// A disabled row is never filled as a selection: an outline says where Enter would go
+			if(selected && !entry.Enabled)
+				using(Pen p = new Pen(SystemColors.Highlight)) g.DrawRectangle(p, r.X, r.Y, r.Width - 1, r.Height - 1);
+
+			const TextFormatFlags FLAGS = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+			int pad = 4;
+			int line1 = r.Y + 2;
+			int line2 = line1 + Font.Height + 1;
+
+			// Right side: path, then keys
+			string keys = (entry.Keys != null && entry.Keys.Length > 0) ? string.Join(", ", entry.Keys) : "";
+			int keyswidth = keys.Length > 0 ? TextRenderer.MeasureText(g, keys, Font, Size.Empty, FLAGS).Width : 0;
+			string path = entry.Path ?? "";
+			int maxpath = Math.Max(0, r.Width / 3);
+			int pathwidth = path.Length > 0 ? Math.Min(maxpath, TextRenderer.MeasureText(g, path, Font, Size.Empty, FLAGS).Width) : 0;
+			int right = r.Right - pad;
+			if(keyswidth > 0)
+			{
+				TextRenderer.DrawText(g, keys, Font, new Rectangle(right - keyswidth, line1, keyswidth, Font.Height), fore, FLAGS);
+				right -= keyswidth + pad * 3;
+			}
+			if(pathwidth > 0)
+			{
+				TextRenderer.DrawText(g, path, Font, new Rectangle(right - pathwidth, line1, pathwidth, Font.Height), muted, FLAGS | TextFormatFlags.EndEllipsis);
+				right -= pathwidth + pad * 3;
+			}
+
+			// Title with the matched ranges bold, or plain with an ellipsis when it doesn't fit
+			Rectangle titlebox = new Rectangle(r.X + pad, line1, Math.Max(0, right - r.X - pad), Font.Height);
+			DrawTitle(g, entry.Title ?? "", m.Spans, titlebox, fore, FLAGS);
+
+			// Second line: the reason before the alias before the description
+			string second;
+			if(!entry.Enabled && !string.IsNullOrEmpty(entry.Reason)) second = entry.Reason;
+			else if(!string.IsNullOrEmpty(m.Alias)) second = "Also matches: " + m.Alias;
+			else second = entry.Description ?? "";
+			if(second.Length > 0)
+				TextRenderer.DrawText(g, second, smallfont, new Rectangle(r.X + pad, line2, Math.Max(0, r.Width - pad * 2), smallfont.Height), muted, FLAGS | TextFormatFlags.EndEllipsis);
+		}
+
+		private void DrawTitle(Graphics g, string title, List<int[]> spans, Rectangle box, Color color, TextFormatFlags flags)
+		{
+			if(spans == null || spans.Count == 0)
+			{
+				TextRenderer.DrawText(g, title, Font, box, color, flags | TextFormatFlags.EndEllipsis);
+				return;
+			}
+
+			// Segments alternate regular and bold
+			List<KeyValuePair<string, bool>> parts = new List<KeyValuePair<string, bool>>();
+			int at = 0;
+			foreach(int[] s in spans)
+			{
+				int start = Math.Max(at, Math.Min(title.Length, s[0]));
+				int end = Math.Max(start, Math.Min(title.Length, s[1]));
+				if(start > at) parts.Add(new KeyValuePair<string, bool>(title.Substring(at, start - at), false));
+				if(end > start) parts.Add(new KeyValuePair<string, bool>(title.Substring(start, end - start), true));
+				at = end;
+			}
+			if(at < title.Length) parts.Add(new KeyValuePair<string, bool>(title.Substring(at), false));
+
+			int total = 0;
+			int[] widths = new int[parts.Count];
+			for(int i = 0; i < parts.Count; i++)
+			{
+				widths[i] = TextRenderer.MeasureText(g, parts[i].Key, parts[i].Value ? boldfont : Font, Size.Empty, flags).Width;
+				total += widths[i];
+			}
+			if(total > box.Width)
+			{
+				TextRenderer.DrawText(g, title, Font, box, color, flags | TextFormatFlags.EndEllipsis);
+				return;
+			}
+
+			int x = box.X;
+			for(int i = 0; i < parts.Count; i++)
+			{
+				TextRenderer.DrawText(g, parts[i].Key, parts[i].Value ? boldfont : Font, new Rectangle(x, box.Y, widths[i], box.Height), color, flags);
+				x += widths[i];
+			}
 		}
 
 		#endregion
