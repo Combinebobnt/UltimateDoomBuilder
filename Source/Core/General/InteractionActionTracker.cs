@@ -31,6 +31,19 @@ namespace CodeImp.DoomBuilder
 			internal double EndAt;
 			internal double EndMs;
 			internal string Trigger;
+			internal int ModeGen;
+			internal string Why;
+			internal string UpKey;
+			internal string By;
+			internal string In;
+			internal bool ModeChanged;
+		}
+
+		private sealed class EndCause
+		{
+			internal string Why;
+			internal string UpKey;
+			internal string By;
 		}
 
 		private sealed class Trigger
@@ -41,17 +54,21 @@ namespace CodeImp.DoomBuilder
 
 		private readonly Func<double> clock;
 		private readonly InteractionEmit emit;
+		private readonly Func<int> modegen;
 		private readonly Dictionary<object, Entry> open = new Dictionary<object, Entry>();
 		private readonly Dictionary<object, Trigger> triggers = new Dictionary<object, Trigger>();
 		private readonly Stack<KeyValuePair<object, Entry>> running = new Stack<KeyValuePair<object, Entry>>();
 		private readonly Dictionary<object, Entry> ending = new Dictionary<object, Entry>();
 		private string ambient;
+		private EndCause cause;
 		private int seq;
 
-		internal InteractionActionTracker(Func<double> clock, InteractionEmit emit)
+		// modegen counts successful mode switches, so an End can tell its action outlived one
+		internal InteractionActionTracker(Func<double> clock, InteractionEmit emit, Func<int> modegen = null)
 		{
 			this.clock = clock;
 			this.emit = emit;
+			this.modegen = modegen;
 		}
 
 		internal int Depth { get { return running.Count; } }
@@ -81,6 +98,24 @@ namespace CodeImp.DoomBuilder
 			ambient = previous;
 		}
 
+		// Why the Ends that follow run (up, mods, all, invoke); returns the previous cause for PopEndCause
+		internal object PushEndCause(string why, string upkey, string by)
+		{
+			object previous = cause;
+			cause = new EndCause { Why = why, UpKey = upkey, By = by };
+			return previous;
+		}
+
+		internal void PopEndCause(object previous)
+		{
+			cause = previous as EndCause;
+		}
+
+		private int ModeGen()
+		{
+			return modegen != null ? modegen() : 0;
+		}
+
 		internal void BeginEnter(object action, string name)
 		{
 			double now = clock();
@@ -104,7 +139,7 @@ namespace CodeImp.DoomBuilder
 				}
 			}
 
-			Entry e = new Entry { Seq = ++seq, Name = name, BeginAt = now, LastBeginAt = now, BeginRunning = true };
+			Entry e = new Entry { Seq = ++seq, Name = name, BeginAt = now, LastBeginAt = now, BeginRunning = true, ModeGen = ModeGen() };
 			if(!repeat) open[action] = e;
 			running.Push(new KeyValuePair<object, Entry>(action, e));
 
@@ -149,6 +184,11 @@ namespace CodeImp.DoomBuilder
 			}
 			e.Ended = true;
 			e.EndAt = now;
+			e.Why = cause != null ? cause.Why : "code";
+			e.UpKey = cause != null ? cause.UpKey : null;
+			e.By = cause != null ? cause.By : null;
+			e.In = running.Count > 0 && running.Peek().Key != action ? running.Peek().Value.Name : null;
+			e.ModeChanged = e.Seq > 0 && ModeGen() != e.ModeGen; // an End with no Begin has no generation to compare
 			ending[action] = e;
 		}
 
@@ -169,6 +209,11 @@ namespace CodeImp.DoomBuilder
 				"hold_ms", e.Seq > 0 ? Ms(e.EndAt - e.BeginAt) : "-" };
 			if(nested) { f.Add("nested"); f.Add("1"); }
 			if(e.Seq == 0) { f.Add("trig"); f.Add(e.Trigger); }
+			f.Add("why"); f.Add(e.Why ?? "code");
+			if(e.Why == "up" && !string.IsNullOrEmpty(e.UpKey)) { f.Add("upkey"); f.Add(e.UpKey); }
+			if(!string.IsNullOrEmpty(e.By)) { f.Add("by"); f.Add(e.By); }
+			if(e.In != null) { f.Add("in"); f.Add(e.In); }
+			if(e.ModeChanged) { f.Add("modechg"); f.Add("1"); }
 			emit("action-end", f.ToArray());
 		}
 

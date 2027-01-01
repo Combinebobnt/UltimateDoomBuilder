@@ -218,7 +218,9 @@ namespace CodeImp.DoomBuilder.Actions
 		public void Invoke()
 		{
 			this.Begin();
-			this.End();
+			object previous = InteractionLog.BeginEndCause("invoke", 0, null);
+			try { this.End(); }
+			finally { InteractionLog.EndEndCause(previous); }
 		}
 		
 		// This sets a new key for the action

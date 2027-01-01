@@ -61,6 +61,7 @@ namespace CodeImp.DoomBuilder
 		private static int markcounter;
 		private static bool withdrawing;
 		private static int generation;
+		private static int modegen;
 		private static int visibledialogs;
 		private static string glinfo;
 		private static readonly InteractionTexBatch texbatch = new InteractionTexBatch();
@@ -169,7 +170,7 @@ namespace CodeImp.DoomBuilder
 					OpenWriter(path);
 					if(writer.BaseStream.Length >= MaxBytes) RotateLocked();
 					linessincecheck = 0;
-					tracker = new InteractionActionTracker(() => Now, Write);
+					tracker = new InteractionActionTracker(() => Now, Write, () => modegen);
 					resourcesstart = -1;
 					withdrawing = false;
 					visibledialogs = 0;
@@ -415,6 +416,24 @@ namespace CodeImp.DoomBuilder
 			if(enabled) tracker.RestoreAmbient(previous);
 		}
 
+		// Why the action Ends that follow run: up (key is the released key), mods, all (by is the caller) or invoke
+		internal static object BeginEndCause(string why, int key, string by)
+		{
+			if(!enabled) return null;
+			string upkey = null;
+			if(key != 0)
+			{
+				try { upkey = Actions.Action.GetShortcutKeyDesc(key); }
+				catch(Exception) { upkey = ""; }
+			}
+			return tracker.PushEndCause(why, upkey, by);
+		}
+
+		internal static void EndEndCause(object previous)
+		{
+			if(enabled) tracker.PopEndCause(previous);
+		}
+
 		#endregion
 
 		#region ================== Modes, undo, maps
@@ -439,6 +458,7 @@ namespace CodeImp.DoomBuilder
 		internal static void ModeChanged(object from, object to, double start, bool ok)
 		{
 			if(!enabled) return;
+			if(ok) modegen++;
 			Write("mode", "from", from != null ? from.GetType().Name : "none", "to", to != null ? to.GetType().Name : "none",
 				"ms", Ms(Now - start), "ok", ok ? "1" : "0");
 		}

@@ -10,12 +10,13 @@ namespace Builder.Tests
 		private sealed class Recorder
 		{
 			internal double Time;
+			internal int ModeGen;
 			internal readonly List<Dictionary<string, string>> Lines = new List<Dictionary<string, string>>();
 			internal readonly InteractionActionTracker Tracker;
 
 			internal Recorder()
 			{
-				Tracker = new InteractionActionTracker(() => Time, Emit);
+				Tracker = new InteractionActionTracker(() => Time, Emit, () => ModeGen);
 			}
 
 			private void Emit(string ev, string[] fields)
@@ -161,6 +162,116 @@ namespace Builder.Tests
 			Assert.Equal("menu", r.Lines[0]["trig"]);
 			Assert.Equal("code", r.Lines[1]["trig"]);
 			Assert.Equal("1", r.Lines[1]["depth"]);
+		}
+
+		private static Dictionary<string, string> BeginEnd(Recorder r, object action, string name)
+		{
+			r.Tracker.BeginEnter(action, name);
+			r.Tracker.BeginExit(action);
+			r.Tracker.EndEnter(action, name);
+			r.Tracker.EndExit(action);
+			return r.Lines[r.Lines.Count - 1];
+		}
+
+		[Fact]
+		public void EndWithNoCauseSaysCode()
+		{
+			Recorder r = new Recorder();
+			Dictionary<string, string> end = BeginEnd(r, ActionA, "a");
+			Assert.Equal("code", end["why"]);
+			foreach(string key in new[] { "upkey", "by", "in", "modechg" }) Assert.False(end.ContainsKey(key), key);
+		}
+
+		[Fact]
+		public void EndCarriesItsCauseFields()
+		{
+			Recorder r = new Recorder();
+			object previous = r.Tracker.PushEndCause("up", "MButton", null);
+			Dictionary<string, string> up = BeginEnd(r, ActionA, "a");
+			r.Tracker.PopEndCause(previous);
+			Assert.Equal("up", up["why"]);
+			Assert.Equal("MButton", up["upkey"]);
+			Assert.False(up.ContainsKey("by"));
+
+			previous = r.Tracker.PushEndCause("all", null, "MainForm_Deactivate");
+			Dictionary<string, string> all = BeginEnd(r, ActionA, "a");
+			r.Tracker.PopEndCause(previous);
+			Assert.Equal("all", all["why"]);
+			Assert.Equal("MainForm_Deactivate", all["by"]);
+			Assert.False(all.ContainsKey("upkey"));
+
+			// upkey belongs to a key release only
+			previous = r.Tracker.PushEndCause("mods", "Shift", null);
+			Assert.False(BeginEnd(r, ActionA, "a").ContainsKey("upkey"));
+			r.Tracker.PopEndCause(previous);
+			Assert.Equal("code", BeginEnd(r, ActionA, "a")["why"]);
+		}
+
+		[Fact]
+		public void NestedCausesRestoreTheOuterOne()
+		{
+			Recorder r = new Recorder();
+			r.Tracker.BeginEnter(ActionA, "a");
+			r.Tracker.BeginExit(ActionA);
+			r.Tracker.BeginEnter(ActionB, "b");
+			r.Tracker.BeginExit(ActionB);
+
+			object outer = r.Tracker.PushEndCause("up", "X", null);
+			r.Tracker.EndEnter(ActionA, "a");
+			object inner = r.Tracker.PushEndCause("all", null, "BrowseTexture");
+			r.Tracker.EndEnter(ActionB, "b");
+			r.Tracker.EndExit(ActionB);
+			r.Tracker.PopEndCause(inner);
+			r.Tracker.EndExit(ActionA);
+			r.Tracker.PopEndCause(outer);
+
+			Assert.Equal("b", r.Lines[2]["name"]);
+			Assert.Equal("all", r.Lines[2]["why"]);
+			Assert.Equal("a", r.Lines[3]["name"]);
+			Assert.Equal("up", r.Lines[3]["why"]);
+			Assert.Equal("code", BeginEnd(r, ActionA, "a")["why"]);
+		}
+
+		[Fact]
+		public void EndInsideAnotherActionsBeginNamesIt()
+		{
+			Recorder r = new Recorder();
+			r.Tracker.BeginEnter(ActionB, "b");
+			r.Tracker.BeginExit(ActionB);
+			r.Tracker.BeginEnter(ActionA, "outer");
+			r.Tracker.EndEnter(ActionB, "b");
+			r.Tracker.EndExit(ActionB);
+			Assert.Equal("outer", r.Lines[2]["in"]);
+
+			// Its own Begin is not another action: that case is nested=1
+			r.Tracker.EndEnter(ActionA, "outer");
+			r.Tracker.EndExit(ActionA);
+			r.Tracker.BeginExit(ActionA);
+			Dictionary<string, string> own = r.Lines[r.Lines.Count - 1];
+			Assert.Equal("1", own["nested"]);
+			Assert.False(own.ContainsKey("in"));
+		}
+
+		[Fact]
+		public void ModeSwitchBetweenBeginAndEndIsFlagged()
+		{
+			Recorder r = new Recorder();
+			r.Tracker.BeginEnter(ActionA, "a");
+			r.Tracker.BeginExit(ActionA);
+			r.ModeGen++;
+			r.Tracker.EndEnter(ActionA, "a");
+			r.Tracker.EndExit(ActionA);
+			Assert.Equal("1", r.Lines[1]["modechg"]);
+
+			Assert.False(BeginEnd(r, ActionA, "a").ContainsKey("modechg"));
+
+			// An End with no Begin has nothing to compare against
+			r.ModeGen++;
+			r.Tracker.EndEnter(ActionB, "b");
+			r.Tracker.EndExit(ActionB);
+			Dictionary<string, string> orphan = r.Lines[r.Lines.Count - 1];
+			Assert.Equal("-", orphan["seq"]);
+			Assert.False(orphan.ContainsKey("modechg"));
 		}
 
 		[Fact]

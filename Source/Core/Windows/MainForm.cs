@@ -27,6 +27,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Runtime.CompilerServices;
 using System.Windows.Forms;
 
 using CodeImp.DoomBuilder.Actions;
@@ -232,7 +233,7 @@ namespace CodeImp.DoomBuilder.Windows
 			
 			// Setup controls
 			InitializeComponent();
-			ModalKeyRelease.Attach(this, ReleaseAllKeys);
+			ModalKeyRelease.Attach(this, () => ReleaseAllKeys("ModalKeyRelease"));
 			SetupMenuGroups();
 			// StatusStrip defaults to the system renderer, which draws a white top edge
 			if(UITheme.IsThemed) statusbar.RenderMode = ToolStripRenderMode.ManagerRenderMode;
@@ -1852,13 +1853,13 @@ namespace CodeImp.DoomBuilder.Windows
 		}
 
 		// This releases all keys
-		internal void ReleaseAllKeys()
+		internal void ReleaseAllKeys([CallerMemberName] string caller = "")
 		{
 			// The held actions end here with their keys still down: those ends must not pick (counted: an end may open a popup that releases again)
 			ForcedEndDepth++;
 			try
 			{
-				General.Actions.ReleaseAllKeys();
+				General.Actions.ReleaseAllKeys(caller);
 				if(commandpalette != null) commandpalette.ForgetCloseKey();
 				if(modifierhints != null) { modifierhints.Release(); UpdateModifierHintsPoll(); }
 				mousebuttons = MouseButtons.None;

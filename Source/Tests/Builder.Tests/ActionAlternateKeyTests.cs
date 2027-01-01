@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
 using System.Runtime.Serialization;
 using System.Windows.Forms;
@@ -341,6 +342,60 @@ namespace Builder.Tests
 				manager.KeyReleased(X);
 				Assert.Equal(2, ends);
 			});
+		}
+
+		// Each route that ends a held action tells the interaction log why
+		[Fact]
+		public void LoggedEndsSayWhyTheyRan()
+		{
+			UdbAction action = Create(X, 0, "", "held");
+			action.BindBegin(() => { });
+			action.BindEnd(() => { });
+			string dir = Path.Combine(Path.GetTempPath(), "ilogtest-" + Guid.NewGuid().ToString("N"));
+			Directory.CreateDirectory(dir);
+			string path = Path.Combine(dir, InteractionLog.FILE_NAME);
+			try
+			{
+				Assert.True(InteractionLog.Open(path));
+				WithManager(new[] { action }, manager =>
+				{
+					manager.KeyPressed(X);
+					manager.KeyReleased(X);
+					manager.KeyPressed(X);
+					manager.UpdateModifiers(Shift);
+					manager.UpdateModifiers(0);
+					manager.KeyReleased(X);
+					manager.KeyPressed(X);
+					manager.ReleaseAllKeys();
+					manager.KeyReleased(X);
+					action.Invoke();
+				});
+				InteractionLog.Stop();
+
+				List<Dictionary<string, string>> ends = new List<Dictionary<string, string>>();
+				foreach(string line in File.ReadAllLines(path))
+				{
+					Dictionary<string, string> d = new Dictionary<string, string>();
+					foreach(string part in line.Split('\t'))
+					{
+						int eq = part.IndexOf('=');
+						if(eq > 0) d[part.Substring(0, eq)] = part.Substring(eq + 1);
+					}
+					if(d["ev"] == "action-end") ends.Add(d);
+				}
+				Assert.Equal(4, ends.Count);
+				Assert.Equal("up", ends[0]["why"]);
+				Assert.Equal("X", ends[0]["upkey"]);
+				Assert.Equal("mods", ends[1]["why"]);
+				Assert.Equal("all", ends[2]["why"]);
+				Assert.Equal("LoggedEndsSayWhyTheyRan", ends[2]["by"]);
+				Assert.Equal("invoke", ends[3]["why"]);
+			}
+			finally
+			{
+				InteractionLog.Stop();
+				Directory.Delete(dir, true);
+			}
 		}
 
 		// The radial menu's release pick needs mouse buttons; the popup's held-key watch must still drop them

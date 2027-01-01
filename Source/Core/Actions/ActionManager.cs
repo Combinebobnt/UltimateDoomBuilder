@@ -23,6 +23,7 @@ using System.IO;
 using CodeImp.DoomBuilder.IO;
 using System.Collections;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Windows.Forms;
 
 #endregion
@@ -695,7 +696,7 @@ namespace CodeImp.DoomBuilder.Actions
 
             // End actions that no longer match
             userscope++;
-            try { return EndActiveActions(); }
+            try { return EndActiveActions("up", key, null); }
             finally { userscope--; }
         }
 
@@ -706,14 +707,14 @@ namespace CodeImp.DoomBuilder.Actions
         }
 
         // This releases all pressed keys
-        internal void ReleaseAllKeys()
+        internal void ReleaseAllKeys([CallerMemberName] string by = "")
         {
             // Clear pressed keys
             pressedkeys.Clear();
 
             // End actions
             userscope++;
-            try { EndActiveActions(); }
+            try { EndActiveActions("all", 0, by); }
             finally { userscope--; }
         }
 
@@ -759,7 +760,7 @@ namespace CodeImp.DoomBuilder.Actions
 
             // End actions that no longer match
             userscope++;
-            try { EndActiveActions(); }
+            try { EndActiveActions("mods", 0, null); }
             finally { userscope--; }
         }
 
@@ -805,7 +806,15 @@ namespace CodeImp.DoomBuilder.Actions
 
         // This will end active actions for which the pressed keys do not match
         // Returns true when actions have been ended
-        private bool EndActiveActions()
+        // why, key and by say what ended them, for the interaction log
+        private bool EndActiveActions(string why, int key, string by)
+        {
+            object previous = InteractionLog.BeginEndCause(why, key, by);
+            try { return EndMismatchedActions(); }
+            finally { InteractionLog.EndEndCause(previous); }
+        }
+
+        private bool EndMismatchedActions()
         {
             bool listchanged;
             bool actionsended = false;
