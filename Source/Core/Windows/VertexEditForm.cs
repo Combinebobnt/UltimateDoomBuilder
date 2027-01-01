@@ -352,6 +352,7 @@ namespace CodeImp.DoomBuilder.Windows
 			if(OnValuesChanged != null)	OnValuesChanged(this, EventArgs.Empty);
 			
 			// Done
+			preventchanges = true; // close-time validation may blank the "Unused" fields
 			this.DialogResult = DialogResult.OK;
 			this.Close();
 		}
@@ -359,19 +360,8 @@ namespace CodeImp.DoomBuilder.Windows
 		// Cancel clicked
 		private void cancel_Click(object sender, EventArgs e)
 		{
-			//mxd. Perform undo if required
-			if (undocreated)
-			{
-				General.Map.UndoRedo.WithdrawUndo();
-
-				// Changing certain properties of the vertex, like the position, will set General.Map.IsChanged to true.
-				// But if cancel is pressed and the changes are discarded, and the map was not changed before, we have to force
-				// General.Map.IsChanged back to false
-				if (General.Map.IsChanged && oldmapischanged == false)
-					General.Map.ForceMapIsChangedFalse();
-			}
-			
-			// And close
+			// The undo is withdrawn in FormClosing, which every close reaches
+			preventchanges = true;
 			this.DialogResult = DialogResult.Cancel;
 			this.Close();
 		}
@@ -383,8 +373,22 @@ namespace CodeImp.DoomBuilder.Windows
 		}
 
 		//mxd
-		private void VertexEditForm_FormClosing(object sender, FormClosingEventArgs e) 
+		private void VertexEditForm_FormClosing(object sender, FormClosingEventArgs e)
 		{
+			// Mono validates the fields while closing, which blanks the "Unused" Z fields and would make an undo level
+			preventchanges = true;
+
+			// Any close but OK (Cancel, Esc, title bar) discards the realtime changes
+			if(this.DialogResult != DialogResult.OK && undocreated)
+			{
+				General.Map.UndoRedo.WithdrawUndo();
+				undocreated = false;
+
+				// Withdrawing restores the vertices; IsChanged has to be put back by hand
+				if(General.Map.IsChanged && oldmapischanged == false)
+					General.Map.ForceMapIsChangedFalse();
+			}
+
 			// Save settings
 			General.Settings.WriteSetting("windows." + configname + ".activetab", tabs.SelectedIndex);
 		}
