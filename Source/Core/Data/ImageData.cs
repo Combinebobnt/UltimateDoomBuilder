@@ -175,6 +175,7 @@ namespace CodeImp.DoomBuilder.Data
 		public virtual float ScaledHeight { get { return (float)(height * scale.y); } }
 		public virtual Vector2D Scale { get { return scale; } }
 		public bool WorldPanning { get { return worldpanning; } }
+		// A deferred width measures on first read: read on the UI thread, GDI+ text on two threads crashes libgdiplus
 		public int NameWidth {  get { if(namewidth < 0) ComputeNamesWidth(); return namewidth; } } // biwa
 		public int ShortNameWidth { get { if(shortnamewidth < 0) ComputeNamesWidth(); return shortnamewidth; } } // biwa
 

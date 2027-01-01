@@ -566,18 +566,17 @@ namespace CodeImp.DoomBuilder.Data
 		// Layer-source definitions: top-level graphics, and sprites for Sprite layers
 		internal static void AddGraphicDefinitions(TexturesParser parser, List<ImageData> graphics)
 		{
-			AddTexturesImages(parser.Graphics, graphics, TexturesStageTiming.Part.GraphicDefinitions);
-			AddTexturesImages(parser.Sprites, graphics, TexturesStageTiming.Part.SpriteDefinitions);
+			AddTexturesImages(parser.Graphics, graphics, TexturesStageTiming.Part.GraphicDefinitions, false);
+			AddTexturesImages(parser.Sprites, graphics, TexturesStageTiming.Part.SpriteDefinitions, false);
 		}
 
 		// TEXTURES images of one kind, timed while the textures load stage runs
-		internal static void AddTexturesImages(IEnumerable<TextureStructure> structures, List<ImageData> images, TexturesStageTiming.Part part)
+		internal static void AddTexturesImages(IEnumerable<TextureStructure> structures, List<ImageData> images, TexturesStageTiming.Part part, bool measurenames = true)
 		{
 			TexturesStageTiming timing = TexturesStageTiming.Active;
 			long start = timing != null ? timing.Enter(part) : 0;
 			int before = images.Count;
-			bool definitions = part == TexturesStageTiming.Part.GraphicDefinitions || part == TexturesStageTiming.Part.SpriteDefinitions;
-			foreach(TextureStructure t in structures) images.Add(t.MakeImage(!definitions));
+			foreach(TextureStructure t in structures) images.Add(t.MakeImage(measurenames));
 			timing?.Leave(part, start, images.Count - before);
 		}
 
