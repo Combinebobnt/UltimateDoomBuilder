@@ -142,13 +142,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		}
 
 		// Grabs the selected walls and sectors, else what the aim is on: a wall's end vertex when the aim is near it, else
-		// its linedef; a floor or ceiling's sector. False (with a warning when asked) when there is nothing to grab.
+		// its linedef; a floor or ceiling's sector, or the sector a thing stands in. False (with a warning when asked)
+		// when there is nothing to grab.
 		public bool Grab(bool warn)
 		{
 			mode.PickTargetForTool();
 			VisualGeometry picked = mode.PickResult.picked as VisualGeometry;
 			BaseVisualGeometrySidedef wall = picked as BaseVisualGeometrySidedef;
-			if((wall == null || wall.Sidedef == null) && !(picked is BaseVisualGeometrySector))
+			if(wall != null && wall.Sidedef == null) wall = null;
+			BaseVisualThing thing = mode.PickResult.picked as BaseVisualThing;
+			Sector aimed = (picked is BaseVisualGeometrySector) ? SectorOf(picked)
+				: (thing != null && thing.Thing != null) ? mode.SectorAtForTool(thing.Thing.Position) : null;
+			if(wall == null && aimed == null)
 			{
 				if(warn) General.Interface.DisplayStatus(StatusType.Warning, "Nothing to grab there. " + AIM_HINT);
 				return false;
@@ -165,7 +170,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			{
 				VisualGeometry g = o as VisualGeometry;
 				if(g is BaseVisualGeometrySidedef && g.Sidedef != null && AddLine(verts, g.Sidedef.Line)) walls++;
-				else if(g is BaseVisualGeometrySector && AddSector(verts, g)) sectors++;
+				else if(g is BaseVisualGeometrySector && AddSector(verts, SectorOf(g))) sectors++;
 			}
 
 			if(walls + sectors > 0)
@@ -184,7 +189,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 			else
 			{
-				AddSector(verts, picked);
+				AddSector(verts, aimed);
 				what = "a sector";
 			}
 
@@ -234,9 +239,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			return true;
 		}
 
-		private static bool AddSector(HashSet<Vertex> verts, VisualGeometry surface)
+		private static Sector SectorOf(VisualGeometry surface)
 		{
-			Sector s = (surface.Sector != null) ? surface.Sector.Sector : null;
+			return (surface.Sector != null) ? surface.Sector.Sector : null;
+		}
+
+		private static bool AddSector(HashSet<Vertex> verts, Sector s)
+		{
 			if(s == null || s.IsDisposed) return false;
 			foreach(Sidedef sd in s.Sidedefs) AddLine(verts, sd.Line);
 			return true;
