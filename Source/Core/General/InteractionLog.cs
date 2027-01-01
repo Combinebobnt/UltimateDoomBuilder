@@ -19,7 +19,8 @@ namespace CodeImp.DoomBuilder
 {
 	// Opt-in log of user interactions with their timings (UDB_INTERACTION_LOG=1, the
 	// "interactionlog" setting or Tools > Perf Trace), one tab-separated line per event. It never
-	// records map content beyond counts and classes, and a logging failure only disables the log.
+	// records map content beyond counts, classes and numbers standing in for names and surfaces, and
+	// a logging failure only disables the log.
 	internal static class InteractionLog
 	{
 		#region ================== Constants
@@ -67,6 +68,9 @@ namespace CodeImp.DoomBuilder
 
 		// The map whose texture changes count; tests point it at their own MapSet
 		internal static Func<MapSet> LiveMap = () => General.Map != null ? General.Map.Map : null;
+
+		// The Visual mode camera, or null outside Visual mode; tests supply their own
+		internal static Func<InteractionTexBatch.View?> LiveCamera = VisualCameraView;
 
 		#endregion
 
@@ -540,7 +544,7 @@ namespace CodeImp.DoomBuilder
 				lock(writelock)
 				{
 					if(!enabled || suppresstex > 0) return;
-					texbatch.Add(owner, part, oldname, newname, Now, action);
+					texbatch.Add(owner, part, oldname, newname, Now, action, CameraView);
 				}
 			}
 			catch(Exception) { }
@@ -559,9 +563,45 @@ namespace CodeImp.DoomBuilder
 
 		internal static void TextureCopied(MapElement owner, int part)
 		{
+			TextureCopied(owner, part, null, false);
+		}
+
+		// brush is the name the copy put on the clipboard; extra marks a 3D floor's side
+		internal static void TextureCopied(MapElement owner, int part, string brush, bool extra)
+		{
 			if(!enabled || owner == null) return;
-			lock(writelock) texbatch.NoteCopy(owner, part);
-			Write("texcopy", "kind", owner is Sector ? "flat" : "wall", "part", InteractionTexBatch.PartNames[part]);
+			InteractionTexBatch.View? cam = CameraView();
+			List<string> f = new List<string> { "kind", owner is Sector ? "flat" : "wall", "part", InteractionTexBatch.PartNames[part] };
+			lock(writelock)
+			{
+				try { f.AddRange(texbatch.NoteCopy(owner, part, brush, cam)); }
+				catch(Exception) { }
+			}
+			if(extra) { f.Add("ext"); f.Add("1"); }
+			Write("texcopy", f.ToArray());
+		}
+
+		// The Visual mode selection count as a paste starts, for the tex batch that paste writes
+		internal static void TexturePasting(int selected)
+		{
+			if(!enabled) return;
+			string action = CurrentActionName();
+			lock(writelock) texbatch.NotePaste(selected, action);
+		}
+
+		private static InteractionTexBatch.View? CameraView()
+		{
+			try { return LiveCamera(); }
+			catch(Exception) { return null; }
+		}
+
+		private static InteractionTexBatch.View? VisualCameraView()
+		{
+			if(General.Editing == null || !(General.Editing.Mode is VisualModes.VisualMode) || General.Map == null) return null;
+			VisualModes.VisualCamera c = General.Map.VisualCamera;
+			if(c == null) return null;
+			Geometry.Vector3D dir = Geometry.Vector3D.FromAngleXYZ(c.AngleXY, c.AngleZ);
+			return new InteractionTexBatch.View { X = c.Position.x, Y = c.Position.y, Z = c.Position.z, DX = dir.x, DY = dir.y, DZ = dir.z };
 		}
 
 		private static string CurrentActionName()

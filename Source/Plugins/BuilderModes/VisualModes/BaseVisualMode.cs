@@ -3959,7 +3959,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			PreActionNoChange();
 			IVisualEventReceiver i = GetTargetEventReceiver(true);
 			i.OnCopyTexture(); //mxd
-			if(i is VisualGeometry) InteractionTrace.NoteTextureCopy((VisualGeometry)i);
+			if(i is VisualGeometry) InteractionTrace.NoteTextureCopy((VisualGeometry)i, i is BaseVisualGeometrySector ? BuilderPlug.Me.CopiedFlat : BuilderPlug.Me.CopiedTexture);
 			if(i is BaseVisualGeometrySidedef) General.Map.RecordTextureUse(BuilderPlug.Me.CopiedTexture, false);
 			else if(i is BaseVisualGeometrySector) General.Map.RecordTextureUse(BuilderPlug.Me.CopiedFlat, true);
 			if(!(i is VisualThing)) copybuffer.Clear(); //mxd. Not copying things any more...
@@ -3969,6 +3969,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		[BeginAction("texturepaste")]
 		public void TexturePaste()
 		{
+			InteractionTrace.NoteTexturePaste(selectedobjects.Count);
 			PreAction(UndoGroup.None);
 			List<IVisualEventReceiver> objs = GetSelectedObjects(true, true, false, false, false);
 			foreach(IVisualEventReceiver i in objs) i.OnPasteTexture();

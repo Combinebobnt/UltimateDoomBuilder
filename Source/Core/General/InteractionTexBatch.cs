@@ -11,8 +11,8 @@ using CodeImp.DoomBuilder.Map;
 namespace CodeImp.DoomBuilder
 {
 	// Collects the texture changes of one edit for the interaction log's tex line: the net change per
-	// surface part and how each surface relates to the one before. It holds no texture names past the
-	// flush and writes none.
+	// surface part and how each surface relates to the one before. It writes no texture names: a name or
+	// a surface appears only as a number counted up within the log session, kept in memory.
 	internal sealed class InteractionTexBatch
 	{
 		#region ================== Constants
@@ -48,6 +48,29 @@ namespace CodeImp.DoomBuilder
 			public override int GetHashCode() { return System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Owner) * 7 + Part; }
 		}
 
+		// A texture copy's surface, brush and view; a batch keeps the one held at its first change
+		private sealed class Source
+		{
+			internal MapElement Owner;
+			internal int Part;
+			internal int Own;
+			internal int Name;
+			internal string Brush;
+			internal View? Cam;
+		}
+
+		// Camera position and unit view direction
+		internal struct View
+		{
+			internal double X, Y, Z, DX, DY, DZ;
+		}
+
+		private sealed class ByReference : IEqualityComparer<MapElement>
+		{
+			public bool Equals(MapElement a, MapElement b) { return ReferenceEquals(a, b); }
+			public int GetHashCode(MapElement e) { return System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(e); }
+		}
+
 		private readonly Dictionary<Key, Entry> keys = new Dictionary<Key, Entry>();
 		private readonly List<Entry> order = new List<Entry>();
 		private double firstat = -1;
@@ -55,12 +78,25 @@ namespace CodeImp.DoomBuilder
 		private int overflow;
 		private string srcrelation;
 		private int srcpartofbatch = -1;
+		private Source batchsrc;
+		private View? batchcam;
+		private int vsel = -1;
 
-		// Outlive a flush: the surface changed last, and the last copy source
+		// Outlive a flush: the surface changed last, the last copy source and the last paste's selection count
 		private MapElement lastowner;
 		private int lastpart;
-		private MapElement srcowner;
-		private int srcpart;
+		private Source src;
+		private int pastesel;
+		private string pasteaction;
+
+		// The last batch that wrote srcfine: its token, target part and source part
+		private string lasttoken;
+		private int lasttargetpart;
+		private int lastsrcpart;
+
+		// Session-local numbers for names and surfaces; the surfaces go with their map
+		private readonly Dictionary<string, int> names = new Dictionary<string, int>(StringComparer.Ordinal);
+		private readonly Dictionary<MapElement, int> owners = new Dictionary<MapElement, int>(new ByReference());
 
 		#endregion
 
@@ -73,7 +109,7 @@ namespace CodeImp.DoomBuilder
 
 		#region ================== Methods
 
-		internal void Add(MapElement owner, int part, string oldname, string newname, double now, string actionname)
+		internal void Add(MapElement owner, int part, string oldname, string newname, double now, string actionname, Func<View?> camera)
 		{
 			Key k = new Key { Owner = owner, Part = part };
 			Entry e;
@@ -86,8 +122,12 @@ namespace CodeImp.DoomBuilder
 			{
 				firstat = now;
 				action = actionname;
-				srcrelation = srcowner != null && !srcowner.IsDisposed ? Relation(srcowner, srcpart, owner, part) : null;
-				srcpartofbatch = srcrelation != null ? srcpart : -1;
+				srcrelation = src != null && !src.Owner.IsDisposed ? Relation(src.Owner, src.Part, owner, part) : null;
+				srcpartofbatch = srcrelation != null ? src.Part : -1;
+				batchsrc = src;
+				batchcam = src != null && src.Cam != null && camera != null ? camera() : null;
+				vsel = pasteaction != null && pasteaction == actionname ? pastesel : -1;
+				pasteaction = null;
 			}
 			string relation = Relation(lastowner, lastpart, owner, part);
 			lastowner = owner;
@@ -103,23 +143,41 @@ namespace CodeImp.DoomBuilder
 			order.Add(e);
 		}
 
-		internal void NoteCopy(MapElement owner, int part)
+		// Holds the copy as the source for later batches; returns the texcopy line's own and name fields
+		internal string[] NoteCopy(MapElement owner, int part, string brush, View? cam)
 		{
-			srcowner = owner;
-			srcpart = part;
+			Source s = new Source { Owner = owner, Part = part, Brush = brush != null ? Norm(brush) : null, Cam = cam };
+			s.Own = Ordinal(owners, owner);
+			s.Name = s.Brush != null ? NameOrdinal(s.Brush) : -1;
+			src = s;
+			List<string> f = new List<string>();
+			Numbered(f, "own", "o", s.Own);
+			Numbered(f, "name", "k", s.Name);
+			return f.ToArray();
+		}
+
+		// A paste is about to run under this action; the batch it starts carries the selection count
+		internal void NotePaste(int selected, string actionname)
+		{
+			pastesel = selected;
+			pasteaction = actionname;
 		}
 
 		// Drops the held surfaces, which belong to a map that is going away
 		internal void DropHeld()
 		{
 			lastowner = null;
-			srcowner = null;
+			src = null;
+			pasteaction = null;
+			lasttoken = null;
+			owners.Clear();
 		}
 
 		internal void Reset()
 		{
 			Clear();
 			DropHeld();
+			names.Clear();
 		}
 
 		private void Clear()
@@ -131,6 +189,9 @@ namespace CodeImp.DoomBuilder
 			overflow = 0;
 			srcrelation = null;
 			srcpartofbatch = -1;
+			batchsrc = null;
+			batchcam = null;
+			vsel = -1;
 		}
 
 		// The tex line's fields, or null when every change came back to its old name; empties the batch
@@ -167,9 +228,95 @@ namespace CodeImp.DoomBuilder
 				f.Add("action"); f.Add(action ?? "-");
 				if(withdrawn) { f.Add("withdrawn"); f.Add("1"); }
 				if(overflow > 0) { f.Add("capped"); f.Add("1"); }
+				// These read the live map: a failure leaves them out and keeps the line
+				try { f.AddRange(Detail(kept)); }
+				catch(Exception) { }
 				return f.ToArray();
 			}
 			finally { Clear(); }
+		}
+
+		// The surface and names the batch touched, as numbers, and for one changed part with a copy source
+		// held, where that part sits from the source and how many surfaces sit the same way
+		private List<string> Detail(List<Entry> kept)
+		{
+			List<string> d = new List<string>();
+			if(kept.Count == 0 || kept.Any(e => e.Owner.IsDisposed)) return d;
+			MapElement owner = kept[0].Owner;
+			int part = kept[0].Part;
+			bool oneowner = overflow == 0 && kept.All(e => ReferenceEquals(e.Owner, owner));
+			bool single = overflow == 0 && kept.Count == 1;
+			if(oneowner) Numbered(d, "own", "o", Ordinal(owners, owner));
+			if(single)
+			{
+				Numbered(d, "old", "k", NameOrdinal(kept[0].First));
+				Numbered(d, "new", "k", NameOrdinal(kept[0].Last));
+			}
+			if(vsel >= 0) { d.Add("vsel"); d.Add(Num(vsel)); }
+			if(oneowner && InteractionTexRelation.IsControl(owner)) { d.Add("ctl"); d.Add("1"); }
+
+			Source s = batchsrc;
+			if(!single || s == null || s.Owner.IsDisposed) return d;
+			string token = InteractionTexRelation.Fine(s.Owner, s.Part, owner, part);
+			List<string> t = new List<string> { "srcfine", token };
+			if(Locates(token))
+			{
+				t.Add("srccands");
+				t.Add(Num(InteractionTexRelation.Count(s.Owner, s.Part, token, part, s.Brush, owner, part)));
+			}
+			if(lasttoken != null && Locates(lasttoken))
+			{
+				t.Add("prevcands");
+				t.Add(Num(s.Part != lastsrcpart ? 0 : InteractionTexRelation.Count(s.Owner, s.Part, lasttoken, lasttargetpart, s.Brush, owner, part)));
+			}
+			Numbered(d, "srcown", "o", s.Own);
+			Numbered(d, "srcname", "k", s.Name);
+			d.AddRange(t);
+			lasttoken = token;
+			lasttargetpart = part;
+			lastsrcpart = s.Part;
+			if(s.Cam != null && batchcam != null)
+			{
+				View a = s.Cam.Value, b = batchcam.Value;
+				double dot = Math.Max(-1.0, Math.Min(1.0, a.DX * b.DX + a.DY * b.DY + a.DZ * b.DZ));
+				double dx = b.X - a.X, dy = b.Y - a.Y, dz = b.Z - a.Z;
+				d.Add("cam_deg"); d.Add((Math.Acos(dot) * 180.0 / Math.PI).ToString("0.0", CultureInfo.InvariantCulture));
+				d.Add("cam_move"); d.Add(Math.Sqrt(dx * dx + dy * dy + dz * dz).ToString("0.0", CultureInfo.InvariantCulture));
+			}
+			return d;
+		}
+
+		// Whether a token says where the surface is, so counting its candidates means something
+		private static bool Locates(string token)
+		{
+			return token != InteractionTexRelation.SELF && token != InteractionTexRelation.FAR;
+		}
+
+		// Adds key=<prefix><ordinal>; an unnumbered surface or name (past the cap) is left out
+		private static void Numbered(List<string> d, string key, string prefix, int ordinal)
+		{
+			if(ordinal < 0 || (ordinal == 0 && prefix == "o")) return;
+			d.Add(key);
+			d.Add(prefix + Num(ordinal));
+		}
+
+		// From 1 in first-seen order; 0 past the cap
+		private static int Ordinal<T>(Dictionary<T, int> table, T key)
+		{
+			int n;
+			if(table.TryGetValue(key, out n)) return n;
+			if(table.Count >= MAX_KEYS) return 0;
+			n = table.Count + 1;
+			table.Add(key, n);
+			return n;
+		}
+
+		// 0 is no texture; -1 past the cap
+		private int NameOrdinal(string normname)
+		{
+			if(normname == "-") return 0;
+			int n = Ordinal(names, normname);
+			return n > 0 ? n : -1;
 		}
 
 		#endregion

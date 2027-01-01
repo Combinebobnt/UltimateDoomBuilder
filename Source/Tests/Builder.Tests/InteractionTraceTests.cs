@@ -24,6 +24,7 @@ namespace Builder.Tests
 		private readonly string path;
 		private readonly object previousmap;
 		private readonly Func<MapSet> previouslive;
+		private readonly Func<InteractionTexBatch.View?> previouscamera;
 
 		public InteractionTraceTests()
 		{
@@ -37,14 +38,20 @@ namespace Builder.Tests
 			GC.SuppressFinalize(map);
 			typeof(MapManager).GetField("io", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(map, RuntimeHelpers.GetUninitializedObject(typeof(UniversalMapSetIO)));
 			typeof(MapManager).GetField("maploading", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(map, true);
+			// Sidedef.HighRequired and LowRequired read the game configuration
+			object config = RuntimeHelpers.GetUninitializedObject(typeof(CodeImp.DoomBuilder.Config.GameConfiguration));
+			GC.SuppressFinalize(config);
+			typeof(MapManager).GetField("config", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(map, config);
 			field.SetValue(null, map);
 			previouslive = InteractionLog.LiveMap;
+			previouscamera = InteractionLog.LiveCamera;
 		}
 
 		public void Dispose()
 		{
 			InteractionLog.Stop();
 			InteractionLog.LiveMap = previouslive;
+			InteractionLog.LiveCamera = previouscamera;
 			typeof(General).GetField("map", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, previousmap);
 			Directory.Delete(dir, true);
 		}
@@ -324,6 +331,175 @@ namespace Builder.Tests
 			Assert.Equal(midbefore, shared.Front.MiddleTexture);
 			Assert.Equal("-", west.FloorTexture);
 			Assert.Empty(Tex());
+		}
+
+		#endregion
+
+		#region ================== Copy/paste detail
+
+		private const int UP = InteractionTexBatch.UPPER, MID = InteractionTexBatch.MID, LOW = InteractionTexBatch.LOWER;
+		private const int FLOOR = InteractionTexBatch.FLOOR, CEIL = InteractionTexBatch.CEIL;
+
+		// The two rooms plus a loose diagonal line in the west room, for a same-sector wall that is not parallel
+		private (MapSet set, Sector west, Sector east, Linedef shared, Linedef south, Linedef westwall, Linedef north,
+			Linedef eastsouth, Linedef eastnorth, Linedef eastfar, Linedef diagonal) Walls()
+		{
+			var (set, west, east, shared) = Rooms();
+			Linedef diagonal = set.CreateLinedef(set.CreateVertex(new CodeImp.DoomBuilder.Geometry.Vector2D(32, 32)), set.CreateVertex(new CodeImp.DoomBuilder.Geometry.Vector2D(64, 96)));
+			set.CreateSidedef(diagonal, true, west);
+			return (set, west, east, shared, LineAt(set, 0, 0, 128, 0), LineAt(set, 0, 128, 0, 0), LineAt(set, 128, 128, 0, 128),
+				LineAt(set, 128, 0, 256, 0), LineAt(set, 256, 128, 128, 128), LineAt(set, 256, 0, 256, 128), diagonal);
+		}
+
+		private static void Paste(Action change, int selected = 0)
+		{
+			InteractionLog.TexturePasting(selected);
+			change();
+			InteractionLog.Write("action-end", "name", "x");
+		}
+
+		[Fact]
+		public void FineTokensSayWhereASurfaceIsFromTheCopySource()
+		{
+			var m = Walls();
+			Sidedef s = m.south.Front, back = m.shared.Back;
+			var cases = new (MapElement s, int spart, MapElement t, int tpart, string want)[]
+			{
+				(s, MID, s, MID, "self"), (s, MID, s, UP, "same-side"), (m.shared.Front, UP, back, LOW, "other-side"),
+				(s, MID, m.westwall.Front, MID, "left-in-turn"), (s, MID, m.shared.Front, LOW, "right-in-turn"),
+				(s, MID, back, LOW, "right-out-turn"), (s, MID, m.eastsouth.Front, MID, "right-out-straight"),
+				(s, MID, m.north.Front, MID, "sector-par"), (s, MID, m.diagonal.Front, MID, "sector"),
+				(s, MID, m.eastfar.Front, MID, "far"),
+				// A back side sees its line's end on the left
+				(back, UP, m.eastsouth.Front, MID, "left-in-turn"), (back, UP, m.eastnorth.Front, MID, "right-in-turn"),
+				(back, UP, m.north.Front, MID, "right-out-turn"), (back, UP, m.eastfar.Front, MID, "sector-par"),
+				(s, MID, m.west, FLOOR, "own-sector"), (m.shared.Front, UP, m.east, CEIL, "opp-sector"), (s, MID, m.east, FLOOR, "far"),
+				(m.west, FLOOR, s, MID, "own-sector"), (m.west, FLOOR, back, LOW, "opp-sector"), (m.west, FLOOR, m.eastfar.Front, MID, "far"),
+				(m.west, FLOOR, m.west, FLOOR, "self"), (m.west, FLOOR, m.west, CEIL, "same-sector"), (m.west, FLOOR, m.east, FLOOR, "neighbour"),
+			};
+			var wrong = cases.Where(c => InteractionTexRelation.Fine(c.s, c.spart, c.t, c.tpart) != c.want)
+				.Select(c => c.want + " got " + InteractionTexRelation.Fine(c.s, c.spart, c.t, c.tpart)).ToArray();
+			Assert.True(wrong.Length == 0, string.Join("; ", wrong));
+		}
+
+		[Fact]
+		public void CandidateCountsLeaveOutHiddenPartsAndSurfacesHoldingTheBrush()
+		{
+			var m = Walls();
+			Sidedef s = m.south.Front;
+			Func<MapElement, int, string, int, int> count = (src, spart, token, part) => InteractionTexRelation.Count(src, spart, token, part, "BRUSH", null, -1);
+			Assert.Equal(1, count(s, MID, "right-in-turn", MID));
+			Assert.Equal(0, count(s, MID, "left-out-turn", MID));
+			// Five middles in the west room; only the shared line shows an upper and a lower there
+			Assert.Equal(5, count(m.west, FLOOR, "own-sector", MID));
+			Assert.Equal(1, count(m.west, FLOOR, "own-sector", UP));
+			Assert.Equal(1, count(m.west, FLOOR, "own-sector", LOW));
+			m.north.Front.SetTextureMid("brush");
+			Assert.Equal(4, count(m.west, FLOOR, "own-sector", MID));
+			// The batch's own target counts whatever it holds now
+			Assert.Equal(5, InteractionTexRelation.Count(m.west, FLOOR, "own-sector", MID, "BRUSH", m.north.Front, MID));
+			Assert.Equal(1, InteractionTexRelation.Count(s, UP, "same-side", LOW, "BRUSH", s, LOW));
+			Assert.Equal(0, count(s, UP, "same-side", LOW));
+		}
+
+		[Fact]
+		public void APasteCarriesItsSurfacesNamesRelationAndView()
+		{
+			var m = Walls();
+			var view = new InteractionTexBatch.View { DX = 1 };
+			InteractionLog.LiveCamera = () => view;
+			Assert.True(InteractionLog.Open(path));
+
+			// A long brush name the source sidedef does not store
+			InteractionLog.TextureCopied(m.shared.Front, UP, "textures/Secret/Longname.png", false);
+			view = new InteractionTexBatch.View { X = 3, Y = 4, DY = 1 };
+			Paste(() => m.shared.Front.SetTextureLow("textures/Secret/Longname.png"));
+			InteractionLog.TextureCopied(m.south.Front, UP, "SECRET2", false);
+			Paste(() => m.south.Front.SetTextureLow("SECRET2"));
+			Paste(() => m.eastfar.Front.SetTextureMid("SECRET2"), 3);
+			// Two parts on one owner; then a first setter that is restored, leaving another surface as the change
+			Paste(() => { m.shared.Back.SetTextureHigh("SECRET2"); m.shared.Back.SetTextureLow("SECRET2"); });
+			string before = m.north.Front.MiddleTexture;
+			Paste(() => { m.north.Front.SetTextureMid("SECRET3"); m.north.Front.SetTextureMid(before); m.westwall.Front.SetTextureMid("SECRET2"); });
+			// A copy made while a batch is open does not relabel it
+			m.east.SetFloorTexture("SECRET2");
+			InteractionLog.TextureCopied(m.eastfar.Front, MID, "SECRET2", true);
+			InteractionLog.Write("action-end", "name", "x");
+			InteractionLog.Stop();
+
+			var copies = Lines().Where(l => l["ev"] == "texcopy").ToList();
+			Assert.Equal(new[] { "o1", "o2", "o3" }, copies.Select(c => c["own"]).ToArray());
+			Assert.Equal(new[] { "k1", "k2", "k2" }, copies.Select(c => c["name"]).ToArray());
+			Assert.Equal(new[] { false, false, true }, copies.Select(c => c.ContainsKey("ext")).ToArray());
+
+			var tex = Tex();
+			Assert.Equal(6, tex.Count);
+			Assert.Equal(new[] { "o1", "k0", "k1", "0", "o1", "k1", "same-side", "1", "90.0", "5.0" },
+				new[] { "own", "old", "new", "vsel", "srcown", "srcname", "srcfine", "srccands", "cam_deg", "cam_move" }.Select(k => tex[0][k]).ToArray());
+			Assert.False(tex[0].ContainsKey("prevcands"));
+			Assert.False(tex[0].ContainsKey("ctl"));
+			Assert.Equal(new[] { "o2", "k2", "o2", "k2", "same-side", "1", "1", "0.0", "0.0" },
+				new[] { "own", "new", "srcown", "srcname", "srcfine", "srccands", "prevcands", "cam_deg", "cam_move" }.Select(k => tex[1][k]).ToArray());
+			// On a selection, far from the source: nothing to count, and the pattern before fits nothing here
+			Assert.Equal(new[] { "3", "far", "0" }, new[] { "vsel", "srcfine", "prevcands" }.Select(k => tex[2][k]).ToArray());
+			Assert.False(tex[2].ContainsKey("srccands"));
+			Assert.Equal("2", tex[3]["n"]);
+			Assert.True(tex[3].ContainsKey("own") && tex[3].ContainsKey("vsel"));
+			Assert.False(new[] { "old", "new", "srcfine", "srcown", "srccands", "prevcands", "cam_deg" }.Any(k => tex[3].ContainsKey(k)));
+			Assert.Equal("same-sector", tex[4]["src"]);
+			Assert.Equal("left-in-turn", tex[4]["srcfine"]);
+			Assert.False(tex[4].ContainsKey("prevcands")); // the batch before it wrote far
+			Assert.Equal(new[] { "o2", "far" }, new[] { "srcown", "srcfine" }.Select(k => tex[5][k]).ToArray());
+			Assert.False(tex[5].ContainsKey("vsel"));
+
+			string text = File.ReadAllText(path).ToUpperInvariant();
+			Assert.False(text.Contains("SECRET"));
+			Assert.False(text.Contains("LONGNAME"));
+		}
+
+		[Fact]
+		public void OrdinalsRestartWithTheLogAndAControlSurfaceIsMarked()
+		{
+			var m = Walls();
+			typeof(Linedef).GetField("action", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(m.eastfar, 160);
+			foreach(int round in new[] { 0, 1 })
+			{
+				Assert.True(InteractionLog.Open(path));
+				InteractionLog.TextureCopied(m.south.Front, MID, "ROUND" + round, false);
+				Paste(() => m.east.SetCeilTexture("ROUND" + round));
+				Paste(() => m.west.SetCeilTexture("ROUND" + round));
+				InteractionLog.Stop();
+			}
+			var copies = Lines().Where(l => l["ev"] == "texcopy").ToList();
+			Assert.Equal(new[] { "o1 k1", "o1 k1" }, copies.Select(c => c["own"] + " " + c["name"]).ToArray());
+			var tex = Tex();
+			Assert.Equal(new[] { "o2 1", "o3 -", "o2 1", "o3 -" }, tex.Select(t => t["own"] + " " + (t.ContainsKey("ctl") ? t["ctl"] : "-")).ToArray());
+			Assert.Equal("k0", tex[0]["old"]);
+			Assert.Equal("k2", tex[2]["old"]);
+		}
+
+		[Fact]
+		public void ABatchFlushedAfterItsMapIsGoneKeepsItsLineWithoutTheDetail()
+		{
+			var m = Walls();
+			Assert.True(InteractionLog.Open(path));
+			InteractionLog.TextureCopied(m.south.Front, MID, "GONE1", false);
+			Sidedef target = m.north.Front;
+			InteractionLog.TexturePasting(0);
+			target.SetTextureMid("GONE1");
+			// MapSet.Dispose needs the running editor: leave the surface as a closed map leaves it
+			typeof(MapElement).GetField("isdisposed", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(target, true);
+			Assert.True(target.IsDisposed);
+			InteractionLog.Write("mapload", "ms", "1");
+			Assert.True(InteractionLog.Enabled);
+			InteractionLog.Write("focus", "state", "on");
+			InteractionLog.Stop();
+
+			var tex = Tex();
+			Assert.Single(tex);
+			Assert.Equal("1", tex[0]["n"]);
+			Assert.False(new[] { "own", "old", "new", "vsel", "srcfine", "srcown", "srccands" }.Any(k => tex[0].ContainsKey(k)));
+			Assert.Equal(new[] { "tex", "mapload", "focus", "end" }, Lines().Skip(Lines().Count - 4).Select(l => l["ev"]).ToArray());
 		}
 
 		[Fact]
