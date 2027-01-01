@@ -164,7 +164,7 @@ namespace Builder.Tests
 			Assert.Equal(UndoRefusalCause.Fault, refusal.Cause);
 			Assert.True(refusal.TakenBack);
 			Assert.Equal(new[] { "B", "A" }, refusal.Levels);
-			Assert.Equal("Undo of 2 changes refused at B: it could not be played back.", refusal.Sentence);
+			Assert.Equal("Undo of 2 changes refused at A: it could not be played back.", refusal.Sentence);
 
 			undo.PlaybackProbe = null;
 			Act(rig, 1, m => m.PerformUndo(2));

@@ -181,7 +181,8 @@ namespace CodeImp.DoomBuilder.Collab
 			r.TakenBack = true;
 			r.Levels = new string[p.Origins.Count];
 			for(int i = 0; i < r.Levels.Length; i++) r.Levels[i] = p.Origins[i].Description;
-			r.Level = p.Origins.Count > 0 ? Info(p.Origins[0]) : null;
+			// A throw stopped at the level played last; a refused result belongs to all of them
+			r.Level = p.Origins.Count > 0 ? Info(p.Origins[thrown != null ? p.Origins.Count - 1 : 0]) : null;
 			r.Elements = (thrown == null && p.FailElements != null) ? p.FailElements : new ElementKey[0];
 			r.Sentence = r.Level != null ? UndoReportText.Refusal(r, null) : (p.Verb ?? (p.Redo ? "Redo" : "Undo")) + " refused: it could not be played back.";
 			return r;

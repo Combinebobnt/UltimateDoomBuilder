@@ -138,8 +138,6 @@ namespace CodeImp.DoomBuilder.Editing
 		// The undo, redo or branch restore that is playing in a session, and the history from before it
 		private UndoPlayback openaction;
 		private bool withdrawing;
-		private int playbackfreezes;
-
 		// Set while a branch restore redoes the branch's own levels
 		private bool restoringbranch;
 
@@ -935,6 +933,9 @@ namespace CodeImp.DoomBuilder.Editing
 			keep.UnionWith(state.Branch);
 			if(state.Flight != null) keep.Add(state.Flight);
 
+			// A level parked under a compound run is in the lists read below, and no action touches it
+			if(parkedsnapshot != null) keep.Add(parkedsnapshot);
+
 			FinishRecording();
 			List<UndoSnapshot> made = GetUndoList();
 			made.AddRange(GetRedoList());
@@ -1352,9 +1353,11 @@ namespace CodeImp.DoomBuilder.Editing
 
 			if(InteractionLog.Enabled) InteractionLog.BeginWithdraw();
 			sessionrefused = false;
+			// A volatile mode cancelled inside the undo can run a withdraw of its own
+			bool waswithdrawing = withdrawing;
 			withdrawing = true;
 			try { PerformUndo(1, false, keep); }
-			finally { withdrawing = false; InteractionLog.EndWithdraw(); }
+			finally { withdrawing = waswithdrawing; InteractionLog.EndWithdraw(); }
 
 			// A shared session refused the undo: nothing was played, so there is no redo to discard
 			if((session != null) && sessionrefused)
@@ -1470,7 +1473,14 @@ namespace CodeImp.DoomBuilder.Editing
 		{
 			if(!compound.Active) return true;
 			ignorepropchanges = false;
-			if((commandswritten == 0) || ((session != null) && (snapshot == null))) { EndCompound(); return true; }
+			// A shared session refused the run's edits and its level left: what the run changed since goes back unsent
+			if((session != null) && (snapshot == null))
+			{
+				session.Session.RevertUnflushed(new ElementKey[0]);
+				EndCompound();
+				return true;
+			}
+			if(commandswritten == 0) { EndCompound(); return true; }
 
 			compoundrollback = true;
 			try { PerformUndo(1, false); }
@@ -1633,7 +1643,6 @@ namespace CodeImp.DoomBuilder.Editing
 
 					General.Map.Map.ClearAllMarks(false);
 					General.Map.Map.BeginAddRemove();
-					playbackfreezes++;
 					Exception thrown = null;
 					try
 					{
@@ -1727,7 +1736,6 @@ namespace CodeImp.DoomBuilder.Editing
 					}
 						
 					General.Map.Map.EndAddRemove();
-					playbackfreezes--;
 
 					// The result leaves as one delta, or the map and the history go back
 					bool played = !ownaction || SessionFinish(saved, thrown, false);
@@ -1831,7 +1839,6 @@ namespace CodeImp.DoomBuilder.Editing
 
 					General.Map.Map.ClearAllMarks(false);
 					General.Map.Map.BeginAddRemove();
-					playbackfreezes++;
 					Exception thrown = null;
 					try
 					{
@@ -1923,7 +1930,6 @@ namespace CodeImp.DoomBuilder.Editing
 					}
 
 					General.Map.Map.EndAddRemove();
-					playbackfreezes--;
 
 					// The result leaves as one delta, or the map and the history go back
 					bool played = !ownaction || SessionFinish(saved, thrown, false);
