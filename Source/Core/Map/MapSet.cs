@@ -2312,6 +2312,23 @@ namespace CodeImp.DoomBuilder.Map
 			stitchmark = now;
 		}
 
+		// Sub-phase rows and event counts inside the phases above, timed from a caller's own timestamp
+		internal static readonly Dictionary<string, int> StitchCounts = new Dictionary<string, int>();
+
+		internal static void StitchSubPhase(string name, long start)
+		{
+			double ms;
+			StitchPhaseMs.TryGetValue(name, out ms);
+			StitchPhaseMs[name] = ms + (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency;
+		}
+
+		internal static void StitchCount(string name, int n)
+		{
+			int c;
+			StitchCounts.TryGetValue(name, out c);
+			StitchCounts[name] = c + n;
+		}
+
 		/// <summary>
 		/// Stitches marked geometry with non-marked geometry. Returns false when the operation failed.
 		/// </summary>
@@ -3108,6 +3125,9 @@ namespace CodeImp.DoomBuilder.Map
 
 			do
 			{
+				long passstart = Stopwatch.GetTimestamp();
+				StitchCount("joinverts.passes", 1);
+
 				//mxd. Create blockmap
 				ICollection<Vertex> biggerset, smallerset;
 				bool keepsmaller;
@@ -3127,7 +3147,9 @@ namespace CodeImp.DoomBuilder.Map
 				RectangleF area = CreateArea(biggerset);
 				BlockMap<BlockEntry> blockmap = new BlockMap<BlockEntry>(area);
 				blockmap.AddVerticesSet(biggerset);
-				
+				StitchSubPhase("joinverts.blockmap", passstart);
+				long scanstart = Stopwatch.GetTimestamp();
+
 				// No joins yet
 				joined = false;
 
@@ -3187,6 +3209,7 @@ namespace CodeImp.DoomBuilder.Map
 					// Will have to restart when joined
 					if(joined) break;
 				}
+				StitchSubPhase("joinverts.scan", scanstart);
 			}
 			while(joined);
 
@@ -3433,7 +3456,9 @@ namespace CodeImp.DoomBuilder.Map
 		public static bool SplitLinesByLines(ICollection<Linedef> lines, HashSet<Linedef> changedlines, MergeGeometryMode mergemode) //mxd
 		{
 			if(lines.Count == 0 || changedlines.Count == 0 || mergemode == MergeGeometryMode.CLASSIC) return true;
-			
+			long setupstart = Stopwatch.GetTimestamp();
+			int pairs = 0;
+
 			// Create blockmap
 			HashSet<Vertex> verts = new HashSet<Vertex>(); //mxd
 			foreach(Linedef l in lines)
@@ -3459,6 +3484,8 @@ namespace CodeImp.DoomBuilder.Map
 			//mxd
 			HashSet<Vertex> splitverts = new HashSet<Vertex>();
 			HashSet<Sector> changedsectors = (mergemode == MergeGeometryMode.REPLACE ? General.Map.Map.GetSectorsFromLinedefs(changedlines) : new HashSet<Sector>());
+			StitchSubPhase("splitlines.setup", setupstart);
+			long pairsstart = Stopwatch.GetTimestamp();
 
 			// Check for intersections
 			for(int w = 0; w < bmWidth; w++)
@@ -3483,6 +3510,7 @@ namespace CodeImp.DoomBuilder.Map
 								|| l1.End.Position == l2.End.Position) continue;
 
 							// Check for intersection
+							pairs++;
 							Vector2D intersection = Line2D.GetIntersectionPoint(new Line2D(l1), new Line2D(l2), true);
 							if(!double.IsNaN(intersection.x))
 							{
@@ -3507,6 +3535,8 @@ namespace CodeImp.DoomBuilder.Map
 										break;
 									}
 								}
+
+								if(!changedlines.Contains(l1) && !changedlines.Contains(l2)) StitchCount("splitlines.ffsplits", 1);
 
 								//mxd. Create split vertex?
 								if(splitvertex == null) splitvertex = General.Map.Map.CreateVertex(intersection);
@@ -3538,6 +3568,8 @@ namespace CodeImp.DoomBuilder.Map
 					}
 				}
 			}
+			StitchSubPhase("splitlines.pairs", pairsstart);
+			StitchCount("splitlines.pairs", pairs);
 
 			//mxd. Remove lines, which are inside affected sectors
 			if(mergemode == MergeGeometryMode.REPLACE)

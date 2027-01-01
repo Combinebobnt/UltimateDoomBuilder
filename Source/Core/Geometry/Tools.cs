@@ -130,11 +130,15 @@ namespace CodeImp.DoomBuilder.Geometry
 			List<LinedefSide> alllines = new List<LinedefSide>();
 
 			// Find the outer lines
+			long start = System.Diagnostics.Stopwatch.GetTimestamp();
 			EarClipPolygon p = FindOuterLines(line, front, alllines, index);
+			MapSet.StitchSubPhase("trace.outer", start);
 			if(p != null)
 			{
 				// Find the inner lines
+				start = System.Diagnostics.Stopwatch.GetTimestamp();
 				FindInnerLines(p, alllines, (index != null) ? index.VerticesByX : null);
+				MapSet.StitchSubPhase("trace.inner", start);
 				return alllines;
 			}
 

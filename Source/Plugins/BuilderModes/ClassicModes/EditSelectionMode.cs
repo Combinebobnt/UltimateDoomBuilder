@@ -1634,10 +1634,23 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Editing.ChangeMode(General.Editing.PreviousStableMode.Name);
 		}
 
+		// Milliseconds per named accept phase, summed across calls until cleared (read by profiling tools)
+		internal static readonly Dictionary<string, double> AcceptPhaseMs = new Dictionary<string, double>();
+
+		private static void AcceptPhase(string name, ref long mark)
+		{
+			long now = System.Diagnostics.Stopwatch.GetTimestamp();
+			double ms;
+			AcceptPhaseMs.TryGetValue(name, out ms);
+			AcceptPhaseMs[name] = ms + (now - mark) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+			mark = now;
+		}
+
 		// When accepted
 		public override void OnAccept()
 		{
 			base.OnAccept();
+			long phasemark = System.Diagnostics.Stopwatch.GetTimestamp();
 
 			// Anything to do?
 			if((selectedthings.Count > 0) || (selectedvertices.Count > 0))
@@ -1695,6 +1708,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				}
 
 				Cursor.Current = Cursors.AppStarting;
+				AcceptPhase("bounds", ref phasemark);
 
 				if(!pasting)
 				{
@@ -1718,6 +1732,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					
 					// Make undo
 					General.Map.UndoRedo.CreateUndo("Edit selection");
+					AcceptPhase("undo", ref phasemark);
 				}
 
 				// Resume normal undo/redo recording
@@ -1726,7 +1741,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				// Mark selected geometry
 				General.Map.Map.ClearAllMarks(false);
 				General.Map.Map.MarkAllSelectedGeometry(true, true, true, true, false);
-				
+				AcceptPhase("marks", ref phasemark);
+
 				//mxd. Update sector slopes?
 				// Do this after UpdateGeometry() because it makes calculating the new slopes much easier
 				if (General.Map.UDMF)
@@ -1894,14 +1910,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					}
 				}
 
+				AcceptPhase("slopes", ref phasemark);
+
 				// Move geometry to new position
 				UpdateGeometry();
 
 				//mxd. Update floor/ceiling texture settings
 				if (General.Map.UDMF) UpdateTextureTransform();
-				
+				AcceptPhase("geometry", ref phasemark);
+
 				General.Map.Map.Update(true, true);
-				
+				AcceptPhase("update1", ref phasemark);
+
 				//mxd
 				int oldoutsidefloorheight = int.MinValue;
 				int oldoutsideceilingheight = int.MinValue;
@@ -1925,8 +1945,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 						oldoutsideceilingheight = outsideheights.Y;
 					}
 				}
+				AcceptPhase("joinvirtual", ref phasemark);
 
 				PastedGeometry.Stitch(General.Map.UDMF && usepreciseposition);
+				AcceptPhase("stitch", ref phasemark);
 
 				//mxd. Get new lines from linedef marks...
 				HashSet<Linedef> newlines = new HashSet<Linedef>(General.Map.Map.GetMarkedLinedefs(true));
@@ -1946,12 +1968,16 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					// Change floor/ceiling height
 					AdjustSectorsHeight(draggedsectors, heightadjustmode, oldoutsidefloorheight, oldoutsideceilingheight);
 				}
-				
+				AcceptPhase("newlines", ref phasemark);
+
 				// Update cached values
 				General.Map.Data.UpdateUsedTextures();
+				AcceptPhase("usedtextures", ref phasemark);
 				General.Map.Map.Update();
+				AcceptPhase("update2", ref phasemark);
 				General.Map.ThingsFilter.Update();
-				
+				AcceptPhase("thingsfilter", ref phasemark);
+
 				// Make normal selection?
 				General.Map.Map.ClearAllSelected();
 				if(!clearselection) //mxd
@@ -1968,12 +1994,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				selectedlines = new List<Linedef>();
 				Cursor.Current = Cursors.Default;
 				General.Map.IsChanged = true;
+				AcceptPhase("select", ref phasemark);
 			}
-			
+
 			if(!modealreadyswitching)
 			{
 				// Return to previous stable mode
 				General.Editing.ChangeMode(General.Editing.PreviousStableMode.Name);
+				AcceptPhase("modeswitch", ref phasemark);
 			}
 		}
 		
