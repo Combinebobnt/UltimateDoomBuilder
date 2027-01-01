@@ -115,6 +115,15 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		#region ================== Events
 
+		public override void Dispose()
+		{
+			if(!isdisposed)
+			{
+				if(panel != null) panel.Dispose();
+				base.Dispose();
+			}
+		}
+
 		public override void OnHelp()
 		{
 			General.ShowHelp("gzdb/features/general/array_duplicate.html");

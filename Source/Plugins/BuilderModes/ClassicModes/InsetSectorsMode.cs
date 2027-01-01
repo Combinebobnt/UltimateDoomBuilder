@@ -115,6 +115,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(!isdisposed)
 			{
 				if(hintlabel != null) hintlabel.Dispose();
+				if(panel != null) panel.Dispose();
 				base.Dispose();
 			}
 		}

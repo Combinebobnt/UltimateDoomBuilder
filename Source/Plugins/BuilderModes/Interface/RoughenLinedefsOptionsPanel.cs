@@ -23,6 +23,7 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 
 		private bool blockevents;
 		private ToolStripMenuItem menu;
+		private readonly ToolStripItem[] lentitems;
 		private readonly Random seedsource = new Random();
 
 		#endregion
@@ -44,6 +45,7 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 		public RoughenLinedefsOptionsPanel()
 		{
 			InitializeComponent();
+			lentitems = MenusForm.CapturePanelItems(toolstrip);
 			direction.SelectedIndex = 0;
 		}
 

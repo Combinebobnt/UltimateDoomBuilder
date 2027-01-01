@@ -31,10 +31,12 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 		#region ================== Constructor
 
 		private ToolStripMenuItem menu;
+		private readonly ToolStripItem[] lentitems;
 
 		public ExtrudeLinedefsOptionsPanel()
 		{
 			InitializeComponent();
+			lentitems = MenusForm.CapturePanelItems(toolstrip);
 			distance.KeyDown += (sender, e) => { if(OnDistanceTyped != null) OnDistanceTyped(this, EventArgs.Empty); };
 		}
 

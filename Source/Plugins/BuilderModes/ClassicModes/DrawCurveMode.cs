@@ -54,6 +54,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			{
 				// Clean up
 				if(hintlabel != null) hintlabel.Dispose();
+				if(panel != null) panel.Dispose();
 
 				// Done
 				base.Dispose();
@@ -163,15 +164,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		#endregion
 
 		#region ================== Events
-
-		public override void OnEngage() 
-		{
-			base.OnEngage();
-
-			//setup settings panel
-			panel.SegmentLength = segmentlength;
-			panel.Register();
-		}
 
 		public override void OnAccept() 
 		{

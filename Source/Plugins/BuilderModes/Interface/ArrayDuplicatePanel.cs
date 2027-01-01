@@ -13,7 +13,7 @@ using CodeImp.DoomBuilder.Editing;
 namespace CodeImp.DoomBuilder.BuilderModes.Interface
 {
 	// Array Duplicate's toolbar controls and their panel menu
-	internal sealed class ArrayDuplicatePanel
+	internal sealed class ArrayDuplicatePanel : IDisposable
 	{
 		#region ================== Variables
 
@@ -216,6 +216,11 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 			return changetags == PasteOptions.TAGS_RENUMBER ? 1 : changetags == PasteOptions.TAGS_REMOVE ? 2 : 0;
 		}
 
+		public void Dispose()
+		{
+			MenusForm.DisposePanelItems(menu, items);
+		}
+
 		public void Register()
 		{
 			General.Interface.BeginToolbarUpdate();
@@ -240,4 +245,3 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 		#endregion
 	}
 }
-

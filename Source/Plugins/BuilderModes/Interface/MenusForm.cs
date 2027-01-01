@@ -685,6 +685,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Interface.AddMenu(menu);
 		}
 
+		// Register moves these items to the main toolbar, so capture them before the strip is emptied.
+		internal static ToolStripItem[] CapturePanelItems(ToolStrip strip)
+		{
+			ToolStripItem[] items = new ToolStripItem[strip.Items.Count];
+			strip.Items.CopyTo(items, 0);
+			return items;
+		}
+
 		// For a panel's Dispose, after Unregister: the lent items left its strip and the menu was never in its container.
 		// Mono keeps any drop-down that got a handle in its static window list, holding the panel through its handlers.
 		internal static void DisposePanelItems(ToolStripMenuItem menu, IEnumerable<ToolStripItem> lentitems)

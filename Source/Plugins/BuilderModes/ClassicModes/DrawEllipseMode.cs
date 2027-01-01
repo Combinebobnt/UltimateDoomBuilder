@@ -38,6 +38,15 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			autoclosedrawing = false;
 		}
 
+		public override void Dispose()
+		{
+			if(!isdisposed)
+			{
+				if(panel != null) panel.Dispose();
+				base.Dispose();
+			}
+		}
+
 		#endregion
 
 		#region ================== Settings panel

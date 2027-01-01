@@ -17,20 +17,26 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public bool PlaceThingsAtVertices { get { return placethingsatvertices.Checked; } set { placethingsatvertices.Checked = value; } }
 
 		private ToolStripMenuItem menu;
+		private readonly ToolStripItem[] lentitems;
 
-		public DrawCurveOptionsPanel(int minLength, int maxLength) 
+		public DrawCurveOptionsPanel(int minLength, int maxLength) : this()
 		{
-			InitializeComponent();
-
 			seglen.Minimum = minLength;
 			seglen.Maximum = maxLength;
 		}
 
-		private DrawCurveOptionsPanel() { InitializeComponent(); }
+		private DrawCurveOptionsPanel()
+		{
+			InitializeComponent();
+			lentitems = MenusForm.CapturePanelItems(toolstrip);
+		}
 
 		public void Register() 
 		{
 			General.Interface.BeginToolbarUpdate();
+#if MONO_WINFORMS
+			toolstrip.Items.Clear();
+#endif
 			General.Interface.AddButton(continuousdrawing);
 			General.Interface.AddButton(autoclosedrawing);
 			General.Interface.AddButton(placethingsatvertices);

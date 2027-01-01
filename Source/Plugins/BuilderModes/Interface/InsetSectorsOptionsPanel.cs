@@ -18,6 +18,7 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 
 		private bool blockevents;
 		private ToolStripMenuItem menu;
+		private readonly ToolStripItem[] lentitems;
 
 		#endregion
 
@@ -36,6 +37,7 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 		public InsetSectorsOptionsPanel()
 		{
 			InitializeComponent();
+			lentitems = MenusForm.CapturePanelItems(toolstrip);
 			distance.KeyDown += (sender, e) => { if(OnDistanceTyped != null) OnDistanceTyped(this, EventArgs.Empty); };
 		}
 

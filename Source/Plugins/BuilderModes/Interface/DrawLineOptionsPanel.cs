@@ -22,10 +22,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public int RadialCopies { get { return (int)radialcopies.Value; } set { radialcopies.Value = value; } }
 		
 		private ToolStripMenuItem menu;
+		private readonly ToolStripItem[] lentitems;
 
 		public DrawLineOptionsPanel()
 		{
 			InitializeComponent();
+			lentitems = MenusForm.CapturePanelItems(toolStrip1);
 			radialcopies.Minimum = DrawGeometryMode.RADIAL_MIN_COPIES;
 			radialcopies.Maximum = DrawGeometryMode.RADIAL_MAX_COPIES;
 		}

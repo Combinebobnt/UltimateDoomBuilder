@@ -123,6 +123,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				// Clean up
 				if(labels != null) foreach(LineLengthLabel l in labels) l.Dispose();
 				if(guidelabels != null) foreach(LineLengthLabel l in guidelabels) l.Dispose();
+				if(panel != null) panel.Dispose();
 				
 				// Done
 				base.Dispose();

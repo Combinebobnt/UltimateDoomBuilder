@@ -26,10 +26,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public bool PlaceThingsAtVertices { get { return placethingsatvertices.Checked; } set { placethingsatvertices.Checked = value; } }
 
 		private ToolStripMenuItem menu;
+		private readonly ToolStripItem[] lentitems;
 
 		public DrawEllipseOptionsPanel() 
 		{
 			InitializeComponent();
+			lentitems = MenusForm.CapturePanelItems(toolStrip1);
 		}
 
 		public void Register() 
