@@ -217,6 +217,45 @@ namespace Builder.Tests
 			Assert.Contains(SettingsTransfer.EnumerateUnits(exported), u => u.Path == "quickmenuoverlay" && u.Group == SettingsGroup.Preferences);
 		}
 
+		[Fact]
+		public void StripPositionDefaultsUnderTheRingAndSurvivesASave()
+		{
+			Configuration empty = new Configuration(true);
+			Assert.True(empty.InputConfiguration("currentversion = 1;\n", true));
+			Assert.Equal(QuickMenuPosition.UnderRing, ProgramConfiguration.ReadQuickMenuPosition(empty));
+			Assert.Equal(new PointF(0.5f, 0.75f), ProgramConfiguration.ReadQuickMenuCustom(empty));
+			Assert.Equal(QuickMenuPosition.UnderRing, new ProgramConfiguration().QuickMenuPosition);
+
+			foreach(QuickMenuPosition position in new[] { QuickMenuPosition.BottomEdge, QuickMenuPosition.UnderRing, QuickMenuPosition.Custom })
+			{
+				Configuration cfg = new Configuration(true);
+				ProgramConfiguration.WriteQuickMenuPosition(cfg, position);
+				ProgramConfiguration.WriteQuickMenuCustom(cfg, new PointF(0.25f, 0.4f));
+				string path = Path.Combine(Path.GetTempPath(), "quickmenu-position-" + Guid.NewGuid().ToString("N") + ".cfg");
+				try
+				{
+					Assert.True(cfg.SaveConfiguration(path));
+					Configuration back = new Configuration(true);
+					Assert.True(back.InputConfiguration(File.ReadAllText(path), true));
+					Assert.Equal(position, ProgramConfiguration.ReadQuickMenuPosition(back));
+					PointF custom = ProgramConfiguration.ReadQuickMenuCustom(back);
+					Assert.True(Math.Abs(custom.X - 0.25f) < 1e-5 && Math.Abs(custom.Y - 0.4f) < 1e-5, custom.ToString());
+				}
+				finally { File.Delete(path); }
+			}
+
+			// An unknown number reads as under the ring; fractions are clamped
+			Configuration odd = new Configuration(true);
+			Assert.True(odd.InputConfiguration("quickmenuposition = 7;\nquickmenux = -3.0;\nquickmenuy = 9.5;\n", true));
+			Assert.Equal(QuickMenuPosition.UnderRing, ProgramConfiguration.ReadQuickMenuPosition(odd));
+			Assert.Equal(new PointF(0f, 1f), ProgramConfiguration.ReadQuickMenuCustom(odd));
+
+			Assert.Contains(CallsOf(typeof(ProgramConfiguration), "Load"), call => call.Value.Name == "ReadQuickMenuPosition");
+			Assert.Contains(CallsOf(typeof(ProgramConfiguration), "Load"), call => call.Value.Name == "ReadQuickMenuCustom");
+			Assert.Contains(CallsOf(typeof(ProgramConfiguration), "Save"), call => call.Value.Name == "WriteQuickMenuPosition");
+			Assert.Contains(CallsOf(typeof(ProgramConfiguration), "Save"), call => call.Value.Name == "WriteQuickMenuCustom");
+		}
+
 		#endregion
 
 		#region ================== Gadget host
@@ -582,6 +621,184 @@ namespace Builder.Tests
 					Assert.True(view.GetPaletteSize(6).Width >= titlewidth, view.GetPaletteSize(6) + " < " + titlewidth);
 				}
 			});
+		}
+
+		#endregion
+
+		#region ================== Strip position and grip
+
+		private static QuickMenuOverlay PlacedOverlay(QuickMenuHost host, Func<QuickMenuPlace> place, Action<PointF> moved = null)
+		{
+			EditMode mode = AnyMode();
+			return new QuickMenuOverlay(host, () => mode, () => 255, h => { }, h => { }, null, place, moved);
+		}
+
+		private static QuickMenuPlace At(QuickMenuPosition position, Point? ring = null, float x = 0.5f, float y = 0.75f)
+		{
+			return new QuickMenuPlace(position, new PointF(x, y), ring);
+		}
+
+		[Fact]
+		public void PlaceFollowsThePositionAndStaysInsideTheView()
+		{
+			Rectangle edge = new Rectangle(250, 520, 300, 80);
+			const int radius = 100, gap = 8;
+
+			Assert.Equal(edge.Location, QuickMenuOverlay.Place(View, edge, At(QuickMenuPosition.BottomEdge), radius, gap));
+
+			// Under the ring with no ring shown: under the view centre, centred
+			Point p = QuickMenuOverlay.Place(View, edge, At(QuickMenuPosition.UnderRing), radius, gap);
+			Assert.Equal(new Point(400 - 150, 300 + radius + gap), p);
+
+			// Under a shown ring's centre
+			p = QuickMenuOverlay.Place(View, edge, At(QuickMenuPosition.UnderRing, new Point(500, 150)), radius, gap);
+			Assert.Equal(new Point(500 - 150, 150 + radius + gap), p);
+
+			// A ring near the bottom: above it
+			p = QuickMenuOverlay.Place(View, edge, At(QuickMenuPosition.UnderRing, new Point(400, 500)), radius, gap);
+			Assert.Equal(500 - radius - gap - edge.Height, p.Y);
+
+			// A view too short for either: clamped into it
+			Size small = new Size(800, 200);
+			p = QuickMenuOverlay.Place(small, edge, At(QuickMenuPosition.UnderRing), radius, gap);
+			Assert.True(new Rectangle(Point.Empty, small).Contains(new Rectangle(p, edge.Size)), p.ToString());
+
+			// A ring at the side: the box is kept inside the view
+			p = QuickMenuOverlay.Place(View, edge, At(QuickMenuPosition.UnderRing, new Point(20, 150)), radius, gap);
+			Assert.Equal(0, p.X);
+
+			// Custom: the fractions of the view, clamped
+			p = QuickMenuOverlay.Place(View, edge, At(QuickMenuPosition.Custom, null, 0.5f, 0.25f), radius, gap);
+			Assert.Equal(new Point(400 - 150, 150), p);
+			p = QuickMenuOverlay.Place(View, edge, At(QuickMenuPosition.Custom, null, 1f, 1f), radius, gap);
+			Assert.Equal(new Point(View.Width - edge.Width, View.Height - edge.Height), p);
+
+			// Fractions map back to the same place
+			Rectangle box = new Rectangle(123, 211, 300, 80);
+			PointF f = QuickMenuOverlay.Fractions(box, View);
+			Assert.Equal(box.Location, QuickMenuOverlay.Place(View, edge, At(QuickMenuPosition.Custom, null, f.X, f.Y), radius, gap));
+		}
+
+		[Fact]
+		public void OnlyABottomEdgeStripShrinksTheFreeArea()
+		{
+			QuickMenuPosition position = QuickMenuPosition.UnderRing;
+			QuickMenuOverlay overlay = PlacedOverlay(Host(new FakeSection(200, 80)), () => At(position));
+			overlay.Relayout(View);
+			Assert.Equal(GadgetSlot.Anchored, overlay.Slot);
+			Assert.Equal(new Rectangle(Point.Empty, View), VisualGadgetHost.FreeArea(View, new VisualGadget[] { overlay }));
+			Assert.True(overlay.Bounds.Bottom < View.Height, overlay.Bounds.ToString());
+
+			position = QuickMenuPosition.BottomEdge;
+			overlay.Relayout(View);
+			Assert.Equal(GadgetSlot.BottomEdge, overlay.Slot);
+			Assert.Equal(View.Height, overlay.Bounds.Bottom);
+			Assert.Equal(overlay.Bounds.Top, VisualGadgetHost.FreeArea(View, new VisualGadget[] { overlay }).Bottom);
+		}
+
+		[Fact]
+		public void UnderTheRingFollowsThePinnedRingEachFrame()
+		{
+			Point? ring = null;
+			QuickMenuOverlay overlay = PlacedOverlay(Host(new FakeSection(200, 80)), () => At(QuickMenuPosition.UnderRing, ring));
+			overlay.Relayout(View);
+			Rectangle before = overlay.Bounds;
+			overlay.Dirty = false;
+			ring = new Point(600, 120);
+			overlay.OnFrame();
+			Assert.Equal(before.Size, overlay.Bounds.Size);
+			Assert.Equal(600, overlay.Bounds.X + overlay.Bounds.Width / 2);
+			Assert.True(overlay.Bounds.Top > 120 + RadialMenuLayout.OuterRadius(), overlay.Bounds.ToString());
+			Assert.False(overlay.Dirty);
+			ring = null;
+			overlay.OnFrame();
+			Assert.Equal(before, overlay.Bounds);
+		}
+
+		[Fact]
+		public void TheGripDragsTheStripAndCommitsWhereItWasDropped()
+		{
+			FakeSection a = new FakeSection(200, 80);
+			List<PointF> commits = new List<PointF>();
+			QuickMenuPlace place = At(QuickMenuPosition.UnderRing);
+			QuickMenuOverlay overlay = PlacedOverlay(Host(a), () => place, f => commits.Add(f));
+			overlay.Relayout(View);
+			Rectangle start = overlay.Bounds;
+			Rectangle grip = overlay.GripRect;
+			Assert.True(grip.Width > 0 && grip.Height > 0);
+			Assert.True(overlay.SectionRects[0].Left >= grip.Right, overlay.SectionRects[0] + " " + grip);
+
+			Point press = new Point(start.X + grip.X + grip.Width / 2, start.Y + grip.Y + grip.Height / 2);
+			overlay.Dirty = false;
+			overlay.OnMouseDown(MouseButtons.Left, press);
+			Assert.True(overlay.Dragging);
+			overlay.OnMouseMove(new Point(press.X - 100, press.Y - 200));
+			Assert.Equal(new Point(start.X - 100, start.Y - 200), overlay.Bounds.Location);
+			Assert.False(overlay.Dirty);
+			Assert.Empty(a.Log);
+
+			// A relayout mid-drag keeps the dragged place
+			overlay.Relayout(View);
+			Assert.Equal(new Point(start.X - 100, start.Y - 200), overlay.Bounds.Location);
+
+			// Dragged past the edge: clamped into the view
+			overlay.OnMouseMove(new Point(-500, -500));
+			Assert.Equal(Point.Empty, overlay.Bounds.Location);
+			overlay.OnMouseMove(new Point(press.X - 100, press.Y - 200));
+			Rectangle dropped = overlay.Bounds;
+			overlay.OnMouseUp(MouseButtons.Left, new Point(press.X - 100, press.Y - 200));
+			Assert.False(overlay.Dragging);
+			Assert.Single(commits);
+			Assert.Empty(a.Log);
+
+			// The commit read back as Custom lands in the same place
+			place = At(QuickMenuPosition.Custom, null, commits[0].X, commits[0].Y);
+			overlay.Relayout(View);
+			Assert.True(Math.Abs(overlay.Bounds.X - dropped.X) <= 1 && Math.Abs(overlay.Bounds.Y - dropped.Y) <= 1, overlay.Bounds + " vs " + dropped);
+		}
+
+		[Fact]
+		public void ADragCutShortCommitsAndASectionPressMovesNothing()
+		{
+			FakeSection a = new FakeSection(200, 80);
+			List<PointF> commits = new List<PointF>();
+			QuickMenuOverlay overlay = PlacedOverlay(Host(a), () => At(QuickMenuPosition.BottomEdge), f => commits.Add(f));
+			overlay.Relayout(View);
+			Rectangle start = overlay.Bounds;
+			Rectangle grip = overlay.GripRect;
+			Point press = new Point(start.X + grip.X + 2, start.Y + grip.Y + 2);
+			overlay.OnMouseDown(MouseButtons.Left, press);
+			overlay.OnMouseMove(new Point(press.X, press.Y - 50));
+			overlay.OnMouseLeave();
+			Assert.False(overlay.Dragging);
+			Assert.Single(commits);
+			Assert.Equal(QuickMenuOverlay.Fractions(new Rectangle(start.X, start.Y - 50, start.Width, start.Height), View), commits[0]);
+
+			// Hidden mid-drag commits too
+			overlay.OnMouseDown(MouseButtons.Left, new Point(overlay.Bounds.X + grip.X + 2, overlay.Bounds.Y + grip.Y + 2));
+			overlay.OnHidden();
+			Assert.Equal(2, commits.Count);
+
+			// A press on a section goes to the section
+			overlay.Relayout(View);
+			Rectangle section = overlay.SectionRects[0];
+			Rectangle bounds = overlay.Bounds;
+			Point onsection = new Point(bounds.X + section.X + 5, bounds.Y + section.Y + 5);
+			overlay.OnMouseDown(MouseButtons.Left, onsection);
+			overlay.OnMouseMove(new Point(onsection.X + 40, onsection.Y - 40));
+			overlay.OnMouseUp(MouseButtons.Left, new Point(onsection.X + 40, onsection.Y - 40));
+			Assert.Equal(bounds, overlay.Bounds);
+			Assert.Equal(2, commits.Count);
+			Assert.Contains("down Left 5,5", a.Log);
+		}
+
+		[Fact]
+		public void AnOverlayWithoutAPlaceReaderHasNoGrip()
+		{
+			QuickMenuOverlay overlay = Overlay(Host(new FakeSection(200, 80)));
+			overlay.Relayout(View);
+			Assert.Equal(Rectangle.Empty, overlay.GripRect);
+			Assert.Equal(QuickMenuHost.PAD, overlay.SectionRects[0].Left);
 		}
 
 		#endregion

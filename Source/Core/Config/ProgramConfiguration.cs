@@ -25,6 +25,9 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using CodeImp.DoomBuilder.Compilers;
+using PointF = System.Drawing.PointF;
+using QuickMenuOverlayGadget = CodeImp.DoomBuilder.Controls.QuickMenuOverlay;
+using QuickMenuPosition = CodeImp.DoomBuilder.Controls.QuickMenuPosition;
 using CodeImp.DoomBuilder.Editing;
 using CodeImp.DoomBuilder.IO;
 using CodeImp.DoomBuilder.Map;
@@ -89,6 +92,8 @@ namespace CodeImp.DoomBuilder.Config
 		private bool animatevisualselection;
 		private bool visualquickmenu;
 		private bool quickmenuoverlay = true;
+		private QuickMenuPosition quickmenuposition = QuickMenuPosition.UnderRing;
+		private PointF quickmenucustom = new PointF(0.5f, 0.75f);
 		private int previousversion;
 		private PasteOptions pasteoptions;
 		private int clipboardhistorysize = 20;
@@ -245,6 +250,9 @@ namespace CodeImp.DoomBuilder.Config
 		public bool AnimateVisualSelection { get { return animatevisualselection; } internal set { animatevisualselection = value; } }
 		public bool VisualQuickMenu { get { return visualquickmenu; } internal set { visualquickmenu = value; } }
 		public bool QuickMenuOverlay { get { return quickmenuoverlay; } internal set { quickmenuoverlay = value; } }
+		internal QuickMenuPosition QuickMenuPosition { get { return quickmenuposition; } set { quickmenuposition = value; } }
+		// Where the strip was dragged: fractions of the view for the box's centre X and top Y
+		internal PointF QuickMenuCustom { get { return quickmenucustom; } set { quickmenucustom = ClampQuickMenuCustom(value); } }
 		internal string ScreenshotsPath { get { return screenshotspath; } set { screenshotspath = value; } } //mxd
 		internal int PreviousVersion { get { return previousversion; } }
 		internal PasteOptions PasteOptions { get { return pasteoptions; } set { pasteoptions = value; } }
@@ -467,6 +475,8 @@ namespace CodeImp.DoomBuilder.Config
 				animatevisualselection = cfg.ReadSetting("animatevisualselection", true);
 				visualquickmenu = cfg.ReadSetting("visualquickmenu", false);
 				quickmenuoverlay = ReadQuickMenuOverlay(cfg);
+				quickmenuposition = ReadQuickMenuPosition(cfg);
+				quickmenucustom = ReadQuickMenuCustom(cfg);
 				previousversion = cfg.ReadSetting("currentversion", 0);
 				dockersposition = cfg.ReadSetting("dockersposition", 1);
 				collapsedockers = cfg.ReadSetting("collapsedockers", false);
@@ -722,10 +732,36 @@ namespace CodeImp.DoomBuilder.Config
 
 		internal static void WriteRadialMenuPinned(Configuration config, bool value) { config.WriteSetting("radialmenupinned", value); }
 
-		// Visual mode: the pinned quick menu strip is drawn over the bottom of the view instead of docked below it
+		// Visual mode: the pinned quick menu strip is drawn over the view (at QuickMenuPosition) instead of docked below it
 		internal static bool ReadQuickMenuOverlay(Configuration config) { return config.ReadSetting("quickmenuoverlay", true); }
 
 		internal static void WriteQuickMenuOverlay(Configuration config, bool value) { config.WriteSetting("quickmenuoverlay", value); }
+
+		// Where the strip over the view goes; an unknown number reads as under the ring
+		internal static QuickMenuPosition ReadQuickMenuPosition(Configuration config)
+		{
+			int value = config.ReadSetting("quickmenuposition", (int)QuickMenuPosition.UnderRing);
+			return Enum.IsDefined(typeof(QuickMenuPosition), value) ? (QuickMenuPosition)value : QuickMenuPosition.UnderRing;
+		}
+
+		internal static void WriteQuickMenuPosition(Configuration config, QuickMenuPosition value) { config.WriteSetting("quickmenuposition", (int)value); }
+
+		internal static PointF ReadQuickMenuCustom(Configuration config)
+		{
+			return ClampQuickMenuCustom(new PointF(config.ReadSetting("quickmenux", 0.5f), config.ReadSetting("quickmenuy", 0.75f)));
+		}
+
+		internal static void WriteQuickMenuCustom(Configuration config, PointF value)
+		{
+			PointF clamped = ClampQuickMenuCustom(value);
+			config.WriteSetting("quickmenux", clamped.X);
+			config.WriteSetting("quickmenuy", clamped.Y);
+		}
+
+		private static PointF ClampQuickMenuCustom(PointF value)
+		{
+			return new PointF(QuickMenuOverlayGadget.Clamp01(value.X, 0.5f), QuickMenuOverlayGadget.Clamp01(value.Y, 0.75f));
+		}
 
 		// Percent opacity of gadgets floating over the map (the ring's wedges, the texture palette's background)
 		internal static int ReadGadgetOpacity(Configuration config) { return ClampOpacity(config.ReadSetting("gadgetopacity", MAX_OPACITY), GADGET_OPACITY_MIN); }
@@ -818,6 +854,8 @@ namespace CodeImp.DoomBuilder.Config
 			cfg.WriteSetting("animatevisualselection", animatevisualselection);
 			cfg.WriteSetting("visualquickmenu", visualquickmenu);
 			WriteQuickMenuOverlay(cfg, quickmenuoverlay);
+			WriteQuickMenuPosition(cfg, quickmenuposition);
+			WriteQuickMenuCustom(cfg, quickmenucustom);
 			cfg.WriteSetting("currentversion", v.Major * 1000000 + v.Revision);
 			cfg.WriteSetting("dockersposition", dockersposition);
 			cfg.WriteSetting("collapsedockers", collapsedockers);

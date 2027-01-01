@@ -9,9 +9,9 @@ using CodeImp.DoomBuilder.Rendering;
 
 namespace CodeImp.DoomBuilder.Controls
 {
-	// Where the host places a gadget: centred on a point and kept inside the view's free area, or laid out against an
-	// edge, where the free area ends
-	internal enum GadgetSlot { Pointer, BottomEdge }
+	// Where the host places a gadget: centred on a point and kept inside the view's free area, laid out against an edge,
+	// where the free area ends, or placed by itself inside the view without shrinking the free area
+	internal enum GadgetSlot { Pointer, BottomEdge, Anchored }
 
 	// Something drawn on the Visual mode view, which takes the mouse events over it while the cursor is unlocked.
 	// Painted with GDI+ into a bitmap of its bounds; points are display client coordinates.

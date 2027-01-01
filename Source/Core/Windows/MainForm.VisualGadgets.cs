@@ -103,14 +103,31 @@ namespace CodeImp.DoomBuilder.Windows
 			visualgadgets.ModeReturned += GadgetModeReturned;
 			quickoverlay = new QuickMenuOverlay(quickmenu, () => General.Editing != null ? General.Editing.Mode : null,
 				() => PopupBackdrop.Alpha(General.Settings != null ? General.Settings.GadgetOpacity : 100),
-				ShowQuickOverlayHint, ClearQuickOverlayHint, visualgadgets.EdgeChanged);
+				ShowQuickOverlayHint, ClearQuickOverlayHint, visualgadgets.EdgeChanged, QuickOverlayPlace, QuickOverlayMoved);
 			unlockgadgets = new List<UnlockGadget>
 			{
 				new UnlockGadget("ring", "Radial ring", "Z unlocks the cursor and shows the radial ring in one press", GadgetSlot.Pointer, ShowUnlockRing),
 				new UnlockGadget("strip", "Quick menu strip",
-					"Z unlocks the cursor and draws the quick menu strip over the bottom of the view until Z or Escape", GadgetSlot.BottomEdge, ShowUnlockStrip),
+					"Z unlocks the cursor and draws the quick menu strip over the view, at the place set in Preferences, until Z or Escape",
+					GadgetSlot.BottomEdge, ShowUnlockStrip),
 			};
 			quickmenu.SectionsLayoutRequested += (sender, e) => { if(visualgadgets.IsShown(quickoverlay)) quickoverlay.Relayout(display.ClientSize); };
+		}
+
+		private QuickMenuPlace QuickOverlayPlace()
+		{
+			PinnedRadialRing ring = visualgadgets.Find<PinnedRadialRing>();
+			if(General.Settings == null) return new QuickMenuPlace(QuickMenuPosition.UnderRing, new PointF(0.5f, 0.75f), null);
+			return new QuickMenuPlace(General.Settings.QuickMenuPosition, General.Settings.QuickMenuCustom, ring != null ? ring.Centre : (Point?)null);
+		}
+
+		// A grip drag ended: the strip stays where it was dropped. During a hide the strip is already off the host
+		private void QuickOverlayMoved(PointF fractions)
+		{
+			if(General.Settings == null) return;
+			General.Settings.QuickMenuCustom = fractions;
+			General.Settings.QuickMenuPosition = QuickMenuPosition.Custom;
+			if(visualgadgets.IsShown(quickoverlay)) quickoverlay.Relayout(display.ClientSize);
 		}
 
 		private void ShowQuickOverlayHint(string hint) { DisplayStatus(StatusType.Info, hint); }

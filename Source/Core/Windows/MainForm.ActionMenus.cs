@@ -149,6 +149,14 @@ namespace CodeImp.DoomBuilder.Windows
 			DisplayStatus(StatusType.Action, General.Settings.VisualQuickMenu ? "Quick menu pinned in Visual mode." : "Quick menu unpinned.");
 		}
 
+		[BeginAction("resetquickmenuposition")]
+		internal void ResetQuickMenuPosition()
+		{
+			General.Settings.QuickMenuPosition = QuickMenuPosition.UnderRing;
+			UpdateQuickMenu();
+			DisplayStatus(StatusType.Action, "Quick menu strip placed under the radial ring.");
+		}
+
 		internal void UpdateQuickMenu()
 		{
 			if(quickmenu == null) return;

@@ -40,6 +40,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private readonly Dictionary<string, CheckBox> unlockchecks = new Dictionary<string, CheckBox>();
 		private NumericUpDown gadgetopacity, radialcentreopacity;
 		private CheckBox quickmenuoverlay;
+		private ComboBox quickmenuposition;
 		private bool radialfilling;
 
 		private RadialTargetKind SelectedRadialKind { get { return RadialMenuSettings.Kinds[Math.Max(0, radialring.SelectedIndex)]; } }
@@ -95,16 +96,16 @@ namespace CodeImp.DoomBuilder.Windows
 			Label searchlabel = MakeLabel("Search:", 346, 12, false);
 			radialsearch = new MenuSafeTextBox { Location = new Point(398, 8), Size = new Size(274, 20) };
 			toolTip1.SetToolTip(radialsearch, "Enter adds the first match to the ring");
-			radialpool = new ListView { Location = new Point(346, 36), Size = new Size(326, 340), View = View.Details, FullRowSelect = true,
+			radialpool = new ListView { Location = new Point(346, 36), Size = new Size(326, 290), View = View.Details, FullRowSelect = true,
 				HideSelection = false, MultiSelect = false, HeaderStyle = ColumnHeaderStyle.None, ShowItemToolTips = true };
 			radialpool.Columns.Add("Action", 300);
-			radialadd = new Button { Text = "Add to ring", Location = new Point(346, 382), Size = new Size(100, 24) };
+			radialadd = new Button { Text = "Add to ring", Location = new Point(346, 332), Size = new Size(100, 24) };
 			// A tooltip on the disabled Add button never shows on .NET Framework, so the limit gets a label
-			radialfull = MakeLabel("This ring is full (" + RadialMenuSettings.MAX_SLICES + " slices at most)", 452, 387, false);
+			radialfull = MakeLabel("This ring is full (" + RadialMenuSettings.MAX_SLICES + " slices at most)", 452, 337, false);
 			radialfull.Visible = false;
 
 			// Bottom right: the ring with the cursor unlocked in Visual mode
-			GroupBox unlockgroup = new GroupBox { Text = "Visual mode, cursor unlocked", Location = new Point(346, 414), Size = new Size(326, 100) };
+			GroupBox unlockgroup = new GroupBox { Text = "Visual mode, cursor unlocked", Location = new Point(346, 364), Size = new Size(326, 100) };
 			Label unlockshowslabel = MakeLabel("Unlock Cursor shows:", 10, 20, false);
 			// One checkbox per gadget Unlock Cursor can show
 			FlowLayoutPanel unlockshows = new FlowLayoutPanel { Location = new Point(10, 38), Size = new Size(306, 26), WrapContents = true, Margin = Padding.Empty,
@@ -127,11 +128,21 @@ namespace CodeImp.DoomBuilder.Windows
 			unlockgroup.Controls.AddRange(new Control[] { unlockshowslabel, unlockshows, radialpinned });
 			quickmenuoverlay = new CheckBox { AutoSize = true, Location = new Point(346, unlockgroup.Bottom + 8), UseVisualStyleBackColor = true,
 				Text = "Quick menu strip over the 3D view", Checked = General.Settings.QuickMenuOverlay };
-			toolTip1.SetToolTip(quickmenuoverlay, "Draws the pinned strip over the bottom of the view instead of a band below it; its background fades with Gadget opacity");
+			toolTip1.SetToolTip(quickmenuoverlay, "Draws the pinned strip over the view, at the strip position below, instead of a band below it; its background fades with Gadget opacity");
+			// The strip over the view: on the bottom edge, under the radial ring, or where its grip dragged it
+			int positiontop = quickmenuoverlay.Top + 24;
+			Label quickmenupositionlabel = MakeLabel("Strip position:", 362, positiontop + 3, false);
+			quickmenuposition = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(452, positiontop), Size = new Size(220, 21) };
+			quickmenuposition.Items.AddRange(new object[] { "Bottom edge of the view", "Under the radial ring", "Where it was dragged" });
+			quickmenuposition.SelectedIndex = (int)General.Settings.QuickMenuPosition;
+			toolTip1.SetToolTip(quickmenuposition, "Drag the dotted grip on the strip's left end to move it; Visual > Textures > Reset Quick Menu Position puts it back under the ring");
+			quickmenuposition.Enabled = quickmenuoverlay.Checked;
+			quickmenuoverlay.CheckedChanged += (s, e) => quickmenuposition.Enabled = quickmenuoverlay.Checked;
 
 			tabradialmenu.Controls.AddRange(new Control[] { ringlabel, radialring, radialslices, radialup, radialdown, radialremove, radialreset,
 				labellabel, radiallabel, radialpreview, radialreleasepick, gadgetopacitylabel, gadgetopacity, MakeLabel("%", 294, 474, false),
-				centreopacitylabel, radialcentreopacity, MakeLabel("%", 294, 500, false), searchlabel, radialsearch, radialpool, radialadd, radialfull, unlockgroup, quickmenuoverlay });
+				centreopacitylabel, radialcentreopacity, MakeLabel("%", 294, 500, false), searchlabel, radialsearch, radialpool, radialadd, radialfull, unlockgroup, quickmenuoverlay,
+				quickmenupositionlabel, quickmenuposition });
 			tabs.TabPages.Insert(tabs.TabPages.IndexOf(tabkeys) + 1, tabradialmenu);
 
 			radialring.SelectedIndexChanged += (s, e) => FillRadialSlices(0);
@@ -301,6 +312,7 @@ namespace CodeImp.DoomBuilder.Windows
 			General.Settings.RadialMenuPinned = radialpinned.Checked;
 			General.Settings.GadgetOpacity = (int)gadgetopacity.Value;
 			General.Settings.QuickMenuOverlay = quickmenuoverlay.Checked;
+			General.Settings.QuickMenuPosition = (QuickMenuPosition)Math.Max(0, quickmenuposition.SelectedIndex);
 			General.Settings.RadialCentreOpacity = (int)radialcentreopacity.Value;
 		}
 

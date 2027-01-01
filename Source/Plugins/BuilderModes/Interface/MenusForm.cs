@@ -388,6 +388,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				ActionItem("Select Texture...", "textureselect"),
 				palette,
 				pinquickmenu,
+				ActionItem("Reset Quick Menu Position", "builder_resetquickmenuposition"),
 				new ToolStripSeparator(),
 				ActionItem("Copy Texture", "texturecopy"),
 				ActionItem("Paste Texture", "texturepaste"),
