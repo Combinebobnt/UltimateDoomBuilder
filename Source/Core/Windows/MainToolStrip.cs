@@ -93,17 +93,29 @@ namespace CodeImp.DoomBuilder.Windows
 
 #if MONO_WINFORMS
 	// Mono gives a strip the keyboard capture when Esc closes one of its drop-downs. The strip then takes every key until
-	// a click, so its keyboard mode is ended right after, through the strip's own Esc handling.
+	// a click, so its keyboard mode is ended right after, through the strip's own Esc handling. An overflowed item's
+	// drop-down hands the capture to the overflow drop-down instead, and Esc there hands it on to the strip.
 	internal sealed class DropDownEscRelease
 	{
 		private readonly ToolStrip strip;
 		private readonly Func<Keys, bool> processdialogkey; // The strip's protected ProcessDialogKey
 		private bool pending; // A release is posted
+		private ToolStripDropDown overflow; // The overflow button's drop-down, once opened
 
 		public DropDownEscRelease(ToolStrip strip, Func<Keys, bool> processdialogkey)
 		{
 			this.strip = strip;
 			this.processdialogkey = processdialogkey;
+
+			// Mono creates the overflow drop-down on first use and raises this just after
+			strip.OverflowButton.DropDownOpening += OverflowButton_DropDownOpening;
+		}
+
+		private void OverflowButton_DropDownOpening(object sender, EventArgs e)
+		{
+			if(overflow != null) overflow.Closed -= DropDown_Closed;
+			overflow = strip.OverflowButton.DropDown;
+			overflow.Closed += DropDown_Closed;
 		}
 
 		public void ItemAdded(ToolStripItem item)
@@ -134,12 +146,13 @@ namespace CodeImp.DoomBuilder.Windows
 			pending = false;
 			if(strip.IsDisposed) return;
 
-			// A keyboard move into the next drop-down keeps the strip's keyboard mode
+			// A keyboard move into the next drop-down keeps the strip's keyboard mode, and an open overflow drop-down keeps its own
 			foreach(ToolStripItem item in strip.Items)
 			{
 				ToolStripDropDownItem ddi = item as ToolStripDropDownItem;
 				if(ddi != null && ddi.DropDown.Visible) return;
 			}
+			if(overflow != null && overflow.Visible) return;
 
 			// Esc on a strip in keyboard mode ends it and releases the capture; otherwise a no-op
 			processdialogkey(Keys.Escape);
