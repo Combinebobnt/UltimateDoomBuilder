@@ -28,7 +28,7 @@
 	<h2>Requirements</h2>
 	<ul>
 		<li><b>Game configuration:</b> one of the UZDoom UDMF configurations (Doom, Heretic or Hexen). In other configurations the menu item is hidden.</li>
-		<li><b>Map format:</b> UDMF. UZDoom doesn't apply the LIGHTMAP lump of a Doom- or Hexen-format map, so the bake refuses one: <i>UZDoom doesn't apply a Doom- or Hexen-format map's LIGHTMAP: convert the map to UDMF (Edit &gt; Convert Map Format).</i></li>
+		<li><b>Map format:</b> UDMF. UZDoom doesn't apply the LIGHTMAP lump of a Doom- or Hexen-format map, so such a map would be refused; convert it to UDMF (Edit &gt; Convert Map Format) first.</li>
 		<li><b>A ZDRay executable.</b> The editor does not include one. Build or download ZDRay and select it in the bake window.</li>
 	</ul>
 
@@ -176,8 +176,8 @@ LAVA1                 color ff6020  intensity 1.0  distance 192  on flats
 			<td>The game configuration is not a UZDoom UDMF configuration. For Zandronum, see <a href="light_baked_textures.html">Baking light into textures</a>.</td>
 		</tr>
 		<tr>
-			<td>Bake disabled, "Lightmap baking needs a UDMF map."</td>
-			<td>The map is in Doom or Hexen format.</td>
+			<td>Bake disabled, "UZDoom doesn't apply a Doom- or Hexen-format map's LIGHTMAP: convert the map to UDMF (Edit &gt; Convert Map Format)."</td>
+			<td>The map is in Doom or Hexen format. The UZDoom configurations are UDMF only, so this shows only with a custom configuration that bakes lightmaps for another format.</td>
 		</tr>
 		<tr>
 			<td>Bake disabled, "No ZDRay executable is set." or "The ZDRay executable was not found"</td>

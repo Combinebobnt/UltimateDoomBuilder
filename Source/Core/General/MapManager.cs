@@ -2902,7 +2902,7 @@ namespace CodeImp.DoomBuilder
 			if(lightmapbaking) return "This engine reads baked lightmaps: use Tools > Bake Lightmaps instead.";
 			if(!lighttexturebaking) return "The game configuration does not support baking light into textures (Zandronum UDMF and Hexen-format configurations do).";
 			if(format == MapFormat.Doom) return "Doom-format light things have no colour or radius: convert the map to Hexen or UDMF format (Edit > Convert Map Format).";
-			if(format == MapFormat.Hexen && conversion != null) return "The map can't be baked as UDMF: " + conversion + ".";
+			if(format == MapFormat.Hexen && conversion != null) return "The map can't be baked as UDMF: " + conversion.TrimEnd('.') + ".";
 			return null;
 		}
 

@@ -18,6 +18,21 @@ namespace Builder.Tests
 			return cfg.ReadSetting(path, new Hashtable()).Keys.Cast<object>().Select(k => k.ToString()).OrderBy(k => k).ToArray();
 		}
 
+		// Hexen-format configurations that bake light into textures offer the same sources (no UDMF fields to merge)
+		[Theory]
+		[InlineData("Zandronum_DoomHexen.cfg")]
+		[InlineData("Zandronum_HereticHexen.cfg")]
+		[InlineData("Zandronum_HexenHexen.cfg")]
+		[InlineData("Zandronum_StrifeHexen.cfg")]
+		public void HexenFormatBakingConfigs_OfferTheLightBakeSources(string name)
+		{
+			Configuration cfg = Load(name);
+			Assert.True(cfg.ReadSetting("lighttexturebaking", false));
+			Assert.Equal(new[] { "9876", "9881", "9890" }, Keys(cfg, "thingtypes.lightmaplights").Where(k => k.All(char.IsDigit)).ToArray());
+			Assert.Equal("Light Bake Sources", cfg.ReadSetting("thingtypes.lightmaplights.title", ""));
+			Assert.Equal("internal:light", cfg.ReadSetting("thingtypes.lightmaplights.sprite", ""));
+		}
+
 		[Theory]
 		[InlineData("UZDoom_DoomUDMF.cfg")]
 		[InlineData("UZDoom_HereticUDMF.cfg")]

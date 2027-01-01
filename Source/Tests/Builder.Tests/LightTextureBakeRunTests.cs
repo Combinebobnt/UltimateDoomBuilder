@@ -62,8 +62,7 @@ namespace Builder.Tests
 				(T, false, true, U, null, null),
 				(T, false, true, U, notwin, null),
 				(T, false, true, H, null, null),
-				(T, false, true, H, notwin, "The map can't be baked as UDMF: " + notwin + "."),
-				(T, false, true, D, null, "Doom-format light things have no colour or radius"),
+				(T, false, true, H, notwin, "The map can't be baked as UDMF: " + notwin + "."),				(T, false, true, D, null, "Doom-format light things have no colour or radius"),
 				(T, true, false, U, null, "This engine reads baked lightmaps"),
 				(T, false, false, U, null, "The game configuration does not support baking light into textures"),
 				(T, false, false, H, null, "The game configuration does not support baking light into textures"),
@@ -78,6 +77,8 @@ namespace Builder.Tests
 				if(!ok) failures.Add(c.purpose + " lm=" + c.lm + " lt=" + c.lt + " " + c.format + " conversion=" + c.conversion + ": " + (got ?? "available"));
 			}
 			Assert.Empty(failures);
+			// A reason ending in a full stop doesn't double it
+			Assert.Equal("The map can't be baked as UDMF: the converter failed.", MapManager.BakeUnavailable(T, false, true, H, "the converter failed."));
 		}
 
 		// The open map's format comes from its IO, and a Hexen-format Textures bake asks the twin lookup

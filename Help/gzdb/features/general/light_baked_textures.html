@@ -39,7 +39,7 @@
 	<ul>
 		<li><i>This engine reads baked lightmaps: use Tools &gt; Bake Lightmaps instead.</i> (the UZDoom UDMF configurations)</li>
 		<li><i>The game configuration does not support baking light into textures (Zandronum UDMF and Hexen-format configurations do).</i> (any other configuration, the Zandronum Doom-format ones included)</li>
-		<li><i>Doom-format light things have no colour or radius: convert the map to Hexen or UDMF format (Edit &gt; Convert Map Format).</i></li>
+		<li><i>Doom-format light things have no colour or radius: convert the map to Hexen or UDMF format (Edit &gt; Convert Map Format).</i> (a custom configuration that bakes light but loads Doom-format maps; the Zandronum Doom-format configurations show the message above)</li>
 		<li><i>The map can't be baked as UDMF: ...</i> A Hexen-format map is baked through its game's Zandronum UDMF configuration (see <a href="#hexenformat">Hexen-format maps</a>), and the message says why that failed, for example <i>no UDMF configuration for this game to bake it as</i>. The UDMF configuration may be disabled in the Game Configurations window, but it must be installed.</li>
 	</ul>
 	<p>
@@ -116,18 +116,18 @@
 		<li><i>Baked: N plane(s), N sidedef(s), N surface(s).</i> A sidedef can have up to three surfaces (upper, middle, lower).</li>
 		<li><i>New textures: N, light patches &lt;size&gt;, estimated texture memory &lt;size&gt;.</i></li>
 		<li><i>Unlit surfaces baked at their own level: N plane(s), M sidedef(s).</i> Surfaces no light reached that <b>Bake unlit surfaces too</b> darkened to match their baked neighbours. On a Hexen-format map it reads <i>at their sector's level</i>.</li>
-		<li><i>Sector light levels raised so the baked light shows: N (things in them render brighter; Restore puts the levels back).</i> Hexen-format maps only, see <a href="#hexenformat">Hexen-format maps</a>.</li>
-		<li><i>Hexen-format spotlights carry a one-byte colour: only blue reaches the bake.</i> A Hexen-format map with a Lightmap Spotlight.</li>
 		<li><i>Left as they are, no baked light: N.</i> Surfaces in scope that no light reached and that weren't baked as unlit surfaces (no baked light is in or beside their sector, or they were refused). With <b>Bake unlit surfaces too</b> off, only those the light map covers count here, so the line may be missing.</li>
 		<li><i>Light brighter than the engine can show, clipped: N.</i></li>
+		<li><i>Sector light levels raised so the baked light shows: N (things in them render brighter; Restore puts the levels back).</i> Hexen-format maps only, see <a href="#hexenformat">Hexen-format maps</a>.</li>
 		<li><i>Refused, left as they are:</i> followed by a count per reason (table below).</li>
 		<li><i>Light bake sources that spawn in game, skill flags cleared: N.</i> How many sources Apply will clear.</li>
 		<li><i>Kept the hardware shader on N texture(s) (M stretched).</i> and <i>Restored to keep their shader: N plane(s) and sidedef(s).</i> See <a href="#shaders">Textures with hardware shaders</a>.</li>
 		<li><i>TERRAIN (splashes, footclip, damage) carried to N light-baked texture(s), M updated.</i> and <i>TERRAIN removed from K light-baked texture(s).</i> See <a href="#terrain">Flats with TERRAIN</a>.</li>
 		<li><i>Restored so their switch flips: N sidedef(s).</i> Switch walls an earlier bake had given a light texture, put back to their switch texture on Apply (see <i>switch texture</i> below).</li>
+		<li><i>Hexen-format spotlights carry a one-byte colour: only blue reaches the bake.</i> Last, on a Hexen-format map with a Lightmap Spotlight.</li>
 	</ul>
 	<p>
-		A refused surface keeps its texture, and if it was baked before, it keeps that earlier bake (except an earlier bake without its shader, see <a href="#shaders">Textures with hardware shaders</a>, and a switch, which goes back to its switch texture). The reasons:
+		A refused surface keeps its texture, and if it was baked before, it keeps that earlier bake (except an earlier bake without its shader, see <a href="#shaders">Textures with hardware shaders</a>, and a switch, which goes back to its switch texture; on a Hexen-format map it always goes back to its base, see <a href="#hexenformat">Hexen-format maps</a>). The reasons:
 	</p>
 	<table border="1" cellpadding="5" cellspacing="0">
 		<tr>
@@ -206,7 +206,7 @@
 
 	<h2>Restoring the original textures</h2>
 	<p>
-		<b>Tools -&gt; Restore Baked Textures</b> puts back the original texture and the old light fields and flags of the light-baked surfaces in the selection, or on the whole map when nothing is selected. It is one undo step, <i>Restore baked textures</i>. The status bar shows <i>Restored N plane(s) and M sidedef(s).</i>, plus <i>, put back the light level of K sector(s)</i> on a Hexen-format map whose bake raised sector levels. The records stay in the pack, so undo can bring the bake back. It does not give the light bake sources their skill flags back.
+		<b>Tools -&gt; Restore Baked Textures</b> puts back the original texture and the old light fields and flags of the light-baked surfaces in the selection, or on the whole map when nothing is selected. It is one undo step, <i>Restore baked textures</i>. The status bar shows <i>Restored N plane(s) and M sidedef(s).</i>, or on a Hexen-format map whose bake raised sector levels <i>Restored N plane(s) and M sidedef(s), put back the light level of K sector(s).</i> The records stay in the pack, so undo can bring the bake back. It does not give the light bake sources their skill flags back.
 	</p>
 	<p>
 		A surface that shows a light texture but has no matching record for this map (for example because it was reshaped after the bake) is left as it is. The status bar then adds <i>N surface(s) have no record for this map and were left as they are.</i>, and a window lists up to 20 of them by sector or sidedef number. Give those surfaces their original texture by hand; the Source column of Generated Textures names it.
@@ -217,7 +217,7 @@
 
 	<h2 id="hexenformat">Hexen-format maps</h2>
 	<p>
-		In the Zandronum Hexen-format configurations the tool bakes Hexen-format maps too. ZDRay reads only UDMF, so the editor converts a copy of the map to the game's Zandronum UDMF configuration in memory, as <b>Edit -&gt; Convert Map Format</b> would, and bakes that; the open map is never converted. That configuration may be disabled in the Game Configurations window, but it must be installed. Doom-format maps are refused: their things have no arguments, so a light has no colour or radius. Convert such a map to Hexen or UDMF format first.
+		In the Zandronum Hexen-format configurations the tool bakes Hexen-format maps too. The bake works on UDMF, so the editor converts a copy of the map to the game's Zandronum UDMF configuration in memory, as <b>Edit -&gt; Convert Map Format</b> would, and bakes that; the open map is never converted. That configuration may be disabled in the Game Configurations window, but it must be installed. Doom-format maps can't be baked (the Zandronum Doom-format configurations don't offer the tool): their things have no arguments, so a light has no colour or radius. Convert such a map to Hexen or UDMF format first.
 	</p>
 	<p>
 		<b>Sector light levels are raised.</b> A Hexen-format map has no per-surface light, so a baked surface shows its sector's light level (a wall plus the engine's fake contrast), and Zandronum's OpenGL renderer shows almost nothing below level 145. So the bake raises each sector's light level to the lowest one at which its brightest baked surface shows its light, and bakes every surface of that sector against the new level, including surfaces no light reached (a darkened copy of their texture). Things and sprites in a raised sector render brighter, and scripted light changes on it start from the raised level. The summary counts the raised sectors, and Apply's status bar message adds <i>raised the light level of N sector(s)</i>. Restore Baked Textures puts a sector's level back when it restores the last light-baked surface of that sector and the sector still has the raised level, so a level you changed by hand since the bake stays, and baking again never ratchets the levels up.
@@ -239,7 +239,7 @@
 		<b>Only the OpenGL renderer is matched</b>: the light curve is fixed to <b>Zandronum OpenGL</b>, since the software renderer still dims the raised levels with distance.
 	</p>
 	<p>
-		<b>Bake settings.</b> The Lighting tab's values are kept in the map's settings file (<i>.dbs</i>), saved with the map, and its <b>Apply</b> isn't undoable. A ZDRayInfo thing on the map gives only the sun angle, until the tab's values are applied. Converting the map to UDMF (Edit -&gt; Convert Map Format) writes them onto its ZDRayInfo thing, and converting back takes them from it. The per-light and per-surface keys (the <b>lm_*</b> fields of sectors and sidedefs, a light's intensity, pitch and soft shadow radius) exist only in UDMF, so a Hexen-format bake has no surface lights.
+		<b>Bake settings.</b> The Lighting tab's values are kept in the map's settings file (<i>.dbs</i>), saved with the map, and its <b>Apply</b> isn't undoable. A ZDRayInfo thing on the map gives only the sun angle, until the tab's values are applied. Converting the map to UDMF (Edit -&gt; Convert Map Format) writes them onto its ZDRayInfo thing, and converting back takes them from it. The per-light and per-surface keys (the <b>lm_*</b> fields of sectors and sidedefs, a light's intensity, falloff, pitch and soft shadow radius) exist only in UDMF, so a Hexen-format bake has no <b>lm_light</b> surface lights. Emissive textures from EMITDEFS still bake.
 	</p>
 	<p>
 		<b>Thing arguments are bytes</b> in the Hexen format: a point light's radius is at most 255, and a spotlight's colour (one argument) keeps only its blue, as the summary warns.
