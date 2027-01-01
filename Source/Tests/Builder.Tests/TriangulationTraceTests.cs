@@ -65,6 +65,19 @@ namespace Builder.Tests
 			{
 				Loop((x0, y0), (x0, y0 + size), (x0 + size, y0 + size), (x0 + size, y0));
 			}
+
+			// Two-sided square whose back sides are in S, fronts in another sector outside it
+			public void BackSquare(double x0, double y0, double size)
+			{
+				Sector outside = Map.CreateSector();
+				(double x, double y)[] p = { (x0, y0), (x0 + size, y0), (x0 + size, y0 + size), (x0, y0 + size) };
+				for(int i = 0; i < 4; i++)
+				{
+					Linedef l = Map.CreateLinedef(V(p[i].x, p[i].y), V(p[(i + 1) % 4].x, p[(i + 1) % 4].y));
+					Map.CreateSidedef(l, true, outside);
+					Map.CreateSidedef(l, false, S);
+				}
+			}
 		}
 
 		private static Triangulation Run(Geo g) { return Triangulation.Create(g.S); }
@@ -134,6 +147,47 @@ namespace Builder.Tests
 			}
 		}
 
+		// Each loop vertex has a dead-end spur, so it can only close while the loop is still there
+		[Fact]
+		public void CombIsFastAndChangesNothing()
+		{
+			using(new FakeMap())
+			{
+				const int teeth = 12000;
+				(double, double)[] outline = new (double, double)[teeth + 3];
+				outline[0] = (0, 64);
+				outline[1] = (teeth * 16, 64);
+				for(int i = 0; i <= teeth; i++) outline[i + 2] = ((teeth - i) * 16, 0);
+				Geo plain = new Geo(); plain.Loop(outline);
+				Geo comb = new Geo(); comb.Loop(outline);
+				for(int i = 0; i <= teeth; i++) comb.Line(i * 16, 0, i * 16, -32);
+				comb.Line(teeth * 16 + 100, 0, teeth * 16 + 200, 0);
+				// Tracing the long loop itself is slow, so the teeth are timed against the loop alone
+				Stopwatch clock = Stopwatch.StartNew();
+				Triangulation expected = Run(plain);
+				long loopms = clock.ElapsedMilliseconds;
+				clock.Restart();
+				Triangulation t = Run(comb);
+				long combms = clock.ElapsedMilliseconds;
+				Assert.True(combms < loopms + 1000, "comb of " + teeth + " took " + combms + " ms, the loop alone " + loopms + " ms");
+				AssertSame(expected, t);
+			}
+		}
+
+		// Back sidedefs run from the line's end to its start; a wrong direction would lose this polygon after a failed start
+		[Fact]
+		public void BackSidedLoopSurvivesAFailedStart()
+		{
+			using(new FakeMap())
+			{
+				Geo plain = new Geo(); plain.BackSquare(0, 0, 256);
+				Geo spur = new Geo(); spur.BackSquare(0, 0, 256); spur.Line(300, 64, 400, 64);
+				Triangulation expected = Run(plain);
+				Assert.Equal(256.0 * 256.0, Area(expected), 6);
+				AssertSame(expected, Run(spur));
+			}
+		}
+
 		// The spur ends on the room's unique right-most vertex, where every trace starts
 		[Theory]
 		[InlineData(false)]
@@ -151,7 +205,7 @@ namespace Builder.Tests
 			}
 		}
 
-		// A zero-length line is a self-loop the trace can close on; a failed start before it must not change the result
+		// A zero-length line is a self-loop the trace closes on but that adds no island; pruning must leave the result alone
 		[Fact]
 		public void ZeroLengthLineSurvivesAFailedStart()
 		{

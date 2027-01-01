@@ -265,6 +265,9 @@ namespace CodeImp.DoomBuilder.Geometry
 					// Remove the sides found in the path
 					foreach(Sidedef sd in path) todosides.Remove(sd);
 
+					// Vertices of this polygon may now be on no cycle, so the next failure prunes again
+					pruned = false;
+
 					// Create the polygon
 					EarClipPolygon newpoly = path.MakePolygon();
 					
