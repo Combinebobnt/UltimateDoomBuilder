@@ -115,6 +115,8 @@ namespace CodeImp.DoomBuilder.Editing
 		private UndoCompound compound;
 		private bool compoundrollback;
 		private bool compoundpreviouschanged;
+		// In a shared session: an edit of the run left with no level to hold it
+		private bool compoundunheld;
 		private UndoSnapshot parkedsnapshot;
 		private bool parkedisredo;
 		private MemoryStream parkedstream;
@@ -366,8 +368,11 @@ namespace CodeImp.DoomBuilder.Editing
 		}
 
 		// This checks and removes a level when the limit is reached
-		private static void LimitUndoRedoLevel(List<UndoSnapshot> list)
+		private void LimitUndoRedoLevel(List<UndoSnapshot> list)
 		{
+			// A session's action may have to put its levels back; its end applies the limit
+			if(openaction != null) return;
+
 			// Too many?
 			if(list.Count > MAX_UNDO_LEVELS)
 			{
@@ -818,6 +823,12 @@ namespace CodeImp.DoomBuilder.Editing
 			if((level == snapshot) && !isundosnapshot) lastgroupplugin = null;
 		}
 
+		// An edit left as a delta while nothing recorded
+		internal void SessionUnheld()
+		{
+			if(compound.Active) compoundunheld = true;
+		}
+
 		// For the undo list: whether a level may be played, and who stands in its way
 		internal UndoLevelState StateOf(UndoSnapshot level)
 		{
@@ -877,28 +888,39 @@ namespace CodeImp.DoomBuilder.Editing
 		{
 			UndoPlayback play = openaction;
 			openaction = null;
-			FinishRecording();
-			if(thrown == null) session.Session.Flush();
-			else General.WriteLogLine("Playback failed in a shared session: " + thrown);
-
-			UndoRefusal refusal = session.Failure(play, thrown);
-			if(refusal == null)
+			try
 			{
-				session.EndAction(play, null, restore ? saved : null, historyepoch);
-				return true;
+				FinishRecording();
+				if(thrown == null) session.Session.Flush();
+				else General.WriteLogLine("Playback failed in a shared session: " + thrown);
+
+				UndoRefusal refusal = session.Failure(play, thrown);
+				if(refusal == null)
+				{
+					// The pushes made while it played skipped the level limit
+					lock(undos) { while(undos.Count > MAX_UNDO_LEVELS) LimitUndoRedoLevel(undos); }
+					lock(redos) { while(redos.Count > MAX_UNDO_LEVELS) LimitUndoRedoLevel(redos); }
+					session.EndAction(play, null, restore ? saved : null, historyepoch);
+					return true;
+				}
+
+				List<ElementKey> keys = session.KeysOf(play.Origins);
+				keys.AddRange(session.KeysOf(play.Twins));
+				session.Session.RevertUnflushed(keys);
+				RestoreHistory(saved, null);
+				session.EndAction(play, refusal, null, 0);
+
+				// The session's state never held a cancelled edit the wire did not see, so its level has nothing left to undo
+				if(play.Unsent) session.Lost(play.Origins);
+				sessionrefused = true;
+				SessionStatus(refusal.Sentence);
+				return false;
 			}
-
-			List<ElementKey> keys = session.KeysOf(play.Origins);
-			keys.AddRange(session.KeysOf(play.Twins));
-			session.Session.RevertUnflushed(keys);
-			RestoreHistory(saved, null);
-			session.EndAction(play, refusal, null, 0);
-
-			// The session's state never held a cancelled edit the wire did not see, so its level has nothing left to undo
-			if(play.Unsent) session.Lost(play.Origins);
-			sessionrefused = true;
-			SessionStatus(refusal.Sentence);
-			return false;
+			finally
+			{
+				// Whatever threw in here, the guard is not left inside an action
+				session.ActionOver(play);
+			}
 		}
 
 		internal void SessionStatus(string sentence)
@@ -1019,17 +1041,14 @@ namespace CodeImp.DoomBuilder.Editing
 				stream = null;
 				isundosnapshot = false;
 				lastgroupplugin = null;
+
+				// A run whose level left records nothing more, so it stops
+				if(compound.Active && !compoundrollback) compound.Abort("an edit was refused in the shared session");
 			}
 			else if(level == parkedsnapshot)
 			{
 				place = parkedisredo ? UndoLevelPlace.Redo : UndoLevelPlace.Undo;
-				if((parkedstream != null) && (parkedss != null))
-				{
-					parkedss.wInt(parkedcommands);
-					parkedss.End();
-					if(level.Session != null) level.Session.Freeze();
-				}
-				ClearParked();
+				TakeParked();
 			}
 			else
 			{
@@ -1127,6 +1146,7 @@ namespace CodeImp.DoomBuilder.Editing
 					stream = null;
 					isundosnapshot = false;
 				}
+				if((parkedsnapshot != null) && parkedisredo && (StampOf(parkedsnapshot) < stamp)) left.Add(TakeParked());
 				lock(redos)
 				{
 					for(int i = redos.Count - 1; i >= 0; i--)
@@ -1146,6 +1166,7 @@ namespace CodeImp.DoomBuilder.Editing
 				if(newest > stamp) return false;
 
 				if((snapshot != null) && isundosnapshot && (StampOf(snapshot) > stamp)) LandFlight();
+				if((parkedsnapshot != null) && parkedisredo && (StampOf(parkedsnapshot) > stamp)) CommitParked();
 				lock(redos)
 				{
 					int at = 0;
@@ -1415,6 +1436,7 @@ namespace CodeImp.DoomBuilder.Editing
 			}
 
 			compoundpreviouschanged = General.Map.IsChanged;
+			compoundunheld = false;
 			baseline.Invalidate();
 			withdrawselection.Invalidate();
 			lastgroupplugin = null;
@@ -1477,6 +1499,7 @@ namespace CodeImp.DoomBuilder.Editing
 			if((session != null) && (snapshot == null))
 			{
 				session.Session.RevertUnflushed(new ElementKey[0]);
+				if(compoundunheld) SessionStatus("Changes made after the refused edit were shared already and stay in the map.");
 				EndCompound();
 				return true;
 			}
@@ -1570,6 +1593,20 @@ namespace CodeImp.DoomBuilder.Editing
 			}
 			ClearParked();
 			dobackgroundwork = true;
+		}
+
+		// The parked level leaves the run, finished; the caller owns it
+		private UndoSnapshot TakeParked()
+		{
+			UndoSnapshot level = parkedsnapshot;
+			if((parkedstream != null) && (parkedss != null))
+			{
+				parkedss.wInt(parkedcommands);
+				parkedss.End();
+				if(level.Session != null) level.Session.Freeze();
+			}
+			ClearParked();
+			return level;
 		}
 
 		private void ClearParked()
@@ -1729,10 +1766,18 @@ namespace CodeImp.DoomBuilder.Editing
 					}
 
 					}
-					catch(Exception e) when(ownaction)
+					catch(Exception e) when(session != null)
 					{
 						thrown = e;
 						SessionPlaybackFailed();
+
+						// Inside a branch restore, the restore takes the whole action back
+						if(!ownaction)
+						{
+							General.Map.Map.EndAddRemove();
+							host.EndWait(oldcursor);
+							throw;
+						}
 					}
 						
 					General.Map.Map.EndAddRemove();
@@ -1923,10 +1968,18 @@ namespace CodeImp.DoomBuilder.Editing
 					}
 
 					}
-					catch(Exception e) when(ownaction)
+					catch(Exception e) when(session != null)
 					{
 						thrown = e;
 						SessionPlaybackFailed();
+
+						// Inside a branch restore, the restore takes the whole action back
+						if(!ownaction)
+						{
+							General.Map.Map.EndAddRemove();
+							host.EndWait(oldcursor);
+							throw;
+						}
 					}
 
 					General.Map.Map.EndAddRemove();
@@ -1979,8 +2032,85 @@ namespace CodeImp.DoomBuilder.Editing
 			// Undo would cancel it anyway, and redo refuses to run at all while one is active
 			host.CancelVolatileMode();
 
-			// Return to the branch point
 			int depth = branch.Depth;
+
+			// In a shared session the walk to the branch point and the branch's own levels are one action: every level is
+			// checked before the first plays, and the result leaves as one delta or is taken back whole
+			HistoryState saved = null;
+			bool ownaction = (session != null) && (openaction == null);
+			if(ownaction)
+			{
+				List<UndoSnapshot> plan = (depth > 0) ? Planned(false, depth) : Planned(true, -depth);
+				lock(branch)
+				{
+					for(int i = 0; i < branch.Count; i++) plan.Add(branch[i]);
+				}
+				if(!SessionBegin(plan, true, "Restore", out saved))
+				{
+					host.UpdateInterface();
+					return;
+				}
+			}
+
+			List<UndoSnapshot> newer = null;
+			List<UndoSnapshot> older = null;
+			Exception thrown = null;
+			bool reached = false;
+			try
+			{
+				reached = RestoreBranchLevels(depth, out newer, out older);
+			}
+			catch(Exception e) when(ownaction)
+			{
+				thrown = e;
+			}
+			finally
+			{
+				restoringbranch = false;
+			}
+
+			if(ownaction && !SessionFinish(saved, thrown, true))
+			{
+				// The map went back after the last refresh
+				General.Map.Map.ClearAllSelected();
+				host.UpdateMapAfterPlayback();
+				host.RedoEnded();
+				host.RefreshAfterRedo();
+				RaiseBranchChanged();
+				host.UpdateInterface();
+				return;
+			}
+			if(!reached) return;
+
+			int redone = older.Count - RedoLevelCount;
+			RaiseBranchChanged();
+
+			if(redone < older.Count)
+			{
+				host.DisplayStatus(StatusType.Warning, "Restored " + older.Count + " changes as redo levels only.");
+			}
+			else if(newer.Count > 0)
+			{
+				// Short: the status label clips early in a narrow (~1000 px) window
+				string back = host.BranchRestoreShortcut ?? "Restore again";
+				host.DisplayStatus(StatusType.Action, "Restored " + older.Count + " changes. " + back + " to switch back.");
+			}
+			else
+			{
+				host.DisplayStatus(StatusType.Action, "Restored " + older.Count + " changes.");
+			}
+
+			host.UpdateInterface();
+		}
+
+		// Walks to the branch point, swaps the branch with the redo levels and redoes the branch. False when the
+		// branch point could not be reached.
+		private bool RestoreBranchLevels(int depth, out List<UndoSnapshot> newer, out List<UndoSnapshot> older)
+		{
+			newer = null;
+			older = null;
+
+			// Return to the branch point
 			if(depth > 0) PerformUndo(depth, false);
 			else if(depth < 0) PerformRedo(-depth, false);
 
@@ -1988,11 +2118,9 @@ namespace CodeImp.DoomBuilder.Editing
 			{
 				General.WriteLogLine("Restoring the discarded undo branch stopped: depth " + depth + " became " + branch.Depth + ".");
 				host.DisplayStatus(StatusType.Warning, "Could not reach the branch point. Nothing restored.");
-				return;
+				return false;
 			}
 
-			List<UndoSnapshot> newer;
-			List<UndoSnapshot> older;
 			lock(redos)
 			{
 				// The in-flight redo snapshot becomes a plain redo level, so the swap moves every level above here
@@ -2021,26 +2149,9 @@ namespace CodeImp.DoomBuilder.Editing
 			General.WriteLogLine("Restoring the discarded undo branch: " + older.Count + " levels back in, " + newer.Count + " newer levels stashed (depth was " + depth + ").");
 
 			// Land where the user was before the levels were discarded
+			restoringbranch = true;
 			PerformRedo(older.Count, false);
-			int redone = older.Count - RedoLevelCount;
-			RaiseBranchChanged();
-
-			if(redone < older.Count)
-			{
-				host.DisplayStatus(StatusType.Warning, "Restored " + older.Count + " changes as redo levels only.");
-			}
-			else if(newer.Count > 0)
-			{
-				// Short: the status label clips early in a narrow (~1000 px) window
-				string back = host.BranchRestoreShortcut ?? "Restore again";
-				host.DisplayStatus(StatusType.Action, "Restored " + older.Count + " changes. " + back + " to switch back.");
-			}
-			else
-			{
-				host.DisplayStatus(StatusType.Action, "Restored " + older.Count + " changes.");
-			}
-
-			host.UpdateInterface();
+			return true;
 		}
 
 		#endregion

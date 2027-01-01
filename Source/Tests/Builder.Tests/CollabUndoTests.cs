@@ -11,10 +11,10 @@ namespace Builder.Tests
 	[Collection("GeneralStatics")]
 	public class CollabUndoTests
 	{
-		private static UndoManager Undo(SyncRig rig, int peer) { return rig[peer].Stand.Undo!; }
+		internal static UndoManager Undo(SyncRig rig, int peer) { return rig[peer].Stand.Undo!; }
 
 		// A new undo level and the edit recorded into it
-		private static void Level(SyncRig rig, int peer, string description, Action<MapSet> change)
+		internal static void Level(SyncRig rig, int peer, string description, Action<MapSet> change)
 		{
 			rig.Edit(peer, map =>
 			{
@@ -23,33 +23,33 @@ namespace Builder.Tests
 			});
 		}
 
-		private static void Act(SyncRig rig, int peer, Action<UndoManager> action)
+		internal static void Act(SyncRig rig, int peer, Action<UndoManager> action)
 		{
 			rig.Edit(peer, map => action(Undo(rig, peer)));
 		}
 
-		private static Dictionary<ElementKey, ulong> Prints(SyncRig rig, int peer)
+		internal static Dictionary<ElementKey, ulong> Prints(SyncRig rig, int peer)
 		{
 			PublicState state = PublicState.Read(rig[peer].Map, rig[peer].Session.Registry);
 			Assert.True(state.Faults.Count == 0, string.Join("\n", state.Faults));
 			return state.Prints;
 		}
 
-		private static string Stacks(SyncRig rig, int peer)
+		internal static string Stacks(SyncRig rig, int peer)
 		{
 			UndoManager undo = Undo(rig, peer);
 			return string.Join(",", undo.GetUndoList().Select(u => u.Description)) + "|" + string.Join(",", undo.GetRedoList().Select(u => u.Description));
 		}
 
-		private static long StreamLength(SyncRig rig, int peer)
+		internal static long StreamLength(SyncRig rig, int peer)
 		{
 			return ((MemoryStream)CollabTest.Get(Undo(rig, peer), "stream")!).Length;
 		}
 
-		private static ElementKey Key(RecordType type, long id) { return new ElementKey(type, id); }
+		internal static ElementKey Key(RecordType type, long id) { return new ElementKey(type, id); }
 
 		// An undo that must be refused: one report, and the map and both stacks as they were
-		private static UndoRefusal Refused(SyncRig rig, int peer, Action<UndoManager> action)
+		internal static UndoRefusal Refused(SyncRig rig, int peer, Action<UndoManager> action)
 		{
 			Dictionary<ElementKey, ulong> before = Prints(rig, peer);
 			string stacks = Stacks(rig, peer);
@@ -322,7 +322,7 @@ namespace Builder.Tests
 		}
 
 		// Two vertices' worth of loose geometry beside the grid: a sided line, a bare line that keeps its end vertex, a second sided line that keeps the sector
-		private static void Loose(SimStandIn stand)
+		internal static void Loose(SimStandIn stand)
 		{
 			SimMaps.Grid(stand, 2, 1, 3);
 			MapSet map = stand.Map;
@@ -484,12 +484,10 @@ namespace Builder.Tests
 			Act(rig, 1, m => m.PerformUndo());
 			rig.Settle();
 
-			// With the redo level stashed nothing records, so this delete is in no level
-			Act(rig, 1, m => m.ClearAllRedos());
+			// The undo closed the level it recorded, so this delete is in no level
 			rig.Edit(1, map => rig[1].Find<Thing>(aid).Dispose());
 			rig.Settle();
-			Act(rig, 1, m => m.RestoreDiscardedBranch());
-			UndoRefusal refusal = rig[1].Refusals.Single();
+			UndoRefusal refusal = Refused(rig, 1, m => m.PerformRedo());
 			Assert.Equal(UndoRefusalCause.Missing, refusal.Cause);
 			Assert.Equal(new[] { Key(RecordType.Thing, aid) }, refusal.Elements);
 			Assert.True(refusal.CanSkip);

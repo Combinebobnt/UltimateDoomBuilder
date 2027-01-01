@@ -191,7 +191,11 @@ namespace CodeImp.DoomBuilder.Collab
 				return;
 			}
 			UndoLevelInfo info = ordinary ? Info(undo.RecordingLevel) : null;
-			if(info == null || info.Gone) return;
+			if(info == null || info.Gone)
+			{
+				if(ordinary) undo.SessionUnheld();
+				return;
+			}
 			info.Deltas.Add(delta.Number);
 			info.Flushed = true;
 			foreach(Change c in delta.Changes)

@@ -151,23 +151,31 @@ namespace CodeImp.DoomBuilder.Collab
 				: "an undo or redo changed " + UndoReportText.Count(notmine, false) + " another mapper wrote last";
 		}
 
-		// An edit that never left counts as a refused delta of the level that recorded it
-		public void RefusedHere(ElementKey[] elements, bool ordinary)
+		// An edit that never left counts as a refused delta of the level that recorded it. True when it was an undo or
+		// redo's result, which the action reports once as its own refusal.
+		public bool RefusedHere(ElementKey[] elements, bool ordinary)
 		{
-			if(left) return;
+			if(left) return false;
 			if(action != null)
 			{
-				// The action reports it once, as its own refusal
-				if(!action.Unsent && !action.Failed)
+				if(action.Unsent) return false;
+				if(!action.Failed)
 				{
 					action.Failed = true;
 					action.FailCause = UndoRefusalCause.LocalCheck;
 					action.FailElements = elements;
 				}
-				return;
+				return true;
 			}
 			UndoLevelInfo info = ordinary ? Info(undo.RecordingLevel) : null;
 			if(info != null && !info.Gone && !info.Void) VoidLevel(info);
+			return false;
+		}
+
+		// The manager is done with the action, however it ended
+		internal void ActionOver(UndoPlayback p)
+		{
+			if(action == p) action = null;
 		}
 
 		// Null when the action's result left, or changed nothing; otherwise why it must be taken back. Not reported yet.
@@ -325,7 +333,9 @@ namespace CodeImp.DoomBuilder.Collab
 		{
 			if(info.Void) return;
 			info.Void = true;
-			gone.Add(info);
+
+			// A level a withdraw discarded already is no news
+			if(!info.Gone) gone.Add(info);
 			bool held = Held(info.Level);
 			if(!held && !info.Gone) undo.RemoveLevel(info.Level);
 
@@ -367,11 +377,15 @@ namespace CodeImp.DoomBuilder.Collab
 			{
 				// Nothing was made or played since the restore, so the history is whole again and the twins went with it
 				foreach(UndoLevelInfo twin in own) twin.Void = true;
+				List<UndoLevelInfo> dropped = new List<UndoLevelInfo>();
 				foreach(UndoSnapshot o in p.Origins)
 				{
+					// A branch that lost a level to a refusal went as a whole
 					if(o.Session.Void) o.Dispose();
+					else if(o.IsDisposed) dropped.Add(o.Session);
 					else back.Add(o.Session);
 				}
+				if(dropped.Count > 0) Notice(dropped, new ElementKey[0], n => n.Stash = true, "The discarded changes can no longer be restored.");
 			}
 			else
 			{
@@ -402,12 +416,13 @@ namespace CodeImp.DoomBuilder.Collab
 			}
 			p.Saved = null;
 
-			// Levels recorded from the twins by later actions went with them
-			gone.RemoveAll(own.Contains);
+			// Levels recorded from the twins by later actions went with them. One whose change is back on a stack through
+			// the level it came from is not reported as gone.
+			gone.RemoveAll(g => own.Contains(g) || back.Exists(b => b.Stamp == g.Stamp));
 			if(gone.Count > 0)
 				Notice(gone, new ElementKey[0], n => n.Void = true, gone.Count == 1 ? gone[0].Description + " left the undo history: it followed a change that was refused." : gone.Count + " changes left the undo history: they followed a change that was refused.");
 			if(order.Count > 0)
-				Notice(order, new ElementKey[0], n => n.Order = true, order.Count == 1 ? order[0].Description + " can no longer be redone: an older change came back." : order.Count + " undone changes can no longer be redone: an older change came back.");
+				Notice(order, new ElementKey[0], n => n.Order = true, order.Count == 1 ? order[0].Description + " can no longer be redone after the refusal." : order.Count + " undone changes can no longer be redone after the refusal.");
 			if(back.Count == 0) return;
 
 			UndoLevelInfo at = back[0];

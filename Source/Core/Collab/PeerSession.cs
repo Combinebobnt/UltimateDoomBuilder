@@ -68,8 +68,8 @@ namespace CodeImp.DoomBuilder.Collab
 		// Before a delta leaves: a reason keeps it here, and its elements go back to the session's state
 		string CheckOutgoing(Delta delta);
 
-		// An edit was refused here and never left. Ordinary as for Sent.
-		void RefusedHere(ElementKey[] elements, bool ordinary);
+		// An edit was refused here and never left. Ordinary as for Sent. True when the history reports it itself.
+		bool RefusedHere(ElementKey[] elements, bool ordinary);
 
 		// The authority's answer to a delta of this mapper, in the order they were sent
 		void Answered(long number, bool accepted);
@@ -423,8 +423,8 @@ namespace CodeImp.DoomBuilder.Collab
 			Write(keys);
 			orderdirty = true;
 			if(afterapply != null) afterapply();
-			if(history != null) history.RefusedHere(elements, ordinary);
-			sink.EditRefused(new RefusedEdit(RefusalCause.LocalCheck, 0, elements, clashes, reason));
+			bool reported = (history != null) && history.RefusedHere(elements, ordinary);
+			if(!reported) sink.EditRefused(new RefusedEdit(RefusalCause.LocalCheck, 0, elements, clashes, reason));
 			return null;
 		}
 
