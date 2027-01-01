@@ -59,8 +59,10 @@ namespace CodeImp.DoomBuilder.Compilers
 
 		protected override CompileContext OnBeforeProcessStart(ProcessStartInfo info)
 		{
+			// The working dir is normally fresh; a leftover report would be read as this run's errors
 			string errfile = Path.Combine(this.workingdir, GDCC_ERROR_FILE);
-			if(File.Exists(errfile)) File.Delete(errfile);
+			try { if(File.Exists(errfile)) File.Delete(errfile); }
+			catch(Exception e) when(e is IOException || e is UnauthorizedAccessException) { }
 
 			// First, so an option error after it still lands in the file
 			info.Arguments = "--error-file " + GDCC_ERROR_FILE + " " + info.Arguments;

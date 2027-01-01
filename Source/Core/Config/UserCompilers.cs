@@ -160,7 +160,11 @@ namespace CodeImp.DoomBuilder.Config
 			if(string.Equals(basekey, "hexen_acs.cfg", StringComparison.OrdinalIgnoreCase)) engine = "Hexen";
 			else if(string.Equals(basekey, "zandronum_acs.cfg", StringComparison.OrdinalIgnoreCase)) engine = "Zandronum";
 
-			string rest = Regex.Replace(baseparameters ?? "", @"(^|\s)-H(\s+|$)", "$1").Trim();
+			// Whitespace-separated tokens, a quoted run kept whole, so a quoted path is never cut
+			List<string> tokens = new List<string>();
+			foreach(Match m in Regex.Matches(baseparameters ?? "", @"(?:""[^""]*""|[^\s""])+|""[^""]*$"))
+				if(m.Value != "-H") tokens.Add(m.Value);
+			string rest = string.Join(" ", tokens);
 
 			StringBuilder sb = new StringBuilder("--target-engine " + engine);
 			if(!string.IsNullOrEmpty(includedir)) sb.Append(" -I \"" + includedir + "\"");

@@ -191,6 +191,10 @@ namespace CodeImp.DoomBuilder.Windows
 			if(editslug != null || basedon.SelectedIndex < 0) return;
 			CompilerInfo basecompiler = General.CompiledScriptConfigs[basekeys[basedon.SelectedIndex]].Compiler;
 			int index = basecompiler != null ? Array.IndexOf(UserCompilers.Interfaces, basecompiler.ProgramInterface) : -1;
+			// No bundled base uses GDCC, so keep that choice while the base stays ACS
+			bool keepgdcc = iface.SelectedIndex >= 0 && UserCompilers.Interfaces[iface.SelectedIndex] == UserCompilers.GDCC_INTERFACE
+				&& basecompiler != null && basecompiler.ProgramInterface == "AccCompiler";
+			if(keepgdcc) return;
 			iface.SelectedIndex = index >= 0 ? index : 0;
 		}
 

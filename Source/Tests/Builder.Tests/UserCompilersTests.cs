@@ -151,7 +151,8 @@ namespace Builder.Tests
 			Assert.Equal("--target-engine ZDoom -I \"" + root + "\" " + acs, UserCompilers.GdccParameters("zdoom_acs.cfg", acs, root));
 			Assert.Equal("--target-engine Hexen %FI %FO", UserCompilers.GdccParameters("hexen_acs.cfg", "%FI -H %FO", ""));
 
-			string odd = "-I \"/x/my-Hdir\" -I \"/x/a -Hb\" %FI %FO";
+			Assert.Equal("--target-engine Hexen %FI %FO", UserCompilers.GdccParameters("hexen_acs.cfg", "-H  -H %FI\t%FO ", ""));
+			string odd = "-I \"/x/my-Hdir\" -I \"/x/a -H b\" -I \"/x/c  -H\" %FI %FO";
 			Assert.Equal("--target-engine ZDoom " + odd, UserCompilers.GdccParameters("zdoom_acs.cfg", odd, ""));
 		}
 
