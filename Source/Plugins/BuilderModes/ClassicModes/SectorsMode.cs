@@ -81,6 +81,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		// Stores sizes of the text for text labels so that they only have to be computed once
 		private Dictionary<string, float> textlabelsizecache;
+		private static readonly Dictionary<string, float> effectwidths = new Dictionary<string, float>();
+		private static string effectfontname;
+		private static float effectfontsize;
+		private static FontStyle effectfontstyle;
 
 		private ConcurrentDictionary<Thing, bool> determinedsectorthings;
 
@@ -134,6 +138,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			highlightasso = new Association(renderer);
 			selectionasso = new Association(renderer); //New Event Lines on Select render
 			textlabelsizecache = new Dictionary<string, float>();
+			if(effectwidths.Count > 16384) effectwidths.Clear();
 
 			//mxd
 			effects = new Dictionary<int, string[]>();
@@ -204,7 +209,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				TextLabel[] labelarray = new TextLabel[s.Labels.Count];
 				for(int i = 0; i < s.Labels.Count; i++)
 				{
-					labelarray[i] = new TextLabel(TextLabelKind.SectorLabel, lazyfont: true);
+					labelarray[i] = new TextLabel(TextLabelKind.SectorLabel);
 					labelarray[i].TransformCoords = true;
 					labelarray[i].Location = s.Labels[i].position;
 					labelarray[i].AlignX = TextAlignmentX.Center;
@@ -358,6 +363,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		internal void RefreshLabels()
 		{
 			textlabelsizecache.Clear();
+			effectwidths.Clear();
 			SetupLabels();
 			UpdateSelectedLabels();
 			highlightasso.RefreshFont();
@@ -398,10 +404,23 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		private float MeasureEffect(string text, TextLabel label)
 		{
+			// Keep widths across mode switches, but only for the current sector font.
+			Font font = label.Font;
+			if(effectfontname != font.Name || effectfontsize != font.Size || effectfontstyle != font.Style)
+			{
+				effectwidths.Clear();
+				effectfontname = font.Name;
+				effectfontsize = font.Size;
+				effectfontstyle = font.Style;
+			}
+			float width;
+			if(effectwidths.TryGetValue(text, out width)) return width;
+
 			long start = BuilderPlug.SwitchStart();
-			float width = General.Interface.MeasureString(text, label.Font).Width;
+			width = General.Interface.MeasureString(text, font).Width;
 			BuilderPlug.SwitchPhase("sectors.engage.selectedlabels.measure", ref start);
 			if(BuilderPlug.ModeSwitchPhaseMs != null) BuilderPlug.ModeSwitchPhaseMs["count.sectors.engage.selectedlabels.measure"]++;
+			effectwidths[text] = width;
 			return width;
 		}
 

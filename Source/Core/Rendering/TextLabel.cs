@@ -114,16 +114,7 @@ namespace CodeImp.DoomBuilder.Rendering
 		// Properties
 		public Vector2D Location { get { return location; } set { location = value; updateneeded = true; } } //mxd
 		public string Text { get { return text; } set { if(text != value) { text = value; textsize = Size.Empty; textureupdateneeded = true; } } }
-		public Font Font
-		{
-			get
-			{
-				fontused = true;
-				if(font == null && !isdisposed) font = CreateFont(kind);
-				return font;
-			}
-			set { if(font != null) font.Dispose(); font = value; textsize = Size.Empty; textureupdateneeded = true; }
-		}
+		public Font Font { get { fontused = true; return font; } set { font.Dispose(); font = value; textsize = Size.Empty; textureupdateneeded = true; } } //mxd
 		public TextLabelKind Kind { get { return kind; } set { if(kind != value) { bool resize = General.Settings.GetTextLabelFontSize(kind) != General.Settings.GetTextLabelFontSize(value); kind = value; if(resize) RefreshFont(); } } }
 		public bool TransformCoords { get { return transformcoords; } set { transformcoords = value; updateneeded = true; } }
 		public SizeF TextSize { get { if(textureupdateneeded) Update(General.Map.Graphics, General.Map.Renderer2D.TranslateX, General.Map.Renderer2D.TranslateY, General.Map.Renderer2D.Scale, -General.Map.Renderer2D.Scale); return textsize; } }
@@ -147,7 +138,7 @@ namespace CodeImp.DoomBuilder.Rendering
 			set
 			{
 				scale = value;
-				if(font != null) font.Dispose();
+				font.Dispose();
 				font = new Font(GetFontFamily(), (float)Math.Round(scale * 0.75f), (General.Settings.TextLabelFontBold ? FontStyle.Bold : FontStyle.Regular));
 				textsize = Size.Empty; 
 				textureupdateneeded = true;
@@ -190,15 +181,12 @@ namespace CodeImp.DoomBuilder.Rendering
 		// Constructor
 		public TextLabel() : this(TextLabelKind.General) { }
 
-		public TextLabel(TextLabelKind kind) : this(kind, false) { }
-
-		// Lazy callers must rebuild their labels when the font settings change.
-		public TextLabel(TextLabelKind kind, bool lazyfont)
+		public TextLabel(TextLabelKind kind)
 		{
 			// Initialize
 			this.text = "";
 			this.kind = kind;
-			if(!lazyfont) this.font = CreateFont(kind);
+			this.font = CreateFont(kind);
 			this.location = new Vector2D(); //mxd
 			this.color = new PixelColor(255, 255, 255, 255);
 			this.backcolor = new PixelColor(128, 0, 0, 0);
@@ -258,7 +246,7 @@ namespace CodeImp.DoomBuilder.Rendering
 			{
 				// Clean up
 				UnloadResource();
-				if(font != null) font.Dispose();
+				font.Dispose();
 				
 				// Unregister resource
 				General.Map.Graphics.UnregisterResource(this);
@@ -382,7 +370,7 @@ namespace CodeImp.DoomBuilder.Rendering
 						}
 
                         // Create label image
-                        using (Bitmap img = CreateLabelImage(text, Font, color, backcolor, drawbg, textrect, bgrect, texturesize, textorigin))
+                        using (Bitmap img = CreateLabelImage(text, font, color, backcolor, drawbg, textrect, bgrect, texturesize, textorigin))
                         {
                             texture = new Texture(graphics, img);
                         }
