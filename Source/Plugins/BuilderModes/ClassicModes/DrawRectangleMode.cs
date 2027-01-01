@@ -84,8 +84,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		protected override void SetupInterface() 
 		{
-            minsubdivisions = 0;
-			maxsubdivisions = 16;
+            minsubdivisions = DrawShapes.RECTANGLE_MIN_SUBDIVISIONS;
+			maxsubdivisions = DrawShapes.RECTANGLE_MAX_SUBDIVISIONS;
 			minpointscount = 4;
 
 			// Load stored settings

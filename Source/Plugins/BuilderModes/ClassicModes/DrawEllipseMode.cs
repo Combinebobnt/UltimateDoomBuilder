@@ -53,8 +53,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		override protected void SetupInterface() 
 		{
-			maxsubdivisions = 512;
-			minsubdivisions = 3;
+			maxsubdivisions = DrawShapes.ELLIPSE_MAX_SUBDIVISIONS;
+			minsubdivisions = DrawShapes.ELLIPSE_MIN_SUBDIVISIONS;
 			minpointscount = 3;
 			alwaysrendershapehints = true;
 
