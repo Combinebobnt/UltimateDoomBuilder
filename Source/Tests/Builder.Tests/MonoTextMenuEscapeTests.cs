@@ -59,8 +59,9 @@ namespace Builder.Tests
 			return wnd != null && wnd.Visible;
 		}
 
-		// Steps, one per 250 ms tick: "menu" right-clicks the digits and waits for the popup,
-		// "esc"/"down"/"enter" press keys, "away" clicks the dialog's empty area, "check" records the field state
+		// Steps, one per 250 ms tick: "menu" right-clicks the digits and waits for the popup, "esc"/"down"/"enter"
+		// press keys, "away" clicks the dialog's empty area, "focusok" focuses OK, "check" records the field state.
+		// A key or click sent with the menu open waits for the popup to go before the next step.
 		private static Result Run(bool numeric, params string[] steps)
 		{
 			IntPtr display = XOpenDisplay(IntPtr.Zero);
@@ -97,7 +98,7 @@ namespace Builder.Tests
 					form.CancelButton = cancel;
 
 					int next = -1, ticks = 0;
-					bool waitmenu = false;
+					bool waitmenu = false, waitclosed = false;
 					timer.Tick += delegate
 					{
 						if(++ticks > 40) { result.Checks.Add("timeout"); form.Close(); return; }
@@ -114,14 +115,22 @@ namespace Builder.Tests
 							waitmenu = false;
 							result.Checks.Add("menu shown");
 						}
+						if(waitclosed)
+						{
+							if(MenuShown(box)) return;
+							waitclosed = false;
+						}
 						if(next >= steps.Length) return;
-						switch(steps[next++])
+						string step = steps[next++];
+						if((step == "esc" || step == "enter" || step == "away") && MenuShown(box)) waitclosed = true;
+						switch(step)
 						{
 							case "menu": Click(display, box.PointToScreen(new Point(5, 5)), 3); waitmenu = true; break;
 							case "esc": Key(display, XK_Escape); break;
 							case "down": Key(display, XK_Down); break;
 							case "enter": Key(display, XK_Return); break;
 							case "away": Click(display, form.PointToScreen(new Point(250, 100)), 1); break;
+							case "focusok": ok.Focus(); break;
 							case "check":
 								result.Checks.Add(string.Format("menu {0}, text {1}, focused {2}, cancels {3}, accepts {4}",
 									MenuShown(box) ? "open" : "closed", box.Text, box.Focused, result.Cancels, result.Accepts));
@@ -142,7 +151,7 @@ namespace Builder.Tests
 		[Fact]
 		public void MenuEscapeClosesOnlyTheMenuThenNextEscapeCancels()
 		{
-			if(!MONO || IntPtr.Size != 8) return;
+			if(!MONO) return;
 			Result r = Run(false, "menu", "esc", "check", "esc");
 			Assert.Equal(new[] { "menu shown", OPEN_DRAFT }, r.Checks);
 			Assert.True(r.Closed);
@@ -153,17 +162,31 @@ namespace Builder.Tests
 		[Fact]
 		public void ElementDialogNumericFieldKeepsItsDraft()
 		{
-			if(!MONO || IntPtr.Size != 8) return;
+			if(!MONO) return;
 			Result r = Run(true, "menu", "esc", "check", "esc");
 			Assert.Equal(new[] { "menu shown", OPEN_DRAFT }, r.Checks);
+			Assert.True(r.Closed);
 			Assert.Equal(1, r.Cancels);
+			Assert.Equal(0, r.Accepts);
+		}
+
+		// Mono's right-click leaves focus where it was, and keys go to the focused control
+		[Fact]
+		public void MenuEscapeWithFocusElsewhereKeepsTheDialog()
+		{
+			if(!MONO) return;
+			Result r = Run(false, "focusok", "menu", "esc", "check", "esc");
+			Assert.Equal(new[] { "menu shown", OPEN_DRAFT }, r.Checks);
+			Assert.True(r.Closed);
+			Assert.Equal(1, r.Cancels);
+			Assert.Equal(0, r.Accepts);
 		}
 
 		// The chosen item may change the text, so only the dialog's state is compared
 		[Fact]
 		public void EnterOnAMenuItemDoesNotAcceptTheDialog()
 		{
-			if(!MONO || IntPtr.Size != 8) return;
+			if(!MONO) return;
 			Result r = Run(false, "menu", "down", "down", "down", "enter", "check", "esc");
 			Assert.Equal(2, r.Checks.Count);
 			Assert.StartsWith("menu closed, text ", r.Checks[1]);
@@ -175,7 +198,7 @@ namespace Builder.Tests
 		[Fact]
 		public void PlainEscapeStillCancelsOnce()
 		{
-			if(!MONO || IntPtr.Size != 8) return;
+			if(!MONO) return;
 			Result r = Run(false, "esc");
 			Assert.Empty(r.Checks);
 			Assert.True(r.Closed);
@@ -185,7 +208,7 @@ namespace Builder.Tests
 		[Fact]
 		public void PlainEnterStillAcceptsOnce()
 		{
-			if(!MONO || IntPtr.Size != 8) return;
+			if(!MONO) return;
 			Result r = Run(false, "enter");
 			Assert.True(r.Closed);
 			Assert.Equal(1, r.Accepts);
@@ -196,7 +219,7 @@ namespace Builder.Tests
 		[Fact]
 		public void EscapeAfterClickAwayCancels()
 		{
-			if(!MONO || IntPtr.Size != 8) return;
+			if(!MONO) return;
 			Result r = Run(false, "menu", "away", "check", "esc");
 			Assert.Equal(new[] { "menu shown", OPEN_DRAFT }, r.Checks);
 			Assert.Equal(1, r.Cancels);
@@ -205,7 +228,7 @@ namespace Builder.Tests
 		[Fact]
 		public void ReopenedMenuEscapesThenOneCancel()
 		{
-			if(!MONO || IntPtr.Size != 8) return;
+			if(!MONO) return;
 			Result r = Run(false, "menu", "esc", "menu", "esc", "check", "esc");
 			Assert.Equal(new[] { "menu shown", "menu shown", OPEN_DRAFT }, r.Checks);
 			Assert.Equal(1, r.Cancels);

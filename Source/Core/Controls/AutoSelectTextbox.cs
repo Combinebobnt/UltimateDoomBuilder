@@ -57,7 +57,8 @@ namespace CodeImp.DoomBuilder.Controls
 			ContextMenu stock = monostockmenu == null ? null : monostockmenu.GetValue(this) as ContextMenu;
 			if(stock != null)
 			{
-				stock.Popup += delegate { inmonomenuloop = true; };
+				// The loop sends keys to the focused control, and a Mono right-click doesn't focus the field
+				stock.Popup += delegate { if(!Focused) base.Focus(); inmonomenuloop = true; };
 				stock.Collapse += delegate { inmonomenuloop = false; };
 			}
 		}
@@ -82,6 +83,9 @@ namespace CodeImp.DoomBuilder.Controls
 
 			// Reset counter
 			eventcount = 0;
+
+			// Collapse never comes if a menu item's click throws inside Mono's loop
+			inmonomenuloop = false;
 		}
 		
 		// When mouse pressed down
