@@ -704,6 +704,8 @@ namespace CodeImp.DoomBuilder.Controls
 			General.Settings.CollapseDockers = !General.Settings.CollapseDockers;
 			General.MainWindow.SetupInterface();
 			UpdatePinIcon();
+			// The button would keep the keyboard focus, and shortcuts reach the actions only from the display
+			General.MainWindow.FocusDisplay();
 		}
 
 		//mxd
