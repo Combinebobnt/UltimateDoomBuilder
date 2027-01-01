@@ -66,17 +66,103 @@ namespace Builder.Tests
 			Assert.Equal(3, ui.Frames.Count);
 			Assert.False(ui.Closed);
 
+			// Once the writer closed the file, the end of the text ends the block, with or without a final newline
+			Assert.True(MonoThreadDump.Find(MonoThreadDump.Parse(cut, true), "Main Application").Closed);
+			Assert.False(MonoThreadDump.Find(MonoThreadDump.Parse(DUMP.TrimEnd('\n')), "Finalizer").Closed);
+			Assert.True(MonoThreadDump.Find(MonoThreadDump.Parse(DUMP.TrimEnd('\n'), true), "Finalizer").Closed);
+
 			string dir = ScratchDir();
 			try
 			{
 				File.WriteAllText(Path.Combine(dir, "c.tdump"), cut);
-				DumpRead read = HangWatchdog.ReadDumps(dir, new[] { "c.tdump" }, "Main Application", p => new FileInfo(p).Length);
+				DumpRead read = HangWatchdog.ReadDumps(dir, new[] { "c.tdump" }, "Main Application", p => new FileInfo(p).Length, p => true);
 				Assert.Equal("unparsed", read.Status);
 				Assert.Equal("c.tdump", read.File);
 				Assert.True(File.Exists(Path.Combine(dir, "c.tdump")));
+
+				DumpRead closed = HangWatchdog.ReadDumps(dir, new[] { "c.tdump" }, "Main Application", p => new FileInfo(p).Length, p => false);
+				Assert.Equal("ok", closed.Status);
+				Assert.Equal(3, closed.Frames.Count);
+				Assert.False(File.Exists(Path.Combine(dir, "c.tdump")));
 			}
 			finally { Directory.Delete(dir, true); }
 		}
+
+		[Fact]
+		public void TrailingBlockOfAClosedDumpIsComplete()
+		{
+			// Mono writes no trailer: with the target's block last, the file ends on its last frame line
+			string last =
+				"\n\"Finalizer\"\n" +
+				"\n\"Worker\"  at Sample.Worker.Loop () [0x00006] in <fedcba9876543210fedcba9876543210>:0\n" +
+				"  at System.Threading.ThreadHelper.ThreadStart () [0x00008] in <fedcba9876543210fedcba9876543210>:0\n" +
+				"\n\"Main Application\"  at <unknown> <0xffffffff>\n" +
+				"  at (wrapper managed-to-native) Sample.Native.wait_for_it (intptr,int) [0x0000c] in <0123456789abcdef0123456789abcdef>:0\n" +
+				"  at Sample.Editor.Redraw () [0x0002a] in <0123456789abcdef0123456789abcdef>:0\n" +
+				"  at Sample.Editor.Main (string[]) [0x000b6] in /src/Editor.cs:42\n";
+			string dir = ScratchDir();
+			try
+			{
+				// No fd view means no proof the writer finished
+				File.WriteAllText(Path.Combine(dir, "d.tdump"), last);
+				DumpRead unknown = HangWatchdog.ReadDumps(dir, new[] { "d.tdump" }, "Main Application", p => new FileInfo(p).Length, p => null);
+				Assert.Equal("unparsed", unknown.Status);
+				Assert.True(File.Exists(Path.Combine(dir, "d.tdump")));
+
+				DumpRead read = HangWatchdog.ReadDumps(dir, new[] { "d.tdump" }, "Main Application", p => new FileInfo(p).Length, p => false);
+				Assert.Equal("ok", read.Status);
+				Assert.Equal(4, read.Frames.Count);
+				Assert.Equal("Sample.Editor.Main (string[]) [0x000b6] in /src/Editor.cs:42", read.Frames[3]);
+				Assert.Equal(3, read.Threads.Count);
+				Assert.False(File.Exists(Path.Combine(dir, "d.tdump")));
+			}
+			finally { Directory.Delete(dir, true); }
+		}
+
+		[Fact]
+		public void DumpOpenSeesThisProcessesWriter()
+		{
+			if(Environment.OSVersion.Platform != PlatformID.Unix) return;
+			string dir = ScratchDir();
+			string link = dir + "-link";
+			bool linked = false;
+			try
+			{
+				string path = Path.Combine(dir, "e.tdump");
+				using(FileStream fs = new FileStream(path, FileMode.Create, FileAccess.Write))
+				{
+					fs.WriteByte(1);
+					Assert.Equal(true, HangWatchdog.DumpOpen(path));
+				}
+				Assert.Equal(false, HangWatchdog.DumpOpen(path));
+				Assert.Equal(false, HangWatchdog.DumpOpen(Path.Combine(dir, "missing.tdump")));
+
+				// Opened through a symlinked dir, the fd's link shows the resolved path, not the name it was opened by
+				try { linked = symlink(dir, link) == 0; }
+				catch(Exception) { }
+				if(linked)
+				{
+					string viapath = Path.Combine(link, "f.tdump");
+					using(FileStream fs = new FileStream(viapath, FileMode.Create, FileAccess.Write))
+					{
+						fs.WriteByte(1);
+						Assert.Equal(true, HangWatchdog.DumpOpen(viapath));
+					}
+					Assert.Equal(false, HangWatchdog.DumpOpen(viapath));
+				}
+			}
+			finally
+			{
+				if(linked) unlink(link);
+				Directory.Delete(dir, true);
+			}
+		}
+
+		[System.Runtime.InteropServices.DllImport("libc")]
+		private static extern int symlink(string target, string linkpath);
+
+		[System.Runtime.InteropServices.DllImport("libc")]
+		private static extern int unlink(string path);
 
 		[Fact]
 		public void OtherThreadsWithEqualStacksShareALineAndEmptyOnesAreSkipped()
@@ -162,7 +248,7 @@ namespace Builder.Tests
 			try
 			{
 				File.WriteAllText(Path.Combine(dir, "a.tdump"), DUMP);
-				DumpRead grew = HangWatchdog.ReadDumps(dir, new[] { "a.tdump" }, "Main Application", p => new FileInfo(p).Length + 1);
+				DumpRead grew = HangWatchdog.ReadDumps(dir, new[] { "a.tdump" }, "Main Application", p => new FileInfo(p).Length + 1, p => false);
 				Assert.Equal("unparsed", grew.Status);
 				Assert.Equal("a.tdump", grew.File);
 				Assert.Null(grew.Frames);
@@ -170,13 +256,13 @@ namespace Builder.Tests
 
 				// The newest file with the thread's block wins; one without it is kept
 				File.WriteAllText(Path.Combine(dir, "b.tdump"), "\n\"Finalizer\"\n");
-				DumpRead read = HangWatchdog.ReadDumps(dir, new[] { "a.tdump", "b.tdump" }, "Main Application", p => new FileInfo(p).Length);
+				DumpRead read = HangWatchdog.ReadDumps(dir, new[] { "a.tdump", "b.tdump" }, "Main Application", p => new FileInfo(p).Length, p => false);
 				Assert.Equal("ok", read.Status);
 				Assert.Equal(4, read.Frames.Count);
 				Assert.False(File.Exists(Path.Combine(dir, "a.tdump")));
 				Assert.True(File.Exists(Path.Combine(dir, "b.tdump")));
 
-				DumpRead none = HangWatchdog.ReadDumps(dir, new[] { "b.tdump" }, "Main Application", p => new FileInfo(p).Length);
+				DumpRead none = HangWatchdog.ReadDumps(dir, new[] { "b.tdump" }, "Main Application", p => new FileInfo(p).Length, p => false);
 				Assert.Equal("unparsed", none.Status);
 				Assert.Equal("b.tdump", none.File);
 			}

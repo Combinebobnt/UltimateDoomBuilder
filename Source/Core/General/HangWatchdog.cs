@@ -68,13 +68,14 @@ namespace CodeImp.DoomBuilder
 	{
 		public string Name;
 		public readonly List<string> Frames = new List<string>();
-		public bool Closed; // a blank line or the next thread followed it, so no frame is missing
+		public bool Closed; // a blank line, the next thread or the end of a closed file followed it, so no frame is missing
 	}
 
 	// Reads Mono's thread dump: a block per thread, starting with its quoted name, then "  at " frame lines
 	internal static class MonoThreadDump
 	{
-		public static List<DumpThread> Parse(string text)
+		// complete: the writer closed the file, so a block running to its end is whole (Mono writes no trailer)
+		public static List<DumpThread> Parse(string text, bool complete = false)
 		{
 			List<DumpThread> threads = new List<DumpThread>();
 			DumpThread current = null;
@@ -100,11 +101,12 @@ namespace CodeImp.DoomBuilder
 				}
 				else if(line.Trim().Length == 0)
 				{
-					// The split's last piece is no line, so a file cut just after a frame leaves its block open
-					if(current != null && i < lines.Length - 1) current.Closed = true;
+					// The split's last piece is no line, so a file cut just after a frame leaves its block open, unless the writer closed the file
+					if(current != null && (i < lines.Length - 1 || complete)) current.Closed = true;
 					current = null;
 				}
 			}
+			if(complete && current != null) current.Closed = true;
 			return threads;
 		}
 
@@ -489,10 +491,17 @@ namespace CodeImp.DoomBuilder
 				HashSet<string> before = new HashSet<string>(DumpNames(dir));
 				before.ExceptWith(pending);
 				Stopwatch sw = Stopwatch.StartNew();
-				bool complete;
-				List<string> fresh = RequestDump(dir, before, out complete);
+				DumpEnd end;
+				List<string> fresh = RequestDump(dir, before, out end);
 				s.DumpMs = sw.Elapsed.TotalMilliseconds;
-				if(!complete)
+				DumpRead read = null;
+				if(end == DumpEnd.Stalled)
+				{
+					// The open file is never parsed as complete; a UI block followed by another header is still whole
+					read = ReadDumps(dir, fresh, target, restat, p => true);
+					if(read.Status != "ok") end = DumpEnd.None;
+				}
+				if(end == DumpEnd.None)
 				{
 					pending.UnionWith(fresh);
 					s.Stack = "timeout";
@@ -500,7 +509,7 @@ namespace CodeImp.DoomBuilder
 				}
 				HashSet<string> late = new HashSet<string>(pending);
 				pending.Clear();
-				DumpRead read = ReadDumps(dir, fresh, target, restat);
+				if(read == null) read = ReadDumps(dir, fresh, target, restat, DumpOpen);
 				s.Stack = read.Status;
 				s.Frames = read.Frames;
 				s.Threads = read.Threads;
@@ -515,40 +524,71 @@ namespace CodeImp.DoomBuilder
 			return s;
 		}
 
-		// No completion signal exists: the dump is done when its newest new file keeps a non-zero size across two polls
-		private static List<string> RequestDump(string dir, HashSet<string> before, out bool complete)
+		private enum DumpEnd { Closed, Steady, Stalled, None }
+
+		// The dump is done when the runtime closes its newest new file (no fd of this process links to it; checked before the length).
+		// Without /proc/self/fd, the old guess: a non-zero size kept across two polls. A file still open at the deadline is Stalled.
+		private static List<string> RequestDump(string dir, HashSet<string> before, out DumpEnd end)
 		{
 			mono_threads_request_thread_dump();
 			Stopwatch sw = Stopwatch.StartNew();
 			string newest = null;
 			long last = -1;
+			bool open = false;
 			while(sw.ElapsedMilliseconds < DUMP_DEADLINE_MS)
 			{
 				Thread.Sleep(DUMP_POLL_MS);
 				List<string> fresh = NewDumps(dir, before);
 				if(fresh.Count == 0) continue;
 				string name = fresh[fresh.Count - 1];
-				long len = FileLength(Path.Combine(dir, name));
-				if(name == newest && len > 0 && len == last)
+				string path = Path.Combine(dir, name);
+				bool? writing = DumpOpen(path);
+				long len = FileLength(path);
+				if(writing == false && len > 0)
 				{
-					complete = true;
+					end = DumpEnd.Closed;
 					return fresh;
 				}
+				if(writing == null && name == newest && len > 0 && len == last)
+				{
+					end = DumpEnd.Steady;
+					return fresh;
+				}
+				open = writing == true;
 				newest = name;
 				last = len;
 			}
-			complete = false;
+			end = open ? DumpEnd.Stalled : DumpEnd.None;
 			return NewDumps(dir, before);
 		}
 
+		// Whether an fd of this process links to the file; null when /proc/self/fd can't be read. Matched by name: links show resolved paths
+		internal static bool? DumpOpen(string path)
+		{
+			try
+			{
+				string suffix = "/" + Path.GetFileName(path);
+				byte[] buf = new byte[4096];
+				foreach(string fd in Directory.GetFiles("/proc/self/fd"))
+				{
+					long n = (long)readlink(fd, buf, (IntPtr)buf.Length);
+					if(n <= 0) continue;
+					if(Encoding.UTF8.GetString(buf, 0, (int)n).EndsWith(suffix, StringComparison.Ordinal)) return true;
+				}
+				return false;
+			}
+			catch(Exception) { return null; }
+		}
+
 		// The newest file holding the target's block wins; it is deleted unless the block was cut off or the file grew
-		internal static DumpRead ReadDumps(string dir, IList<string> names, string target, Func<string, long> restat)
+		internal static DumpRead ReadDumps(string dir, IList<string> names, string target, Func<string, long> restat, Func<string, bool?> writeropen)
 		{
 			for(int i = names.Count - 1; i >= 0; i--)
 			{
 				string path = Path.Combine(dir, names[i]);
+				bool? open = writeropen(path);
 				byte[] data = File.ReadAllBytes(path);
-				List<DumpThread> threads = MonoThreadDump.Parse(Encoding.UTF8.GetString(data));
+				List<DumpThread> threads = MonoThreadDump.Parse(Encoding.UTF8.GetString(data), open == false);
 				DumpThread ui = MonoThreadDump.Find(threads, target);
 				if(ui == null) continue;
 				if(!ui.Closed || restat(path) != data.Length) return new DumpRead { Status = "unparsed", File = names[i] };
@@ -675,5 +715,8 @@ namespace CodeImp.DoomBuilder
 
 		[DllImport("libc")]
 		private static extern int gettid();
+
+		[DllImport("libc", SetLastError = true)]
+		private static extern IntPtr readlink(string path, byte[] buf, IntPtr size);
 	}
 }
