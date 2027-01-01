@@ -141,7 +141,7 @@ namespace CodeImp.DoomBuilder.Windows
 			int now = Clock();
 			if(swept && unchecked(now - lastsweep) < INTERVAL_MS) return false;
 			bool busy;
-			Sweep(out busy);
+			SweepCore(out busy);
 			if(busy) return false;
 			swept = true;
 			lastsweep = now;
@@ -152,10 +152,10 @@ namespace CodeImp.DoomBuilder.Windows
 		internal static int Sweep()
 		{
 			bool busy;
-			return Sweep(out busy);
+			return SweepCore(out busy);
 		}
 
-		private static int Sweep(out bool busy)
+		private static int SweepCore(out bool busy)
 		{
 			busy = false;
 			if(!Enabled) return 0;
