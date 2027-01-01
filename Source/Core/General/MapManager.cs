@@ -2675,7 +2675,8 @@ namespace CodeImp.DoomBuilder
 			try
 			{
 				outputset = CloneForOutput();
-				data = BakeInputTextmap(outputset, basenames, config.EngineName, conversion);
+				int count;
+				data = BakeInputTextmap(outputset, basenames, config.EngineName, conversion, conversion != null ? ReadLightmapLighting(out count) : null);
 			}
 			finally
 			{
@@ -2708,7 +2709,8 @@ namespace CodeImp.DoomBuilder
 
 		// The TEXTMAP of an output copy with each light-baked surface's base put back (basenames may be null); a Hexen-format
 		// copy is converted to its UDMF twin with conversion and written in the twin's namespace
-		internal static byte[] BakeInputTextmap(MapSet outputset, IDictionary<string, string> basenames, string engine, BakeInputConversion conversion = null)
+		internal static byte[] BakeInputTextmap(MapSet outputset, IDictionary<string, string> basenames, string engine, BakeInputConversion conversion = null,
+			LightmapLighting lighting = null)
 		{
 			LightBakeBases.SubstituteBaseNames(outputset, basenames);
 			if(conversion != null)
@@ -2716,8 +2718,26 @@ namespace CodeImp.DoomBuilder
 				MapSetConversion converted = conversion.Convert(outputset);
 				General.WriteLogLine("Light bake input converted to \"" + conversion.TwinName + "\": " + converted.Report.Summary());
 				engine = conversion.Namespace;
+				if(lighting != null) WriteBakeLighting(outputset, lighting);
 			}
 			return WriteTextmap(new UniversalStreamWriter(), outputset, engine);
+		}
+
+		// A converted copy's stored lighting goes on its last ZDRayInfo thing, or on a new one at the copy's centre
+		internal static void WriteBakeLighting(MapSet outputset, LightmapLighting lighting)
+		{
+			if(!lighting.HasThing) return;
+			int count;
+			Thing info = LightmapLighting.FindInfoThing(outputset.Things, t => t.Type, out count);
+			if(info == null)
+			{
+				info = outputset.CreateThing();
+				if(info == null) return;
+				info.Type = LightmapLighting.INFO_THING_TYPE;
+				RectangleF area = MapSet.CreateArea(outputset.Vertices);
+				info.Move(outputset.Vertices.Count > 0 ? new Vector2D(Math.Round(area.X + area.Width / 2), Math.Round(area.Y + area.Height / 2)) : new Vector2D());
+			}
+			lighting.WriteThing(info);
 		}
 
 		// The output TEXTMAP of a copy made by CloneForOutput; touches nothing but the copy and the writer
@@ -3133,18 +3153,30 @@ namespace CodeImp.DoomBuilder
 			return LightmapBakeEstimate.Texels(sides, sectors, LightmapBakeEstimate.MapDistance(distance), quality.SampleScale, quality.TextureSize);
 		}
 
-		// The bake lighting the map has now; count is the number of ZDRayInfo things
+		// The bake lighting the map has now; count is the number of ZDRayInfo things. A Doom- or Hexen-format map keeps it
+		// in its .dbs, a ZDRayInfo thing giving only the sun angle the store lacks.
 		internal LightmapLighting ReadLightmapLighting(out int count)
 		{
 			Thing info = LightmapLighting.FindInfoThing(map.Things, t => t.Type, out count);
+			if(LightBakeStore != null) return LightmapLighting.FromStore(LightBakeStore, info != null ? info.AngleDoom : (int?)null);
 			return (info == null ? LightmapLighting.Read(null, 0, 0) : LightmapLighting.Read(info.Fields, info.AngleDoom, info.Pitch));
 		}
+
+		// A Doom- or Hexen-format map's stored bake lighting (LightmapBakeMapSettings.Info), null for UDMF
+		internal IDictionary<string, string> LightBakeStore { get { return io is UniversalMapSetIO || options == null ? null : options.LightmapBake.Info; } }
 
 		// Writes the dialog's lighting edits as one undo step, creating the ZDRayInfo thing at the map's centre when there is none
 		internal bool ApplyLightmapLighting(LightmapLighting original, LightmapLighting edited)
 		{
 			if(!edited.DiffersFrom(original)) return false;
 			HashSet<string> changed = new HashSet<string>(edited.ChangedFrom(original), StringComparer.Ordinal);
+			if(LightBakeStore != null)
+			{
+				// No undo step: the store only feeds the next bake, and saves with the .dbs
+				options.LightmapBake.Info = edited.ToStore();
+				IsChanged = true;
+				return true;
+			}
 
 			// The same bracket a script run uses, so classic and Visual mode both rebuild
 			EditMode mode = General.Editing.Mode;

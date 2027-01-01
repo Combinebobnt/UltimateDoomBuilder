@@ -36,6 +36,8 @@ namespace CodeImp.DoomBuilder.Windows
 		private readonly LightmapBakeRunner runner = new LightmapBakeRunner();
 		private readonly ToolTip tips = new ToolTip();
 		private readonly HashSet<int> selectedsectors, selectedlines;
+		// A Doom- or Hexen-format map bakes for Zandronum's OpenGL renderer only: it raises sector levels, which software light dims with distance
+		private readonly bool glonly = General.Map.LightBakeStore != null;
 
 		private string packpath;
 		private bool packchosen, busy, closerequested;
@@ -79,6 +81,7 @@ namespace CodeImp.DoomBuilder.Windows
 			curve = new ComboBox { Location = new Point(130, 90), Width = 220, DropDownStyle = ComboBoxStyle.DropDownList };
 			curve.Items.AddRange(new object[] { "Zandronum OpenGL", "Zandronum software" });
 			curve.SelectedIndex = 0;
+			curve.Enabled = !glonly;
 			Label qualitylabel = new Label { Text = "Bake quality:", Location = new Point(12, 124), AutoSize = true };
 			qualitybox = new ComboBox { Location = new Point(130, 120), Width = 220, DropDownStyle = ComboBoxStyle.DropDownList };
 			qualitybox.Items.AddRange(new object[] { "Quick", "Draft", "Normal", "Final" });
@@ -151,7 +154,9 @@ namespace CodeImp.DoomBuilder.Windows
 			tips.SetToolTip(bake, "Runs the baker on the chosen surfaces and lists what would change. The map is untouched until Apply.");
 			tips.SetToolTip(apply, "Writes the light patches to the pack and retextures the baked surfaces, as one undo step");
 			tips.SetToolTip(bakerbutton, "Choose the ZDRay executable, the same one Bake Lightmaps uses");
-			string curvetip = "Which renderer's sector light the baked textures reproduce: Zandronum's OpenGL renderer or its software renderer";
+			string curvetip = glonly ? "A Doom- or Hexen-format map bakes for Zandronum's OpenGL renderer only: the bake raises sector light levels, "
+				+ "and software light still dims those with distance"
+				: "Which renderer's sector light the baked textures reproduce: Zandronum's OpenGL renderer or its software renderer";
 			tips.SetToolTip(curvelabel, curvetip);
 			tips.SetToolTip(curve, curvetip);
 			string qualitytip = "Draft, Normal and Final are Bake Lightmaps' quality presets; Quick bakes at Draft quality with a capped texture size";
@@ -207,7 +212,7 @@ namespace CodeImp.DoomBuilder.Windows
 			if(lit.Count == 0) return 0;
 			Dictionary<string, List<LightBakeShown>> shown = LightBakeGeometry.Shown(General.Map.Map, lit, General.Map.Config.SkyFlatName);
 			return LightBakeSourceHash.StaleCount(mappack.Manifest, shown, AlignedFlatBaker.OpenMapUser,
-				LightBakeSourceHash.Compute(General.Map.Map, General.Map.EmissiveDigest));
+				LightBakeSourceHash.Compute(General.Map.Map, General.Map.EmissiveDigest, General.Map.LightBakeStore));
 		}
 
 		// The same ZDRay setting Bake Lightmaps uses, which Zandronum configurations don't show
@@ -276,6 +281,7 @@ namespace CodeImp.DoomBuilder.Windows
 			close.Text = value ? "Cancel" : "Close";
 			foreach(Control c in new Control[] { wholemap, floors, ceilings, walls, curve, qualitybox, lightspecials, glowingplanes, stretchedshaders })
 				c.Enabled = !value;
+			curve.Enabled = !value && !glonly;
 			selection.Enabled = !value && selectedsectors.Count + selectedlines.Count > 0;
 			UpdateUnlitOption();
 		}
@@ -294,7 +300,7 @@ namespace CodeImp.DoomBuilder.Windows
 				Floors = floors.Checked,
 				Ceilings = ceilings.Checked,
 				Walls = walls.Checked,
-				Renderer = curve.SelectedIndex == 1 ? LightBakeRenderer.ZandronumSoftware : LightBakeRenderer.ZandronumGl,
+				Renderer = curve.SelectedIndex == 1 && !glonly ? LightBakeRenderer.ZandronumSoftware : LightBakeRenderer.ZandronumGl,
 				BakeLightSpecials = lightspecials.Checked,
 				BakeGlowingPlanes = glowingplanes.Checked,
 				BakeStretchedShaders = stretchedshaders.Checked,
@@ -339,7 +345,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 			write = null;
 			plan = null;
-			sourcehash = LightBakeSourceHash.Compute(General.Map.Map, General.Map.EmissiveDigest);
+			sourcehash = LightBakeSourceHash.Compute(General.Map.Map, General.Map.EmissiveDigest, General.Map.LightBakeStore);
 			closerequested = false;
 			if(cancel != null) { cancel.Dispose(); cancel = null; }
 			apply.Enabled = false;
@@ -477,6 +483,8 @@ namespace CodeImp.DoomBuilder.Windows
 			}
 			List<Thing> sources = LightTextureBakeSession.SpawningSources(General.Map.Map, General.Map.Config);
 			string summary = LightTextureBakeSession.Summary(write, sources.Count, refusal);
+			if(glonly && General.Map.Map.Things.Any(t => t.Type == 9881))
+				summary += Environment.NewLine + "Hexen-format spotlights carry a one-byte colour: only blue reaches the bake.";
 			output.AppendText(Environment.NewLine + Environment.NewLine + summary);
 			SetBusy(false);
 			SetProgress(1);

@@ -80,6 +80,48 @@ namespace CodeImp.DoomBuilder.Compilers
 			return l;
 		}
 
+		// A Doom- or Hexen-format map's lighting, kept in its .dbs by option id (ToStore); thingangle, a ZDRayInfo thing's
+		// angle, stands in for a missing sun angle. Unknown ids and unreadable values are ignored.
+		public static LightmapLighting FromStore(IDictionary<string, string> stored, int? thingangle)
+		{
+			LightmapLighting l = Read(null, 0, 0);
+			l.HasThing = (stored != null && stored.Count > 0) || thingangle.HasValue;
+			if(thingangle.HasValue) l.values["sunangle"] = ((thingangle.Value % 360) + 360) % 360;
+			if(stored == null) return l;
+			foreach(LightmapBakeOption o in Options)
+			{
+				string raw;
+				if(!stored.TryGetValue(o.Id, out raw)) continue;
+				object v = Convert(o, raw);
+				if(v == null) continue;
+				if(o.Type == LightmapOptionType.Int) v = Math.Max((int)o.Min, Math.Min((int)o.Max, (int)v));
+				else if(o.Type == LightmapOptionType.Float) v = Math.Max(o.Min, Math.Min(o.Max, (double)v));
+				l.values[o.Id] = v;
+			}
+			return l;
+		}
+
+		// Every value, so a stored default never falls back to a thing's angle
+		public SortedDictionary<string, string> ToStore()
+		{
+			SortedDictionary<string, string> stored = new SortedDictionary<string, string>(StringComparer.Ordinal);
+			foreach(KeyValuePair<string, object> p in values)
+			{
+				object v = p.Value;
+				stored[p.Key] = v is double ? ((double)v).ToString("R", CultureInfo.InvariantCulture)
+					: v is bool ? ((bool)v ? "true" : "false") : System.Convert.ToString(v, CultureInfo.InvariantCulture);
+			}
+			return stored;
+		}
+
+		// Gives a bake input's ZDRayInfo thing these values: keys against the baker's defaults, angle and pitch always
+		public void WriteThing(Thing info)
+		{
+			WriteFields(info.Fields, Read(null, 0, 0));
+			info.Rotate(Angle);
+			info.SetPitch(Elevation);
+		}
+
 		public LightmapLighting Clone()
 		{
 			LightmapLighting l = new LightmapLighting { HasThing = HasThing };

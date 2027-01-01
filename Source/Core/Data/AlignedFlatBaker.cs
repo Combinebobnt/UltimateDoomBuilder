@@ -504,7 +504,7 @@ namespace CodeImp.DoomBuilder.Data
 				if(lit.Count == 0) return;
 				shown = LightBakeGeometry.Shown(General.Map.Map, lit, General.Map.Config.SkyFlatName, LightBakeMapRules.FromMap(General.Map));
 				resolve = LightBakeBases.FromData(General.Map.Data, General.Map.Config.MixTexturesFlats);
-				sources = LightBakeSourceHash.Compute(General.Map.Map, General.Map.EmissiveDigest);
+				sources = LightBakeSourceHash.Compute(General.Map.Map, General.Map.EmissiveDigest, General.Map.LightBakeStore);
 				patchowners = Pack.Manifest.Entries.Where(e => e.Light != null).ToDictionary(e => e.Light.Patch, e => e.Name, StringComparer.OrdinalIgnoreCase);
 			}
 

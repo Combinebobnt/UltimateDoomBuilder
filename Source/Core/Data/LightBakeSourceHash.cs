@@ -15,9 +15,12 @@ namespace CodeImp.DoomBuilder.Data
 		private static readonly string[] SPOT_FIELDS = { "alpha", "lm_falloff", "light_softshadowradius", "arg0str" };
 
 		// One canonical line per source, sorted, so order, indexes and other things don't count. map must be updated.
-		internal static string Compute(MapSet map, string emissivedigest)
+		// stored: a Doom- or Hexen-format map's bake lighting from its .dbs, null for UDMF.
+		internal static string Compute(MapSet map, string emissivedigest, IDictionary<string, string> stored = null)
 		{
 			List<string> lines = new List<string>();
+			if(stored != null && stored.Count > 0)
+				lines.Add("stored|" + string.Join(";", stored.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + p.Value)));
 			foreach(Thing t in map.Things)
 			{
 				if(!LightBakeSources.IsSourceType(t.Type)) continue;

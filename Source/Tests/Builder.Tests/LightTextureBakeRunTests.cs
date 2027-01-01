@@ -397,6 +397,68 @@ namespace Builder.Tests
 			Assert.Equal(300, light.Args[3]);
 			Assert.Equal(255.6, corner.Position.x);
 			Assert.Equal(121, shared.Action);
+
+			// No stored lighting and no ZDRayInfo thing: the baker's defaults, no thing added
+			Assert.DoesNotContain("type = 9890;", text);
+			Assert.DoesNotContain("type = 9890;", Encoding.ASCII.GetString(MapManager.BakeInputTextmap(set.Clone(), null!, hexen.EngineName, conversion,
+				LightmapLighting.FromStore(new Dictionary<string, string>(), null))));
+			// Stored lighting goes on a new ZDRayInfo thing in the copy only
+			var stored = new Dictionary<string, string> { { "suncolor", "ff8000" }, { "sunangle", "90" }, { "sunelevation", "30" }, { "bogus", "1" }, { "bounce", "x" } };
+			string lit = Encoding.ASCII.GetString(MapManager.BakeInputTextmap(set.Clone(), null!, hexen.EngineName, conversion, LightmapLighting.FromStore(stored, null)));
+			Assert.Matches(@"type = 9890;", lit);
+			Assert.Matches(@"lm_suncolor = ""ff8000"";", lit);
+			Assert.Matches(@"\bangle = 90;", lit);
+			Assert.Matches(@"\bpitch = 30;", lit);
+			Assert.DoesNotContain("lm_bounce", lit); // unreadable: the default
+			Assert.DoesNotContain(set.Things, t => t.Type == 9890);
+			// A Hexen ZDRayInfo thing supplies the angle when the store has none, and takes the stored keys
+			Thing zdrayinfo = set.CreateThing();
+			SetField(zdrayinfo, "type", 9890);
+			zdrayinfo.Rotate(45);
+			string fromthing = Encoding.ASCII.GetString(MapManager.BakeInputTextmap(set.Clone(), null!, hexen.EngineName, conversion,
+				LightmapLighting.FromStore(new Dictionary<string, string> { { "suncolor", "ff8000" } }, zdrayinfo.AngleDoom)));
+			Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(fromthing, @"type = 9890;").Count);
+			Assert.Matches(@"\bangle = 45;", fromthing);
+			Assert.Matches(@"\bpitch = 59;", fromthing);
+			Assert.Matches(@"lm_suncolor = ""ff8000"";", fromthing);
+		}
+
+		[Fact]
+		public void ABinaryMapsStoredLightingRoundTripsThroughItsDbs()
+		{
+			LightmapLighting edited = LightmapLighting.FromStore(null, null);
+			edited["suncolor"] = "102030";
+			edited["sun"] = false;
+			edited["skyintensity"] = 0.35;
+			edited["sunelevation"] = -20;
+			var settings = new LightmapBakeMapSettings { Info = edited.ToStore() };
+			var cfg = new CodeImp.DoomBuilder.IO.Configuration(true);
+			settings.Write(cfg);
+			var reread = new CodeImp.DoomBuilder.IO.Configuration(true);
+			Assert.True(reread.InputConfiguration(cfg.OutputConfiguration()));
+			LightmapLighting back = LightmapLighting.FromStore(LightmapBakeMapSettings.Read(reread).Info, 123);
+			Assert.False(back.DiffersFrom(edited));
+			Assert.Equal(-20, back.Elevation);
+			Assert.Equal(214, back.Angle); // stored, so the thing's angle doesn't replace it
+			// Out-of-range values clamp, unknown ids and unreadable values are ignored
+			LightmapLighting odd = LightmapLighting.FromStore(new Dictionary<string, string> { { "bounce", "99" }, { "gridsize", "abc" }, { "nope", "1" } }, null);
+			Assert.Equal(8, odd["bounce"]);
+			Assert.Equal(32.0, odd["gridsize"]);
+			Assert.False(LightmapLighting.FromStore(null, null).HasThing);
+		}
+
+		[Fact]
+		public void AStoredLightingEditChangesTheSourceHash()
+		{
+			UdmfMap();
+			MapSet set = LitRooms(false).set;
+			string none = LightBakeSourceHash.Compute(set, null!);
+			Assert.Equal(none, LightBakeSourceHash.Compute(set, null!, new Dictionary<string, string>()));
+			LightmapLighting l = LightmapLighting.FromStore(null, null);
+			string stored = LightBakeSourceHash.Compute(set, null!, l.ToStore());
+			Assert.NotEqual(none, stored);
+			l["suncolor"] = "ff0000";
+			Assert.NotEqual(stored, LightBakeSourceHash.Compute(set, null!, l.ToStore()));
 		}
 
 		[Theory]

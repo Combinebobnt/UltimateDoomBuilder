@@ -295,6 +295,8 @@ namespace CodeImp.DoomBuilder.Compilers
 		public LightmapAutoBake AutoBake = LightmapAutoBake.Off;
 		public string LastQuality;          // the quality of the LIGHTMAP last saved with the map
 		public string LastSha;              // that lump's SHA-256
+		// A Doom- or Hexen-format map's bake lighting by option id (LightmapLighting.ToStore): its things have no UDMF keys
+		public SortedDictionary<string, string> Info = new SortedDictionary<string, string>(StringComparer.Ordinal);
 
 		public static LightmapBakeMapSettings Read(Configuration cfg)
 		{
@@ -314,6 +316,10 @@ namespace CodeImp.DoomBuilder.Compilers
 			s.AutoBake = (autobake < 0 ? LightmapAutoBake.Off : (LightmapAutoBake)autobake);
 			s.LastQuality = NullIfEmpty(cfg.ReadSetting(PREFIX + "lastquality", ""));
 			s.LastSha = NullIfEmpty(cfg.ReadSetting(PREFIX + "lastsha", ""));
+			System.Collections.IDictionary info = cfg.ReadSetting(PREFIX + "info", new System.Collections.Hashtable());
+			foreach(System.Collections.DictionaryEntry e in info)
+				if(e.Value != null && !(e.Value is System.Collections.IDictionary))
+					s.Info[e.Key.ToString()] = Convert.ToString(e.Value, CultureInfo.InvariantCulture);
 			return s;
 		}
 
@@ -334,6 +340,7 @@ namespace CodeImp.DoomBuilder.Compilers
 				cfg.WriteSetting(PREFIX + "lastquality", LastQuality);
 				cfg.WriteSetting(PREFIX + "lastsha", LastSha);
 			}
+			foreach(KeyValuePair<string, string> p in Info) cfg.WriteSetting(PREFIX + "info." + p.Key, p.Value);
 		}
 
 		// The loaded lump's quality: known only when the lump is the one last saved with this map
