@@ -1,5 +1,10 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using CodeImp.DoomBuilder.IO;
 using CodeImp.DoomBuilder.Map;
 using CodeImp.DoomBuilder.Types;
 
@@ -106,6 +111,39 @@ namespace CodeImp.DoomBuilder.Collab
 	// Parse-then-check reader for images that arrive from outside
 	internal static class ImageParser
 	{
+		// Keys the UDMF writer saves itself; a flag of the same name would write the key twice
+		private static readonly Lazy<Dictionary<RecordType, HashSet<string>>> managedkeys = new Lazy<Dictionary<RecordType, HashSet<string>>>(LoadManagedKeys);
+
+		internal static HashSet<string> ManagedKeys(RecordType type)
+		{
+			HashSet<string> keys;
+			return managedkeys.Value.TryGetValue(type, out keys) ? keys : new HashSet<string>();
+		}
+
+		private static Dictionary<RecordType, HashSet<string>> LoadManagedKeys()
+		{
+			Assembly asm = typeof(ImageParser).Assembly;
+			string resource = null;
+			foreach(string name in asm.GetManifestResourceNames())
+				if(name.EndsWith("UDMF.cfg", StringComparison.OrdinalIgnoreCase)) resource = name;
+			if(resource == null) throw new InvalidOperationException("UDMF.cfg resource not found");
+
+			Configuration cfg = new Configuration();
+			using(StreamReader reader = new StreamReader(asm.GetManifestResourceStream(resource), Encoding.ASCII))
+				cfg.InputConfiguration(reader.ReadToEnd());
+
+			Dictionary<RecordType, HashSet<string>> result = new Dictionary<RecordType, HashSet<string>>();
+			string[] names = { "vertex", "linedef", "sidedef", "sector", "thing" };
+			for(int i = 0; i < names.Length; i++)
+			{
+				HashSet<string> keys = new HashSet<string>(StringComparer.Ordinal);
+				foreach(DictionaryEntry e in cfg.ReadSetting("managedfields." + names[i], new Hashtable())) keys.Add(e.Key.ToString());
+				if(keys.Count == 0) throw new InvalidOperationException("UDMF.cfg names no managed fields for " + names[i]);
+				result[(RecordType)(i + 1)] = keys;
+			}
+			return result;
+		}
+
 		// The value kind UniValue.ReadWrite casts each type number to; other type numbers make it quit UDB
 		internal static bool TryKindOf(int type, out FieldKind kind)
 		{
@@ -158,7 +196,15 @@ namespace CodeImp.DoomBuilder.Collab
 		public static bool TryParse<T>(byte[] bytes, int offset, int length, ImageLimits limits, out T state, out string error) where T : ElementState
 		{
 			ElementState s;
-			bool ok = TryParse(RecordTypeOf(typeof(T)), bytes, offset, length, limits, out s, out error);
+			RecordType type;
+			try { type = RecordTypeOf(typeof(T)); }
+			catch(ArgumentException e)
+			{
+				state = null;
+				error = "internal parser error: " + e.Message;
+				return false;
+			}
+			bool ok = TryParse(type, bytes, offset, length, limits, out s, out error);
 			state = ok ? (T)s : null;
 			return ok;
 		}
@@ -236,6 +282,8 @@ namespace CodeImp.DoomBuilder.Collab
 		{
 			private readonly ImageCursor c;
 			private readonly ImageLimits limits;
+			private RecordType type;
+			private HashSet<string> flagkeys;
 
 			public Reader(ImageCursor c, ImageLimits limits)
 			{
@@ -247,6 +295,7 @@ namespace CodeImp.DoomBuilder.Collab
 
 			public ElementState Read(RecordType type)
 			{
+				this.type = type;
 				ElementState s;
 				switch(type)
 				{
@@ -416,9 +465,11 @@ namespace CodeImp.DoomBuilder.Collab
 					if(key.Length > ImageLimits.MaxFlagKey) throw Refuse(keyat, what + ": key is " + key.Length + " code units, over the " + ImageLimits.MaxFlagKey + " cap");
 					foreach(char ch in key)
 						if(!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_')) throw Refuse(keyat, what + ": key has a character outside a-z, 0-9 and _");
+					if(ManagedKeys(type).Contains(key)) throw Refuse(keyat, what + ": key \"" + key + "\" is one the map writer saves itself");
 					if(!seen.Add(key)) throw Refuse(keyat, what + ": duplicate key");
 					flags.Add(new KeyValuePair<string, bool>(key, c.Bool(what + " value")));
 				}
+				flagkeys = seen;
 				return flags;
 			}
 
@@ -438,6 +489,7 @@ namespace CodeImp.DoomBuilder.Collab
 					if(key.Length > limits.MaxFieldKey) throw Refuse(keyat, "field key is " + key.Length + " code units, over the " + limits.MaxFieldKey + " cap");
 					if(UniValue.ValidateName(key) != key) throw Refuse(keyat, "field key is not a valid UDMF name");
 					if(!seen.Add(key)) throw Refuse(keyat, "duplicate field key");
+					if(flagkeys != null && flagkeys.Contains(key)) throw Refuse(keyat, "field key is also a flag key");
 
 					int typeat = c.Offset;
 					int type = c.I32("field type");

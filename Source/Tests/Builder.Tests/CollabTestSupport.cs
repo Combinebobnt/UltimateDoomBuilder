@@ -47,6 +47,34 @@ namespace Builder.Tests
 		}
 	}
 
+	// Seeded xorshift64 whose sequence is the same on every runtime, unlike System.Random
+	internal sealed class Xorshift64
+	{
+		private ulong state;
+
+		public Xorshift64(ulong seed) { state = seed == 0 ? 0x9E3779B97F4A7C15UL : seed; }
+
+		public ulong NextU64()
+		{
+			state ^= state << 13;
+			state ^= state >> 7;
+			state ^= state << 17;
+			return state;
+		}
+
+		// 0 to bound - 1; 0 when bound is 0 or less
+		public long Next(long bound) { return bound <= 0 ? 0 : (long)(NextU64() % (ulong)bound); }
+		public int Below(int bound) { return (int)Next(bound); }
+		public byte Byte() { return (byte)NextU64(); }
+
+		public byte[] Bytes(int count)
+		{
+			byte[] b = new byte[count];
+			for(int i = 0; i < count; i++) b[i] = Byte();
+			return b;
+		}
+	}
+
 	internal static class CollabTest
 	{
 		public const BindingFlags AnyInstance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;

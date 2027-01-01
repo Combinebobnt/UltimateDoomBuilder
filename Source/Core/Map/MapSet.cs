@@ -876,17 +876,23 @@ namespace CodeImp.DoomBuilder.Map
 		// Sorts each element array by the comparer and renumbers; records no undo. Returns whether any element moved.
 		internal bool SortElements(IComparer<MapElement> order)
 		{
-			bool moved = SortItems(vertices, numvertices, order);
-			moved |= SortItems(linedefs, numlinedefs, order);
-			moved |= SortItems(sidedefs, numsidedefs, order);
-			moved |= SortItems(sectors, numsectors, order);
-			moved |= SortItems(things, numthings, order);
+			// Every array is sorted as a copy and checked before any is written back, so a throw leaves the map as it was
+			Vertex[] v = SortedCopy(vertices, numvertices, order);
+			Linedef[] l = SortedCopy(linedefs, numlinedefs, order);
+			Sidedef[] sd = SortedCopy(sidedefs, numsidedefs, order);
+			Sector[] sc = SortedCopy(sectors, numsectors, order);
+			Thing[] t = SortedCopy(things, numthings, order);
+			bool moved = WriteBack(v, vertices);
+			moved |= WriteBack(l, linedefs);
+			moved |= WriteBack(sd, sidedefs);
+			moved |= WriteBack(sc, sectors);
+			moved |= WriteBack(t, things);
 			return moved;
 		}
 
-		private static bool SortItems<T>(T[] array, int count, IComparer<MapElement> order) where T : MapElement
+		// Null when the array is already in order
+		private static T[] SortedCopy<T>(T[] array, int count, IComparer<MapElement> order) where T : MapElement
 		{
-			// Compare every adjacent pair first, so a comparer that throws does so before anything moves
 			bool inorder = true;
 			for(int i = 1; i < count; i++)
 			{
@@ -894,19 +900,22 @@ namespace CodeImp.DoomBuilder.Map
 				if(c == 0) throw new InvalidOperationException("Two " + array[i].ElementType + " elements share an order key at index " + i);
 				if(c > 0) inorder = false;
 			}
-			if(inorder) return false;
+			if(inorder) return null;
 
-			try
-			{
-				Array.Sort(array, 0, count, order);
-				for(int i = 1; i < count; i++)
-					if(order.Compare(array[i - 1], array[i]) == 0) throw new InvalidOperationException("Two " + array[i].ElementType + " elements share an order key at index " + i);
-			}
-			finally
-			{
-				for(int i = 0; i < count; i++)
-					if(array[i].Index != i) array[i].Index = i;
-			}
+			T[] copy = new T[count];
+			Array.Copy(array, copy, count);
+			Array.Sort(copy, order);
+			for(int i = 1; i < count; i++)
+				if(order.Compare(copy[i - 1], copy[i]) == 0) throw new InvalidOperationException("Two " + copy[i].ElementType + " elements share an order key");
+			return copy;
+		}
+
+		private static bool WriteBack<T>(T[] sorted, T[] array) where T : MapElement
+		{
+			if(sorted == null) return false;
+			Array.Copy(sorted, array, sorted.Length);
+			for(int i = 0; i < sorted.Length; i++)
+				if(array[i].Index != i) array[i].Index = i;
 			return true;
 		}
 

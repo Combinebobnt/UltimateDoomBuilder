@@ -35,17 +35,6 @@ namespace CodeImp.DoomBuilder.Collab
 			Type = type;
 			Value = value;
 		}
-
-		public FieldKind Kind
-		{
-			get
-			{
-				if(Value is int) return FieldKind.Int;
-				if(Value is double) return FieldKind.Double;
-				if(Value is string) return FieldKind.String;
-				return FieldKind.Bool;
-			}
-		}
 	}
 
 	// One element's complete state, in a plain form that shares nothing with the live element

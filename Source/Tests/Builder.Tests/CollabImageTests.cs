@@ -336,7 +336,7 @@ namespace Builder.Tests
 
 		#region ================== Golden bytes (test 4)
 
-		// Any layout change fails this on purpose; the Windows CI run checks the same bytes under .NET Framework
+		// Any layout change fails this on purpose; the Windows CI run checks the same bytes under .NET 8
 		[Fact]
 		public void ImagesAndRecordsMatchTheirGoldenBytes()
 		{
@@ -348,6 +348,14 @@ namespace Builder.Tests
 			const string vertex = "000000000000f83f" + "00000000000000c0" + "000000000000f87f" + "0000000000002040"
 				+ "01000000" + "06000000" + "7500730065007200" + "5f006100" + "00000000" + "00" + "07000000";
 			Assert.Equal(vertex, CollabTest.Hex(CollabTest.Image(v)));
+
+			// Also by hand: type 3004, x 1.5, y -2, z 0, angle 90, pitch 0, roll 0, scale 1 and 1, rawflags 0, flag ambush, tag 0, action 0, args 0, no fields
+			Thing th = set.CreateThing();
+			th.Update(3004, 1.5, -2, 0, 90, 0, 0, 1, 1, new Dictionary<string, bool>(StringComparer.Ordinal) { { "ambush", true } }, 0, 0, 0, new int[5]);
+			const string thing = "bc0b0000" + "000000000000f83f" + "00000000000000c0" + "0000000000000000" + "5a000000" + "00000000" + "00000000"
+				+ "000000000000f03f" + "000000000000f03f" + "0000" + "01000000" + "06000000" + "61006d006200750073006800" + "01" + "00000000" + "00000000"
+				+ "0000000000000000000000000000000000000000" + "00000000";
+			Assert.Equal(thing, CollabTest.Hex(CollabTest.Image(th)));
 
 			var golden = new (Type type, string image, string hash)[]
 			{
@@ -394,7 +402,7 @@ namespace Builder.Tests
 			const string format = "0.0##############";
 			string neg = (-0.0).ToString(format, CultureInfo.InvariantCulture), pos = (0.0).ToString(format, CultureInfo.InvariantCulture);
 			Console.WriteLine("udmf number format: -0.0 prints \"" + neg + "\", +0.0 prints \"" + pos + "\" (" + (neg == pos ? "same" : "different") + ") on "
-				+ (Type.GetType("Mono.Runtime") != null ? "Mono" : ".NET Framework") + " " + Environment.Version);
+				+ (Type.GetType("Mono.Runtime") != null ? "Mono " + Environment.Version : System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription));
 		}
 
 		#endregion

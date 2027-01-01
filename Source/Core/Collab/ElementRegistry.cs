@@ -36,8 +36,6 @@ namespace CodeImp.DoomBuilder.Collab
 		private readonly KeyComparer order;
 		private int pendingcreations;
 
-		public int LocalPeer { get { return localpeer; } }
-
 		// Orders two elements of one type by key; throws on an unbound element
 		public IComparer<MapElement> Order { get { return order; } }
 

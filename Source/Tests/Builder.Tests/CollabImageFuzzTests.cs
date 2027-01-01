@@ -19,17 +19,6 @@ namespace Builder.Tests
 
 		#region ================== Shared
 
-		// xorshift64, so a failing seed reproduces on Mono and .NET Framework alike
-		private sealed class XorShift
-		{
-			private ulong s;
-			public XorShift(ulong seed) { s = seed == 0 ? 0x9E3779B97F4A7C15UL : seed; }
-			public ulong Next() { s ^= s << 13; s ^= s >> 7; s ^= s << 17; return s; }
-			public int Below(int n) { return n <= 0 ? 0 : (int)(Next() % (ulong)n); }
-			public byte Byte() { return (byte)Next(); }
-			public byte[] Bytes(int n) { byte[] b = new byte[n]; for(int i = 0; i < n; i++) b[i] = Byte(); return b; }
-		}
-
 		private static Type ElementTypeOf(RecordType t)
 		{
 			switch(t)
@@ -187,7 +176,7 @@ namespace Builder.Tests
 			PositiveInfinityBits, unchecked((long)0xFFF0000000000000), unchecked((long)0x8000000000000000)
 		};
 
-		private static byte[] Mutate(XorShift rng, byte[] b, List<int> countslots, List<int> doubleslots)
+		private static byte[] Mutate(Xorshift64 rng, byte[] b, List<int> countslots, List<int> doubleslots)
 		{
 			// A stacked mutation may have shortened the bytes below some slots
 			countslots = countslots.Where(o => o + 4 <= b.Length).ToList();
@@ -271,7 +260,7 @@ namespace Builder.Tests
 			{
 				List<Sample> samples = Samples(t);
 				ulong seed = 0xC011AB00UL + (ulong)CollabTest.RecordTypeOf(t);
-				XorShift rng = new XorShift(seed);
+				Xorshift64 rng = new Xorshift64(seed);
 				MapSet set = null!;
 				int imagesaccepted = 0, recordsaccepted = 0;
 				for(int round = 0; round < rounds; round++)
@@ -315,7 +304,7 @@ namespace Builder.Tests
 		}
 
 		// True when the mutant was accepted; every check on an accepted mutant runs here
-		private static bool CheckImage(RecordType type, byte[] mutant, XorShift rng, MapSet set, string where)
+		private static bool CheckImage(RecordType type, byte[] mutant, Xorshift64 rng, MapSet set, string where)
 		{
 			ElementState state;
 			string error;
@@ -632,6 +621,46 @@ namespace Builder.Tests
 			// Trailing bytes
 			foreach(RecordType t in types)
 				Assert.Contains("1 trailing bytes", Refused(t, ImageCodec.Encode(Minimal(t)).Concat(new byte[] { 0 }).ToArray()));
+		}
+
+		// The keys UniversalStreamWriter writes itself per block, copied from its Write* methods
+		private static readonly (RecordType type, string[] keys)[] writerkeys =
+		{
+			(RecordType.Linedef, new[] { "v1", "v2", "sidefront", "sideback", "special", "arg0", "arg1", "arg2", "arg3", "arg4", "id", "moreids" }),
+			(RecordType.Sidedef, new[] { "offsetx", "offsety", "texturetop", "texturebottom", "texturemiddle", "sector" }),
+			(RecordType.Sector, new[] { "heightfloor", "heightceiling", "texturefloor", "textureceiling", "lightlevel", "special", "id", "moreids",
+				"floorplane_a", "floorplane_b", "floorplane_c", "floorplane_d", "ceilingplane_a", "ceilingplane_b", "ceilingplane_c", "ceilingplane_d" }),
+			(RecordType.Thing, new[] { "x", "y", "height", "angle", "pitch", "roll", "scalex", "scaley", "type", "special", "arg0", "arg1", "arg2", "arg3", "arg4", "id" }),
+		};
+
+		private static ElementState WithFlag(RecordType t, string key)
+		{
+			ElementState s = Minimal(t);
+			FlagsOf(s)!.Add(new KeyValuePair<string, bool>(key, true));
+			return s;
+		}
+
+		[Fact]
+		public void FlagKeysTheWriterSavesItselfAreRefused()
+		{
+			foreach(var (type, keys) in writerkeys)
+			{
+				HashSet<string> managed = ImageParser.ManagedKeys(type);
+				foreach(string key in keys)
+				{
+					Assert.True(managed.Contains(key), type + ": the writer saves \"" + key + "\" but UDMF.cfg does not list it as managed");
+					Assert.Contains("saves itself", Refused(type, ImageCodec.Encode(WithFlag(type, key))));
+				}
+				foreach(string key in managed) Assert.Contains("saves itself", Refused(type, ImageCodec.Encode(WithFlag(type, key))));
+			}
+
+			// A key is only refused on the element type that writes it
+			Accepted(RecordType.Sidedef, ImageCodec.Encode(WithFlag(RecordType.Sidedef, "v1")));
+
+			// A field may not repeat a flag key on the same element
+			ElementState both = WithFlag(RecordType.Linedef, "user_a");
+			both.Fields.Add(new FieldEntry("user_a", (int)UniversalType.Boolean, true));
+			Assert.Contains("also a flag key", Refused(RecordType.Linedef, ImageCodec.Encode(both)));
 		}
 
 		[Fact]

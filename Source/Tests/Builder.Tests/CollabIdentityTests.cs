@@ -210,17 +210,19 @@ namespace Builder.Tests
 			MapSet set = Room();
 			ElementRegistry reg = ElementRegistry.FromMap(set, 1);
 			reg.SetKey(set.Things.ElementAt(2), OrderKey.SessionStart(1));
+			List<MapElement[]> before = Snapshot(set);
 			Assert.Throws<InvalidOperationException>(() => set.SortElements(reg.Order));
-			AssertIndexMatchesPosition(set);
+			AssertUnmoved(set, before);
 
-			// Shuffled, with two far-apart elements sharing a key
+			// Shuffled, with two far-apart elements sharing a key; things sort last, so the other arrays were sorted copies
 			set = Room(30);
 			reg = Shuffled(set, 5);
 			Thing[] things = set.Things.ToArray();
 			reg.SetKey(things[3], reg.KeyOf(things[29]));
 			reg.SetKey(things[0], new OrderKey(5000, 0));
+			before = Snapshot(set);
 			Assert.ThrowsAny<InvalidOperationException>(() => set.SortElements(reg.Order));
-			AssertIndexMatchesPosition(set);
+			AssertUnmoved(set, before);
 		}
 
 		[Fact]
@@ -230,14 +232,23 @@ namespace Builder.Tests
 			ElementRegistry reg = Shuffled(set, 9);
 			Thing late = set.Things.Last();
 			reg.Unbind(late);
-			Thing[] before = set.Things.ToArray();
-			Vertex[] vbefore = set.Vertices.ToArray();
+			List<MapElement[]> before = Snapshot(set);
 			Assert.Throws<InvalidOperationException>(() => set.SortElements(reg.Order));
+			AssertUnmoved(set, before);
+		}
 
-			// Vertices sort first, so only they may have moved; things never did
-			Assert.Equal(before, set.Things.ToArray());
+		private static List<MapElement[]> Snapshot(MapSet set)
+		{
+			return new List<MapElement[]> { set.Vertices.ToArray<MapElement>(), set.Linedefs.ToArray<MapElement>(), set.Sidedefs.ToArray<MapElement>(),
+				set.Sectors.ToArray<MapElement>(), set.Things.ToArray<MapElement>() };
+		}
+
+		// Every array in its old order, with Index still equal to position
+		private static void AssertUnmoved(MapSet set, List<MapElement[]> before)
+		{
+			List<MapElement[]> after = Snapshot(set);
+			for(int i = 0; i < before.Count; i++) Assert.True(before[i].SequenceEqual(after[i]), "array " + i + " moved");
 			AssertIndexMatchesPosition(set);
-			Assert.True(new HashSet<Vertex>(vbefore).SetEquals(set.Vertices));
 		}
 
 		private static void AssertIndexMatchesPosition(MapSet set)
@@ -248,26 +259,5 @@ namespace Builder.Tests
 				foreach(MapElement e in list) Assert.Equal(i++, e.Index);
 			}
 		}
-	}
-
-	// Seeded generator whose sequence is the same on every runtime, unlike System.Random
-	internal sealed class Xorshift64
-	{
-		private ulong state;
-
-		public Xorshift64(ulong seed) { state = seed == 0 ? 0x9E3779B97F4A7C15UL : seed; }
-
-		public ulong NextU64()
-		{
-			state ^= state << 13;
-			state ^= state >> 7;
-			state ^= state << 17;
-			return state;
-		}
-
-		// 0 to bound - 1
-		public long Next(long bound) { return (long)(NextU64() % (ulong)bound); }
-		public int NextInt(int bound) { return (int)(NextU64() % (ulong)bound); }
-		public byte NextByte() { return (byte)NextU64(); }
 	}
 }
