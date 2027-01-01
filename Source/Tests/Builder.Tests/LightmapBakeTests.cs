@@ -232,9 +232,17 @@ namespace Builder.Tests
 			LightmapBakeSettings s = ListSettings(bundled);
 			s.BakerPath = "/opt/fork/zdray";
 			Assert.Equal("zdray", s.Active);
-			s.BakerPath = "/opt/fork/zdray-new";
-			Assert.Equal(new List<string> { "zdray" }, Names(s));
+			s.AddBaker("/opt/stock/zdray");
+			// Typed a character at a time: the entry keeps its place and takes the final file's name
+			foreach(string typed in new[] { "/", "/opt/fork/z", "/opt/fork/zdray-new" }) s.BakerPath = typed;
+			Assert.Equal(new List<string> { "zdray-new", "zdray 2" }, Names(s));
+			Assert.Equal("zdray-new", s.Active);
 			Assert.Equal("/opt/fork/zdray-new", s.BakerPath);
+
+			// Clearing the path drops the entry instead of saving one that can't be read back
+			s.BakerPath = "";
+			Assert.Equal(new List<string> { "zdray 2" }, Names(s));
+			Assert.Equal(bundled, s.BakerPath);
 		}
 
 		#endregion

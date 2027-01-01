@@ -119,13 +119,18 @@ namespace CodeImp.DoomBuilder.Compilers
 				if(name == null) return string.Empty;
 				return (name == BUNDLED ? BundledBaker() : Bakers.Find(b => b.Name == name).Path) ?? string.Empty;
 			}
-			// Repoints the active entry; with the bundled baker active, adds an entry and makes it active
+			// Replaces the active entry, or adds one while the bundled baker is active. The entry is
+			// renamed after the new file (a path box calls this per keystroke); an empty path removes it.
 			set
 			{
 				string path = value ?? string.Empty;
 				LightmapBakerEntry entry = ActiveEntry;
-				if(entry != null) entry.Path = path;
-				else if(path.Length > 0) Active = AddBaker(path).Name;
+				int index = (entry != null ? Bakers.IndexOf(entry) : Bakers.Count);
+				if(entry != null) RemoveBaker(entry.Name);
+				if(path.Length == 0) return;
+				entry = new LightmapBakerEntry(UniqueName(NameOf(path)), path);
+				Bakers.Insert(index, entry);
+				Active = entry.Name;
 			}
 		}
 

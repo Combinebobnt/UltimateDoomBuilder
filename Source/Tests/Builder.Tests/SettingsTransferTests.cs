@@ -256,7 +256,7 @@ plugins { mine { x = 1; } }
 			List<SettingsPathEntry> missing = SettingsTransfer.FindMissingPaths(Parse(FIXTURE), p => false);
 			List<string> keys = missing.ConvertAll(m => m.Key);
 			Assert.Equal(new List<string> {
-				"screenshotspath", "lightmapbaker.bakers.baker0.path",
+				"screenshotspath", "lightmapbaker.path", "lightmapbaker.bakers.baker0.path",
 				"configurations.gzdoom_doomudmf.resources.resource0.location",
 				"configurations.gzdoom_doomudmf.resources.resource1.location",
 				"configurations.gzdoom_doomudmf.engines.engine0.testprogram",
