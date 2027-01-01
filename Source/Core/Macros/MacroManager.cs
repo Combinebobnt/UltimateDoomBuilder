@@ -414,7 +414,7 @@ namespace CodeImp.DoomBuilder.Macros
 					rolledback = false;
 				}
 				General.Interface.DisplayStatus(StatusType.Warning, prefix + " stopped at step " + stepnumber + " (" + steptitle + "): " + failure +
-					(rolledback ? "; changes rolled back." : "; rolling back failed, use Undo."));
+					(!rolledback ? "; rolling back failed, use Undo." : undo.CompoundLeftChanges ? "; changes shared after a refused edit stay." : "; changes rolled back."));
 			}
 
 			return (failure == null) && !dropped;

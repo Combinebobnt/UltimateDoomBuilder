@@ -323,6 +323,9 @@ namespace CodeImp.DoomBuilder.Collab
 			MakeVoid(info, gone);
 			ElementKey[] kept = info.Accepted.ToArray();
 			if(kept.Length > 0) Kept(info, kept, older);
+
+			// A level that had left already, with nothing kept of it, is no news
+			if(gone.Count == 0 && kept.Length == 0) return;
 			Notice(gone, kept, n => n.Void = true, kept.Length > 0
 				? info.Description + " was refused in part: what was accepted of it stays in the map and can no longer be undone."
 				: info.Description + " was refused and left the undo history.");

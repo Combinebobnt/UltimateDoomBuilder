@@ -113,20 +113,22 @@ namespace Builder.Tests
 			rig.AssertConverged();
 		}
 
-		[Fact]
-		public void AThrowInsideABranchRestoreLeavesTheMapTheHistoryAndTheBranch()
+		// On the way to the branch point (C), and with C undone and the stacks swapped (B)
+		[Theory]
+		[InlineData("C")]
+		[InlineData("B")]
+		public void AThrowInsideABranchRestoreLeavesTheMapTheHistoryAndTheBranch(string failing)
 		{
 			SyncRig rig = new SyncRig(2, undo: true);
 			UndoManager undo = Undo(rig, 1);
 			long[] t = Branch(rig);
 
-			// C is undone and the stacks are swapped when the branch's level fails
-			undo.PlaybackProbe = level => { if(level.Description == "B") throw new InvalidOperationException("probe"); };
+			undo.PlaybackProbe = level => { if(level.Description == failing) throw new InvalidOperationException("probe"); };
 			UndoRefusal refusal = Refused(rig, 1, m => m.RestoreDiscardedBranch());
 			Assert.Equal(UndoRefusalCause.Fault, refusal.Cause);
 			Assert.True(refusal.TakenBack);
-			Assert.Equal(new[] { "C", "B" }, refusal.Levels);
-			Assert.Equal("Restore of 2 changes refused at B: it could not be played back.", refusal.Sentence);
+			Assert.Equal(failing == "C" ? new[] { "C" } : new[] { "C", "B" }, refusal.Levels);
+			Assert.Equal(failing == "C" ? "Restore of C refused: it could not be played back." : "Restore of 2 changes refused at B: it could not be played back.", refusal.Sentence);
 			Assert.Equal(1, undo.DiscardedBranchCount);
 
 			undo.PlaybackProbe = null;
@@ -381,6 +383,27 @@ namespace Builder.Tests
 			Assert.Single(rig[1].Refusals);
 			Assert.Equal("A|N", Stacks(rig, 1));
 			Assert.Equal(homec, Pos(rig, 1, t[2]));
+			rig.Settle();
+			rig.AssertConverged();
+		}
+
+		[Fact]
+		public void ARefusedEditOfALevelSkippedMeanwhileIsNotReportedAgain()
+		{
+			SyncRig rig = new SyncRig(2, undo: true);
+			long[] t = Things(rig);
+			RemoteFirst(rig, t[0]);
+			Move(rig, 1, "A", t[0], 40, 48);
+			Assert.NotNull(rig.Flush(1));
+
+			// The other mapper's move arrives and blocks the level while its own edit still waits; the mapper skips it
+			rig.Drain(1);
+			Act(rig, 1, m => Assert.True(m.SkipLevel(m.NextUndo)));
+			rig.Submit(1);
+			rig.Drain(1);
+			Assert.True(rig[1].Notices.Single().Skipped);
+			Assert.Equal("|", Stacks(rig, 1));
+			Assert.Equal(Remote, Pos(rig, 1, t[0]));
 			rig.Settle();
 			rig.AssertConverged();
 		}

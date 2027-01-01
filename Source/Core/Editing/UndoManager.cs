@@ -823,6 +823,9 @@ namespace CodeImp.DoomBuilder.Editing
 			if((level == snapshot) && !isundosnapshot) lastgroupplugin = null;
 		}
 
+		// After a rollback: edits the run made once its level was refused were shared already and stay in the map
+		internal bool CompoundLeftChanges { get { return compoundunheld; } }
+
 		// An edit left as a delta while nothing recorded
 		internal void SessionUnheld()
 		{
@@ -2034,6 +2037,13 @@ namespace CodeImp.DoomBuilder.Editing
 
 			int depth = branch.Depth;
 
+			// Inside a run the undo or redo below would stop it anyway; in a session that must come before the action opens
+			if((session != null) && compound.Active)
+			{
+				compound.Abort("a branch restore was requested");
+				return;
+			}
+
 			// In a shared session the walk to the branch point and the branch's own levels are one action: every level is
 			// checked before the first plays, and the result leaves as one delta or is taken back whole
 			HistoryState saved = null;
@@ -2055,7 +2065,7 @@ namespace CodeImp.DoomBuilder.Editing
 			List<UndoSnapshot> newer = null;
 			List<UndoSnapshot> older = null;
 			Exception thrown = null;
-			bool reached = false;
+			bool reached = false, undothrew = false;
 			try
 			{
 				reached = RestoreBranchLevels(depth, out newer, out older);
@@ -2063,6 +2073,9 @@ namespace CodeImp.DoomBuilder.Editing
 			catch(Exception e) when(ownaction)
 			{
 				thrown = e;
+
+				// The nested call that threw began its undo or redo with the host and never ended it
+				undothrew = (depth > 0) && !restoringbranch;
 			}
 			finally
 			{
@@ -2074,8 +2087,16 @@ namespace CodeImp.DoomBuilder.Editing
 				// The map went back after the last refresh
 				General.Map.Map.ClearAllSelected();
 				host.UpdateMapAfterPlayback();
-				host.RedoEnded();
-				host.RefreshAfterRedo();
+				if(undothrew)
+				{
+					host.UndoEnded();
+					host.RefreshAfterUndo();
+				}
+				else
+				{
+					host.RedoEnded();
+					host.RefreshAfterRedo();
+				}
 				RaiseBranchChanged();
 				host.UpdateInterface();
 				return;
