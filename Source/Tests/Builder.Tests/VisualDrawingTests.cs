@@ -220,5 +220,63 @@ namespace Builder.Tests
 			Assert.Equal(new Vector2D(1, 1), Snap(new Vector2D(4, 4), 8, false, true, points, source));
 			Assert.Equal(new Vector2D(64, 0), Snap(new Vector2D(66, 3), 8, false, true, points, source));
 		}
+
+		// The marker feedback names what the position stitched to, and nothing when it only snapped to the grid
+		[Fact]
+		public void SnapReportsItsTarget()
+		{
+			List<DrawnVertex> none = new List<DrawnVertex>();
+			DrawSnapTarget t;
+
+			FakeSource vsource = new FakeSource { Vertex = new Vector2D(45, 45) };
+			DrawSnap.Position(new Vector2D(40, 50), 8, true, true, false, false, none, vsource, out t);
+			Assert.Equal(DrawSnapKind.Vertex, t.Kind);
+			Assert.Equal(new Vector2D(45, 45), t.Position);
+
+			FakeSource lsource = new FakeSource { Line = new Line2D(0, 0, 100, 0) };
+			lsource.Crossings.Add(new Vector2D(32, 0));
+			DrawnVertex p = DrawSnap.Position(new Vector2D(40, 5), 8, true, true, false, false, none, lsource, out t);
+			Assert.Equal(DrawSnapKind.Line, t.Kind);
+			Assert.Equal(new Vector2D(100, 0), t.Line.v2);
+			Assert.Equal(new Vector2D(32, 0), p.pos);
+
+			List<DrawnVertex> points = new List<DrawnVertex> { Point(1, 1), Point(64, 1) };
+			DrawSnap.Position(new Vector2D(4, 4), 8, false, true, false, false, points, new FakeSource(), out t);
+			Assert.Equal(DrawSnapKind.Point, t.Kind);
+			Assert.Equal(new Vector2D(1, 1), t.Position);
+
+			DrawSnap.Position(new Vector2D(40, 20), 8, true, true, false, false, none, lsource, out t);
+			Assert.Equal(DrawSnapKind.None, t.Kind);
+		}
+
+		[Fact]
+		public void WallSnapsOnlyWhenThePlanePointIsNearItsLine()
+		{
+			Vector2D a = new Vector2D(0, 0), b = new Vector2D(128, 0);
+			Assert.True(VisualDrawing.WallSnaps(new Vector2D(60, 5), a, b, 8));
+			Assert.True(VisualDrawing.WallSnaps(new Vector2D(60, -8), a, b, 8));
+
+			// Behind the wall (a doorway, the next room) and past its end the plane point wins
+			Assert.False(VisualDrawing.WallSnaps(new Vector2D(60, -40), a, b, 8));
+			Assert.False(VisualDrawing.WallSnaps(new Vector2D(150, 0), a, b, 8));
+		}
+
+		[Fact]
+		public void WallPointLandsOnTheLine()
+		{
+			Vector2D a = new Vector2D(0, 0), b = new Vector2D(128, 0);
+
+			// No grid: the aim projected onto the line, unrounded, so the commit's stitch splits the line there
+			Assert.Equal(new Vector2D(40.5, 0), VisualDrawing.WallPoint(a, b, new Vector2D(40.5, 0), 4, null));
+
+			// Snap to grid: the nearest crossing that isn't a line end, as the split actions do
+			List<Vector2D> grid = new List<Vector2D> { a, new Vector2D(32, 0), new Vector2D(64, 0), new Vector2D(96, 0), b };
+			Assert.Equal(new Vector2D(32, 0), VisualDrawing.WallPoint(a, b, new Vector2D(40, 0), 4, grid));
+			Assert.Equal(new Vector2D(96, 0), VisualDrawing.WallPoint(a, b, new Vector2D(118, 0), 4, grid));
+
+			// An end within range wins, grid or not
+			Assert.Equal(b, VisualDrawing.WallPoint(a, b, new Vector2D(125, 0), 4, grid));
+			Assert.Equal(a, VisualDrawing.WallPoint(a, b, new Vector2D(2, 0), 4, null));
+		}
 	}
 }

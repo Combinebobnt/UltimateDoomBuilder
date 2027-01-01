@@ -88,6 +88,16 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		}
 	}
 
+	// What a draw position stitched to: a drawn point, a map vertex or a map line
+	public enum DrawSnapKind { None, Point, Vertex, Line }
+
+	public struct DrawSnapTarget
+	{
+		public DrawSnapKind Kind;
+		public Vector2D Position;  // Point and Vertex
+		public Line2D Line;       // Line
+	}
+
 	public static class DrawSnap
 	{
 		// The aligned and snapped draw position for a pointer position in map space.
@@ -95,6 +105,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public static DrawnVertex Position(Vector2D mousemappos, double range, bool snaptonearest, bool snaptogrid, bool snaptocardinal,
 			bool usefourcardinaldirections, List<DrawnVertex> points, IDrawSnapSource source)
 		{
+			DrawSnapTarget target;
+			return Position(mousemappos, range, snaptonearest, snaptogrid, snaptocardinal, usefourcardinaldirections, points, source, out target);
+		}
+
+		public static DrawnVertex Position(Vector2D mousemappos, double range, bool snaptonearest, bool snaptogrid, bool snaptocardinal,
+			bool usefourcardinaldirections, List<DrawnVertex> points, IDrawSnapSource source, out DrawSnapTarget target)
+		{
+			target = new DrawSnapTarget();
 			DrawnVertex p = new DrawnVertex();
 			p.stitch = true; //mxd. Setting these to false seems to be a good way to create invalid geometry...
 			p.stitchline = true; //mxd
@@ -134,6 +152,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					if(Vector2D.DistanceSq(vm, v.pos) < (range * range))
 					{
 						p.pos = v.pos;
+						target.Kind = DrawSnapKind.Point;
+						target.Position = v.pos;
 						return p;
 					}
 				}
@@ -149,12 +169,16 @@ namespace CodeImp.DoomBuilder.BuilderModes
 						if(Math.Round(ourline.GetSideOfLine(nv), 1) == 0)
 						{
 							p.pos = nv;
+							target.Kind = DrawSnapKind.Vertex;
+							target.Position = nv;
 							return p;
 						}
 					}
 					else
 					{
 						p.pos = nv;
+						target.Kind = DrawSnapKind.Vertex;
+						target.Position = nv;
 						return p;
 					}
 				}
@@ -176,6 +200,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 							{
 								p.pos = new Vector2D(Math.Round(intersection.x, source.VertexDecimals),
 													 Math.Round(intersection.y, source.VertexDecimals));
+								target.Kind = DrawSnapKind.Line;
+								target.Line = nearestline;
 								return p;
 							}
 						}
@@ -202,6 +228,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 						{
 							// Align to the closest grid intersection
 							p.pos = found_coord;
+							target.Kind = DrawSnapKind.Line;
+							target.Line = nearestline;
 							return p;
 						}
 					}
@@ -211,6 +239,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 						double u = Line2D.GetNearestOnLine(nearestline.v1, nearestline.v2, vm);
 						if(u < 0.0) u = 0.0; else if(u > 1.0) u = 1.0;
 						p.pos = Line2D.GetCoordinatesAt(nearestline.v1, nearestline.v2, u);
+						target.Kind = DrawSnapKind.Line;
+						target.Line = nearestline;
 						return p;
 					}
 				}
@@ -223,6 +253,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					if(Vector2D.DistanceSq(vm, points[0].pos) < (range * range))
 					{
 						p.pos = points[0].pos;
+						target.Kind = DrawSnapKind.Point;
+						target.Position = points[0].pos;
 						return p;
 					}
 				}

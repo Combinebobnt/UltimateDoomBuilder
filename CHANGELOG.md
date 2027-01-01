@@ -56,6 +56,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 - **Minimap:** a small map in the corner of the 3D view with the camera's position and facing (View > Visual Mode Rendering).
 - **Terrain sculpting:** Visual > Sculpt Terrain raises, lowers, smooths or flattens triangle terrain with a brush, writing UDMF vertex heights or Hexen vertex height things, one undo step per stroke.
 - **Drawing lines:** Visual > Draw > Draw Lines draws lines and sectors on the floor or ceiling aimed at, slopes and 3D floor tops included, with the grid and geometry snapping, sector splitting and single undo step of 2D Draw Lines.
+- **Drawing on walls:** a vertex aimed at a wall in Visual mode drawing lands on its linedef and splits it, the joined vertex or linedef is marked, and a grid patch shows around the cursor.
 
 ### Lightmaps
 

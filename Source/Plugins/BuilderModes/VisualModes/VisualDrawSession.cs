@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using CodeImp.DoomBuilder.Editing;
 using CodeImp.DoomBuilder.Geometry;
 using CodeImp.DoomBuilder.Map;
 using CodeImp.DoomBuilder.Windows;
@@ -18,6 +19,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		#region ================== Constants
 
 		private const double CROSS_PIXELS = 6.0;
+		private const double TARGET_PIXELS = 9.0;
+		private const int GRID_PATCH_CELLS = 8;
 		internal const string HOW_TO = "Select adds a point, Edit or Enter finishes, Escape cancels.";
 
 		#endregion
@@ -29,6 +32,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private SectorLevel level;        // locked by the first point; its plane is read live, since heights can change mid-draw
 		private SectorLevel cursorlevel;  // the locked level, or the surface aimed at before the first point
 		private DrawnVertex cursor;
+		private DrawSnapTarget target;  // what the cursor stitched to
 		private bool hascursor;
 		private string nocursor;    // why there is no cursor
 		private double unitsperpixel;
@@ -82,7 +86,31 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(points.Count == 0 && !hascursor) return;
 			Plane p = ((points.Count > 0) ? level : cursorlevel).plane;
 			VisualDrawing.PreviewLines(points, hascursor, cursor.pos, p, General.Colors.Selection, General.Colors.Highlight, lines);
-			if(hascursor) VisualDrawing.CursorCross(cursor.pos, p, CROSS_PIXELS * unitsperpixel, General.Colors.Highlight, lines);
+			if(!hascursor) return;
+
+			VisualDrawing.CursorCross(cursor.pos, p, CROSS_PIXELS * unitsperpixel, General.Colors.Highlight, lines);
+			switch(target.Kind)
+			{
+				case DrawSnapKind.Point:
+				case DrawSnapKind.Vertex:
+					VisualDrawing.TargetDiamond(target.Position, p, TARGET_PIXELS * unitsperpixel, General.Colors.Indication, lines);
+					break;
+				case DrawSnapKind.Line:
+					VisualDrawing.TargetLine(target.Line, p, General.Colors.Indication, lines);
+					break;
+			}
+		}
+
+		// A patch of grid cells around the cursor while snapping to the grid
+		public bool GridPatch(out Plane plane, out Vector2D centre, out double radius)
+		{
+			plane = new Plane();
+			centre = cursor.pos;
+			radius = 0.0;
+			if(!hascursor || !General.Interface.SnapToGrid) return false;
+			plane = ((points.Count > 0) ? level : cursorlevel).plane;
+			radius = GRID_PATCH_CELLS / 2.0 * Math.Max(General.Map.Grid.GridSizeF, General.Map.Grid.GridSizeYF);
+			return true;
 		}
 
 		#endregion
@@ -152,12 +180,24 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private void UpdateCursor()
 		{
 			hascursor = false;
-			SectorLevel l = level;
-			if(points.Count == 0 && !AimedLevel(out l)) return;
-			Plane p = l.plane;
-
+			target = new DrawSnapTarget();
 			Vector3D from = General.Map.VisualCamera.Position;
-			Vector3D hit = VisualDrawing.RayPlanePoint(from, mode.PickingDir, p, mode.PickRangeForTool);
+			BaseVisualGeometrySidedef wall = mode.PickResult.picked as BaseVisualGeometrySidedef;
+			Linedef wallline = (wall != null && wall.Sidedef != null) ? wall.Sidedef.Line : null;
+
+			// The first point aimed at a wall starts on the floor below the hit; later points always come from the locked plane
+			SectorLevel l = level;
+			Vector3D hit;
+			if(points.Count == 0 && wallline != null)
+			{
+				l = FloorBelow(wall.Sidedef.Sector, mode.PickHit);
+				hit = mode.PickHit;
+			}
+			else
+			{
+				if(points.Count == 0 && !AimedLevel(out l)) return;
+				hit = VisualDrawing.RayPlanePoint(from, mode.PickingDir, l.plane, mode.PickRangeForTool);
+			}
 			if(!hit.IsFinite())
 			{
 				nocursor = "Can't draw there: aim at the drawing plane, within picking range.";
@@ -165,10 +205,41 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 
 			unitsperpixel = UnitsPerPixel((hit - from).GetLength());
-			cursor = DrawSnap.Position(hit, BuilderPlug.Me.StitchRange * unitsperpixel, General.Interface.AutoMerge, General.Interface.SnapToGrid,
-				false, false, points, new MapDrawSnapSource(null));
+			double range = BuilderPlug.Me.StitchRange * unitsperpixel;
+			cursor = DrawSnap.Position(hit, range, General.Interface.AutoMerge, General.Interface.SnapToGrid,
+				false, false, points, new MapDrawSnapSource(null), out target);
+
+			// A wall takes the point onto its line, split there on commit, unless a drawn point or vertex already did
+			if(wallline != null && target.Kind != DrawSnapKind.Point && target.Kind != DrawSnapKind.Vertex
+				&& (points.Count == 0 || VisualDrawing.WallSnaps(hit, wallline.Start.Position, wallline.End.Position, range)))
+			{
+				GridSetup grid = General.Map.Grid;
+				List<Vector2D> crossings = General.Interface.SnapToGrid ? wallline.GetGridIntersections(grid.GridRotate, grid.GridOriginX, grid.GridOriginY) : null;
+				cursor.pos = VisualDrawing.WallPoint(wallline.Start.Position, wallline.End.Position, mode.PickHit, range, crossings);
+				cursor.stitch = true;
+				cursor.stitchline = true;
+				if(cursor.pos == wallline.Start.Position || cursor.pos == wallline.End.Position)
+				{
+					target.Kind = DrawSnapKind.Vertex;
+					target.Position = cursor.pos;
+				}
+				else
+				{
+					target.Kind = DrawSnapKind.Line;
+					target.Line = wallline.Line;
+				}
+			}
+
 			cursorlevel = l;
 			hascursor = true;
+		}
+
+		// The floor of a sector directly below a point, a 3D floor top included
+		private SectorLevel FloorBelow(Sector s, Vector3D pos)
+		{
+			SectorData sd = mode.GetSectorData(s);
+			if(!sd.Updated) sd.Update();
+			return sd.GetFloorBelow(new Vector3D(pos.x, pos.y, pos.z + 0.01)) ?? sd.Floor;
 		}
 
 		// The level of the surface aimed at; a thing stands in for the floor under it
@@ -196,7 +267,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				}
 			}
 
-			nocursor = "Aim at a floor or ceiling to start drawing.";
+			nocursor = "Aim at a floor, ceiling or wall to start drawing.";
 			return false;
 		}
 

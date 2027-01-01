@@ -70,6 +70,8 @@ uniforms
 	vec4 gridtransform;
 	vec4 gridparams;
 	vec4 gridmajorcolor;
+	// Grid patch around a point: (centre x, y, radius, alpha); radius 0 draws the whole grid
+	vec4 gridfocus;
 
 }
 
@@ -561,6 +563,7 @@ shader world3d_grid extends world3d_main
 			grid = gridLines(g, vec3(1.0), 0.45);
 			if (gridparams.y > 0.0) grid = gridOver(gridLines(g / gridparams.yw, gridmajorcolor.rgb, 0.7), grid);
 		}
+		if (gridfocus.z > 0.0) grid.a *= (1.0 - smoothstep(gridfocus.z * 0.7, gridfocus.z, length(v2f.PosW.xy - gridfocus.xy))) * gridfocus.w;
 		if (grid.a <= 0.0) discard;
 		out.FragColor = grid;
 	}

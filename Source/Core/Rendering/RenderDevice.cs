@@ -100,6 +100,7 @@ namespace CodeImp.DoomBuilder.Rendering
 			DeclareUniform(UniformName.gridtransform, "gridtransform", UniformType.Vec4f);
 			DeclareUniform(UniformName.gridparams, "gridparams", UniformType.Vec4f);
 			DeclareUniform(UniformName.gridmajorcolor, "gridmajorcolor", UniformType.Vec4f);
+			DeclareUniform(UniformName.gridfocus, "gridfocus", UniformType.Vec4f);
 
             // 2d fsaa
             CompileShader(ShaderName.display2d_fsaa, "display2d.shader", "display2d_fsaa");
@@ -937,7 +938,8 @@ namespace CodeImp.DoomBuilder.Rendering
 		classicLightOverride,
 		gridtransform,
 		gridparams,
-		gridmajorcolor
+		gridmajorcolor,
+		gridfocus
     }
 
     public enum VertexFormat : int { Flat, World }

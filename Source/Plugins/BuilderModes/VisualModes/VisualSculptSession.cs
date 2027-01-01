@@ -169,6 +169,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(!string.IsNullOrEmpty(reason)) General.Interface.DisplayStatus(StatusType.Action, reason);
 		}
 
+		public bool GridPatch(out Plane plane, out Vector2D centre, out double radius)
+		{
+			plane = new Plane();
+			centre = new Vector2D();
+			radius = 0.0;
+			return false;
+		}
+
 		public void AddOverlay(List<Line3D> lines)
 		{
 			Vector2D c;

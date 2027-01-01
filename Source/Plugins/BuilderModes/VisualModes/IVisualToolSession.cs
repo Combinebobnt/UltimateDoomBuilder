@@ -32,5 +32,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		// Adds the tool's overlay lines for this frame
 		void AddOverlay(List<Line3D> lines);
+
+		// The grid patch to draw this frame, if any: radius map units around centre, on plane
+		bool GridPatch(out Plane plane, out Vector2D centre, out double radius);
 	}
 }

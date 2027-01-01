@@ -62,6 +62,7 @@ namespace CodeImp.DoomBuilder.Rendering
 		void SetVisualSlopeHandles(ICollection<VisualSlope> handles);
 		void SetEventLines(List<Line3D> lines);
 		void SetOverlayLines(List<Line3D> lines);
+		void SetOverlayGridPatch(Plane plane, Vector2D centre, double radius);
 		void RenderCrosshair();
 		void RenderMinimap(VisualBlockMap blockmap, bool things);
 		void RenderVisualGadgets();

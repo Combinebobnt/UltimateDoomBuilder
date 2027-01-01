@@ -773,6 +773,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			activetool = tool;
 			overlaylines.Clear();
 			renderer.SetOverlayLines(null);
+			renderer.SetOverlayGridPatch(new Plane(), new Vector2D(), 0.0);
 		}
 
 		private void EndActiveTool(string reason)
@@ -1980,6 +1981,16 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				overlaylines.Clear();
 				if(activetool != null) activetool.AddOverlay(overlaylines);
 				renderer.SetOverlayLines(overlaylines);
+				Plane patchplane;
+				Vector2D patchcentre;
+				double patchradius;
+				if(activetool == null || !activetool.GridPatch(out patchplane, out patchcentre, out patchradius))
+				{
+					patchplane = new Plane();
+					patchcentre = new Vector2D();
+					patchradius = 0.0;
+				}
+				renderer.SetOverlayGridPatch(patchplane, patchcentre, patchradius);
 
 				// Done rendering geometry
 				renderer.FinishGeometry();

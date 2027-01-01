@@ -49,11 +49,42 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				lines.Add(new Line3D(OnPlane(points[points.Count - 1].pos, plane), OnPlane(cursor, plane), rubberband, false));
 		}
 
+		// The stitch target line along the plane
+		public static void TargetLine(Line2D line, Plane plane, PixelColor color, List<Line3D> lines)
+		{
+			lines.Add(new Line3D(OnPlane(line.v1, plane), OnPlane(line.v2, plane), color, false));
+		}
+
 		// A cross on the plane where the next point lands
 		public static void CursorCross(Vector2D cursor, Plane plane, double size, PixelColor color, List<Line3D> lines)
 		{
 			lines.Add(new Line3D(OnPlane(new Vector2D(cursor.x - size, cursor.y), plane), OnPlane(new Vector2D(cursor.x + size, cursor.y), plane), color, false));
 			lines.Add(new Line3D(OnPlane(new Vector2D(cursor.x, cursor.y - size), plane), OnPlane(new Vector2D(cursor.x, cursor.y + size), plane), color, false));
+		}
+
+		// A diamond on the plane around a stitch target vertex or drawn point
+		public static void TargetDiamond(Vector2D pos, Plane plane, double size, PixelColor color, List<Line3D> lines)
+		{
+			Vector3D[] c = { OnPlane(new Vector2D(pos.x + size, pos.y), plane), OnPlane(new Vector2D(pos.x, pos.y + size), plane),
+				OnPlane(new Vector2D(pos.x - size, pos.y), plane), OnPlane(new Vector2D(pos.x, pos.y - size), plane) };
+			for(int i = 0; i < 4; i++) lines.Add(new Line3D(c[i], c[(i + 1) % 4], color, false));
+		}
+
+		// Whether a wall's line takes a point: the aim on the drawing plane lies within range of it.
+		// Farther off, the plane point wins, so points through a doorway or past a wall stay reachable.
+		public static bool WallSnaps(Vector2D planepoint, Vector2D start, Vector2D end, double range)
+		{
+			return Line2D.GetDistanceToLineSq(start, end, planepoint, true) <= range * range;
+		}
+
+		// Where a point aimed at a wall lands on its line: a line end within range, else the split point
+		// LinedefSplit.CursorPoint gives (the nearest grid crossing when gridpoints is given, else the projection)
+		public static Vector2D WallPoint(Vector2D start, Vector2D end, Vector2D aim, double range, IList<Vector2D> gridpoints)
+		{
+			double r2 = range * range;
+			double ds = Vector2D.DistanceSq(aim, start), de = Vector2D.DistanceSq(aim, end);
+			if(ds <= r2 || de <= r2) return (ds <= de) ? start : end;
+			return LinedefSplit.CursorPoint(start, end, aim, gridpoints);
 		}
 
 		public static Vector3D OnPlane(Vector2D pos, Plane plane)

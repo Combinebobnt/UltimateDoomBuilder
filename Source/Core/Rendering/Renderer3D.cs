@@ -170,6 +170,11 @@ namespace CodeImp.DoomBuilder.Rendering
 		// Tool overlay lines, drawn last without depth test
 		private List<Line3D> overlaylines;
 
+		// Tool grid patch: a quad on the tool's plane, drawn with the grid shader faded out from its centre
+		private readonly WorldVertex[] gridpatchverts = new WorldVertex[6];
+		private Vector4f gridpatchfocus;
+		private bool hasgridpatch;
+
         // FPS-related
         private int fps = 0;
         private readonly System.Diagnostics.Stopwatch fpsWatch;
@@ -664,6 +669,7 @@ namespace CodeImp.DoomBuilder.Rendering
 			if (General.Settings.GZShowEventLines != EventLinesRenderMode.NONE) RenderArrows(eventlines); //Updating this so Event Lines render in 3D mode for either Highlight or Selection modes
 
 			// Tool overlay, over everything
+			if(hasgridpatch) RenderGridPatch();
 			if(overlaylines.Count > 0)
 			{
 				graphics.SetZEnable(false);
@@ -2114,26 +2120,7 @@ namespace CodeImp.DoomBuilder.Rendering
 		// Draws the grid over the floors and ceilings in gridgeo, depth tested against what is already drawn
 		private void RenderGrid()
 		{
-			world = Matrix.Identity;
-			graphics.SetUniform(UniformName.world, ref world);
-			graphics.SetShader(ShaderName.world3d_grid);
-
-			Vector4f transform, gridparams;
-			Editing.GridSetup grid = General.Map.Grid;
-			if(grid.PolarActive)
-				VisualGrid.PolarUniforms(grid.GetPolarGrid(), out transform, out gridparams);
-			else
-				VisualGrid.Uniforms(grid.GridSizeF, grid.GridSizeYF, grid.GridRotate, grid.GridOriginX, grid.GridOriginY, out transform, out gridparams);
-			graphics.SetUniform(UniformName.gridtransform, transform);
-			graphics.SetUniform(UniformName.gridparams, gridparams);
-			PixelColor major = General.Colors.Grid64;
-			graphics.SetUniform(UniformName.gridmajorcolor, new Vector4f((major.r + 255) / 510f, (major.g + 255) / 510f, (major.b + 255) / 510f, 1f));
-
-			graphics.SetAlphaTestEnable(false);
-			graphics.SetAlphaBlendEnable(true);
-			graphics.SetSourceBlend(Blend.SourceAlpha);
-			graphics.SetDestinationBlend(Blend.InverseSourceAlpha);
-			graphics.SetZWriteEnable(false);
+			SetGridShader(new Vector4f());
 
 			gridgeo.Sort((g1, g2) => g1.Sector.Sector.FixedIndex - g2.Sector.Sector.FixedIndex);
 			VisualSector sector = null;
@@ -2159,7 +2146,52 @@ namespace CodeImp.DoomBuilder.Rendering
 			graphics.SetZWriteEnable(true);
 			FrameTiming.Lap(FrameBucket.Grid);
 		}
-		
+
+		// The tool's grid patch, over everything like the overlay lines
+		private void RenderGridPatch()
+		{
+			SetGridShader(gridpatchfocus);
+			graphics.SetCullMode(Cull.None);
+			graphics.SetZEnable(false);
+
+			VertexBuffer vb = new VertexBuffer();
+			graphics.SetBufferData(vb, gridpatchverts);
+			graphics.SetVertexBuffer(vb);
+			graphics.Draw(PrimitiveType.TriangleList, 0, 2);
+			vb.Dispose();
+
+			graphics.SetZEnable(true);
+			graphics.SetCullMode(Cull.Clockwise);
+			graphics.SetAlphaBlendEnable(false);
+			graphics.SetZWriteEnable(true);
+		}
+
+		// The grid shader with the map grid's uniforms and alpha blending; focus as in world3d.shader's gridfocus
+		private void SetGridShader(Vector4f focus)
+		{
+			world = Matrix.Identity;
+			graphics.SetUniform(UniformName.world, ref world);
+			graphics.SetShader(ShaderName.world3d_grid);
+
+			Vector4f transform, gridparams;
+			Editing.GridSetup grid = General.Map.Grid;
+			if(grid.PolarActive)
+				VisualGrid.PolarUniforms(grid.GetPolarGrid(), out transform, out gridparams);
+			else
+				VisualGrid.Uniforms(grid.GridSizeF, grid.GridSizeYF, grid.GridRotate, grid.GridOriginX, grid.GridOriginY, out transform, out gridparams);
+			graphics.SetUniform(UniformName.gridtransform, transform);
+			graphics.SetUniform(UniformName.gridparams, gridparams);
+			PixelColor major = General.Colors.Grid64;
+			graphics.SetUniform(UniformName.gridmajorcolor, new Vector4f((major.r + 255) / 510f, (major.g + 255) / 510f, (major.b + 255) / 510f, 1f));
+			graphics.SetUniform(UniformName.gridfocus, focus);
+
+			graphics.SetAlphaTestEnable(false);
+			graphics.SetAlphaBlendEnable(true);
+			graphics.SetSourceBlend(Blend.SourceAlpha);
+			graphics.SetDestinationBlend(Blend.InverseSourceAlpha);
+			graphics.SetZWriteEnable(false);
+		}
+
 		// This collects a visual sector's geometry for rendering
 		public void AddSectorGeometry(VisualGeometry g)
 		{
@@ -2288,6 +2320,24 @@ namespace CodeImp.DoomBuilder.Rendering
 		public void SetEventLines(List<Line3D> lines) { eventlines = lines; }
 
 		public void SetOverlayLines(List<Line3D> lines) { overlaylines = lines ?? new List<Line3D>(); }
+
+		// A grid patch of the given radius around centre, lying on plane; radius 0 removes it
+		public void SetOverlayGridPatch(Plane plane, Vector2D centre, double radius)
+		{
+			hasgridpatch = radius > 0.0;
+			if(!hasgridpatch) return;
+			gridpatchfocus = new Vector4f((float)centre.x, (float)centre.y, (float)radius, 0.6f);
+			double[] xs = { centre.x - radius, centre.x + radius, centre.x + radius, centre.x - radius, centre.x - radius, centre.x + radius };
+			double[] ys = { centre.y - radius, centre.y - radius, centre.y + radius, centre.y - radius, centre.y + radius, centre.y + radius };
+			for(int i = 0; i < 6; i++)
+			{
+				gridpatchverts[i] = new WorldVertex();
+				gridpatchverts[i].x = (float)xs[i];
+				gridpatchverts[i].y = (float)ys[i];
+				gridpatchverts[i].z = (float)plane.GetZ(xs[i], ys[i]);
+				gridpatchverts[i].c = -1;
+			}
+		}
 
 		// Picks one surface's dynamic lights and uploads them when the set changed; true when it uploaded
 		private bool SelectSurfaceLights(Vector3D[] box)
