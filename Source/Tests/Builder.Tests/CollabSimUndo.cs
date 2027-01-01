@@ -737,6 +737,14 @@ namespace Builder.Tests
 		private Dictionary<ElementKey, List<ElementKey>> MetStanding(Peer p, UndoRefusal r)
 		{
 			List<UndoSnapshot> stack = r.Redo ? p.Undo.GetRedoList() : p.Undo.GetUndoList(), action = new List<UndoSnapshot>();
+			if(r.Verb == "Restore")
+			{
+				// A refused restore played nothing: the way to the branch point, then the branch
+				object stash = BranchField.GetValue(p.Undo)!;
+				int depth = (int)stash.GetType().GetProperty("Depth")!.GetValue(stash)!;
+				stack = (depth > 0 ? p.Undo.GetUndoList().Take(depth) : p.Undo.GetRedoList().Take(-depth)).ToList();
+				stack.AddRange(BranchOf(p.Undo));
+			}
 			int at = stack.IndexOf(r.Level.Level);
 			if(at >= 0) action.AddRange(stack.Take(at + 1)); else action.Add(r.Level.Level);
 

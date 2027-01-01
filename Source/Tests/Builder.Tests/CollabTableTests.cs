@@ -166,6 +166,53 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void AnUndosDeltaIsRefusedWhenAnotherMapperWroteTheSameBytesLast()
+		{
+			ImageTable t = TableKit.Table();
+			Accepted(t, TableKit.Delta(2, 1, TableKit.Modify(t, TableKit.Thing(T1, 5))), 1);
+
+			// What mapper 2's undo sends: back to the start, from the bytes mapper 2 wrote
+			Delta undo = TableKit.Delta(2, 2, TableKit.Modify(t, TableKit.Thing(T1, 3001)));
+			undo.OwnOnly = true;
+			Accepted(t, TableKit.Delta(3, 1, TableKit.Modify(t, TableKit.Thing(T1, 7))), 2);
+			Accepted(t, TableKit.Delta(3, 2, TableKit.Modify(t, TableKit.Thing(T1, 5))), 3);
+
+			Clash c = Refused(t, undo, 4).Single();
+			Assert.Equal(ClashRule.LastWriter, c.Rule);
+			Assert.Equal(T1, c.Id);
+			Assert.Equal(3, c.WriterPeer);
+			Assert.Equal(3L, c.WriterSeq);
+
+			// The hashes fit: as an ordinary edit the same delta is accepted, and then its sender's own undo is too
+			undo.OwnOnly = false;
+			Accepted(t, undo, 4);
+			Delta own = TableKit.Delta(2, 3, TableKit.Modify(t, TableKit.Thing(T1, 5)));
+			own.OwnOnly = true;
+			Accepted(t, own, 5);
+		}
+
+		[Fact]
+		public void AnUndoThatBringsBackWhatAnotherMapperRemovedIsRefusedWhereRemovalsAreTracked()
+		{
+			ImageTable t = TableKit.Table(null, true), untracked = TableKit.Table();
+			Accepted(t, TableKit.Delta(2, 1, TableKit.Remove(t, RecordType.Thing, T1)), 1);
+			Accepted(untracked, TableKit.Delta(2, 1, TableKit.Remove(untracked, RecordType.Thing, T1)), 1);
+
+			Delta revive = TableKit.Delta(3, 1, TableKit.Create(TableKit.Thing(T1, 3001)));
+			revive.OwnOnly = true;
+			Clash c = Refused(t, revive, 2).Single();
+			Assert.Equal(ClashRule.LastWriter, c.Rule);
+			Assert.Equal(T1, c.Id);
+			Assert.Equal(2, c.WriterPeer);
+
+			// A mapper's own table does not know who removed it; the remover's own undo brings it back
+			Accepted(untracked, revive, 2);
+			Delta own = TableKit.Delta(2, 2, TableKit.Create(TableKit.Thing(T1, 3001)));
+			own.OwnOnly = true;
+			Accepted(t, own, 2);
+		}
+
+		[Fact]
 		public void AStaleRemoveIsRefused()
 		{
 			ImageTable t = TableKit.Table();

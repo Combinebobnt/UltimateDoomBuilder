@@ -566,6 +566,69 @@ namespace Builder.Tests
 			rig.AssertConverged();
 		}
 
+		// A new object under the ID of an element that was removed, as an undo of the removal makes it
+		private static Thing BringBack(SyncRig rig, int peer, MapSet map, long id, ThingState state)
+		{
+			rig[peer].Session.Taps.ReviveNext(RecordType.Thing, id);
+			Thing t = map.CreateThing();
+			Assert.True(rig[peer].Session.Taps.EndRevive());
+			ImageCodec.Apply(state, t);
+			return t;
+		}
+
+		[Fact]
+		public void AnElementRemovedAndBroughtBackBetweenTwoFlushesKeepsItsPlace()
+		{
+			SyncRig rig = new SyncRig(2);
+			Thing first = rig[1].Map.Things.First();
+			long id = rig[1].IdOf(first);
+			ThingState state = ImageCodec.Capture(first);
+			int index = first.Index;
+			Assert.True(index < rig[1].Map.Things.Count - 1);
+
+			// The wire never sees the removal and the new object reads the same, so nothing is sent and no answer comes.
+			// The session still holds the element: the object takes its place in the order when the map is next sorted.
+			rig.Edit(1, map =>
+			{
+				first.Dispose();
+				BringBack(rig, 1, map, id, state);
+			});
+			Assert.NotEqual(index, rig[1].Find<Thing>(id).Index);
+			Assert.Null(rig.Flush(1));
+			Sector room = rig[2].Map.Sectors.First();
+			rig.Edit(2, map => room.FloorHeight += 8);
+			rig.Settle();
+			Assert.Equal(index, rig[1].Find<Thing>(id).Index);
+			Assert.Equal(index, rig[2].Find<Thing>(id).Index);
+			rig.AssertConverged();
+		}
+
+		[Fact]
+		public void AnElementRemovedAndBroughtBackInOneBatchStandsAtItsNewPlaceForEveryone()
+		{
+			SyncRig rig = new SyncRig(2);
+			Thing first = rig[1].Map.Things.First();
+			long id = rig[1].IdOf(first);
+			ThingState state = ImageCodec.Capture(first);
+			Thing seen = rig[2].Find<Thing>(id);
+			int last = rig[1].Map.Things.Count - 1;
+			Assert.True(first.Index < last);
+
+			// Two deltas this time: the element comes back as a new one, last in the order
+			rig.Edit(1, map => first.Dispose());
+			Assert.NotNull(rig.Flush(1));
+			rig.Edit(1, map => BringBack(rig, 1, map, id, state));
+			Assert.NotNull(rig.Flush(1));
+			rig.Submit(1);
+
+			// The other mapper reads both at once and keeps its object, which moves to the new place
+			rig.Settle();
+			Assert.Same(seen, rig[2].Find<Thing>(id));
+			Assert.Equal(last, rig[1].Find<Thing>(id).Index);
+			Assert.Equal(last, rig[2].Find<Thing>(id).Index);
+			rig.AssertConverged();
+		}
+
 		[Fact]
 		public void AFieldTheParserRefusesIsRolledBackAndReportedAndNothingIsSent()
 		{

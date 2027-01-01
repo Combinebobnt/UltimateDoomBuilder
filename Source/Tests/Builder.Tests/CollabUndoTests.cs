@@ -176,6 +176,39 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void ALevelWhosePlaybackFailsCanBeSkippedAndItsChangesStay()
+		{
+			SyncRig rig = new SyncRig(2, undo: true);
+			UndoManager undo = Undo(rig, 1);
+			Thing a = rig[1].Map.Things.ElementAt(0), b = rig[1].Map.Things.ElementAt(1);
+			long aid = rig[1].IdOf(a), bid = rig[1].IdOf(b);
+			Vector3D bhome = b.Position;
+			Level(rig, 1, "B", map => b.Move(new Vector3D(56, 48, 0)));
+			Level(rig, 1, "A", map => a.Move(new Vector3D(40, 48, 0)));
+			rig.Settle();
+
+			// Without the skip the level would sit on top of the stack for good
+			undo.PlaybackProbe = level => { if(level.Description == "A") throw new InvalidOperationException("probe"); };
+			UndoRefusal refusal = Refused(rig, 1, m => m.PerformUndo());
+			Assert.Equal(UndoRefusalCause.Fault, refusal.Cause);
+			Assert.True(refusal.TakenBack && refusal.CanSkip);
+			Assert.True(undo.StateOf(undo.NextUndo).CanSkip);
+			Act(rig, 1, m => Assert.True(m.SkipLevel(m.NextUndo)));
+			LevelNotice notice = rig[1].Notices.Single();
+			Assert.True(notice.Skipped);
+			Assert.Equal(new[] { Key(RecordType.Thing, aid) }, notice.Kept);
+			Assert.Equal("B|", Stacks(rig, 1));
+
+			// The older level shares nothing with it and undoes
+			Act(rig, 1, m => m.PerformUndo());
+			Assert.Single(rig[1].Refusals);
+			Assert.Equal(bhome, rig[1].Find<Thing>(bid).Position);
+			Assert.Equal(new Vector2D(40, 48), (Vector2D)rig[1].Find<Thing>(aid).Position);
+			rig.Settle();
+			rig.AssertConverged();
+		}
+
+		[Fact]
 		public void ALevelWithAnAcceptedAndARejectedDeltaLeavesAndWhatWasAcceptedBlocksAnOlderLevel()
 		{
 			SyncRig rig = new SyncRig(2, undo: true);
@@ -317,6 +350,42 @@ namespace Builder.Tests
 			Assert.Equal(2, refusal.Peer);
 			Assert.Equal(new[] { Key(RecordType.Linedef, line) }, refusal.Elements);
 			Assert.Equal("Undo of Draw refused: mapper 2 attached 1 line to it.", refusal.Sentence);
+			rig.Settle();
+			rig.AssertConverged();
+		}
+
+		[Fact]
+		public void ALineAnotherMapperStoodOnAVertexBlocksTheUndoEvenAfterTheOpenLevelMovedItAway()
+		{
+			SyncRig rig = new SyncRig(2, undo: true);
+			UndoManager undo = Undo(rig, 1);
+			long corner = 0;
+			Level(rig, 1, "Vertex", map => corner = rig[1].IdOf(map.CreateVertex(new Vector2D(704, 704))));
+			rig.Settle();
+			UndoSnapshot level = undo.NextUndo;
+
+			Linedef stood = null!;
+			Level(rig, 2, "Stand a line", map => stood = map.CreateLinedef(rig[2].Find<Vertex>(corner), map.CreateVertex(new Vector2D(768, 768))));
+			rig.Settle();
+			long line = rig[2].IdOf(stood);
+			Assert.True(undo.StateOf(level).Blocked);
+
+			// No new level: the open one records the line leaving the vertex, which goes with its last line. Its playback
+			// would put the line back before it takes the vertex away. The check before playback passes that; the block refuses.
+			long length = StreamLength(rig, 1);
+			rig.Edit(1, map => rig[1].Find<Linedef>(line).SetStartVertex(map.CreateVertex(new Vector2D(640, 768))));
+			Assert.True(StreamLength(rig, 1) > length);
+			rig.Settle();
+			Assert.Null(rig[1].Find<Vertex>(corner));
+			Assert.NotNull(rig[2].Find<Linedef>(line));
+
+			UndoRefusal refusal = Refused(rig, 1, m => m.PerformUndo());
+			Assert.Equal(UndoRefusalCause.Blocked, refusal.Cause);
+			Assert.Equal(BlockRule.Attached, refusal.Rule);
+			Assert.Equal(2, refusal.Peer);
+			Assert.Equal(new[] { Key(RecordType.Linedef, line) }, refusal.Elements);
+			Assert.False(refusal.TakenBack);
+			Assert.Equal("Undo of Vertex refused: mapper 2 attached 1 line to it.", refusal.Sentence);
 			rig.Settle();
 			rig.AssertConverged();
 		}
@@ -583,6 +652,54 @@ namespace Builder.Tests
 			Assert.Equal(new[] { Key(RecordType.Vertex, corner) }, refusal.Elements);
 			Assert.False(refusal.TakenBack);
 			Assert.Equal("Vertex", refusal.Level.Description);
+			rig.Settle();
+			rig.AssertConverged();
+		}
+
+		// The sector twin: its last side leaving takes the sector along, so the later level brings both back
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void ASideAnEarlierLevelOfTheActionBringsBackOntoASectorRefusesTheWholeUndo(bool repointed)
+		{
+			SyncRig rig = new SyncRig(1, undo: true);
+			Thing a = rig[1].Map.Things.First();
+			long other = rig[1].IdOf(rig[1].Map.Sectors.First());
+			long sector = 0, side = 0;
+			Level(rig, 1, "Sector", map =>
+			{
+				Sector s = map.CreateSector();
+				s.Update(0, 128, "FLOOR4_8", "CEIL3_5", 0, new Dictionary<string, bool>(StringComparer.Ordinal), new List<int> { 0 }, 160,
+					double.NaN, new Vector3D(), double.NaN, new Vector3D());
+				sector = rig[1].IdOf(s);
+			});
+			Level(rig, 1, "Move", map => a.Move(new Vector3D(40, 48, 0)));
+			rig.Settle();
+			Act(rig, 1, m => m.PerformUndo());
+			rig.Settle();
+
+			// The side is made in no level; a later level deletes it or turns it to another sector, so only that can be undone
+			rig.Edit(1, map =>
+			{
+				Linedef l = map.CreateLinedef(map.CreateVertex(new Vector2D(704, 704)), map.CreateVertex(new Vector2D(768, 768)));
+				Sidedef sd = map.CreateSidedef(l, true, rig[1].Find<Sector>(sector));
+				sd.SetTextureMid("STARTAN3");
+				side = rig[1].IdOf(sd);
+			});
+			rig.Settle();
+			Level(rig, 1, "Leave", map =>
+			{
+				if(repointed) rig[1].Find<Sidedef>(side).SetSector(rig[1].Find<Sector>(other));
+				else rig[1].Find<Sidedef>(side).Dispose();
+			});
+			rig.Settle();
+			Assert.Null(rig[1].Find<Sector>(sector));
+
+			UndoRefusal refusal = Refused(rig, 1, m => m.PerformUndo(2));
+			Assert.Equal(UndoRefusalCause.Standing, refusal.Cause);
+			Assert.Equal(new[] { Key(RecordType.Sector, sector) }, refusal.Elements);
+			Assert.False(refusal.TakenBack);
+			Assert.Equal("Sector", refusal.Level.Description);
 			rig.Settle();
 			rig.AssertConverged();
 		}

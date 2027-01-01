@@ -226,7 +226,7 @@ namespace Builder.Tests
 			rig.Edit(1, map => rig[1].Find<Thing>(t[0]).Args[0] = 7);
 			if(thrown)
 			{
-				undo.PlaybackProbe = level => throw new InvalidOperationException("probe");
+				undo.PlaybackProbe = level => { throw new InvalidOperationException("probe"); };
 				Refused(rig, 1, m => m.PerformUndo());
 				undo.PlaybackProbe = null;
 				Assert.Equal(7, rig[1].Find<Thing>(t[0]).Args[0]);
@@ -349,6 +349,36 @@ namespace Builder.Tests
 			Assert.Equal(Remote, Pos(rig, 1, t[0]));
 			rig.Settle();
 			Assert.Single(rig[1].Refusals);
+			rig.AssertConverged();
+		}
+
+		[Fact]
+		public void ALevelUndoneAndRedoneWithNothingToSendStillLeavesWhenItsEditIsRefused()
+		{
+			SyncRig rig = new SyncRig(2, undo: true);
+			long[] t = Things(rig);
+			Vector3D home = rig[1].Find<Thing>(t[0]).Position;
+			RemoteFirst(rig, t[0]);
+
+			// The level moves the thing away and back, each sent on its own, so playing it either way changes nothing
+			Move(rig, 1, "A", t[0], 40, 48);
+			Assert.NotNull(rig.Flush(1));
+			rig.Edit(1, map => rig[1].Find<Thing>(t[0]).Move(home));
+			Act(rig, 1, m => m.PerformUndo());
+			Act(rig, 1, m => m.PerformRedo());
+			Assert.Equal("A|", Stacks(rig, 1));
+			Assert.Equal(2, rig[1].Outbox.Count);
+			rig.Submit(1);
+			rig.Drain(1);
+
+			// Neither action has an answer to wait for; the level on the stack is still the refused edit's and leaves with it
+			Assert.Empty(rig[1].Refusals);
+			Assert.Equal("|", Stacks(rig, 1));
+			LevelNotice notice = rig[1].Notices.Single();
+			Assert.True(notice.Void);
+			Assert.Contains("A", notice.Levels);
+			Assert.Equal(Remote, Pos(rig, 1, t[0]));
+			rig.Settle();
 			rig.AssertConverged();
 		}
 
@@ -750,6 +780,57 @@ namespace Builder.Tests
 			Assert.Equal(new[] { Key(RecordType.Vertex, bid) }, refusal.Elements);
 			Assert.Equal("Undo of Old refused: the changes kept from New removed 1 vertex it needs.", refusal.Sentence);
 			rig.Settle();
+			rig.AssertConverged();
+		}
+
+		[Fact]
+		public void ChangesKeptFromASkippedLevelBlockALevelAnUnansweredUndoHolds()
+		{
+			SyncRig rig = new SyncRig(2, build: Loose, undo: true);
+			UndoManager undo = Undo(rig, 1);
+			Linedef doomed = CollabToolSpikeTests.Between(rig[1].Map, 600, 600, 700, 600);
+			long bid = rig[1].IdOf(doomed.End), thing = Things(rig)[0];
+			Vector3D home = rig[1].Find<Thing>(thing).Position;
+
+			// The level records the thing though it ends where it began, so nothing the level or its undo sends names it
+			Level(rig, 1, "Old", map =>
+			{
+				doomed.Dispose();
+				rig[1].Find<Thing>(thing).Move(new Vector3D(40, 48, 0));
+				rig[1].Find<Thing>(thing).Move(home);
+			});
+			rig.Settle();
+
+			// Another mapper moves a vertex the level needs, which makes the undo stale without blocking the level
+			Level(rig, 2, "Move the vertex", map => rig[2].Find<Vertex>(bid).Move(new Vector2D(708, 600)));
+			Assert.NotNull(rig.Flush(2));
+			rig.Submit(2);
+			Act(rig, 1, m => m.PerformUndo());
+			Assert.Empty(rig[1].Refusals);
+
+			// While the undo waits for its answer a newer level moves the thing, fails to play back and is skipped
+			Move(rig, 1, "New", thing, 72, 80);
+			undo.PlaybackProbe = level => { throw new InvalidOperationException("probe"); };
+			UndoRefusal refusal = Refused(rig, 1, m => m.PerformUndo());
+			Assert.Equal(UndoRefusalCause.Fault, refusal.Cause);
+			undo.PlaybackProbe = null;
+			Act(rig, 1, m => Assert.True(m.SkipLevel(m.NextUndo)));
+			Assert.Equal("|", Stacks(rig, 1));
+			rig.Submit(1);
+			rig.Drain(1);
+
+			// The undo is refused and its level comes back. Playing it would put the thing where the level found it, over
+			// the skipped level's move, so it comes back blocked.
+			refusal = rig[1].Refusals.Last();
+			Assert.Equal(UndoRefusalCause.Rejected, refusal.Cause);
+			Assert.Equal("Old|", Stacks(rig, 1));
+			UndoLevelState state = undo.StateOf(undo.NextUndo);
+			Assert.True(state.Blocked && state.CanSkip);
+			Assert.Equal(UndoRefusalCause.Kept, state.Cause);
+			Assert.Equal(new[] { Key(RecordType.Thing, thing) }, state.Elements);
+			rig.Settle();
+			Assert.Equal(new Vector2D(72, 80), Pos(rig, 1, thing));
+			Assert.Equal(new Vector2D(72, 80), Pos(rig, 2, thing));
 			rig.AssertConverged();
 		}
 
