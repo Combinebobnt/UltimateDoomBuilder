@@ -108,8 +108,9 @@ namespace CodeImp.DoomBuilder.Data
 		internal readonly List<Sector> Targets = new List<Sector>();
 		// Sidedefs of non-target sectors across a line from a target; darkenable-shaped ones (Darkenable, Untouched) only where the heights overlap the opening
 		internal readonly List<Sidedef> Viewers = new List<Sidedef>();
-		// Viewers whose wall light a Transfer_WallLight sets, so a raise of their sector doesn't change their face
-		internal readonly HashSet<Sidedef> TransferredLight = new HashSet<Sidedef>();
+		// Viewers whose wall light a Transfer_WallLight sets, with that level (-1: no fake contrast either), so a raise of their
+		// sector changes their face only through the contrast it drops from 253
+		internal readonly Dictionary<Sidedef, int> TransferredLight = new Dictionary<Sidedef, int>();
 	}
 
 	internal sealed class ThreeDFloorUnit
@@ -380,14 +381,15 @@ namespace CodeImp.DoomBuilder.Data
 		internal static List<ThreeDFloorSide> ThreeDFloorSides(MapSet map, LightBakeMapRules rules, Func<Sidedef, bool> inscope, LightBakeBaseResolver resolve)
 		{
 			List<ThreeDFloorSide> result = new List<ThreeDFloorSide>();
-			HashSet<Sidedef> transferred = WallLightTargets(map, rules);
+			Dictionary<Sidedef, int> transferred = WallLightTargets(map, rules);
+			HashSet<Sector> sloped = SlopedSectors(map, rules);
 			foreach(Linedef l in map.Linedefs)
 			{
 				int[] a = rules.Args(l);
 				if(rules.Action(l) != 160 || a[0] == 0) continue;
 				ThreeDFloorSide f = new ThreeDFloorSide { Control = l, InScope = l.Front != null && inscope(l.Front) };
 				f.Targets.AddRange(map.Sectors.Where(s => s.Tags.Contains(a[0])));
-				f.Kind = ThreeDFloorKindOf(l, a, f.InScope, resolve, out f.Base);
+				f.Kind = ThreeDFloorKindOf(l, a, f.InScope, resolve, sloped, out f.Base);
 				foreach(Sector t in f.Targets)
 					foreach(Sidedef sd in t.Sidedefs)
 					{
@@ -395,35 +397,74 @@ namespace CodeImp.DoomBuilder.Data
 						// Darkenable-shaped sides are seen only through an opening their heights overlap
 						if((f.Kind == ThreeDFloorKind.Darkenable || f.Kind == ThreeDFloorKind.Untouched) && !OverlapsOpening(l.Front.Sector, sd)) continue;
 						f.Viewers.Add(sd.Other);
-						if(transferred.Contains(sd.Other)) f.TransferredLight.Add(sd.Other);
+						int level;
+						if(transferred.TryGetValue(sd.Other, out level)) f.TransferredLight[sd.Other] = level;
 					}
 				result.Add(f);
 			}
 			return result;
 		}
 
-		// Sidedefs a Transfer_WallLight line lights: arg1 bit 1 the front, bit 2 the back (p_spec.cpp DWallLightTransfer, lines only)
-		private static HashSet<Sidedef> WallLightTargets(MapSet map, LightBakeMapRules rules)
+		// Sidedefs a Transfer_WallLight line lights (arg1 bit 1 the front, bit 2 the back; p_spec.cpp DWallLightTransfer, lines
+		// only), with the source sector's level, or -1 when bit 4 also drops their fake contrast
+		private static Dictionary<Sidedef, int> WallLightTargets(MapSet map, LightBakeMapRules rules)
 		{
-			HashSet<Sidedef> result = new HashSet<Sidedef>();
+			Dictionary<Sidedef, int> result = new Dictionary<Sidedef, int>();
 			foreach(Linedef l in map.Linedefs)
 			{
 				int[] a = rules.Args(l);
-				if(rules.Action(l) != 16 || a[0] == 0) continue;
+				if(rules.Action(l) != 16 || a[0] == 0 || l.Front == null) continue;
+				int level = (a[1] & 4) != 0 ? -1 : Clamp(l.Front.Sector.Brightness);
 				foreach(Linedef target in map.Linedefs)
 				{
 					if(!rules.Ids(target).Contains(a[0])) continue;
-					if((a[1] & 1) != 0 && target.Front != null) result.Add(target.Front);
-					if((a[1] & 2) != 0 && target.Back != null) result.Add(target.Back);
+					if((a[1] & 1) != 0 && target.Front != null) result[target.Front] = level;
+					if((a[1] & 2) != 0 && target.Back != null) result[target.Back] = level;
 				}
 			}
 			return result;
 		}
 
-		private static ThreeDFloorKind ThreeDFloorKindOf(Linedef l, int[] a, bool inscope, LightBakeBaseResolver resolve, out LightBakeBase basetex)
+		// Sectors with a sloped plane: slope fields or vertex heights, Plane_Align (181), Plane_Copy (118) and slope things,
+		// as SectorRefusals reads them
+		private static HashSet<Sector> SlopedSectors(MapSet map, LightBakeMapRules rules)
+		{
+			HashSet<Sector> result = new HashSet<Sector>();
+			foreach(Sector s in map.Sectors)
+				if(s.FloorSlope.GetLengthSq() > 0 || s.CeilSlope.GetLengthSq() > 0 || s.Sidedefs.Any(sd => VertexHeight(sd.Line.Start) || VertexHeight(sd.Line.End)))
+					result.Add(s);
+			Action<Sector> add = s => { if(s != null) result.Add(s); };
+			foreach(Linedef l in map.Linedefs)
+			{
+				int action = rules.Action(l);
+				if(action != 181 && action != 118) continue;
+				if(l.Front != null) add(l.Front.Sector);
+				if(l.Back != null) add(l.Back.Sector);
+				if(action != 118) continue;
+				int[] a = rules.Args(l);
+				foreach(Sector s in map.Sectors)
+					if(s.Tags.Any(t => t != 0 && (t == a[0] || t == a[1]))) add(s);
+			}
+			foreach(Thing t in map.Things)
+			{
+				if(!slopethings.Contains(t.Type)) continue;
+				Vector2D pos = t.Position;
+				add(map.GetSectorByCoordinates(pos));
+				foreach(Vertex v in map.Vertices)
+					if(v.Position == pos)
+						foreach(Linedef l in v.Linedefs)
+						{
+							if(l.Front != null) add(l.Front.Sector);
+							if(l.Back != null) add(l.Back.Sector);
+						}
+			}
+			return result;
+		}
+
+		private static ThreeDFloorKind ThreeDFloorKindOf(Linedef l, int[] a, bool inscope, LightBakeBaseResolver resolve, HashSet<Sector> sloped, out LightBakeBase basetex)
 		{
 			basetex = null;
-			ThreeDFloorKind shape = ThreeDFloorShape(l, a);
+			ThreeDFloorKind shape = ThreeDFloorShape(l, a, sloped);
 			if(shape != ThreeDFloorKind.Darkenable) return shape;
 			if(!inscope) return ThreeDFloorKind.Untouched;
 			string why;
@@ -432,7 +473,7 @@ namespace CodeImp.DoomBuilder.Data
 		}
 
 		// The kind by flags, texture names and the control sector alone, before scope and base: Darkenable means a darkenable shape
-		private static ThreeDFloorKind ThreeDFloorShape(Linedef l, int[] a)
+		private static ThreeDFloorKind ThreeDFloorShape(Linedef l, int[] a, HashSet<Sector> sloped)
 		{
 			// p_3dfloors.cpp: type 0 (Vavoom) ignores flags and alpha; type 4 exactly (FF_FIX) draws no sides
 			if(l.Front == null || a[1] == 0) return ThreeDFloorKind.Fixed;
@@ -442,9 +483,13 @@ namespace CodeImp.DoomBuilder.Data
 			int alpha = a[3];
 			if(alpha < 255 && (string.IsNullOrEmpty(upper) || upper == "-")) alpha = 0;
 			else if(alpha < 255 && upper.StartsWith("#")) alpha = LeadingNumber(upper.Substring(1));
-			// A control with no height has sides of no height
+			// A flat control with no height has sides of no height
+			Sector c = l.Front.Sector;
+			bool flat = !sloped.Contains(c);
 			if((a[2] & (4 | 8)) != 0 || string.IsNullOrEmpty(mid) || mid == "-" || Math.Max(0, Math.Min(255, alpha)) == 0
-				|| l.Front.Sector.FloorHeight >= l.Front.Sector.CeilHeight) return ThreeDFloorKind.NoConstraint;
+				|| (flat && c.FloorHeight == c.CeilHeight)) return ThreeDFloorKind.NoConstraint;
+			// A sloped or inverted control has sides its nominal heights don't describe
+			if(!flat || c.FloorHeight > c.CeilHeight) return ThreeDFloorKind.Fixed;
 			int type = a[1] & 3;
 			bool shape = (type == 1 || type == 3) && (a[1] & 4) == 0 && (a[2] & (16 | 32 | 512)) == 0
 				&& l.Front.Sector.Sidedefs.All(sd => sd.Other == null);
@@ -453,16 +498,17 @@ namespace CodeImp.DoomBuilder.Data
 
 		// 3D floors whose side a bake may darken, with the sectors that view them: a darkenable shape, or a control middle that
 		// already shows a light-baked texture. Grouped into units that share a viewer sector, so a scoped bake or restore takes
-		// a unit whole. viewerlines: the lines a viewer sees a unit's side across.
+		// a unit whole. lightbaked is asked only about controls of another shape.
 		internal static List<ThreeDFloorUnit> ThreeDFloorUnits(MapSet map, LightBakeMapRules rules, Func<string, bool> lightbaked)
 		{
 			List<ThreeDFloorUnit> units = new List<ThreeDFloorUnit>();
+			HashSet<Sector> sloped = SlopedSectors(map, rules);
 			foreach(Linedef l in map.Linedefs)
 			{
 				int[] a = rules.Args(l);
 				if(rules.Action(l) != 160 || a[0] == 0 || l.Front == null) continue;
-				bool baked = lightbaked != null && !string.IsNullOrEmpty(l.Front.MiddleTexture) && lightbaked(l.Front.MiddleTexture);
-				if(!baked && ThreeDFloorShape(l, a) != ThreeDFloorKind.Darkenable) continue;
+				if(ThreeDFloorShape(l, a, sloped) != ThreeDFloorKind.Darkenable
+					&& (lightbaked == null || string.IsNullOrEmpty(l.Front.MiddleTexture) || !lightbaked(l.Front.MiddleTexture))) continue;
 				ThreeDFloorUnit unit = new ThreeDFloorUnit();
 				unit.Controls.Add(l);
 				List<Sector> targets = map.Sectors.Where(s => s.Tags.Contains(a[0])).ToList();

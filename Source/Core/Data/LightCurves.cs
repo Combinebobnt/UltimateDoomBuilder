@@ -56,11 +56,15 @@ namespace CodeImp.DoomBuilder.Data
 
 		// A wall at level with fake contrast rel under Zandronum GL: gl_CalcLightLevel adds it after the remap, a negative one halved below the ambient floor.
 		// Fog follows the sector level, so At(level) carries it; light before fog is linear in the light value.
-		internal static float ZandronumGlShown(int level, int rel)
+		internal static float ZandronumGlShown(int level, int rel) { return ZandronumGlShown(level, rel, level); }
+
+		// sectorlevel: the front sector's own level, which drops the contrast from 253 even when the wall's light is absolute
+		// (gl_walls.cpp GLWall::Process, a Transfer_WallLight target)
+		internal static float ZandronumGlShown(int level, int rel, int sectorlevel)
 		{
 			level = Math.Max(0, Math.Min(255, level));
 			if(level == 0) return 0f;
-			int rellight = level >= 253 ? 0 : level - rel > 256 ? 256 - level + rel : rel;
+			int rellight = Math.Max(0, Math.Min(255, sectorlevel)) >= 253 ? 0 : level - rel > 256 ? 256 - level + rel : rel;
 			int raw = level < 192 ? (int)Math.Round(192f - (192 - level) * 1.95f, MidpointRounding.ToEven) : level;
 			if(raw < 20 && rellight < 0) rellight >>= 1;
 			raw = Math.Max(raw, 20);

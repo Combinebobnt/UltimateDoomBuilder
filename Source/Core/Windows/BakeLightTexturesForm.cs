@@ -74,7 +74,7 @@ namespace CodeImp.DoomBuilder.Windows
 			// Sized as the tab page will be before its controls go in, so their anchors keep these margins
 			Panel bakepanel = new Panel { Size = new Size(620, 344) };
 
-			// The pack opens only when a 3D floor control's middle needs checking; an unreadable one counts nothing as baked
+			// The pack opens only for a selection on a map with a 3D floor control of another shape; unreadable, nothing counts as baked
 			Lazy<GeneratedPack> mappack = new Lazy<GeneratedPack>(() =>
 			{
 				try { return AlignedFlatBaker.OpenMapPack(); }
@@ -258,14 +258,14 @@ namespace CodeImp.DoomBuilder.Windows
 		private void UpdateAvailability()
 		{
 			string unavailable = General.Map.LightmapBakeUnavailable(LightmapBakePurpose.Textures) ?? General.Settings.LightmapBake.BakerProblem();
-			status.Text = unavailable ?? (selection.Checked && selectionextended > 0 ? LightTextureBakeSession.SelectionExtended(selectionextended) + " " : "")
-				+ "Choose the surfaces and press Bake. Nothing changes until Apply.";
+			string extended = selection.Checked && selectionextended > 0 ? LightTextureBakeSession.SelectionExtended(selectionextended) + " " : "";
+			status.Text = unavailable ?? extended + "Choose the surfaces and press Bake. Nothing changes until Apply.";
 			bake.Enabled = unavailable == null;
 			// A pending write already carries the current sources
 			if(unavailable != null || write != null) return;
 			int predate = PredatingSurfaces();
 			if(predate == 0) return;
-			status.Text = predate + " baked surface(s) predate a light change: bake again.";
+			status.Text = extended + predate + " baked surface(s) predate a light change: bake again.";
 			if(output.TextLength == 0) output.Text = "Light sources changed since " + predate + " baked surface(s) here were baked." + Environment.NewLine
 				+ "Bake them again; Restore Baked Textures any the bake now refuses.";
 		}

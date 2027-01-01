@@ -60,6 +60,14 @@ namespace Builder.Tests
 			return s;
 		}
 
+		// Plane_Align on another line of control's sector slopes it
+		private static void PlaneAlign(Rooms r, Linedef control)
+		{
+			Linedef other = r.Map.Linedefs.First(l => l.Front != null && l.Front.Sector == control.Front.Sector && l != control);
+			Set(other, "action", 181);
+			Set(other, "args", new[] { 1, 0, 0, 0, 0 });
+		}
+
 		private static ThreeDFloorSide Classify(Rooms r, Func<Sidedef, bool>? inscope = null)
 		{
 			return LightTexturePlanner.ThreeDFloorSides(r.Map, r.Rules, inscope ?? (sd => true), r.Resolve).Single();
@@ -84,6 +92,10 @@ namespace Builder.Tests
 				("Vavoom, fog flag", r => Control(r, 7, type: 0, flags: 4), ThreeDFloorKind.Fixed),
 				("type 4 draws no sides", r => Control(r, 7, type: 4), ThreeDFloorKind.NoConstraint),
 				("zero height", r => Control(r, 7, floor: 40, ceil: 40), ThreeDFloorKind.NoConstraint),
+				("inverted control", r => Control(r, 7, floor: 48, ceil: 32), ThreeDFloorKind.Fixed),
+				("sloped control", r => PlaneAlign(r, Control(r, 7)), ThreeDFloorKind.Fixed),
+				("sloped control of no nominal height", r => PlaneAlign(r, Control(r, 7, floor: 40, ceil: 40)), ThreeDFloorKind.Fixed),
+				("sloped control, fog", r => PlaneAlign(r, Control(r, 7, flags: 4)), ThreeDFloorKind.NoConstraint),
 				("signed #N upper", r => Control(r, 7, alpha: 128, upper: "#+64"), ThreeDFloorKind.Darkenable),
 				("swimmable", r => Control(r, 7, type: 2), ThreeDFloorKind.Fixed),
 				("sides drawn from inside", r => Control(r, 7, type: 5), ThreeDFloorKind.Fixed),
@@ -440,11 +452,36 @@ namespace Builder.Tests
 				Set(transfer, "args", new[] { 5, flags, 0, 0, 0 });
 				r.Shared.Tags = new List<int> { 5 };
 				ThreeDFloorSide f = LightTexturePlanner.ThreeDFloorSides(r.Map, r.Rules, sd => true, r.Resolve).Single(x => x.Control != transfer);
-				Assert.Equal(flags == 1, f.TransferredLight.Contains(r.Shared.Front));
+				Assert.Equal(flags == 1, f.TransferredLight.ContainsKey(r.Shared.Front));
 				LightTextureBakePlan plan = SectorLevelBake(r, TempPack("fftransfer"), new GeneratedManifest(), new GeneratedUser("/maps/m.wad", "MAP01"), new LightBakeScope(), false);
-				Assert.True(plan.Levels[r.A.Index].Raised, "flags " + flags);
-				// A's face shows the transferred level whatever A's is, so nothing is darkened for it
+				LightBakeSectorLevel level = plan.Levels[r.A.Index];
+				Assert.True(level.Raised, "flags " + flags);
+				Assert.True(level.New < 253, "the raise stays below the contrast cut: " + level.New);
+				// Below 253, A's face shows the transferred level and contrast whatever A's level is, so nothing is darkened for it
 				Assert.Equal(flags == 1 ? 0 : 1, plan.Baked.Count(kv => kv.Value != null && kv.Value.ThreeDFloorSide));
+			}
+		}
+
+		[Fact]
+		public void ATransferredFaceChangesOnlyThroughTheContrastCut()
+		{
+			// gl_walls.cpp GLWall::Process: the viewer sector's own level from 253 drops the contrast of a wall with absolute light
+			Rooms r = Bridge();
+			var side = new ThreeDFloorSide { Kind = ThreeDFloorKind.Darkenable };
+			// A horizontal face (-16): dropping its contrast brightens it, so the factor can make up for it
+			side.Viewers.Add(r.South.Front);
+			int rel = LightTexturePlanner.FakeContrast(r.South.Front, r.Rules);
+			Assert.True(rel < 0);
+			foreach(var (transferred, raised, unchanged) in new[] { (128, 200, true), (128, 252, true), (128, 253, false), (128, 255, false), (-1, 255, true) })
+			{
+				side.TransferredLight[r.South.Front] = transferred;
+				var a = new LightBakeSectorLevel { Old = 128, New = raised };
+				double drift, f = LightTextureBakeSession.ThreeDFloorSideFactor(side, s => s == r.A ? a : null!, r.Rules, out drift);
+				string name = transferred + " raised to " + raised;
+				if(unchanged) Assert.True(f == 1, name + ": " + f);
+				// The -16 contrast is gone, so the face brightens by about (raw + 0) / (raw - 16) and the copy darkens to match
+				else Assert.True(f < 0.95, name + ": " + f);
+				Assert.Equal(0, drift, 9);
 			}
 		}
 
@@ -452,12 +489,16 @@ namespace Builder.Tests
 		public void ASelectionTouchingA3DFloorTakesItsWholeUnit()
 		{
 			CloneableMap();
-			foreach(string trigger in new[] { "viewer sector", "control line", "facing line", "baked middle, shape edited" })
+			foreach(string trigger in new[] { "viewer sector", "viewer sector alone", "control line", "facing line", "baked middle, shape edited" })
 			{
 				// A | B (tag 7) | D, A and D lit: both raised, the bridge's side darkened
 				Rooms r = Bridge();
 				Sector d = RoomEast(r, r.B, 128);
 				r.Source.Square(d, false, 256, 0, 384, 128);
+				// For the facing line, also a selected line between D and an unrelated room X: it keeps X's side once D comes in
+				Sector? x = trigger == "facing line" ? RoomEast(r, d, 128) : null;
+				Linedef? dx = x == null ? null : r.Map.Linedefs.Single(l => l.Front != null && l.Back != null
+					&& new[] { l.Front.Sector, l.Back.Sector }.Contains(d) && new[] { l.Front.Sector, l.Back.Sector }.Contains(x));
 				Linedef control = Control(r, 7);
 				GeneratedManifest manifest = new GeneratedManifest();
 				GeneratedUser user = new GeneratedUser("/maps/m.wad", "MAP01");
@@ -466,7 +507,8 @@ namespace Builder.Tests
 				Assert.StartsWith("LB", control.Front.MiddleTexture);
 
 				if(trigger == "control line") control.Selected = true;
-				else if(trigger == "facing line") r.Shared.Selected = true;
+				else if(trigger == "facing line") { r.Shared.Selected = true; dx!.Selected = true; }
+				else if(trigger == "viewer sector alone") r.A.Selected = true;
 				else
 				{
 					// Sectors mode selects the boundary lines too
@@ -478,7 +520,8 @@ namespace Builder.Tests
 				int added = LightTextureBakeSession.Selection(r.Map, r.Rules, lightbaked, out HashSet<int> sectors, out HashSet<int> lines);
 				Assert.True(sectors.Contains(r.A.Index) && sectors.Contains(d.Index), trigger);
 				Assert.Contains(control.Index, lines);
-				Assert.Equal(trigger == "viewer sector" || trigger.StartsWith("baked") ? 1 : 2, added);
+				Assert.Equal(trigger.StartsWith("viewer sector") || trigger.StartsWith("baked") ? 1 : 2, added);
+				if(dx != null) Assert.Contains(dx.Index, lines);
 
 				LightBakeScope scope = LightTextureBakeSession.Scope(new LightTextureBakeOptions { SelectionOnly = true }, sectors, lines);
 				LightBakeRestore.Restore(r.Map, manifest, user, "F_SKY1", scope);

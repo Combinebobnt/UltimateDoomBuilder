@@ -72,10 +72,12 @@ namespace CodeImp.DoomBuilder.Data
 		// sides. Sectors mode also selects a selected sector's boundary lines; those don't pull in the neighbour's sides.
 		// With sector levels (rules), a selection touching a 3D floor unit takes all of it: its viewer sectors and control
 		// lines, so a bake or restore never splits a darkened side from its viewers' levels. Returns the sectors it added.
+		// Only the sectors the user selected drop their boundary lines; a selected line beside an added sector keeps both sides.
 		// lightbaked: whether a texture name is light-baked, so a baked control middle forms a unit whatever its shape.
 		internal static int Selection(MapSet map, LightBakeMapRules rules, Func<string, bool> lightbaked, out HashSet<int> sectors, out HashSet<int> linedefs)
 		{
-			HashSet<int> s = new HashSet<int>(map.GetSelectedSectors(true).Select(x => x.Index));
+			HashSet<int> selected = new HashSet<int>(map.GetSelectedSectors(true).Select(x => x.Index));
+			HashSet<int> s = new HashSet<int>(selected);
 			List<Linedef> lines = map.GetSelectedLinedefs(true).ToList();
 			int added = 0;
 			if(rules != null && rules.SectorLevels && s.Count + lines.Count > 0)
@@ -83,14 +85,14 @@ namespace CodeImp.DoomBuilder.Data
 				HashSet<Linedef> selectedlines = new HashSet<Linedef>(lines);
 				foreach(ThreeDFloorUnit unit in LightTexturePlanner.ThreeDFloorUnits(map, rules, lightbaked))
 				{
-					if(!unit.Viewers.Any(v => s.Contains(v.Index)) && !unit.Controls.Any(selectedlines.Contains) && !unit.ViewerLines.Any(selectedlines.Contains)) continue;
+					if(!unit.Viewers.Any(v => selected.Contains(v.Index)) && !unit.Controls.Any(selectedlines.Contains) && !unit.ViewerLines.Any(selectedlines.Contains)) continue;
 					foreach(Sector v in unit.Viewers) if(s.Add(v.Index)) added++;
 					foreach(Linedef c in unit.Controls) if(selectedlines.Add(c)) lines.Add(c);
 				}
 			}
 			sectors = s;
 			linedefs = new HashSet<int>(lines
-				.Where(l => !(l.Front != null && s.Contains(l.Front.Sector.Index)) && !(l.Back != null && s.Contains(l.Back.Sector.Index)))
+				.Where(l => !(l.Front != null && selected.Contains(l.Front.Sector.Index)) && !(l.Back != null && selected.Contains(l.Back.Sector.Index)))
 				.Select(l => l.Index));
 			return added;
 		}
@@ -274,9 +276,12 @@ namespace CodeImp.DoomBuilder.Data
 			foreach(Sidedef sd in f.Viewers)
 			{
 				LightBakeSectorLevel viewer = level(sd.Sector);
-				if(viewer == null || !viewer.Raised || f.TransferredLight.Contains(sd)) { lo = Math.Min(lo, 1); hi = Math.Max(hi, 1); continue; }
+				int transferred;
+				bool absolute = f.TransferredLight.TryGetValue(sd, out transferred);
+				if(viewer == null || !viewer.Raised || (absolute && transferred < 0)) { lo = Math.Min(lo, 1); hi = Math.Max(hi, 1); continue; }
 				int rel = LightTexturePlanner.FakeContrast(sd, rules);
-				double before = LightCurves.ZandronumGlShown(viewer.Old, rel), after = LightCurves.ZandronumGlShown(viewer.New, rel);
+				double before = absolute ? LightCurves.ZandronumGlShown(transferred, rel, viewer.Old) : LightCurves.ZandronumGlShown(viewer.Old, rel);
+				double after = absolute ? LightCurves.ZandronumGlShown(transferred, rel, viewer.New) : LightCurves.ZandronumGlShown(viewer.New, rel);
 				double r = before > 0 ? after / before : double.PositiveInfinity;
 				lo = Math.Min(lo, r); hi = Math.Max(hi, r);
 			}
@@ -387,8 +392,8 @@ namespace CodeImp.DoomBuilder.Data
 		private static readonly HashSet<int> neighbourlightspecials = new HashSet<int> { 65, 66, 67, 68, 72, 76, 77, 81 };
 
 		// Sectors a bake keeps at their level: one with a surface that can't take a patch (a sky plane shows no sector light),
-		// a masked middle, a light special or a neighbour's that reads it, a surface out of scope, a 3D floor target's neighbour,
-		// or that is a light transfer source
+		// a masked middle, a light special or a neighbour's that reads it, a surface out of scope, a fixed 3D floor target's
+		// neighbour or a viewer of an untouched one, or that is a light transfer source
 		internal static HashSet<Sector> Unraisable(LightTextureBakePlan plan)
 		{
 			HashSet<Sector> result = new HashSet<Sector>();
