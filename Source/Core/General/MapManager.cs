@@ -4345,7 +4345,8 @@ namespace CodeImp.DoomBuilder
 					{
 						if(!existingacsfiles.ContainsKey(pkr.Location.location) || !existingacsfiles[pkr.Location.location].Contains(acsfile))
 						{
-							TextResourceData trd = new TextResourceData(dr, dr.LoadFile(acsfile), acsfile, true);
+							// Listed only: ScriptResource reads the file itself when opened
+							TextResourceData trd = new TextResourceData(dr, null, acsfile, true);
 							looseacsfiles.Add(new ScriptResource(trd, ScriptType.ACS));
 						}
 					}
