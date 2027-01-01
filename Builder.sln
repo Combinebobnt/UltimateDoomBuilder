@@ -47,6 +47,11 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BlockmapExplorer", "Source\
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RejectExplorer", "Source\Plugins\RejectExplorer\RejectExplorer.csproj", "{06F4E9DB-88CC-4ACD-AB4F-04DB0B54A50F}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CollabServer", "Source\Tools\CollabServer\CollabServer.csproj", "{228593FA-B71F-408D-8812-450DC40D1294}"
+	ProjectSection(ProjectDependencies) = postProject
+		{818B3D10-F791-4C3F-9AF5-BB2D0079B63C} = {818B3D10-F791-4C3F-9AF5-BB2D0079B63C}
+	EndProjectSection
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug + Profiler|x64 = Debug + Profiler|x64
@@ -359,6 +364,22 @@ Global
 		{06F4E9DB-88CC-4ACD-AB4F-04DB0B54A50F}.Release|x64.Build.0 = Release|x64
 		{06F4E9DB-88CC-4ACD-AB4F-04DB0B54A50F}.Release|x86.ActiveCfg = Release|x86
 		{06F4E9DB-88CC-4ACD-AB4F-04DB0B54A50F}.Release|x86.Build.0 = Release|x86
+		{228593FA-B71F-408D-8812-450DC40D1294}.Debug + Profiler|x64.ActiveCfg = Debug|Any CPU
+		{228593FA-B71F-408D-8812-450DC40D1294}.Debug + Profiler|x64.Build.0 = Debug|Any CPU
+		{228593FA-B71F-408D-8812-450DC40D1294}.Debug + Profiler|x86.ActiveCfg = Debug|Any CPU
+		{228593FA-B71F-408D-8812-450DC40D1294}.Debug + Profiler|x86.Build.0 = Debug|Any CPU
+		{228593FA-B71F-408D-8812-450DC40D1294}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{228593FA-B71F-408D-8812-450DC40D1294}.Debug|x64.Build.0 = Debug|Any CPU
+		{228593FA-B71F-408D-8812-450DC40D1294}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{228593FA-B71F-408D-8812-450DC40D1294}.Debug|x86.Build.0 = Debug|Any CPU
+		{228593FA-B71F-408D-8812-450DC40D1294}.Release + Profiler|x64.ActiveCfg = Release|Any CPU
+		{228593FA-B71F-408D-8812-450DC40D1294}.Release + Profiler|x64.Build.0 = Release|Any CPU
+		{228593FA-B71F-408D-8812-450DC40D1294}.Release + Profiler|x86.ActiveCfg = Release|Any CPU
+		{228593FA-B71F-408D-8812-450DC40D1294}.Release + Profiler|x86.Build.0 = Release|Any CPU
+		{228593FA-B71F-408D-8812-450DC40D1294}.Release|x64.ActiveCfg = Release|Any CPU
+		{228593FA-B71F-408D-8812-450DC40D1294}.Release|x64.Build.0 = Release|Any CPU
+		{228593FA-B71F-408D-8812-450DC40D1294}.Release|x86.ActiveCfg = Release|Any CPU
+		{228593FA-B71F-408D-8812-450DC40D1294}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

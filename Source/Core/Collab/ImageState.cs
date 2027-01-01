@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using CodeImp.DoomBuilder.Map;
 
 namespace CodeImp.DoomBuilder.Collab
 {
@@ -40,6 +39,9 @@ namespace CodeImp.DoomBuilder.Collab
 	// One element's complete state, in a plain form that shares nothing with the live element
 	internal abstract class ElementState
 	{
+		// Linedef.NUM_ARGS and Thing.NUM_ARGS, which a test holds equal to it
+		public const int ArgCount = 5;
+
 		public List<FieldEntry> Fields = new List<FieldEntry>();
 		public abstract RecordType Type { get; }
 	}
@@ -56,7 +58,7 @@ namespace CodeImp.DoomBuilder.Collab
 		public List<KeyValuePair<string, bool>> Flags = new List<KeyValuePair<string, bool>>();
 		public int Action, Activate;
 		public List<int> Tags = new List<int> { 0 };
-		public int[] Args = new int[Linedef.NUM_ARGS];
+		public int[] Args = new int[ArgCount];
 		public override RecordType Type { get { return RecordType.Linedef; } }
 	}
 
@@ -89,7 +91,7 @@ namespace CodeImp.DoomBuilder.Collab
 		public ushort RawFlags;
 		public List<KeyValuePair<string, bool>> Flags = new List<KeyValuePair<string, bool>>();
 		public int Tag, Action;
-		public int[] Args = new int[Thing.NUM_ARGS];
+		public int[] Args = new int[ArgCount];
 		public override RecordType Type { get { return RecordType.Thing; } }
 	}
 }

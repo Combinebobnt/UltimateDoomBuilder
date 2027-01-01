@@ -5,7 +5,6 @@ using System.IO;
 using System.Reflection;
 using System.Text;
 using CodeImp.DoomBuilder.IO;
-using CodeImp.DoomBuilder.Map;
 using CodeImp.DoomBuilder.Types;
 
 namespace CodeImp.DoomBuilder.Collab
@@ -445,7 +444,7 @@ namespace CodeImp.DoomBuilder.Collab
 
 			private int[] ReadArgs(string what)
 			{
-				int[] args = new int[Linedef.NUM_ARGS];
+				int[] args = new int[ElementState.ArgCount];
 				for(int i = 0; i < args.Length; i++) args[i] = Ranged(what, limits.MinArgument, limits.MaxArgument);
 				return args;
 			}
@@ -487,7 +486,7 @@ namespace CodeImp.DoomBuilder.Collab
 					string key = c.Str("field key");
 					if(key.Length == 0) throw Refuse(keyat, "field key is empty");
 					if(key.Length > limits.MaxFieldKey) throw Refuse(keyat, "field key is " + key.Length + " code units, over the " + limits.MaxFieldKey + " cap");
-					if(UniValue.ValidateName(key) != key) throw Refuse(keyat, "field key is not a valid UDMF name");
+					if(UdmfName.Validate(key) != key) throw Refuse(keyat, "field key is not a valid UDMF name");
 					if(!seen.Add(key)) throw Refuse(keyat, "duplicate field key");
 					if(flagkeys != null && flagkeys.Contains(key)) throw Refuse(keyat, "field key is also a flag key");
 

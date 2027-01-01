@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003" ToolsVersion="14.0">
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Release</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{228593FA-B71F-408D-8812-450DC40D1294}</ProjectGuid>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>CodeImp.DoomBuilder.Collab</RootNamespace>
+    <AssemblyName>UDBCollabServer</AssemblyName>
+    <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
+    <TargetFrameworkProfile />
+    <LangVersion>7.3</LangVersion>
+    <OutputPath>..\..\..\Build\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <DefineConstants>TRACE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="..\..\Core\Collab\Authority.cs" Link="Shared\Authority.cs" />
+    <Compile Include="..\..\Core\Collab\Delta.cs" Link="Shared\Delta.cs" />
+    <Compile Include="..\..\Core\Collab\ElementId.cs" Link="Shared\ElementId.cs" />
+    <Compile Include="..\..\Core\Collab\ElementRecord.cs" Link="Shared\ElementRecord.cs" />
+    <Compile Include="..\..\Core\Collab\Hash128.cs" Link="Shared\Hash128.cs" />
+    <Compile Include="..\..\Core\Collab\ImageCodec.cs" Link="Shared\ImageCodec.cs" />
+    <Compile Include="..\..\Core\Collab\ImageLimits.cs" Link="Shared\ImageLimits.cs" />
+    <Compile Include="..\..\Core\Collab\ImageParser.cs" Link="Shared\ImageParser.cs" />
+    <Compile Include="..\..\Core\Collab\ImageState.cs" Link="Shared\ImageState.cs" />
+    <Compile Include="..\..\Core\Collab\ImageTable.cs" Link="Shared\ImageTable.cs" />
+    <Compile Include="..\..\Core\Collab\UdmfName.cs" Link="Shared\UdmfName.cs" />
+    <Compile Include="..\..\Core\Collab\Net\*.cs" Link="Shared\Net\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Core\IO\Configuration.cs" Link="Shared\Configuration.cs" />
+    <Compile Include="..\..\Core\Types\UniversalType.cs" Link="Shared\UniversalType.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\Core\Resources\UDMF.cfg" Link="Shared\UDMF.cfg">
+      <LogicalName>UDMF.cfg</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>

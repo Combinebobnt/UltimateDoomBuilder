@@ -1,9 +1,7 @@
-using CodeImp.DoomBuilder.IO;
-
 namespace CodeImp.DoomBuilder.Collab
 {
 	// Caps and format ranges the image parser checks
-	internal sealed class ImageLimits
+	internal sealed partial class ImageLimits
 	{
 		// Flag keys are written raw into TEXTMAP, so they get a fixed rule
 		public const int MaxFlagKey = 64;
@@ -33,23 +31,5 @@ namespace CodeImp.DoomBuilder.Collab
 
 		// A fresh instance each time, so no caller can change another's limits
 		public static ImageLimits Default { get { return new ImageLimits(); } }
-
-		public static ImageLimits ForFormat(MapSetIO io)
-		{
-			ImageLimits l = new ImageLimits();
-			l.CheckFormat = true;
-			l.MinTag = io.MinTag; l.MaxTag = io.MaxTag;
-			l.MinAction = io.MinAction; l.MaxAction = io.MaxAction;
-			l.MinArgument = io.MinArgument; l.MaxArgument = io.MaxArgument;
-			l.MinEffect = io.MinEffect; l.MaxEffect = io.MaxEffect;
-			l.MinBrightness = io.MinBrightness; l.MaxBrightness = io.MaxBrightness;
-			l.MinThingType = io.MinThingType; l.MaxThingType = io.MaxThingType;
-			l.MinThingAngle = io.MinThingAngle; l.MaxThingAngle = io.MaxThingAngle;
-			l.MinTextureOffset = io.MinTextureOffset; l.MaxTextureOffset = io.MaxTextureOffset;
-			l.MinCoordinate = io.MinCoordinate; l.MaxCoordinate = io.MaxCoordinate;
-			l.MaxVertices = io.MaxVertices; l.MaxLinedefs = io.MaxLinedefs; l.MaxSidedefs = io.MaxSidedefs;
-			l.MaxSectors = io.MaxSectors; l.MaxThings = io.MaxThings;
-			return l;
-		}
 	}
 }
