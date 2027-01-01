@@ -37,6 +37,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private CheckBox radialreleasepick;
 		private CheckBox radialonunlock, radialpinned;
 		private NumericUpDown gadgetopacity, radialcentreopacity;
+		private CheckBox quickmenuoverlay;
 		private bool radialfilling;
 
 		private RadialTargetKind SelectedRadialKind { get { return RadialMenuSettings.Kinds[Math.Max(0, radialring.SelectedIndex)]; } }
@@ -76,8 +77,8 @@ namespace CodeImp.DoomBuilder.Windows
 				Text = "Releasing the held menu key or button picks a slice", Checked = General.Settings.RadialMenuReleasePick };
 			toolTip1.SetToolTip(radialreleasepick, "Hold the menu's key or mouse button, move onto a slice and let go; a quick tap keeps the menu open");
 
-			// Translucency of the ring and the texture palette, shown live in the preview
-			Label gadgetopacitylabel = MakeLabel("Gadget opacity (ring and palette):", 8, 474, false);
+			// Translucency of the ring, the texture palette and the quick menu strip, shown live in the preview
+			Label gadgetopacitylabel = MakeLabel("Gadget opacity (ring, palette, strip):", 8, 474, false);
 			gadgetopacity = MakeNumber(230, 470, ProgramConfiguration.GADGET_OPACITY_MIN, ProgramConfiguration.MAX_OPACITY, General.Settings.GadgetOpacity);
 			gadgetopacity.Increment = 5;
 			toolTip1.SetToolTip(gadgetopacity, "100 is solid. The map shows through lower values; labels and thumbnails stay solid.");
@@ -109,10 +110,13 @@ namespace CodeImp.DoomBuilder.Windows
 				Text = "Keep the ring open while the cursor is unlocked", Checked = General.Settings.RadialMenuPinned };
 			toolTip1.SetToolTip(radialpinned, "The ring stays on the view while you click; Z or Escape closes it");
 			unlockgroup.Controls.AddRange(new Control[] { radialonunlock, radialpinned });
+			quickmenuoverlay = new CheckBox { AutoSize = true, Location = new Point(346, 496), UseVisualStyleBackColor = true,
+				Text = "Quick menu strip over the 3D view", Checked = General.Settings.QuickMenuOverlay };
+			toolTip1.SetToolTip(quickmenuoverlay, "Draws the pinned strip over the bottom of the view instead of a band below it; its background fades with Gadget opacity");
 
 			tabradialmenu.Controls.AddRange(new Control[] { ringlabel, radialring, radialslices, radialup, radialdown, radialremove, radialreset,
 				labellabel, radiallabel, radialpreview, radialreleasepick, gadgetopacitylabel, gadgetopacity, MakeLabel("%", 294, 474, false),
-				centreopacitylabel, radialcentreopacity, MakeLabel("%", 294, 500, false), searchlabel, radialsearch, radialpool, radialadd, radialfull, unlockgroup });
+				centreopacitylabel, radialcentreopacity, MakeLabel("%", 294, 500, false), searchlabel, radialsearch, radialpool, radialadd, radialfull, unlockgroup, quickmenuoverlay });
 			tabs.TabPages.Insert(tabs.TabPages.IndexOf(tabkeys) + 1, tabradialmenu);
 
 			radialring.SelectedIndexChanged += (s, e) => FillRadialSlices(0);
@@ -281,6 +285,7 @@ namespace CodeImp.DoomBuilder.Windows
 			General.Settings.RadialMenuOnUnlock = radialonunlock.Checked;
 			General.Settings.RadialMenuPinned = radialpinned.Checked;
 			General.Settings.GadgetOpacity = (int)gadgetopacity.Value;
+			General.Settings.QuickMenuOverlay = quickmenuoverlay.Checked;
 			General.Settings.RadialCentreOpacity = (int)radialcentreopacity.Value;
 		}
 

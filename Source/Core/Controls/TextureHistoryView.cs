@@ -66,6 +66,8 @@ namespace CodeImp.DoomBuilder.Controls
 		private int compactcolumns = 6;
 		public event EventHandler<TextureHistoryClickEventArgs> EntryClicked;
 		public event EventHandler EntriesChanged;
+		// Needs a repaint where something else draws it (the quick menu overlay): entries rebuilt, previews loading
+		public event EventHandler Changed;
 		public string Source { get; set; }
 		// One merged row per kind (pinned first), truncated to CompactColumns: the quick menu strip
 		public bool Compact { get { return compact; } set { compact = value; } }
@@ -134,8 +136,54 @@ namespace CodeImp.DoomBuilder.Controls
 			{
 				list.Invalidate();
 				if(list.Items.All(item => item.Icon.IsDisposed || item.IsPreviewLoaded)) timer.Stop();
+				RaiseChanged();
 			};
 		}
+
+		private void RaiseChanged() { if(Changed != null) Changed(this, EventArgs.Empty); }
+
+		#region ================== Quick menu overlay
+
+		// Paints the list into g at bounds with its background and cell fills at alpha written over what is there, the
+		// rest solid. The painters are put back afterwards, so the live list paints as before
+		public void PaintOverlay(Graphics g, Rectangle bounds, int alpha)
+		{
+			Action<Control, PaintEventArgs> background = list.BackgroundPainter;
+			Action<Graphics, Rectangle, Color> cellbackdrop = list.CellBackdrop;
+			int cellalpha = list.CellAlpha;
+			try
+			{
+				list.BackgroundPainter = (c, e) => PopupBackdrop.FillReplacing(e.Graphics, Color.FromArgb(alpha, c.BackColor), e.ClipRectangle);
+				list.CellBackdrop = (cg, cell, fill) => PopupBackdrop.FillReplacing(cg, Color.FromArgb(alpha, fill), cell);
+				list.CellAlpha = alpha;
+				list.PaintTo(g, bounds);
+			}
+			finally
+			{
+				list.BackgroundPainter = background;
+				list.CellBackdrop = cellbackdrop;
+				list.CellAlpha = cellalpha;
+			}
+		}
+
+		// Points in this control's coordinates; the list fills it
+		public void OverlayMouseDown(MouseButtons button, Point p) { list.OverlayDown(p, button); }
+		public void OverlayMouseUp(MouseButtons button, Point p) { list.OverlayUp(p, button); }
+		public void OverlayMouseWheel(int delta) { list.ScrollWheel(delta); }
+
+		// Null when the content fits; else the visible part's top (Y) and height as fractions of the content
+		public RectangleF? OverlayScroll { get { return list.ScrollSpan; } }
+
+		// The cell's tooltip under p, else the list's usage hint
+		public string HintAt(Point p)
+		{
+			string cell = list.ToolTipAt(p);
+			if(!string.IsNullOrEmpty(cell)) return cell;
+			string hint = HintText;
+			return string.IsNullOrEmpty(hint) ? null : hint;
+		}
+
+		#endregion
 
 		public void SetEntries(TextureHistory history, bool showtextures, bool showflats)
 		{
@@ -181,6 +229,7 @@ namespace CodeImp.DoomBuilder.Controls
 			list.SetItems(result, true);
 			if(list.Items.Any(item => !item.IsPreviewLoaded)) timer.Start();
 			if(EntriesChanged != null) EntriesChanged(this, EventArgs.Empty);
+			RaiseChanged();
 		}
 
 		internal static ImageData ResolveImage(DataManager data, TextureHistoryKind kind, string name)
@@ -372,7 +421,8 @@ namespace CodeImp.DoomBuilder.Controls
 			menu.Items.Add("Clear recent", null, (sender, e) => { if(ownerhistory != null) ownerhistory.Clear(); });
 			menu.Closed += EntryMenuClosed;
 			contextmenu = menu;
-			menu.Show(this, PointToClient(Cursor.Position));
+			// At the pointer on screen: over the 3D view (the quick menu overlay) this control isn't shown
+			menu.Show(Cursor.Position);
 		}
 
 		public bool OwnsContextMenuInput(IntPtr window)

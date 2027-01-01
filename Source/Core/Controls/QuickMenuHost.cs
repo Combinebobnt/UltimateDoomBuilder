@@ -7,12 +7,13 @@ using CodeImp.DoomBuilder.Editing;
 
 namespace CodeImp.DoomBuilder.Controls
 {
-	// The strip docked under the 3D view in Visual mode; plugins add sections, laid out left to right and centered
+	// The strip docked under the 3D view in Visual mode; plugins add sections, laid out left to right and centered.
+	// Drawn over the view instead (QuickMenuOverlay), it stays hidden and keeps owning the section controls
 	internal sealed class QuickMenuHost : Panel
 	{
 		internal const float MAX_HEIGHT_SHARE = 0.35f;
 		private const int GAP = 8;
-		private const int PAD = 2;
+		internal const int PAD = 2;
 
 		private readonly List<QuickMenuSection> sections = new List<QuickMenuSection>();
 		private readonly Control display;
@@ -45,11 +46,42 @@ namespace CodeImp.DoomBuilder.Controls
 			section.LayoutRequested -= SectionLayoutRequested;
 		}
 
-		private void SectionLayoutRequested(object sender, EventArgs e) { if(Visible) Relayout(); }
+		// A section's preferred size changed, whether the strip is docked or drawn over the view
+		internal event EventHandler SectionsLayoutRequested;
+
+		private void SectionLayoutRequested(object sender, EventArgs e)
+		{
+			if(Visible) Relayout();
+			if(SectionsLayoutRequested != null) SectionsLayoutRequested(this, EventArgs.Empty);
+		}
 
 		internal int ApplicableCount(EditMode mode)
 		{
 			return sections.Count(s => Applies(s, mode));
+		}
+
+		// In order; Control.Visible can't tell, it reads false for every child while the strip is hidden
+		internal List<Control> ApplicableControls(EditMode mode)
+		{
+			return sections.Where(s => Applies(s, mode)).Select(s => s.Control).ToList();
+		}
+
+		// Titles of the applicable sections that can't draw over the view
+		internal List<string> NonOverlaySections(EditMode mode)
+		{
+			return sections.Where(s => Applies(s, mode) && !(s.Control is IQuickMenuOverlay)).Select(s => s.Title ?? s.Name).ToList();
+		}
+
+		// The strip can be drawn over the view only when every applicable section draws itself
+		internal static bool CanOverlay(IEnumerable<Control> applicable)
+		{
+			bool any = false;
+			foreach(Control c in applicable)
+			{
+				if(!(c is IQuickMenuOverlay)) return false;
+				any = true;
+			}
+			return any;
 		}
 
 		internal void UpdateSections(EditMode mode)

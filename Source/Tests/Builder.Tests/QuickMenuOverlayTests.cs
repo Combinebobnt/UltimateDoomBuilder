@@ -1,0 +1,658 @@
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Reflection;
+using System.Windows.Forms;
+using CodeImp.DoomBuilder;
+using CodeImp.DoomBuilder.BuilderModes;
+using CodeImp.DoomBuilder.Config;
+using CodeImp.DoomBuilder.Controls;
+using CodeImp.DoomBuilder.Data;
+using CodeImp.DoomBuilder.Editing;
+using CodeImp.DoomBuilder.IO;
+using CodeImp.DoomBuilder.Windows;
+
+namespace Builder.Tests
+{
+	// The quick menu strip drawn over the Visual mode view: the setting, the gadget host's layers and mode transitions,
+	// the overlay's layout, pointer routing and hints, and its faded painting
+	[Collection("GeneralStatics")]
+	public class QuickMenuOverlayTests
+	{
+		private const BindingFlags Methods = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+		private static readonly Size View = new Size(800, 600);
+
+		#region ================== Helpers
+
+		private sealed class FakeSection : Control, IQuickMenuOverlay
+		{
+			internal Size Preferred;
+			internal Action BeforePreferred;
+			internal readonly List<string> Log = new List<string>();
+			internal Func<Point, string> HintFor = p => "hint";
+			internal Color Fill = Color.Red;
+			public event EventHandler OverlayChanged;
+
+			internal FakeSection(int width, int height) { Preferred = new Size(width, height); }
+			public override Size GetPreferredSize(Size proposed)
+			{
+				if(BeforePreferred != null) BeforePreferred();
+				return new Size(Math.Min(proposed.Width, Preferred.Width), Preferred.Height);
+			}
+			public void PaintOverlay(Graphics g, Rectangle bounds, int alpha) { PopupBackdrop.FillReplacing(g, Color.FromArgb(alpha, Fill), bounds); }
+			public void OverlayMouseMove(Point p) { Log.Add("move " + p.X + "," + p.Y); }
+			public void OverlayMouseLeave() { Log.Add("leave"); }
+			public void OverlayMouseDown(MouseButtons button, Point p) { Log.Add("down " + button + " " + p.X + "," + p.Y); }
+			public void OverlayMouseUp(MouseButtons button, Point p) { Log.Add("up " + button + " " + p.X + "," + p.Y); }
+			public void OverlayMouseWheel(int delta) { Log.Add("wheel " + delta); }
+			public RectangleF? OverlayScroll { get; set; }
+			public string OverlayHint(Point p) { return HintFor(p); }
+			internal void RaiseChanged() { if(OverlayChanged != null) OverlayChanged(this, EventArgs.Empty); }
+		}
+
+		private sealed class Stub : VisualGadget
+		{
+			private readonly int layer;
+			private readonly bool persistent, leaves, wheel;
+			internal readonly List<string> Log = new List<string>();
+			internal Stub(Rectangle bounds, int layer = 0, bool persistent = false, bool leaves = false, bool wheel = false)
+			{
+				Bounds = bounds;
+				this.layer = layer;
+				this.persistent = persistent;
+				this.leaves = leaves;
+				this.wheel = wheel;
+			}
+			internal override int Layer { get { return layer; } }
+			internal override bool Persistent { get { return persistent; } }
+			internal override bool LeavesView { get { return leaves; } }
+			internal override bool TakesWheel { get { return wheel; } }
+			internal override void Paint(Graphics g) { }
+			internal override void OnMouseMove(Point p) { Log.Add("move"); }
+			internal override void OnMouseLeave() { Log.Add("leave"); }
+			internal override void OnMouseDown(MouseButtons button, Point p) { Log.Add("down"); }
+			internal override void OnMouseUp(MouseButtons button, Point p) { Log.Add("up"); }
+			internal override void OnMouseWheel(Point p, int delta) { Log.Add("wheel " + delta); }
+			internal override void OnHidden() { Log.Add("hidden"); }
+			internal override void OnDisplayResize(Size size) { }
+		}
+
+		private sealed class TestImage : ImageData
+		{
+			internal TestImage(string text, Bitmap preview)
+			{
+				name = shortname = text;
+				width = preview.Width;
+				height = preview.Height;
+				typeof(ImageData).GetField("previewbitmap", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(this, preview);
+				PreviewState = ImageLoadState.Ready;
+			}
+			protected override LocalLoadResult LocalLoadImage() { throw new InvalidOperationException("Unexpected synchronous decode"); }
+		}
+
+		private static EditMode AnyMode() { return Uninitialized.Create<LinedefsMode>(); }
+
+		private static QuickMenuHost Host(params Control[] controls)
+		{
+			QuickMenuHost host = new QuickMenuHost(new Panel { Size = View });
+			foreach(Control c in controls) host.AddSection(new QuickMenuSection("s" + host.Controls.Count, "Section", c) { AppliesTo = m => true });
+			return host;
+		}
+
+		private static QuickMenuOverlay Overlay(QuickMenuHost host, int alpha = 255, List<string> hints = null)
+		{
+			EditMode mode = AnyMode();
+			return new QuickMenuOverlay(host, () => mode, () => alpha,
+				h => { if(hints != null) hints.Add("show " + h); }, h => { if(hints != null) hints.Add("clear " + h); });
+		}
+
+		// General.Settings with black browsers, as the strip's list draws them
+		private static void WithSettings(Action body)
+		{
+			FieldInfo settings = typeof(General).GetField("settings", BindingFlags.NonPublic | BindingFlags.Static);
+			object previous = settings.GetValue(null);
+			ProgramConfiguration config = new ProgramConfiguration();
+			typeof(ProgramConfiguration).GetField("blackbrowsers", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(config, true);
+			settings.SetValue(null, config);
+			try { body(); }
+			finally { settings.SetValue(null, previous); }
+		}
+
+		private static T Field<T>(object o, string name)
+		{
+			return (T)o.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(o);
+		}
+
+		private static TextureHistoryPanel CompactPanel()
+		{
+			return (TextureHistoryPanel)Activator.CreateInstance(typeof(TextureHistoryPanel), BindingFlags.NonPublic | BindingFlags.Instance,
+				null, new object[] { true }, null);
+		}
+
+		// One cell; the preview cache is static and keyed by size and name hash, so each test passes its own size
+		private static ImageBrowserItem SetOneCell(ImageSelectorPanel list, Bitmap thumb, string name, int size)
+		{
+			ImageBrowserItem item = new ImageBrowserItem(new TestImage(name, thumb), "tip " + name, true);
+			ImageBrowserItemGroup group = new ImageBrowserItemGroup("Recent");
+			group.Items.Add(item);
+			list.ClassicView = true;
+			list.ImageSize = size;
+			list.SetItems(new[] { group }, true);
+			return item;
+		}
+
+		private static int Offset(List<KeyValuePair<int, MethodBase>> calls, string name)
+		{
+			return calls.First(call => call.Value.Name == name).Key;
+		}
+
+		private static List<KeyValuePair<int, MethodBase>> CallsOf(Type type, string method)
+		{
+			return TexturePaletteTests.Calls(type.GetMethod(method, Methods));
+		}
+
+		#endregion
+
+		#region ================== Hidden host
+
+		// Decision 4 rests on it: the section controls keep their layout while the docked strip is hidden
+		[Fact]
+		public void SectionControlsUnderTheHiddenHostGetTheirSize()
+		{
+			WithSettings(() =>
+			{
+				using(TextureHistoryPanel panel = CompactPanel())
+				using(Bitmap thumb = new Bitmap(16, 16))
+				{
+					QuickMenuHost host = Host(panel);
+					Assert.False(host.Visible);
+					QuickMenuOverlay overlay = Overlay(host);
+					overlay.Relayout(View);
+
+					Rectangle rect = overlay.SectionRects.Single();
+					Assert.True(rect.Width > 0 && rect.Height > 0, rect.ToString());
+					Assert.Equal(rect.Size, panel.Size);
+					TextureHistoryView view = Field<TextureHistoryView>(panel, "view");
+					ImageSelectorPanel list = Field<ImageSelectorPanel>(view, "list");
+					Assert.Equal(panel.ClientSize, view.Size);
+					Assert.Equal(view.ClientSize, list.Size);
+					Assert.False(list.Visible);
+
+					SetOneCell(list, thumb, "HIDDEN1", 37);
+					Rectangle cell = list.GetItemRectangle(0);
+					Assert.True(cell.Width > 0 && cell.Height > 0, cell.ToString());
+				}
+			});
+		}
+
+		#endregion
+
+		#region ================== Setting
+
+		[Fact]
+		public void OverlaySettingDefaultsOnAndSurvivesASave()
+		{
+			Configuration empty = new Configuration(true);
+			Assert.True(empty.InputConfiguration("currentversion = 1;\n", true));
+			Assert.True(ProgramConfiguration.ReadQuickMenuOverlay(empty));
+			Assert.True(new ProgramConfiguration().QuickMenuOverlay);
+
+			Configuration cfg = new Configuration(true);
+			ProgramConfiguration.WriteQuickMenuOverlay(cfg, false);
+			string path = Path.Combine(Path.GetTempPath(), "quickmenu-overlay-" + Guid.NewGuid().ToString("N") + ".cfg");
+			try
+			{
+				Assert.True(cfg.SaveConfiguration(path));
+				Configuration back = new Configuration(true);
+				Assert.True(back.InputConfiguration(File.ReadAllText(path), true));
+				Assert.False(ProgramConfiguration.ReadQuickMenuOverlay(back));
+			}
+			finally { File.Delete(path); }
+
+			Assert.Contains(CallsOf(typeof(ProgramConfiguration), "Load"), call => call.Value.Name == "ReadQuickMenuOverlay");
+			Assert.Contains(CallsOf(typeof(ProgramConfiguration), "Save"), call => call.Value.Name == "WriteQuickMenuOverlay");
+
+			Configuration exported = new Configuration(true);
+			Assert.True(exported.InputConfiguration("quickmenuoverlay = false;\n", true));
+			Assert.Contains(SettingsTransfer.EnumerateUnits(exported), u => u.Path == "quickmenuoverlay" && u.Group == SettingsGroup.Preferences);
+		}
+
+		#endregion
+
+		#region ================== Gadget host
+
+		// A strip relayout (Show again) must never lift it over the pinned ring
+		[Fact]
+		public void LayersOrderHitTestsAndDrawingWhateverTheShowOrder()
+		{
+			VisualGadgetHost host = new VisualGadgetHost(g => { });
+			Stub ring = new Stub(new Rectangle(0, 0, 100, 100), 1);
+			Stub strip = new Stub(new Rectangle(0, 50, 300, 100), 0);
+			host.Show(ring);
+			host.Show(strip);
+			Assert.Same(ring, host.At(new Point(50, 60)));
+			host.Show(strip);
+			Assert.Same(ring, host.At(new Point(50, 60)));
+			Assert.Same(strip, host.At(new Point(200, 60)));
+			Assert.True(host.IsShown(strip));
+
+			// Two of a layer: the later shown is on top
+			Stub other = new Stub(new Rectangle(0, 50, 300, 100), 0);
+			host.Show(other);
+			Assert.Same(other, host.At(new Point(200, 60)));
+			Assert.Same(ring, host.At(new Point(50, 60)));
+		}
+
+		[Fact]
+		public void RelockKeepsPersistentGadgetsAndEndsThePointerStateOnThem()
+		{
+			List<VisualGadget> released = new List<VisualGadget>();
+			VisualGadgetHost host = new VisualGadgetHost(g => released.Add(g));
+			Stub strip = new Stub(new Rectangle(0, 500, 800, 100), 0, true, true);
+			Stub ring = new Stub(new Rectangle(0, 0, 100, 100), 1);
+			host.Show(strip);
+			host.Show(ring);
+
+			// Pointer on the kept strip with a press held
+			host.MouseMove(new Point(400, 550), MouseButtons.None);
+			Assert.True(host.MouseDown(MouseButtons.Left, new Point(400, 550)));
+			Assert.True(host.OffView);
+			host.HideTransient();
+			Assert.True(host.IsShown(strip));
+			Assert.False(host.IsShown(ring));
+			Assert.Equal(new VisualGadget[] { ring }, released.ToArray());
+			Assert.Equal("leave", strip.Log.Last());
+			Assert.Null(host.Hovered);
+			Assert.False(host.OffView);
+			Assert.False(host.HoldsPress(MouseButtons.Left));
+			// The dropped press's release goes to the view
+			Assert.False(host.MouseUp(MouseButtons.Left, new Point(400, 550)));
+
+			// ModePoint goes only with a hovered gadget that was hidden
+			host.Show(ring);
+			host.MouseMove(new Point(300, 300), MouseButtons.None);
+			host.HideTransient();
+			Assert.Equal(new Point(300, 300), host.ModePoint);
+			host.Show(ring);
+			host.MouseMove(new Point(300, 300), MouseButtons.None);
+			host.MouseMove(new Point(50, 50), MouseButtons.None);
+			host.HideTransient();
+			Assert.Null(host.ModePoint);
+		}
+
+		[Fact]
+		public void TheModeLeavesOnTheStripAndReturnsOnTheView()
+		{
+			VisualGadgetHost host = new VisualGadgetHost(g => { });
+			Stub strip = new Stub(new Rectangle(0, 500, 800, 100), 0, true, true);
+			Stub ring = new Stub(new Rectangle(0, 0, 100, 100), 1);
+			host.Show(strip);
+			host.Show(ring);
+			List<string> log = new List<string>();
+			host.ModeLeft += () => log.Add("left");
+			host.ModeReturned += () => log.Add("returned");
+
+			host.MouseMove(new Point(300, 300), MouseButtons.None);
+			host.MouseMove(new Point(300, 550), MouseButtons.None);
+			Assert.Null(host.ModePoint);
+			host.MouseMove(new Point(320, 560), MouseButtons.None);
+			Assert.Equal(new[] { "left" }, log.ToArray());
+			Assert.False(host.MouseMove(new Point(300, 300), MouseButtons.None));
+			Assert.Equal(new[] { "left", "returned" }, log.ToArray());
+
+			// From the ring (not leaving) onto the strip
+			log.Clear();
+			host.MouseMove(new Point(50, 50), MouseButtons.None);
+			Assert.Empty(log);
+			host.MouseMove(new Point(50, 550), MouseButtons.None);
+			Assert.Equal(new[] { "left" }, log.ToArray());
+
+			// After a hide the next view move is a plain one
+			log.Clear();
+			host.Hide(strip);
+			host.MouseMove(new Point(300, 300), MouseButtons.None);
+			Assert.Empty(log);
+			host.Show(strip);
+
+			// A view press dragged across the strip stays the view's
+			host.MouseDown(MouseButtons.Left, new Point(300, 300));
+			Assert.False(host.MouseMove(new Point(300, 550), MouseButtons.Left));
+			host.MouseUp(MouseButtons.Left, new Point(300, 550));
+			Assert.Empty(log);
+
+			// A strip press released on the view: the return comes with the next free move
+			log.Clear();
+			host.MouseMove(new Point(300, 550), MouseButtons.None);
+			host.MouseDown(MouseButtons.Left, new Point(300, 550));
+			Assert.True(host.HoldsPress(MouseButtons.Left));
+			Assert.False(host.HoldsPress(MouseButtons.Right));
+			Assert.True(host.MouseMove(new Point(300, 300), MouseButtons.Left));
+			Assert.True(host.MouseUp(MouseButtons.Left, new Point(300, 300)));
+			Assert.False(host.HoldsPress(MouseButtons.Left));
+			Assert.Equal(new[] { "left" }, log.ToArray());
+			host.MouseMove(new Point(301, 300), MouseButtons.None);
+			Assert.Equal(new[] { "left", "returned" }, log.ToArray());
+
+			// Leaving the display resets without raising: the mode gets its own leave
+			log.Clear();
+			host.MouseMove(new Point(300, 550), MouseButtons.None);
+			host.MouseLeave(null);
+			host.MouseMove(new Point(300, 300), MouseButtons.None);
+			Assert.Equal(new[] { "left" }, log.ToArray());
+		}
+
+		[Fact]
+		public void TheWheelGoesToTheTopGadgetOnlyWhenItTakesIt()
+		{
+			VisualGadgetHost host = new VisualGadgetHost(g => { });
+			Stub strip = new Stub(new Rectangle(0, 500, 800, 100), 0, true, true, true);
+			Stub ring = new Stub(new Rectangle(0, 450, 100, 100), 1);
+			host.Show(strip);
+			host.Show(ring);
+			Assert.True(host.MouseWheel(new Point(400, 550), -120));
+			Assert.Equal("wheel -120", strip.Log.Last());
+			// The ring over the strip keeps its wheel bindings
+			Assert.False(host.MouseWheel(new Point(50, 520), 120));
+			Assert.DoesNotContain("wheel 120", strip.Log);
+			Assert.False(host.MouseWheel(new Point(400, 100), 120));
+		}
+
+		#endregion
+
+		#region ================== Overlay layout and pointer
+
+		[Fact]
+		public void BoundsHugTheSectionsCentredOnTheBottomEdge()
+		{
+			FakeSection a = new FakeSection(200, 80), b = new FakeSection(100, 60);
+			QuickMenuOverlay overlay = Overlay(Host(a, b));
+			overlay.Relayout(View);
+			Rectangle bounds = overlay.Bounds;
+			Assert.Equal(View.Height, bounds.Bottom);
+			Assert.True(Math.Abs(bounds.Left - (View.Width - bounds.Right)) <= 2, bounds.ToString());
+			Rectangle[] rects = overlay.SectionRects;
+			Assert.Equal(80, rects[0].Height);
+			Assert.Equal(80, rects[1].Height);
+			Assert.True(rects[0].Right < rects[1].Left);
+			foreach(Rectangle r in rects) Assert.True(new Rectangle(Point.Empty, bounds.Size).Contains(r), r.ToString());
+			Assert.Equal(rects[0].Size, a.Size);
+			Assert.True(bounds.Width < View.Width);
+			Assert.True(overlay.Dirty);
+
+			// Capped at the share of the view's height; a resize relays out
+			a.Preferred = new Size(200, 900);
+			overlay.OnDisplayResize(new Size(1000, 400));
+			int cap = (int)(400 * QuickMenuHost.MAX_HEIGHT_SHARE) - 2 * QuickMenuHost.PAD;
+			Assert.Equal(cap, overlay.SectionRects[0].Height);
+			Assert.Equal(400, overlay.Bounds.Bottom);
+			Assert.True(overlay.Bounds.Height <= 400 * QuickMenuHost.MAX_HEIGHT_SHARE);
+		}
+
+		[Fact]
+		public void ALayoutRequestFromInsideAPreferredSizeDoesNotReenter()
+		{
+			FakeSection a = new FakeSection(200, 80);
+			QuickMenuOverlay overlay = Overlay(Host(a));
+			int calls = 0;
+			a.BeforePreferred = () => { calls++; overlay.Relayout(View); };
+			overlay.Relayout(View);
+			Assert.Equal(1, calls);
+		}
+
+		[Fact]
+		public void PointsGoToTheSectionUnderThemAndAPressStaysWithItsSection()
+		{
+			FakeSection a = new FakeSection(200, 80), b = new FakeSection(100, 80);
+			QuickMenuOverlay overlay = Overlay(Host(a, b));
+			overlay.Relayout(View);
+			Rectangle[] rects = overlay.SectionRects;
+			Point origin = overlay.Bounds.Location;
+			Point ina = new Point(origin.X + rects[0].X + 10, origin.Y + rects[0].Y + 5);
+			Point inb = new Point(origin.X + rects[1].X + 7, origin.Y + rects[1].Y + 3);
+
+			overlay.OnMouseMove(ina);
+			Assert.Equal("move 10,5", a.Log.Last());
+			overlay.OnMouseMove(inb);
+			Assert.Equal("leave", a.Log.Last());
+			Assert.Equal("move 7,3", b.Log.Last());
+
+			overlay.Dirty = false;
+			overlay.OnMouseDown(MouseButtons.Left, ina);
+			Assert.Equal("down Left 10,5", a.Log.Last());
+			Assert.True(overlay.Dirty);
+			// Moves and the release over the other section still go to the pressed one
+			overlay.OnMouseMove(inb);
+			overlay.OnMouseUp(MouseButtons.Left, inb);
+			Assert.Equal("up Left " + (inb.X - origin.X - rects[0].X) + "," + (inb.Y - origin.Y - rects[0].Y), a.Log.Last());
+			Assert.DoesNotContain(b.Log, e => e.StartsWith("down") || e.StartsWith("up"));
+
+			overlay.OnMouseWheel(inb, -120);
+			Assert.Equal("wheel -120", b.Log.Last());
+
+			// A press whose release never came (a relock) is dropped with the leave
+			overlay.OnMouseDown(MouseButtons.Left, ina);
+			overlay.OnMouseLeave();
+			overlay.OnMouseUp(MouseButtons.Left, ina);
+			Assert.StartsWith("down", a.Log.Last());
+		}
+
+		[Fact]
+		public void TheHintIsSentOnlyWhenItChangesAndClearedOnLeave()
+		{
+			FakeSection a = new FakeSection(200, 80);
+			a.HintFor = p => p.X < 100 ? "cell one" : "cell two";
+			List<string> hints = new List<string>();
+			QuickMenuOverlay overlay = Overlay(Host(a), 255, hints);
+			overlay.Relayout(View);
+			Point origin = overlay.Bounds.Location;
+			Rectangle r = overlay.SectionRects[0];
+			Func<int, Point> at = x => new Point(origin.X + r.X + x, origin.Y + r.Y + 10);
+
+			overlay.OnMouseMove(at(10));
+			overlay.OnMouseMove(at(20));
+			overlay.OnMouseMove(at(150));
+			overlay.OnMouseMove(at(160));
+			Assert.Equal(new[] { "show cell one", "show cell two" }, hints.ToArray());
+			overlay.OnMouseLeave();
+			Assert.Equal("clear cell two", hints.Last());
+			overlay.OnMouseLeave();
+			Assert.Equal(3, hints.Count);
+
+			// The status bar's own message decides whether a clear resets it
+			Assert.True(MainForm.ShouldClearHint("cell two", "cell two"));
+			Assert.False(MainForm.ShouldClearHint("cell two", "Brush set to FLOOR"));
+			Assert.False(MainForm.ShouldClearHint(null, null));
+		}
+
+		[Fact]
+		public void ASectionChangeMarksTheOverlayDirty()
+		{
+			FakeSection a = new FakeSection(200, 80);
+			QuickMenuOverlay overlay = Overlay(Host(a));
+			overlay.Relayout(View);
+			overlay.Dirty = false;
+			a.RaiseChanged();
+			Assert.True(overlay.Dirty);
+		}
+
+		[Fact]
+		public void OnlySectionsThatDrawThemselvesGoOverTheView()
+		{
+			Assert.True(QuickMenuHost.CanOverlay(new Control[] { new FakeSection(10, 10), new FakeSection(10, 10) }));
+			Assert.False(QuickMenuHost.CanOverlay(new Control[0]));
+			Assert.False(QuickMenuHost.CanOverlay(new Control[] { new FakeSection(10, 10), new Panel() }));
+
+			FakeSection a = new FakeSection(10, 10);
+			Panel plain = new Panel();
+			QuickMenuHost host = Host(a, plain);
+			Assert.Equal(new Control[] { a, plain }, host.ApplicableControls(AnyMode()).ToArray());
+			Assert.Empty(host.ApplicableControls(null));
+			Assert.Single(host.NonOverlaySections(AnyMode()));
+			Assert.True(typeof(IQuickMenuOverlay).IsAssignableFrom(typeof(TextureHistoryPanel)));
+		}
+
+		#endregion
+
+		#region ================== Painting
+
+		[Fact]
+		public void FillReplacingWritesTheAlphaAndRestoresTheCompositingMode()
+		{
+			using(Bitmap bmp = new Bitmap(20, 20, PixelFormat.Format32bppArgb))
+			using(Graphics g = Graphics.FromImage(bmp))
+			{
+				g.Clear(Color.Transparent);
+				PopupBackdrop.FillReplacing(g, Color.FromArgb(128, Color.Blue), new Rectangle(0, 0, 20, 20));
+				PopupBackdrop.FillReplacing(g, Color.FromArgb(128, Color.Red), new Rectangle(5, 5, 10, 10));
+				Assert.Equal(CompositingMode.SourceOver, g.CompositingMode);
+				Color outer = bmp.GetPixel(1, 1), inner = bmp.GetPixel(10, 10);
+				Assert.True(Math.Abs(outer.A - 128) <= 2 && outer.B > 200, outer.ToString());
+				// Replaced, not stacked
+				Assert.True(Math.Abs(inner.A - 128) <= 2 && inner.R > 200 && inner.B < 50, inner.ToString());
+			}
+		}
+
+		[Theory]
+		[InlineData(128)]
+		[InlineData(255)]
+		public void TheStripFadesItsFillsButNotItsContent(int alpha)
+		{
+			WithSettings(() =>
+			{
+				// The strip's own background around a section, which fills over it without stacking
+				FakeSection a = new FakeSection(200, 80);
+				QuickMenuOverlay overlay = Overlay(Host(a), alpha);
+				overlay.Relayout(View);
+				using(Bitmap bmp = new Bitmap(overlay.Bounds.Width, overlay.Bounds.Height, PixelFormat.Format32bppArgb))
+				using(Graphics g = Graphics.FromImage(bmp))
+				{
+					g.Clear(Color.Transparent);
+					overlay.Paint(g);
+					Color pad = bmp.GetPixel(0, 0);
+					Rectangle r = overlay.SectionRects[0];
+					Color section = bmp.GetPixel(r.X + 5, r.Y + 5);
+					Assert.True(Math.Abs(pad.A - alpha) <= 2, pad.ToString());
+					Assert.True(Math.Abs(SystemColors.Control.R - pad.R) <= 3, pad.ToString());
+					Assert.True(Math.Abs(section.A - alpha) <= 2, section.ToString());
+					Assert.True(section.R >= 252 && section.G <= 3, section.ToString());
+				}
+
+				// The texture list: background, cell fill, thumbnail and name
+				using(TextureHistoryView view = new TextureHistoryView { Size = new Size(300, 200) })
+				using(Bitmap thumb = new Bitmap(16, 16))
+				using(Bitmap bmp = new Bitmap(300, 200, PixelFormat.Format32bppArgb))
+				using(Graphics g = Graphics.FromImage(bmp))
+				{
+					using(Graphics t = Graphics.FromImage(thumb)) t.Clear(Color.Lime);
+					ImageSelectorPanel list = Field<ImageSelectorPanel>(view, "list");
+					SetOneCell(list, thumb, "PAINT" + alpha, 41);
+					Rectangle cell = list.GetItemRectangle(0);
+					g.Clear(Color.Transparent);
+					view.PaintOverlay(g, new Rectangle(0, 0, 300, 200), alpha);
+
+					Color background = bmp.GetPixel(290, 190);
+					Assert.True(Math.Abs(background.A - alpha) <= 2, "background " + background);
+					Assert.True(background.R < 5 && background.G < 5 && background.B < 5, "background " + background);
+					Color fill = bmp.GetPixel(cell.X - 1, cell.Y - 1);
+					Assert.True(Math.Abs(fill.A - alpha) <= 2, "cell fill " + fill);
+					Color image = bmp.GetPixel(cell.X + cell.Width / 2, cell.Y + cell.Height / 2);
+					Assert.Equal(Color.Lime.ToArgb(), image.ToArgb());
+
+					// The name under the cell is drawn solid (with its halo below 60 %)
+					int solid = 0;
+					for(int y = cell.Bottom; y < Math.Min(200, cell.Bottom + 16); y++)
+						for(int x = Math.Max(0, cell.X - 10); x < Math.Min(300, cell.Right + 10); x++)
+							if(bmp.GetPixel(x, y).A == 255) solid++;
+					Assert.True(solid > 0, "no solid name pixels");
+
+					// The painters never stay on the live list
+					Assert.Null(list.BackgroundPainter);
+					Assert.Null(list.CellBackdrop);
+					Assert.Equal(255, list.CellAlpha);
+				}
+			});
+		}
+
+		[Fact]
+		public void TheScrollIndicatorShowsOnlyWhenTheContentOverflows()
+		{
+			FakeSection a = new FakeSection(200, 80);
+			QuickMenuOverlay overlay = Overlay(Host(a), 128);
+			overlay.Relayout(View);
+			Rectangle r = overlay.SectionRects[0];
+			Func<Color> edge = () =>
+			{
+				using(Bitmap bmp = new Bitmap(overlay.Bounds.Width, overlay.Bounds.Height, PixelFormat.Format32bppArgb))
+				using(Graphics g = Graphics.FromImage(bmp))
+				{
+					g.Clear(Color.Transparent);
+					overlay.Paint(g);
+					return bmp.GetPixel(r.Right - 2, r.Y + 2);
+				}
+			};
+			Assert.True(Math.Abs(edge().A - 128) <= 2);
+			a.OverlayScroll = new RectangleF(0, 0, 1, 0.5f);
+			Assert.Equal(SystemColors.ControlDark.ToArgb(), edge().ToArgb());
+		}
+
+		#endregion
+
+		#region ================== List clicks
+
+		[Fact]
+		public void OverlayClicksFollowTheListsPressAndReleaseRule()
+		{
+			WithSettings(() =>
+			{
+				using(ImageSelectorPanel list = new ImageSelectorPanel { Size = new Size(300, 200), HideSelection = true, TakeFocusOnClick = false })
+				using(Bitmap thumb = new Bitmap(16, 16))
+				{
+					SetOneCell(list, thumb, "CLICK1", 39);
+					Rectangle cell = list.GetItemRectangle(0);
+					Point on = new Point(cell.X + cell.Width / 2, cell.Y + cell.Height / 2);
+					Point off = new Point(290, 190);
+					List<MouseButtons> clicks = new List<MouseButtons>();
+					list.ItemClicked += (item, e) => clicks.Add(e.Button);
+
+					list.OverlayDown(on, MouseButtons.Left);
+					list.OverlayUp(on, MouseButtons.Left);
+					Assert.Equal(new[] { MouseButtons.Left }, clicks.ToArray());
+					list.OverlayDown(on, MouseButtons.Left);
+					list.OverlayUp(off, MouseButtons.Left);
+					list.OverlayDown(off, MouseButtons.Left);
+					list.OverlayUp(on, MouseButtons.Left);
+					list.OverlayDown(on, MouseButtons.Right);
+					list.OverlayUp(on, MouseButtons.Left);
+					Assert.Single(clicks);
+					Assert.Empty(list.SelectedItems);
+
+					Assert.Equal("tip CLICK1", list.ToolTipAt(on));
+					Assert.Null(list.ToolTipAt(off));
+				}
+			});
+		}
+
+		#endregion
+
+		#region ================== Wiring
+
+		[Fact]
+		public void TheEditorRoutesTheWheelRelockAndPopupReturnThroughTheOverlayRules()
+		{
+			var wheel = CallsOf(typeof(MainForm), "OnMouseWheel");
+			Assert.True(Offset(wheel, "RouteGadgetWheel") < Offset(wheel, "KeyPressed"));
+			var relock = CallsOf(typeof(MainForm), "OnVisualCursorUnlockChanged");
+			Assert.Contains(relock, call => call.Value.Name == "HideTransient");
+			Assert.DoesNotContain(relock, call => call.Value.Name == "HideAll");
+			var restore = CallsOf(typeof(MainForm), "RestoreDisplayPointer");
+			Assert.True(Offset(restore, "PointerOnLeavingGadget") < Offset(restore, "display_MouseEnter"));
+			Assert.DoesNotContain(CallsOf(typeof(TextureHistoryView), "ShowEntryMenu"), call => call.Value.Name == "PointToClient");
+			var prefs = CallsOf(typeof(MainForm), "ShowPreferences");
+			Assert.True(Offset(prefs, "UpdateQuickMenu") < Offset(prefs, "OnSettingsChanged"));
+			Assert.Contains(CallsOf(typeof(MainForm), "get_GadgetRouting"), call => call.Value.Name == "HoldsPress");
+			Assert.Contains(CallsOf(typeof(MainForm), "UpdateQuickMenu"), call => call.Value.Name == "CanOverlay");
+		}
+
+		#endregion
+	}
+}

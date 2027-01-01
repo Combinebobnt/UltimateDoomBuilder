@@ -2,6 +2,7 @@
 
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 #endregion
@@ -106,6 +107,19 @@ namespace CodeImp.DoomBuilder.Windows
 		}
 
 		public static bool NeedsHalo(int alpha) { return alpha < HALO_BELOW_ALPHA; }
+
+		// Writes the colour, alpha included, over what is there instead of blending, so faded fills never stack darker.
+		// The compositing mode is put back for the text and images drawn after it
+		public static void FillReplacing(Graphics g, Color color, Rectangle rect)
+		{
+			CompositingMode previous = g.CompositingMode;
+			try
+			{
+				g.CompositingMode = CompositingMode.SourceCopy;
+				using(SolidBrush brush = new SolidBrush(color)) g.FillRectangle(brush, rect);
+			}
+			finally { g.CompositingMode = previous; }
+		}
 
 		// The text drawn at the 8 neighbouring pixels in the halo colour, then itself
 		public static void DrawHaloString(Graphics g, string text, Font font, Brush brush, Color halo, RectangleF box, StringFormat format)

@@ -3,10 +3,11 @@ using System.Drawing;
 using System.Windows.Forms;
 using CodeImp.DoomBuilder.Controls;
 using CodeImp.DoomBuilder.Editing;
+using CodeImp.DoomBuilder.Windows;
 
 namespace CodeImp.DoomBuilder.BuilderModes
 {
-	public partial class TextureHistoryPanel : UserControl
+	public partial class TextureHistoryPanel : UserControl, IQuickMenuOverlay
 	{
 		private TextureHistory history;
 		private readonly bool compact;
@@ -14,6 +15,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		// The quick menu strip's section, for compact panels
 		internal QuickMenuSection Section { get; set; }
+
+		public event EventHandler OverlayChanged;
 
 		public TextureHistoryPanel() : this(false) { }
 
@@ -34,6 +37,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 			view.EntryClicked += EntryClicked;
 			view.EntriesChanged += HistoryChanged;
+			view.Changed += (sender, e) => RaiseOverlayChanged();
 			WatchHistory(null);
 		}
 
@@ -51,7 +55,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		{
 			UpdateHeader();
 			if(Section != null) Section.RequestLayout();
+			RaiseOverlayChanged();
 		}
+
+		private void RaiseOverlayChanged() { if(OverlayChanged != null) OverlayChanged(this, EventArgs.Empty); }
 
 		public override Size GetPreferredSize(Size proposedSize)
 		{
@@ -67,6 +74,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			return view.GetStripSize(proposedSize.Width);
 		}
 
+		// The empty-state text shows instead of the list; read from the state, Visible is false while the strip is hidden
+		private bool ShowsEmptyText { get { return emptytext != null && history != null && view.EntryCount == 0; } }
+
 		private void UpdateHeader()
 		{
 			state.Text = history == null ? "No map open" : history.Capacity == 0
@@ -74,10 +84,42 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			clear.Enabled = history != null && (history.Get(TextureHistoryKind.Texture).Count > 0 || history.Get(TextureHistoryKind.Flat).Count > 0);
 			if(emptytext != null)
 			{
-				emptytext.Visible = history != null && view.EntryCount == 0;
+				emptytext.Visible = ShowsEmptyText;
 				emptytext.Text = history != null && history.Capacity == 0 ? TexturePalette.RECENT_DISABLED_TEXT : "No recent textures. Choose or copy a texture first.";
 			}
 		}
+
+		#region ================== Quick menu overlay
+
+		// The compact panel drawn over the Visual mode view: its background and the list's fills at alpha, the rest solid
+		public void PaintOverlay(Graphics g, Rectangle bounds, int alpha)
+		{
+			PopupBackdrop.FillReplacing(g, Color.FromArgb(alpha, BackColor), bounds);
+			if(ShowsEmptyText)
+			{
+				using(StringFormat format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+				using(SolidBrush brush = new SolidBrush(ForeColor))
+				{
+					if(PopupBackdrop.NeedsHalo(alpha)) PopupBackdrop.DrawHaloString(g, emptytext.Text, Font, brush, BackColor, bounds, format);
+					else g.DrawString(emptytext.Text, Font, brush, bounds, format);
+				}
+				return;
+			}
+			Rectangle list = view.Bounds;
+			view.PaintOverlay(g, new Rectangle(bounds.X + list.X, bounds.Y + list.Y, list.Width, list.Height), alpha);
+		}
+
+		private Point InView(Point p) { return new Point(p.X - view.Left, p.Y - view.Top); }
+
+		public void OverlayMouseMove(Point p) { }
+		public void OverlayMouseLeave() { }
+		public void OverlayMouseDown(MouseButtons button, Point p) { if(!ShowsEmptyText) view.OverlayMouseDown(button, InView(p)); }
+		public void OverlayMouseUp(MouseButtons button, Point p) { if(!ShowsEmptyText) view.OverlayMouseUp(button, InView(p)); }
+		public void OverlayMouseWheel(int delta) { if(!ShowsEmptyText) view.OverlayMouseWheel(delta); }
+		public RectangleF? OverlayScroll { get { return ShowsEmptyText ? null : view.OverlayScroll; } }
+		public string OverlayHint(Point p) { return ShowsEmptyText ? null : view.HintAt(InView(p)); }
+
+		#endregion
 
 		private void EntryClicked(object sender, TextureHistoryClickEventArgs e)
 		{

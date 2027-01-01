@@ -88,6 +88,7 @@ namespace CodeImp.DoomBuilder.Config
 		private bool showerrorswindow;
 		private bool animatevisualselection;
 		private bool visualquickmenu;
+		private bool quickmenuoverlay = true;
 		private int previousversion;
 		private PasteOptions pasteoptions;
 		private int clipboardhistorysize = 20;
@@ -243,6 +244,7 @@ namespace CodeImp.DoomBuilder.Config
 		public bool ShowErrorsWindow { get { return showerrorswindow; } internal set { showerrorswindow = value; } }
 		public bool AnimateVisualSelection { get { return animatevisualselection; } internal set { animatevisualselection = value; } }
 		public bool VisualQuickMenu { get { return visualquickmenu; } internal set { visualquickmenu = value; } }
+		public bool QuickMenuOverlay { get { return quickmenuoverlay; } internal set { quickmenuoverlay = value; } }
 		internal string ScreenshotsPath { get { return screenshotspath; } set { screenshotspath = value; } } //mxd
 		internal int PreviousVersion { get { return previousversion; } }
 		internal PasteOptions PasteOptions { get { return pasteoptions; } set { pasteoptions = value; } }
@@ -465,6 +467,7 @@ namespace CodeImp.DoomBuilder.Config
 				showerrorswindow = cfg.ReadSetting("showerrorswindow", true);
 				animatevisualselection = cfg.ReadSetting("animatevisualselection", true);
 				visualquickmenu = cfg.ReadSetting("visualquickmenu", false);
+				quickmenuoverlay = ReadQuickMenuOverlay(cfg);
 				previousversion = cfg.ReadSetting("currentversion", 0);
 				dockersposition = cfg.ReadSetting("dockersposition", 1);
 				collapsedockers = cfg.ReadSetting("collapsedockers", false);
@@ -696,6 +699,11 @@ namespace CodeImp.DoomBuilder.Config
 
 		internal static void WriteRadialMenuPinned(Configuration config, bool value) { config.WriteSetting("radialmenupinned", value); }
 
+		// Visual mode: the pinned quick menu strip is drawn over the bottom of the view instead of docked below it
+		internal static bool ReadQuickMenuOverlay(Configuration config) { return config.ReadSetting("quickmenuoverlay", true); }
+
+		internal static void WriteQuickMenuOverlay(Configuration config, bool value) { config.WriteSetting("quickmenuoverlay", value); }
+
 		// Percent opacity of gadgets floating over the map (the ring's wedges, the texture palette's background)
 		internal static int ReadGadgetOpacity(Configuration config) { return ClampOpacity(config.ReadSetting("gadgetopacity", MAX_OPACITY), GADGET_OPACITY_MIN); }
 
@@ -786,6 +794,7 @@ namespace CodeImp.DoomBuilder.Config
 			cfg.WriteSetting("showerrorswindow", showerrorswindow);
 			cfg.WriteSetting("animatevisualselection", animatevisualselection);
 			cfg.WriteSetting("visualquickmenu", visualquickmenu);
+			WriteQuickMenuOverlay(cfg, quickmenuoverlay);
 			cfg.WriteSetting("currentversion", v.Major * 1000000 + v.Revision);
 			cfg.WriteSetting("dockersposition", dockersposition);
 			cfg.WriteSetting("collapsedockers", collapsedockers);

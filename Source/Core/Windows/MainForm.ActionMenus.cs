@@ -154,8 +154,29 @@ namespace CodeImp.DoomBuilder.Windows
 			EditMode mode = General.Editing != null ? General.Editing.Mode : null;
 			quickmenu.UpdateSections(mode);
 			bool show = QuickMenuHost.ShouldShow(mode is VisualMode, General.Settings != null && General.Settings.VisualQuickMenu, quickmenu.ApplicableCount(mode));
-			if(quickmenu.Visible != show) quickmenu.Visible = show;
-			if(show) quickmenu.Relayout();
+			bool wantoverlay = show && General.Settings.QuickMenuOverlay;
+			bool overlay = wantoverlay && QuickMenuHost.CanOverlay(quickmenu.ApplicableControls(mode));
+			LogQuickMenuDocked(wantoverlay && !overlay, mode);
+
+			bool docked = show && !overlay;
+			if(quickmenu.Visible != docked) quickmenu.Visible = docked;
+			if(docked) quickmenu.Relayout();
+			if(quickoverlay == null) return;
+			if(overlay)
+			{
+				if(!visualgadgets.IsShown(quickoverlay)) visualgadgets.Show(quickoverlay);
+				quickoverlay.Relayout(display.ClientSize);
+			}
+			else visualgadgets.Hide(quickoverlay);
+		}
+
+		// Once per change of that state
+		private bool quickmenuforceddocked;
+		private void LogQuickMenuDocked(bool forced, EditMode mode)
+		{
+			if(forced == quickmenuforceddocked) return;
+			quickmenuforceddocked = forced;
+			if(forced) General.WriteLogLine("Quick menu: docked, a section can't draw over the view (" + string.Join(", ", quickmenu.NonOverlaySections(mode)) + ")");
 		}
 
 		// The strip docks inside the dockers space and toolbar edges, so it spans the display column only

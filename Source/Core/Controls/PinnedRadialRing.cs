@@ -44,6 +44,8 @@ namespace CodeImp.DoomBuilder.Controls
 
 		#region ================== Properties
 
+		// Above the quick menu strip
+		internal override int Layer { get { return 1; } }
 		internal RadialTargetKind Kind { get { return kind; } }
 		internal IList<RadialSlice> Slices { get { return slices; } }
 		internal Point Centre { get { return new Point(Bounds.X + Bounds.Width / 2, Bounds.Y + Bounds.Height / 2); } }

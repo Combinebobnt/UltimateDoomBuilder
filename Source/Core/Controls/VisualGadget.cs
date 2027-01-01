@@ -9,7 +9,7 @@ using CodeImp.DoomBuilder.Rendering;
 
 namespace CodeImp.DoomBuilder.Controls
 {
-	// Something drawn on the Visual mode view while the cursor is unlocked, which takes the mouse events over it.
+	// Something drawn on the Visual mode view, which takes the mouse events over it while the cursor is unlocked.
 	// Painted with GDI+ into a bitmap of its bounds; points are display client coordinates.
 	internal abstract class VisualGadget
 	{
@@ -22,6 +22,18 @@ namespace CodeImp.DoomBuilder.Controls
 
 		// Owned by the host: made from the last paint, disposed when hidden
 		internal Texture Texture { get; set; }
+
+		// Higher layers draw and take the mouse above lower ones, whatever the show order
+		internal virtual int Layer { get { return 0; } }
+
+		// Stays up when the cursor is relocked
+		internal virtual bool Persistent { get { return false; } }
+
+		// The pointer on it counts as off the view: the mode gets a leave on entering and an enter on return
+		internal virtual bool LeavesView { get { return false; } }
+
+		// Takes the wheel over it instead of the mode's wheel bindings
+		internal virtual bool TakesWheel { get { return false; } }
 
 		#endregion
 
@@ -39,6 +51,7 @@ namespace CodeImp.DoomBuilder.Controls
 		internal virtual void OnMouseLeave() { }
 		internal virtual void OnMouseDown(MouseButtons button, Point p) { }
 		internal virtual void OnMouseUp(MouseButtons button, Point p) { }
+		internal virtual void OnMouseWheel(Point p, int delta) { }
 
 		// Preferences were applied
 		internal virtual void OnSettingsChanged() { }

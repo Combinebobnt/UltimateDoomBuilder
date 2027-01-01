@@ -462,7 +462,7 @@ namespace Builder.Tests
 			Assert.True(Offset(onunlock, "get_RadialMenuOnUnlock") < Offset(onunlock, "CurrentHasTrigger"));
 			Assert.True(Offset(onunlock, "CurrentHasTrigger") < Offset(onunlock, "OpenRadialMenu"));
 			Assert.Contains(onunlock, call => call.Value.Name == "OpenRingAfterDropdown");
-			Assert.Contains(CallsOf(typeof(MainForm), "OnVisualCursorUnlockChanged"), call => call.Value.Name == "HideAll");
+			Assert.Contains(CallsOf(typeof(MainForm), "OnVisualCursorUnlockChanged"), call => call.Value.Name == "HideTransient");
 			Assert.Contains(CallsOf(typeof(MainForm), "OnVisualCursorUnlockChanged"), call => call.Value.Name == "ForgetModePoint");
 			Assert.Contains(CallsOf(typeof(MainForm), "RouteGadgetMove"), call => call.Value.Name == "NoteModePoint");
 			Assert.Contains(CallsOf(typeof(VisualMode), "OnDisengage"), call => call.Value.Name == "HideAll");

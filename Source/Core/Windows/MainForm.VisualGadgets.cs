@@ -18,6 +18,8 @@ namespace CodeImp.DoomBuilder.Windows
 		#region ================== Visual mode gadgets
 
 		private readonly VisualGadgetHost visualgadgets = new VisualGadgetHost();
+		// The quick menu strip drawn over the view; made with the strip
+		private QuickMenuOverlay quickoverlay;
 		// Above zero while held actions end without their key's release (ReleaseAllKeys, a modifier change): those ends never pick
 		private int ForcedEndDepth { get; set; }
 		// The Radial Menu key press that opened or moved the pinned ring, for its release pick
@@ -26,7 +28,15 @@ namespace CodeImp.DoomBuilder.Windows
 
 		internal VisualGadgetHost VisualGadgets { get { return visualgadgets; } }
 
-		private bool GadgetRouting { get { return General.Map != null && General.Editing.Mode is VisualMode && visualgadgets.Active; } }
+		// In mouse look only a gadget's held press still routes, for its release; a persistent gadget stays up there
+		private bool GadgetRouting
+		{
+			get
+			{
+				return General.Map != null && General.Editing.Mode is VisualMode && visualgadgets.Active
+					&& (VisualCursorFree || visualgadgets.HoldsPress(Control.MouseButtons));
+			}
+		}
 
 		private bool RouteGadgetDown(MouseEventArgs e) { return GadgetRouting && visualgadgets.MouseDown(e.Button, e.Location); }
 
@@ -58,6 +68,13 @@ namespace CodeImp.DoomBuilder.Windows
 			visualgadgets.MouseLeave(display.ClientRectangle.Contains(pointer) ? pointer : (Point?)null);
 		}
 
+		private bool PointerOnLeavingGadget(Point client)
+		{
+			if(!GadgetRouting) return false;
+			VisualGadget over = visualgadgets.At(client);
+			return over != null && over.LeavesView;
+		}
+
 		// The mode's point when the pointer is on a gadget and the mode had one before it got there
 		private Point? GadgetModePoint(Point client)
 		{
@@ -70,7 +87,59 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			// An unlock aims at the crosshair until the pointer moves
 			if(unlocked) visualgadgets.ForgetModePoint();
-			else visualgadgets.HideAll();
+			else visualgadgets.HideTransient();
+		}
+
+		// Once, from the constructor after the strip is made: the mode's leave and return for gadgets that count as off the
+		// view, and the strip's overlay
+		private void SetupVisualGadgets()
+		{
+			visualgadgets.ModeLeft += GadgetModeLeft;
+			visualgadgets.ModeReturned += GadgetModeReturned;
+			quickoverlay = new QuickMenuOverlay(quickmenu, () => General.Editing != null ? General.Editing.Mode : null,
+				() => PopupBackdrop.Alpha(General.Settings != null ? General.Settings.GadgetOpacity : 100),
+				ShowQuickOverlayHint, ClearQuickOverlayHint);
+			quickmenu.SectionsLayoutRequested += (sender, e) => { if(visualgadgets.IsShown(quickoverlay)) quickoverlay.Relayout(display.ClientSize); };
+		}
+
+		private void ShowQuickOverlayHint(string hint) { DisplayStatus(StatusType.Info, hint); }
+
+		// Only while the status bar still shows that hint: a newer message stays
+		private void ClearQuickOverlayHint(string hint)
+		{
+			if(ShouldClearHint(hint, status.message)) DisplayReady();
+		}
+
+		// shown: the status bar's message, without the selection info the label puts before it
+		internal static bool ShouldClearHint(string hint, string shown)
+		{
+			return !string.IsNullOrEmpty(hint) && hint == shown;
+		}
+
+		private void GadgetModeLeft()
+		{
+			if(General.Map != null && mouseinput == null && General.Editing.Mode != null)
+			{
+				General.Plugins.OnEditMouseLeave(EventArgs.Empty);
+				General.Editing.Mode.OnMouseLeave(EventArgs.Empty);
+			}
+			SetCursor(Cursors.Default);
+		}
+
+		private void GadgetModeReturned()
+		{
+			if(General.Map == null || mouseinput != null || General.Editing.Mode == null) return;
+			General.Plugins.OnEditMouseEnter(EventArgs.Empty);
+			General.Editing.Mode.OnMouseEnter(EventArgs.Empty);
+		}
+
+		// The wheel over a gadget that takes it; true when it did, so the mode's wheel bindings don't run
+		private bool RouteGadgetWheel(MouseEventArgs e)
+		{
+			if(!GadgetRouting) return false;
+			Point pointer = display.PointToClient(Cursor.Position);
+			if(!display.ClientRectangle.Contains(pointer)) return false;
+			return visualgadgets.MouseWheel(pointer, e.Delta);
 		}
 
 		// Called by Visual mode right after an unlock: with the setting on, the ring opens too

@@ -18,8 +18,10 @@ namespace CodeImp.DoomBuilder.Controls
 	{
 		#region ================== Variables
 
-		// Last is on top
+		// Last is on top: by layer, then show order
 		private readonly List<VisualGadget> gadgets = new List<VisualGadget>();
+		// The pointer went onto a LeavesView gadget and the mode got a leave; cleared by its return to the view
+		private bool offview;
 		// Who got each held button's press: a gadget, or null for the view
 		private readonly Dictionary<MouseButtons, VisualGadget> owners = new Dictionary<MouseButtons, VisualGadget>();
 		// Buttons whose last press went to a gadget, so their click events are swallowed
@@ -50,6 +52,19 @@ namespace CodeImp.DoomBuilder.Controls
 
 		internal VisualGadget Hovered { get { return hovered; } }
 
+		// The pointer is on a LeavesView gadget (or went from one onto another gadget), so the mode counts it as off the view
+		internal bool OffView { get { return offview; } }
+
+		#endregion
+
+		#region ================== Events
+
+		// The pointer went onto a LeavesView gadget: the mode gets a leave
+		internal event Action ModeLeft;
+
+		// The pointer came back onto the view from one: the mode gets an enter, then the move
+		internal event Action ModeReturned;
+
 		#endregion
 
 		#region ================== Constructor
@@ -70,15 +85,19 @@ namespace CodeImp.DoomBuilder.Controls
 
 		#region ================== Gadgets
 
-		// Shows the gadget on top; one already shown goes to the top
+		// Shows the gadget on top of its layer; one already shown goes to the top of it
 		internal void Show(VisualGadget gadget)
 		{
 			if(gadget == null) throw new ArgumentNullException("gadget");
 			gadgets.Remove(gadget);
-			gadgets.Add(gadget);
+			int index = gadgets.Count;
+			while(index > 0 && gadgets[index - 1].Layer > gadget.Layer) index--;
+			gadgets.Insert(index, gadget);
 			gadget.Dirty = true;
 			if(!displaysize.IsEmpty) gadget.OnDisplayResize(displaysize);
 		}
+
+		internal bool IsShown(VisualGadget gadget) { return gadget != null && gadgets.Contains(gadget); }
 
 		internal void Hide(VisualGadget gadget)
 		{
@@ -92,6 +111,7 @@ namespace CodeImp.DoomBuilder.Controls
 			gadgets.Clear();
 			foreach(VisualGadget gadget in hidden) Forget(gadget);
 			hovered = null;
+			offview = false;
 			ModePoint = null;
 			// A gadget's press keeps its owner, so its release is still swallowed; the view's presses need no record
 			List<MouseButtons> viewpresses = new List<MouseButtons>();
@@ -99,9 +119,39 @@ namespace CodeImp.DoomBuilder.Controls
 			foreach(MouseButtons button in viewpresses) owners.Remove(button);
 		}
 
+		// A relock: hides every gadget but the persistent ones and ends the pointer's state on those, since in mouse
+		// look no move or release reaches them
+		internal void HideTransient()
+		{
+			bool hoveredgone = hovered != null && !hovered.Persistent;
+			if(hovered != null && hovered.Persistent) hovered.OnMouseLeave();
+			List<VisualGadget> hidden = gadgets.FindAll(g => !g.Persistent);
+			foreach(VisualGadget gadget in hidden)
+			{
+				gadgets.Remove(gadget);
+				Forget(gadget);
+			}
+			hovered = null;
+			offview = false;
+			if(hoveredgone) ModePoint = null;
+			owners.Clear();
+		}
+
+		// A press of one of these buttons went to a gadget and its release is still to come
+		internal bool HoldsPress(MouseButtons down)
+		{
+			foreach(KeyValuePair<MouseButtons, VisualGadget> pair in owners)
+				if(pair.Value != null && (down & pair.Key) != 0) return true;
+			return false;
+		}
+
 		private void Forget(VisualGadget gadget)
 		{
-			if(hovered == gadget) hovered = null;
+			if(hovered == gadget)
+			{
+				hovered = null;
+				offview = false;
+			}
 			releasetexture(gadget);
 			gadget.Dirty = true;
 			gadget.OnHidden();
@@ -163,11 +213,26 @@ namespace CodeImp.DoomBuilder.Controls
 			}
 			if(over != null)
 			{
+				NoteGadgetEntered(over);
 				over.OnMouseMove(p);
 				return true;
 			}
+			// A view press dragged across a gadget stays a plain view move
+			if(offview && !viewheld)
+			{
+				offview = false;
+				if(ModeReturned != null) ModeReturned();
+			}
 			ModePoint = p;
 			return false;
+		}
+
+		private void NoteGadgetEntered(VisualGadget over)
+		{
+			if(!over.LeavesView || offview) return;
+			offview = true;
+			ModePoint = null;
+			if(ModeLeft != null) ModeLeft();
 		}
 
 		// A move the mode got while no gadget routes the mouse
@@ -182,7 +247,18 @@ namespace CodeImp.DoomBuilder.Controls
 		{
 			if(hovered != null) hovered.OnMouseLeave();
 			hovered = null;
+			// The mode gets its own leave from the display
+			offview = false;
 			if(!pointer.HasValue || At(pointer.Value) == null) ModePoint = null;
+		}
+
+		// True when the top gadget at the point takes the wheel (scrolled or not), so the mode's bindings don't get it
+		internal bool MouseWheel(Point p, int delta)
+		{
+			VisualGadget over = At(p);
+			if(over == null || !over.TakesWheel) return false;
+			over.OnMouseWheel(p, delta);
+			return true;
 		}
 
 		internal bool MouseDown(MouseButtons button, Point p)
@@ -200,6 +276,8 @@ namespace CodeImp.DoomBuilder.Controls
 				if(hovered != null) hovered.OnMouseLeave();
 				hovered = over;
 			}
+			// A press with no move before it (right after an unlock) still takes the pointer off the view
+			NoteGadgetEntered(over);
 			over.OnMouseDown(button, p);
 			return true;
 		}

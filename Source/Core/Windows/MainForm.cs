@@ -268,6 +268,7 @@ namespace CodeImp.DoomBuilder.Windows
 			quickmenu = new QuickMenuHost(display);
 			this.Controls.Add(quickmenu);
 			PlaceQuickMenu();
+			SetupVisualGadgets();
 			
 			// Make array for view modes
 			viewmodesbuttons = new ToolStripButton[Renderer2D.NUM_VIEW_MODES];
@@ -1671,6 +1672,8 @@ namespace CodeImp.DoomBuilder.Windows
 			// Mono bubbles every wheel up here, including one the router sent to a docker's list
 			forview = forview && MonoWheelRouter.DisplayOwnsWheel(display);
 #endif
+			// A gadget that takes the wheel (the quick menu strip) scrolls instead of the wheel bindings
+			if(forview && RouteGadgetWheel(e)) forview = false;
 			if (forview)
 			{
 				// Scrollwheel up?
@@ -4527,7 +4530,8 @@ namespace CodeImp.DoomBuilder.Windows
 				ApplyShortcutKeys();
 				General.Colors.CreateCorrectionTable();
 				General.Plugins.ProgramReconfigure();
-				// Ring edits reach a pinned ring that is up
+				// The strip's placement and opacity, then ring edits, reach the gadgets that are up
+				UpdateQuickMenu();
 				visualgadgets.OnSettingsChanged();
 
 				// Save program configuration

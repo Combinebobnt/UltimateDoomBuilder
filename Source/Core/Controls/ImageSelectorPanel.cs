@@ -30,6 +30,8 @@ namespace CodeImp.DoomBuilder.Controls
 		private ImageBrowserItem lastselecteditem;
 		private ImageBrowserItem presseditem;
 		private MouseButtons pressedbutton;
+		// The content is taller than the list; scrollbar.Visible reads false while a parent is hidden (the quick menu overlay)
+		private bool scrollneeded;
 		private ImageBrowserItem jumpitem;
 		private int jumpindex = -1;
 		internal Func<ImageBrowserItem, bool> IsFavorite { get; set; }
@@ -583,12 +585,51 @@ namespace CodeImp.DoomBuilder.Controls
 
 		protected override void OnMouseUp(MouseEventArgs e)
 		{
+			ReleasePress(e);
+			base.OnMouseUp(e);
+		}
+
+		// A press and release on the same cell with the same button is a click
+		private void ReleasePress(MouseEventArgs e)
+		{
 			ImageBrowserItem pressed = presseditem;
 			presseditem = null;
 			int index = GetIndexAt(e.X, scrollbar.Value + e.Y);
 			if(index >= 0 && pressed == items[index] && pressedbutton == e.Button && ItemClicked != null)
 				ItemClicked(items[index], e);
-			base.OnMouseUp(e);
+		}
+
+		// Pointer events from the quick menu overlay, which draws this list over the 3D view: the click rule above,
+		// with no focus or selection change. p is in client coordinates
+		internal void OverlayDown(Point p, MouseButtons button)
+		{
+			int index = GetIndexAt(p);
+			presseditem = index >= 0 ? items[index] : null;
+			pressedbutton = button;
+		}
+
+		internal void OverlayUp(Point p, MouseButtons button)
+		{
+			ReleasePress(new MouseEventArgs(button, 1, p.X, p.Y, 0));
+		}
+
+		// The cell's tooltip under p, null off the cells
+		internal string ToolTipAt(Point p)
+		{
+			int index = GetIndexAt(p);
+			if(index < 0 || items[index].ItemType != ImageBrowserItemType.IMAGE || string.IsNullOrEmpty(items[index].ToolTip)) return null;
+			return items[index].ToolTip;
+		}
+
+		// Null when the content fits; else the visible part's top (Y) and height as fractions of the content
+		internal RectangleF? ScrollSpan
+		{
+			get
+			{
+				if(!scrollneeded || scrollbar.Maximum <= 0) return null;
+				float max = scrollbar.Maximum;
+				return new RectangleF(0, scrollbar.Value / max, 1, Math.Min(1f, ClientRectangle.Height / max));
+			}
 		}
 
 		protected override void OnMouseCaptureChanged(EventArgs e)
@@ -796,7 +837,8 @@ namespace CodeImp.DoomBuilder.Controls
 				scrollbar.Maximum = cy + my;
 				scrollbar.SmallChange = (imagesize > 0 ? imagesize : 128) + padvert + padvert + font;
 				scrollbar.LargeChange = ClientRectangle.Height;
-				scrollbar.Visible = (scrollbar.Maximum > ClientRectangle.Height);
+				scrollneeded = (scrollbar.Maximum > ClientRectangle.Height);
+				scrollbar.Visible = scrollneeded;
 
 				if(scrollbar.Value > scrollbar.Maximum - ClientRectangle.Height)
 				{
@@ -805,6 +847,7 @@ namespace CodeImp.DoomBuilder.Controls
 			}
 			else
 			{
+				scrollneeded = false;
 				scrollbar.Visible = false;
 			}
 
@@ -826,6 +869,29 @@ namespace CodeImp.DoomBuilder.Controls
 			base.OnPaint(e);
 			if(DelayedForm.GeomDebugLogging) GeomDebugPaint(e.ClipRectangle);
 			DrawTextures(e.Graphics);
+		}
+
+		// Paints the background and cells into g at target, as OnPaintBackground and OnPaint would; works with no handle
+		// and a hidden parent (the quick menu overlay)
+		internal void PaintTo(Graphics g, Rectangle target)
+		{
+			GraphicsState state = g.Save();
+			try
+			{
+				g.TranslateTransform(target.X, target.Y);
+				g.IntersectClip(new Rectangle(0, 0, target.Width, target.Height));
+				Rectangle client = new Rectangle(0, 0, target.Width, target.Height);
+				if(BackgroundPainter != null)
+				{
+					using(PaintEventArgs e = new PaintEventArgs(g, client)) BackgroundPainter(this, e);
+				}
+				else
+				{
+					using(SolidBrush brush = new SolidBrush(BackColor)) g.FillRectangle(brush, client);
+				}
+				DrawTextures(g);
+			}
+			finally { g.Restore(state); }
 		}
 
 		// Diagnostic-only: timestamped flow and paint width changes, so a close-time dump shows when the list went narrow
@@ -917,7 +983,7 @@ namespace CodeImp.DoomBuilder.Controls
 		private void DrawTextures(Graphics g)
 		{
             // Draw items
-            int scrollwidth = (scrollbar.Visible ? scrollbar.Width : 0);
+            int scrollwidth = (scrollneeded ? scrollbar.Width : 0);
 
             if (items.Count > 0)
 			{
