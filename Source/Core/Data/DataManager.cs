@@ -63,6 +63,7 @@ namespace CodeImp.DoomBuilder.Data
 		
 		// Data containers
 		private List<DataReader> containers;
+		private string lumpfilterkey = ""; // The lump filter names applied to the containers, empty when off
 		private DataReader currentreader;
 		// Owned by MapManager; null when none was handed over
 		private MaterialOverlayStore materialoverlays;
@@ -505,6 +506,7 @@ namespace CodeImp.DoomBuilder.Data
 			}
 
 			// Engine filter/<name>/ content, before anything reads the containers
+			lumpfilterkey = "";
 			if(General.Map.Config.UseLumpFilters) ApplyLumpFilters();
 			if(General.Map.Options != null && !string.IsNullOrEmpty(General.Map.Options.GeneratedTextures.PackPath))
 				AlignedFlatBaker.WarnIfClassicTablesStale(containers);
@@ -4169,37 +4171,66 @@ namespace CodeImp.DoomBuilder.Data
 		// True when the engine treats a wall texture of this name as a switch
 		internal bool IsSwitchTexture(string name) { return !string.IsNullOrEmpty(name) && switchtextures.Contains(name); }
 
-		// Every LOADACS lump, in container (load) order
-		internal List<TextResourceData> GetLoadAcsData()
+		// Every LOADACS lump's names, in container (load) order; a reader's are read once while it stays loaded
+		internal List<string> GetLoadAcsNames(ZDoom.Scripting.AcsLibraryCache cache)
 		{
-			List<TextResourceData> result = new List<TextResourceData>();
-			if(containers == null) return result;
-			foreach(DataReader reader in containers)
+			List<string> names = new List<string>();
+			if(containers == null) return names;
+			foreach(DataReader container in containers)
 			{
+				DataReader reader = container;
 				// One broken resource keeps the others' names
-				try { result.AddRange(reader.GetLoadAcsData()); }
+				try { names.AddRange(cache.LoadAcsNames(reader.Serial, lumpfilterkey, () => ReadLoadAcsNames(reader))); }
 				catch(Exception e) { General.WriteLogLine("ACS libraries: LOADACS in " + reader.Location.GetDisplayName() + " could not be read: " + e.Message); }
 			}
-			return result;
+			return names;
 		}
 
-		// A compiled ACS library by lump name; the last-loaded container wins. Null when none has it.
-		internal byte[] GetAcsLibraryData(string lumpname)
+		private static List<string> ReadLoadAcsNames(DataReader reader)
 		{
-			if(containers == null) return null;
+			List<string> names = new List<string>();
+			foreach(TextResourceData trd in reader.GetLoadAcsData())
+			{
+				if(trd.Stream == null) continue;
+				trd.Stream.Position = 0;
+				using(StreamReader text = new StreamReader(trd.Stream, System.Text.Encoding.ASCII, false, 1024, true))
+					names.AddRange(ZDoom.Scripting.AcsLibraries.ParseLoadAcs(text.ReadToEnd()));
+			}
+			return names;
+		}
+
+		// A compiled ACS library by lump name, parsed; the last-loaded container that has it wins
+		internal ZDoom.Scripting.AcsLibraryLookup ResolveAcsLibrary(ZDoom.Scripting.AcsLibraryCache cache, string lumpname)
+		{
+			if(containers == null) return ZDoom.Scripting.AcsLibraryLookup.NotFound;
 			for(int i = containers.Count - 1; i >= 0; i--)
 			{
-				using(Stream stream = containers[i].GetAcsLibraryData(lumpname))
+				DataReader reader = containers[i];
+				ZDoom.Scripting.AcsLibraryLookup lookup = cache.Resolve(reader.Serial, lumpfilterkey, lumpname, () => ReadAcsLibrary(reader, lumpname));
+				if(lookup.Found) return lookup;
+			}
+			return ZDoom.Scripting.AcsLibraryLookup.NotFound;
+		}
+
+		private static byte[] ReadAcsLibrary(DataReader reader, string lumpname)
+		{
+			using(Stream stream = reader.GetAcsLibraryData(lumpname))
+			{
+				if(stream == null) return null;
+				using(MemoryStream data = new MemoryStream())
 				{
-					if(stream == null) continue;
-					using(MemoryStream data = new MemoryStream())
-					{
-						stream.CopyTo(data);
-						return data.ToArray();
-					}
+					stream.CopyTo(data);
+					return data.ToArray();
 				}
 			}
-			return null;
+		}
+
+		// Serials of the loaded containers, for pruning per-reader caches
+		internal List<long> ContainerSerials()
+		{
+			List<long> serials = new List<long>();
+			if(containers != null) foreach(DataReader reader in containers) serials.Add(reader.Serial);
+			return serials;
 		}
 
 		private void ReplaceAnimationImage(ImageData original, ImageData replacement)
@@ -4751,6 +4782,7 @@ namespace CodeImp.DoomBuilder.Data
 
 			string game = (iwad != null ? LumpFilters.GameFromBaseGame(iwad.Game) : null) ?? LumpFilters.GameFromBaseGame(General.Map.Config.BaseGame);
 			List<string> names = LumpFilters.BuildFilterNames(game, (iwad != null ? iwad.AutoName : null));
+			lumpfilterkey = string.Join("|", names);
 
 			foreach(DataReader dr in containers)
 				if(dr is PK3StructuredReader) ((PK3StructuredReader)dr).ApplyLumpFilters(names);

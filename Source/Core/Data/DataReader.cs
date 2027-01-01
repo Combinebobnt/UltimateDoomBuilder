@@ -97,6 +97,8 @@ namespace CodeImp.DoomBuilder.Data
         protected bool wasreadonly; // [ZZ]
 		protected ResourceTextureSet textureset;
 		internal ResourceFingerprint Fingerprint;
+		private static long nextserial;
+		internal readonly long Serial = System.Threading.Interlocked.Increment(ref nextserial); // Per instance, for caches that must not hold a reader
 
 		#endregion
 

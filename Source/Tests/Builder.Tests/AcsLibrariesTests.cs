@@ -8,7 +8,7 @@ namespace Builder.Tests
 		private static string Join(IEnumerable<string> items) { return string.Join(",", items.ToArray()); }
 
 		// A library object: named scripts, numbered scripts and its own LOAD names
-		private static byte[] Library(string[] named, int[] numbered, params string[] imports)
+		internal static byte[] Library(string[] named, int[] numbered, params string[] imports)
 		{
 			List<byte> chunks = new List<byte>();
 			if(named.Length + numbered.Length > 0)

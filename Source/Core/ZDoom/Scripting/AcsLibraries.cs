@@ -73,6 +73,13 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 		internal static AcsObjectScripts Collect(IEnumerable<string> imports, IEnumerable<string> loadacs,
 			Func<string, byte[]> resolve, List<string> missing, List<string> loaded)
 		{
+			return CollectParsed(imports, loadacs, lump => AcsLibraryLookup.FromData(resolve(lump)), missing, loaded);
+		}
+
+		// As above, with the lookup already parsed (AcsLibraryCache); a not-found lookup lands in missing
+		internal static AcsObjectScripts CollectParsed(IEnumerable<string> imports, IEnumerable<string> loadacs,
+			Func<string, AcsLibraryLookup> resolve, List<string> missing, List<string> loaded)
+		{
 			AcsObjectScripts result = new AcsObjectScripts { Format = "libraries" };
 			HashSet<string> visited = new HashSet<string>();
 			foreach(string name in imports) Visit(name, resolve, visited, result, missing, loaded);
@@ -80,17 +87,17 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 			return result;
 		}
 
-		private static void Visit(string name, Func<string, byte[]> resolve, HashSet<string> visited,
+		private static void Visit(string name, Func<string, AcsLibraryLookup> resolve, HashSet<string> visited,
 			AcsObjectScripts result, List<string> missing, List<string> loaded)
 		{
 			string lump = LumpName(name);
 			if(!visited.Add(lump ?? "\0" + name)) return;
 			if(lump == null) { missing.Add(name); return; }
 
-			byte[] data;
+			AcsLibraryLookup lookup;
 			try
 			{
-				data = resolve(lump);
+				lookup = resolve(lump);
 			}
 			catch(Exception e)
 			{
@@ -98,10 +105,10 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 				missing.Add(name + " (error: " + e.Message + ")");
 				return;
 			}
-			if(data == null) { missing.Add(name); return; }
+			if(lookup == null || !lookup.Found) { missing.Add(name); return; }
 
 			// An object the reader can't read counts as loaded with no scripts
-			AcsObjectScripts module = AcsObjectReader.Read(data, true);
+			AcsObjectScripts module = lookup.Module;
 			int named = (module == null ? 0 : module.Named.Count);
 			int numbered = (module == null ? 0 : module.Numbered.Count);
 			loaded.Add(name + " (" + named + " named, " + numbered + " numbered)");

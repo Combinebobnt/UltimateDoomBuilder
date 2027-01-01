@@ -137,6 +137,7 @@ namespace CodeImp.DoomBuilder
 		private Dictionary<int, ScriptItem> numberedscripts;
 		private AcsObjectScripts loadacslibraries = new AcsObjectScripts(); // Libraries every LOADACS lump names
 		private AcsObjectScripts importlibraries = new AcsObjectScripts(); // Libraries the map's compiled BEHAVIOR imports
+		private readonly AcsLibraryCache acscache = new AcsLibraryCache(); // Parsed libraries and BEHAVIOR, reused across reloads
 
 		// Disposing
 		private bool isdisposed;
@@ -4356,6 +4357,7 @@ namespace CodeImp.DoomBuilder
 			// Add to the main collection
 			General.Map.Data.ScriptResources[ScriptType.ACS].UnionWith(looseacsfiles);
 			timing.Mark("loose ACS files");
+			acscache.Prune(data.ContainerSerials());
 		}
 
 		internal static bool UseBehaviorScriptNames(bool parsefailed, int parsedcount)
@@ -4367,7 +4369,7 @@ namespace CodeImp.DoomBuilder
 		private void LoadScriptNamesFromBehavior(StageTimer timing)
 		{
 			MemoryStream stream = GetLumpData("BEHAVIOR");
-			AcsObjectScripts result = (stream != null && stream.Length > 0) ? AcsObjectReader.Read(stream.ToArray()) : null;
+			AcsObjectScripts result = (stream != null && stream.Length > 0) ? acscache.Behavior(stream.ToArray()) : null;
 			timing.Mark("BEHAVIOR names");
 			if(result == null)
 			{
@@ -4388,22 +4390,7 @@ namespace CodeImp.DoomBuilder
 		private void LoadLibraryScripts()
 		{
 			importlibraries = new AcsObjectScripts();
-			List<string> names = new List<string>();
-			try
-			{
-				foreach(TextResourceData trd in data.GetLoadAcsData())
-				{
-					if(trd.Stream == null) continue;
-					trd.Stream.Position = 0;
-					using(StreamReader reader = new StreamReader(trd.Stream, Encoding.ASCII, false, 1024, true))
-						names.AddRange(AcsLibraries.ParseLoadAcs(reader.ReadToEnd()));
-				}
-			}
-			catch(Exception e)
-			{
-				General.WriteLogLine("ACS libraries: LOADACS could not be read: " + e.Message);
-			}
-			loadacslibraries = CollectLibraries("LOADACS", new List<string>(), names);
+			loadacslibraries = CollectLibraries("LOADACS", new List<string>(), data.GetLoadAcsNames(acscache));
 		}
 
 		private AcsObjectScripts CollectLibraries(string route, List<string> imports, List<string> loadacs)
@@ -4412,7 +4399,7 @@ namespace CodeImp.DoomBuilder
 			Stopwatch timer = Stopwatch.StartNew();
 			List<string> missing = new List<string>();
 			List<string> loaded = new List<string>();
-			AcsObjectScripts result = AcsLibraries.Collect(imports, loadacs, data.GetAcsLibraryData, missing, loaded);
+			AcsObjectScripts result = AcsLibraries.CollectParsed(imports, loadacs, lump => data.ResolveAcsLibrary(acscache, lump), missing, loaded);
 			General.WriteLogLine("ACS libraries (" + route + ", " + timer.ElapsedMilliseconds + " ms): " + string.Join(", ", loaded)
 				+ (missing.Count > 0 ? (loaded.Count > 0 ? "; " : "") + "not found: " + string.Join(", ", missing) : ""));
 			return result;

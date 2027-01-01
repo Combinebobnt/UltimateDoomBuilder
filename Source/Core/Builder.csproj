@@ -1386,6 +1386,7 @@
     <Compile Include="ZDoom\Scripting\ScriptTypeParserSE.cs" />
     <Compile Include="GZBuilder\GZGeneral.cs" />
     <Compile Include="ZDoom\Scripting\AcsLibraries.cs" />
+    <Compile Include="ZDoom\Scripting\AcsLibraryCache.cs" />
     <Compile Include="ZDoom\Scripting\AcsObjectReader.cs" />
     <Compile Include="ZDoom\Scripting\AcsParserSE.cs" />
     <Compile Include="Windows\ExceptionDialog.cs">
