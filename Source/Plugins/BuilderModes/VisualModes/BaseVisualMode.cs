@@ -120,6 +120,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private bool toolcommitting; // a draw commit is running: its own undo calls leave the tool on
 		private readonly List<Line3D> overlaylines = new List<Line3D>();
 
+		// The Draw Lines symmetry settings the draw tools follow; the next Select places the 2D cursor while armed
+		private SymmetryOptions symmetry;
+		private bool placecursorarmed;
+		private bool placecursorpress;
+
 		//mxd. Moved here from Tools
 		private struct SidedefAlignJob
 		{
@@ -194,6 +199,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		internal Vector3D PickHit { get { return targethit; } } // where the pick ray meets the target
 		internal bool SculptToolActive { get { return activetool is VisualSculptSession; } }
 		internal IVisualToolSession ActiveTool { get { return activetool; } }
+		internal SymmetryOptions Symmetry { get { return symmetry; } }
 		public Group3D SelectedGroup3D { get; internal set; }
 		public Group3D LastSelectedGroup3D { get; internal set; }
 
@@ -1693,6 +1699,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			// Read settings
 			cameraflooroffset = General.Map.Config.ReadSetting("cameraflooroffset", cameraflooroffset);
 			cameraceilingoffset = General.Map.Config.ReadSetting("cameraceilingoffset", cameraceilingoffset);
+			symmetry = SymmetryOptions.Load();
+			placecursorarmed = placecursorpress = false;
 
             //mxd. Update fog color (otherwise FogBoundaries won't be setup correctly)
             foreach (Sector s in General.Map.Map.Sectors)
@@ -2999,6 +3007,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		[BeginAction("visualselect", BaseAction = true)]
 		public void BeginSelect()
 		{
+			if(placecursorarmed)
+			{
+				placecursorarmed = false;
+				placecursorpress = true;
+				PlaceCursor2DAtAim();
+				return;
+			}
+
 			if(activetool != null)
 			{
 				toolownsselect = true;
@@ -3015,6 +3031,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		[EndAction("visualselect", BaseAction = true)]
 		public void EndSelect()
 		{
+			if(placecursorpress)
+			{
+				placecursorpress = false;
+				return;
+			}
+
 			// Routed by who owned the press, so a tool turned off mid-press never lets the release select
 			if(toolownsselect)
 			{
@@ -4373,7 +4395,91 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		[BeginAction("visualcanceledit")]
 		public void CancelVisualEdit()
 		{
+			placecursorarmed = false;
 			if(activetool is VisualDrawSession || activetool is VisualMoveSession) EndActiveTool(activetool.Name + " is off.");
+		}
+
+		// The Draw Lines symmetry toggles, which the Visual mode draw tools follow too
+		[BeginAction("togglemirrordrawingx")]
+		public void VisualToggleMirrorX() { ToggleSymmetry("drawlinesmode.mirrorx", "Mirror left/right"); }
+
+		[BeginAction("togglemirrordrawingy")]
+		public void VisualToggleMirrorY() { ToggleSymmetry("drawlinesmode.mirrory", "Mirror up/down"); }
+
+		[BeginAction("toggleradialsymmetry")]
+		public void VisualToggleRadialSymmetry() { ToggleSymmetry("drawlinesmode.radialsymmetry", "Radial symmetry"); }
+
+		private void ToggleSymmetry(string key, string label)
+		{
+			bool on = !General.Settings.ReadPluginSetting(key, false);
+			General.Settings.WritePluginSetting(key, on);
+			symmetry = SymmetryOptions.Load();
+			if(on && key == "drawlinesmode.radialsymmetry") label += " (" + symmetry.Copies + " copies)";
+			if(!on)
+			{
+				General.Interface.DisplayStatus(StatusType.Action, label + " off.");
+			}
+			else if(!General.Map.Cursor2D.IsSet)
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, label + " on, but the 2D cursor isn't placed: use Visual > Draw > Place 2D Cursor at Aim.");
+			}
+			else
+			{
+				Vector2D c = General.Map.Cursor2D.Position;
+				General.Interface.DisplayStatus(StatusType.Action, label + " on, around the 2D cursor at " + Coordinate(c.x) + ", " + Coordinate(c.y) + ".");
+			}
+		}
+
+		// From the menu the pointer is on the menu, not the view: the next Select places the cursor
+		[BeginAction("visualplace2dcursor")]
+		public void VisualPlace2DCursor()
+		{
+			if(cursorunlocked)
+			{
+				placecursorarmed = true;
+				General.Interface.DisplayStatus(StatusType.Action, "Select a point to place the 2D cursor.");
+				return;
+			}
+			PlaceCursor2DAtAim();
+		}
+
+		// At the point a draw tool would draw next, else at the aimed floor, ceiling or wall, snapped as 2D placement snaps
+		private void PlaceCursor2DAtAim()
+		{
+			Vector2D pos;
+			VisualDrawSession draw = activetool as VisualDrawSession;
+			if(!(draw != null ? draw.CursorPoint(out pos) : AimedCursorPoint(out pos)))
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "Aim at a floor, ceiling or wall to place the 2D cursor.");
+				return;
+			}
+			General.Map.Cursor2D.Place(pos);
+			Vector2D c = General.Map.Cursor2D.Position;
+			General.Interface.DisplayStatus(StatusType.Action, "2D cursor placed at " + Coordinate(c.x) + ", " + Coordinate(c.y) + ".");
+		}
+
+		private bool AimedCursorPoint(out Vector2D pos)
+		{
+			PickTargetUnlocked();
+			pos = new Vector2D(targethit.x, targethit.y);
+			if(!(target.picked is BaseVisualGeometrySector) && !(target.picked is BaseVisualGeometrySidedef) || !pos.IsFinite()) return false;
+			if(General.Interface.AutoMerge)
+			{
+				double range = BuilderPlug.Me.StitchRange * UnitsPerPixelForTool((targethit - General.Map.VisualCamera.Position).GetLength());
+				Vertex nearest = General.Map.Map.NearestVertexSquareRange(pos, range);
+				if(nearest != null)
+				{
+					pos = nearest.Position;
+					return true;
+				}
+			}
+			if(General.Interface.SnapToGrid) pos = General.Map.Grid.SnappedToRectGrid(pos);
+			return true;
+		}
+
+		private static string Coordinate(double value)
+		{
+			return Math.Round(value, General.Map.FormatInterface.VertexDecimals).ToString(System.Globalization.CultureInfo.InvariantCulture);
 		}
 
 		// The draw keys act here only when their press doesn't also reach the tool as Select or Edit
@@ -4431,6 +4537,17 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				return;
 			}
 
+			// Mirror and radial copies around the 2D cursor, falling back to the drawing alone as 2D Draw Lines does
+			string symmetrywarning = null, suffix = "";
+			if(symmetry.Any)
+			{
+				GameConfiguration cfg = General.Map.Config;
+				paths = DrawingSymmetry.Apply(paths, symmetry, General.Map.Cursor2D.IsSet, General.Map.Cursor2D.Position, cfg.LeftBoundary,
+					cfg.RightBoundary, cfg.TopBoundary, cfg.BottomBoundary, General.Map.FormatInterface.VertexDecimals, out symmetrywarning, out suffix);
+				if(symmetrywarning == DrawingSymmetry.MIRROR_NEEDS_CURSOR || symmetrywarning == DrawingSymmetry.RADIAL_NEEDS_CURSOR)
+					symmetrywarning = symmetrywarning.Substring(0, symmetrywarning.IndexOf(" (")) + ": use Visual > Draw > Place 2D Cursor at Aim.";
+			}
+
 			if(InteractionTrace.Enabled)
 				InteractionTrace.Write("draw", "mode", GetType().Name, "points", points.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
 					"closed", points.Count > 2 && points[0].pos == points[points.Count - 1].pos ? "1" : "0");
@@ -4475,8 +4592,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Map.IsChanged = true;
 			lastundogroup = UndoGroup.None;
 			string made = shape.TwoCorners ? shape.WithArticle : (points.Count - 1) + (points.Count == 2 ? " line" : " lines");
-			SetActionResult("Drew " + made + (newsectors.Count > 0 ? ", making " + newsectors.Count + (newsectors.Count == 1 ? " new sector." : " new sectors.") : "."));
+			string result = "Drew " + made + suffix + (newsectors.Count > 0 ? ", making " + newsectors.Count + (newsectors.Count == 1 ? " new sector." : " new sectors.") : ".");
+			SetActionResult(result);
 			PostAction();
+			if(symmetrywarning != null) General.Interface.DisplayStatus(StatusType.Warning, result + " " + symmetrywarning);
 		}
 
 		// The new sectors' dialog, with the live preview the Edit button gives on a floor

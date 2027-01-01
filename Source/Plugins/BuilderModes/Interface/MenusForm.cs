@@ -481,6 +481,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				ActionItem("Split Linedef at Crosshair", "splitlinedefsvisualmode"),
 				ActionItem("Split Linedefs in Middle", "splitlinedefsmiddle"));
 
+			ToolStripMenuItem mirrorx = ActionItem("Mirror Left/Right", "togglemirrordrawingx");
+			ToolStripMenuItem mirrory = ActionItem("Mirror Up/Down", "togglemirrordrawingy");
+			ToolStripMenuItem radial = ActionItem("Radial Symmetry", "toggleradialsymmetry");
 			ToolStripMenuItem draw = Submenu("Dra&w",
 				ActionItem("Draw Lines", "visualdrawlines"),
 				ActionItem("Draw Rectangle", "visualdrawrectangle"),
@@ -489,7 +492,17 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				new ToolStripSeparator(),
 				ActionItem("Remove Last Vertex", "removepoint"),
 				ActionItem("Finish Drawing", "finishdraw"),
-				ActionItem("Cancel", "visualcanceledit"));
+				ActionItem("Cancel", "visualcanceledit"),
+				new ToolStripSeparator(),
+				mirrorx, mirrory, radial,
+				ActionItem("Place 2D Cursor at Aim", "visualplace2dcursor"));
+			draw.DropDownOpening += delegate
+			{
+				SymmetryOptions o = SymmetryOptions.Load();
+				mirrorx.Checked = o.MirrorX;
+				mirrory.Checked = o.MirrorY;
+				radial.Checked = o.Radial;
+			};
 
 			ToolStripMenuItem groups = Submenu("&Groups",
 				ActionItem("Select Group", "selectgroup"),

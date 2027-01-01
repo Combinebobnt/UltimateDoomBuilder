@@ -2,9 +2,11 @@
 
 using System;
 using System.Collections.Generic;
+using CodeImp.DoomBuilder.Config;
 using CodeImp.DoomBuilder.Editing;
 using CodeImp.DoomBuilder.Geometry;
 using CodeImp.DoomBuilder.Map;
+using CodeImp.DoomBuilder.Rendering;
 using CodeImp.DoomBuilder.Windows;
 
 #endregion
@@ -21,6 +23,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		internal const double CROSS_PIXELS = 6.0;
 		internal const double TARGET_PIXELS = 9.0;
 		internal const int GRID_PATCH_CELLS = 8;
+		internal const double AXIS_REACH = 1024.0;  // map units each way from the 2D cursor
+		internal const int COPY_ALPHA = 96;
 		internal const string HOW_TO = "Select adds a point, Edit or Enter finishes, Escape cancels.";
 		internal const string SHAPE_HOW_TO = "Select places a corner, then the opposite corner (Edit or Enter places it too), Backspace removes the corner, Escape cancels.";
 
@@ -122,6 +126,71 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				case DrawSnapKind.Line:
 					VisualDrawing.TargetLine(target.Line, p, General.Colors.Indication, lines);
 					break;
+			}
+			AddSymmetryOverlay(p, lines);
+		}
+
+		// The mirror axes, a cross at the 2D cursor, and the drawing as the commit would make it with its copies, or the
+		// cursor's copies before there is a line. No copies when one would leave the map, since the commit draws none then.
+		private void AddSymmetryOverlay(Plane p, List<Line3D> lines)
+		{
+			if(!SymmetryOn) return;
+			SymmetryOptions o = mode.Symmetry;
+			Vector2D pivot = General.Map.Cursor2D.Position;
+			GameConfiguration cfg = General.Map.Config;
+			if(o.MirrorX)
+				VisualDrawing.TargetLine(new Line2D(pivot.x, Math.Max(pivot.y - AXIS_REACH, cfg.BottomBoundary), pivot.x, Math.Min(pivot.y + AXIS_REACH, cfg.TopBoundary)),
+					p, General.Colors.Indication, lines);
+			if(o.MirrorY)
+				VisualDrawing.TargetLine(new Line2D(Math.Max(pivot.x - AXIS_REACH, cfg.LeftBoundary), pivot.y, Math.Min(pivot.x + AXIS_REACH, cfg.RightBoundary), pivot.y),
+					p, General.Colors.Indication, lines);
+			VisualDrawing.CursorCross(pivot, p, TARGET_PIXELS * unitsperpixel, General.Colors.Indication, lines);
+
+			PixelColor copy = General.Colors.Selection.WithAlpha(COPY_ALPHA);
+			List<List<DrawnVertex>> draft = DraftPaths();
+			if(draft.Count == 0)
+			{
+				foreach(Vector2D c in CursorCopies(o, pivot))
+					if(c.x >= cfg.LeftBoundary && c.x <= cfg.RightBoundary && c.y >= cfg.BottomBoundary && c.y <= cfg.TopBoundary)
+						VisualDrawing.CursorCross(c, p, CROSS_PIXELS * unitsperpixel, copy, lines);
+				return;
+			}
+
+			string warning, suffix;
+			List<List<DrawnVertex>> all = DrawingSymmetry.Apply(draft, o, true, pivot, cfg.LeftBoundary, cfg.RightBoundary, cfg.TopBoundary,
+				cfg.BottomBoundary, General.Map.FormatInterface.VertexDecimals, out warning, out suffix);
+			if(warning != null) return;
+			foreach(List<DrawnVertex> path in all) VisualDrawing.PreviewLines(path, false, cursor.pos, p, copy, copy, lines);
+		}
+
+		// The drawing so far with the cursor as its next point: the line with its rubber band, or the shape to the cursor
+		private List<List<DrawnVertex>> DraftPaths()
+		{
+			List<List<DrawnVertex>> result = new List<List<DrawnVertex>>();
+			if(points.Count == 0) return result;
+			if(shape.TwoCorners) return shape.Paths(points[0], cursor);
+			List<DrawnVertex> path = new List<DrawnVertex>(points);
+			if(cursor.pos != points[points.Count - 1].pos) path.Add(cursor);
+			if(path.Count > 1) result.Add(path);
+			return result;
+		}
+
+		// Where the cursor's copies are: radial copies when radial symmetry is on (it replaces the mirror), else reflections
+		private IEnumerable<Vector2D> CursorCopies(SymmetryOptions o, Vector2D pivot)
+		{
+			if(o.Radial)
+			{
+				for(int k = 1; k < o.Copies; k++) yield return DrawingSymmetry.RadialCopy(cursor.pos, pivot, k, o.Copies);
+				yield break;
+			}
+			for(int r = 1; r < 4; r++)
+			{
+				bool rx = (r & 1) != 0, ry = (r & 2) != 0;
+				if((rx && !o.MirrorX) || (ry && !o.MirrorY)) continue;
+				Vector2D c = cursor.pos;
+				if(rx) c = PivotMath.MirroredAcross(c, pivot, true);
+				if(ry) c = PivotMath.MirroredAcross(c, pivot, false);
+				yield return c;
 			}
 		}
 
@@ -296,8 +365,36 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				}
 			}
 
+			if(AutoMerge && SymmetryOn) SnapToSymmetry(new Vector2D(hit.x, hit.y), range);
 			cursorlevel = l;
 			hascursor = true;
+		}
+
+		private bool SymmetryOn { get { return mode.Symmetry.Any && General.Map.Cursor2D.IsSet; } }
+
+		// Onto a mirror axis or a radial copy of a drawn point within range, as 2D Draw Lines snaps; raw is the unsnapped aim
+		private void SnapToSymmetry(Vector2D raw, double range)
+		{
+			SymmetryOptions o = mode.Symmetry;
+			Vector2D pivot = General.Map.Cursor2D.Position;
+			Vector2D pos = cursor.pos;
+			if(o.MirrorX || o.MirrorY)
+				pos = DrawingSymmetry.SnapToMirrorAxis(pos, pivot, o.MirrorX, o.MirrorY, range,
+					q => DrawGeometryMode.OnDrawnPointOrVertex(points, q) || General.Map.Map.NearestLinedefRange(q, 0.01) != null);
+			if(o.Radial)
+				pos = DrawingSymmetry.SnapToRadialCopy(pos, raw, pivot, o.Copies, points, range, q => DrawGeometryMode.OnDrawnPointOrVertex(points, q));
+			if(pos == cursor.pos) return;
+			cursor.pos = pos;
+			target = new DrawSnapTarget();
+		}
+
+		// Where a point would land now, for placing the 2D cursor
+		public bool CursorPoint(out Vector2D pos)
+		{
+			mode.PickTargetForTool();
+			UpdateCursor();
+			pos = cursor.pos;
+			return hascursor;
 		}
 
 		// The floor of a sector directly below a point, a 3D floor top included
