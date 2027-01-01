@@ -106,6 +106,19 @@ namespace CodeImp.DoomBuilder.Controls
 			SetDrawRegion();
 		}
 
+		// Mono sends no MouseLeave when the form hides under the pointer, so the pending tip would show after the close
+		protected override void OnVisibleChanged(EventArgs e)
+		{
+			base.OnVisibleChanged(e);
+			if(!Visible) toolTip.Hide(this);
+		}
+
+		protected override void OnHandleDestroyed(EventArgs e)
+		{
+			toolTip.Hide(this);
+			base.OnHandleDestroyed(e);
+		}
+
 		private void AngleSelector_SizeChanged(object sender, EventArgs e) 
 		{
 			this.Height = this.Width; // Keep it there and keep it square!
