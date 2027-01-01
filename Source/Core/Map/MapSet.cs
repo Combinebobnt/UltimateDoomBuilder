@@ -873,6 +873,43 @@ namespace CodeImp.DoomBuilder.Map
 
 		internal void ChangeVertexIndex(int oldindex, int newindex) => ChangeItemIndex(ref vertices, oldindex, newindex, numvertices);
 
+		// Sorts each element array by the comparer and renumbers; records no undo. Returns whether any element moved.
+		internal bool SortElements(IComparer<MapElement> order)
+		{
+			bool moved = SortItems(vertices, numvertices, order);
+			moved |= SortItems(linedefs, numlinedefs, order);
+			moved |= SortItems(sidedefs, numsidedefs, order);
+			moved |= SortItems(sectors, numsectors, order);
+			moved |= SortItems(things, numthings, order);
+			return moved;
+		}
+
+		private static bool SortItems<T>(T[] array, int count, IComparer<MapElement> order) where T : MapElement
+		{
+			// Compare every adjacent pair first, so a comparer that throws does so before anything moves
+			bool inorder = true;
+			for(int i = 1; i < count; i++)
+			{
+				int c = order.Compare(array[i - 1], array[i]);
+				if(c == 0) throw new InvalidOperationException("Two " + array[i].ElementType + " elements share an order key at index " + i);
+				if(c > 0) inorder = false;
+			}
+			if(inorder) return false;
+
+			try
+			{
+				Array.Sort(array, 0, count, order);
+				for(int i = 1; i < count; i++)
+					if(order.Compare(array[i - 1], array[i]) == 0) throw new InvalidOperationException("Two " + array[i].ElementType + " elements share an order key at index " + i);
+			}
+			finally
+			{
+				for(int i = 0; i < count; i++)
+					if(array[i].Index != i) array[i].Index = i;
+			}
+			return true;
+		}
+
 		#endregion
 
 		#region ================== Serialization
