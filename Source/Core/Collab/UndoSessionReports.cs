@@ -13,6 +13,8 @@ namespace CodeImp.DoomBuilder.Collab
 		Unanswered,
 		// The map lacks something the level names, or holds something it would bring back
 		Missing,
+		// A line or side that no level played takes away is on a vertex or sector the level would remove
+		Standing,
 		// Playback changed an element no played level holds
 		OutsideLevel,
 		// Playback changed an element another mapper wrote last
@@ -154,6 +156,9 @@ namespace CodeImp.DoomBuilder.Collab
 
 				case UndoRefusalCause.Missing:
 					return head + "the map no longer fits " + Count(r.Elements, true) + ".";
+
+				case UndoRefusalCause.Standing:
+					return head + "lines or sides that are not part of it are on " + Count(r.Elements, true) + ".";
 
 				case UndoRefusalCause.Fault:
 					return head + (r.TakenBack ? "it could not be played back." : "it holds an element the session does not know.");

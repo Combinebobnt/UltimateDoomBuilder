@@ -21,14 +21,14 @@ namespace Builder.Tests
 			"undos_played", "redos_played", "multi_undos", "refused_blocked", "refused_missing", "refused_unanswered",
 			"undo_rejected_blocked", "undo_rejected_playable", "levels_void", "levels_kept", "levels_order", "skips", "revived",
 			"withdraws_unsent", "withdraws_sent", "open_level_blocks", "u3_checked",
-			"cascades", "branch_restores", "branch_drops", "reverted"
+			"cascades", "branch_restores", "branch_drops", "reverted", "refused_standing"
 		};
 
 		// The counters from UndosPlayed on belong to a run with undo; those from Cascades on are judged in runs of 1,000 seeds or more
 		public const int UndosPlayed = 19, RedosPlayed = 20, MultiUndos = 21, RefusedBlocked = 22, RefusedMissing = 23, RefusedUnanswered = 24,
 			UndoRejectedBlocked = 25, UndoRejectedPlayable = 26, LevelsVoid = 27, LevelsKept = 28, LevelsOrder = 29, Skips = 30, Revived = 31,
 			WithdrawsUnsent = 32, WithdrawsSent = 33, OpenLevelBlocks = 34, U3Checked = 35,
-			Cascades = 36, BranchRestores = 37, BranchDrops = 38, Reverted = 39;
+			Cascades = 36, BranchRestores = 37, BranchDrops = 38, Reverted = 39, RefusedStanding = 40;
 		public bool Undo;
 		public long RefusedKept, RefusedExact;
 

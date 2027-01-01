@@ -172,13 +172,15 @@ namespace CodeImp.DoomBuilder.Collab
 			if(info != null) Change(info, e);
 		}
 
-		// Playing the level points the element at its old target again
-		internal void NoteRef(UndoSnapshot level, MapElement e, MapElement oldtarget)
+		// Playing the level points the element at its old target again; onto says the target is what the element stands on
+		internal void NoteRef(UndoSnapshot level, MapElement e, MapElement oldtarget, bool onto)
 		{
 			UndoLevelInfo info = Info(level);
 			if(info == null) return;
 			Change(info, e);
 			Need(info, oldtarget);
+			ElementKey key;
+			if(onto && KeyOf(e, out key)) info.Repoints.Add(key);
 		}
 
 		// What the wire saw of the edits a level recorded is the level's too
@@ -287,11 +289,23 @@ namespace CodeImp.DoomBuilder.Collab
 		}
 
 		// Changes of a level that stay in the map with no level left to undo them block the given levels as another mapper's would
-		private void Kept(UndoLevelInfo level, IList<ElementKey> kept, IList<UndoSnapshot> later)
+		private void Kept(UndoLevelInfo level, IList<ElementKey> kept, IList<UndoSnapshot> later, bool redo)
 		{
 			HashSet<UndoLevelInfo> only = new HashSet<UndoLevelInfo>();
 			foreach(UndoSnapshot s in later)
 				if(s.Session != null && s.Session != level) only.Add(s.Session);
+
+			// A level an unanswered undo or redo took from that stack comes back to it if the answer is a refusal
+			foreach(UndoPlayback p in playbacks)
+			{
+				for(int i = 0; i < p.Origins.Count; i++)
+				{
+					UndoLevelInfo held = Info(p.Origins[i]);
+					if(held == null || held == level || held.Void) continue;
+					if(redo ? (p.From[i] == UndoLevelPlace.Redo && held.Stamp > level.Stamp) : (p.From[i] == UndoLevelPlace.Undo && held.Stamp < level.Stamp))
+						only.Add(held);
+				}
+			}
 
 			HashSet<UndoLevelInfo> fresh = new HashSet<UndoLevelInfo>();
 			List<ElementKey> refs = new List<ElementKey>(4);
@@ -315,10 +329,10 @@ namespace CodeImp.DoomBuilder.Collab
 		}
 
 		// A level leaves unplayed and its changes stay
-		internal void Skipped(UndoLevelInfo level, IList<UndoSnapshot> later)
+		internal void Skipped(UndoLevelInfo level, IList<UndoSnapshot> later, bool redo)
 		{
 			ElementKey[] kept = level.AllChanged();
-			Kept(level, kept, later);
+			Kept(level, kept, later, redo);
 			Forget(level);
 			Notice(new[] { level }, kept, n => n.Skipped = true, "Skipped " + level.Description + ": its changes stay in the map.");
 		}
@@ -373,6 +387,8 @@ namespace CodeImp.DoomBuilder.Collab
 			this.verb = verb;
 			// What the levels checked so far will have removed (false) and brought back (true)
 			Dictionary<ElementKey, bool> played = new Dictionary<ElementKey, bool>();
+			// The lines and sides their records remove or point elsewhere: these may come off an element before it goes
+			HashSet<ElementKey> handled = new HashSet<ElementKey>();
 			foreach(UndoSnapshot s in levels)
 			{
 				UndoLevelInfo info = s.Session;
@@ -393,8 +409,17 @@ namespace CodeImp.DoomBuilder.Collab
 				foreach(ElementKey key in creates)
 					if(!info.Removes.Contains(key) && Live(played, key)) missing.Add(key);
 
-				info.Missing = missing.Count > 0;
-				if(info.Missing) return Refuse(levels, s, redo, UndoRefusalCause.Missing, null, missing.ToArray());
+				// A vertex or sector the level removes must not take along a line or side no played level handles
+				List<ElementKey> stood = new List<ElementKey>();
+				foreach(ElementKey key in gone) handled.Add(key);
+				foreach(ElementKey key in info.Repoints.ToArray()) handled.Add(key);
+				if(missing.Count == 0)
+					foreach(ElementKey key in gone)
+						if(!played.ContainsKey(key) && StoodOn(key, handled)) stood.Add(key);
+
+				info.Missing = missing.Count > 0 || stood.Count > 0;
+				if(missing.Count > 0) return Refuse(levels, s, redo, UndoRefusalCause.Missing, null, missing.ToArray());
+				if(stood.Count > 0) return Refuse(levels, s, redo, UndoRefusalCause.Standing, null, stood.ToArray());
 
 				foreach(ElementKey key in gone) played[key] = false;
 				foreach(ElementKey key in creates)
@@ -409,6 +434,28 @@ namespace CodeImp.DoomBuilder.Collab
 			if(played.TryGetValue(key, out live)) return live;
 			MapElement e = registry.Find(key.Type, key.Id);
 			return e != null && !e.IsDisposed;
+		}
+
+		// True when a line on the vertex, or a side of the sector, is none of the given elements. The map as it is now
+		// answers, so an element an earlier level of the action brings back is not asked about.
+		private bool StoodOn(ElementKey key, HashSet<ElementKey> handled)
+		{
+			MapElement e = registry.Find(key.Type, key.Id);
+			if(e == null || e.IsDisposed) return false;
+			ElementKey on;
+			Vertex v = e as Vertex;
+			Sector sc = e as Sector;
+			if(v != null)
+			{
+				foreach(Linedef l in v.Linedefs)
+					if(!KeyOf(l, out on) || !handled.Contains(on)) return true;
+			}
+			else if(sc != null)
+			{
+				foreach(Sidedef sd in sc.Sidedefs)
+					if(!KeyOf(sd, out on) || !handled.Contains(on)) return true;
+			}
+			return false;
 		}
 
 		private UndoRefusal Refuse(IList<UndoSnapshot> levels, UndoSnapshot at, bool redo, UndoRefusalCause cause, LevelBlock block, ElementKey[] elements)
@@ -457,6 +504,20 @@ namespace CodeImp.DoomBuilder.Collab
 		}
 
 		#endregion
+
+		// "Vertex 2:14", for a message
+		internal string NameOf(MapElement e)
+		{
+			ElementKey key;
+			return KeyOf(e, out key) ? key.ToString() : "an element with no ID";
+		}
+
+		internal string NamesOf<T>(IEnumerable<T> elements) where T : MapElement
+		{
+			List<string> names = new List<string>();
+			foreach(T e in elements) names.Add(NameOf(e));
+			return string.Join(", ", names);
+		}
 
 		// The element's ID for a record. One with none makes the level unplayable instead of throwing inside an edit.
 		internal long IdFor(MapElement e, UndoSnapshot level)

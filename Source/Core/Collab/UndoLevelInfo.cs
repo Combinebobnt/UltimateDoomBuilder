@@ -107,6 +107,9 @@ namespace CodeImp.DoomBuilder.Collab
 		public readonly KeySet Creates = new KeySet();
 		public readonly KeySet Needed = new KeySet();
 
+		// Lines whose start or end, and sides whose sector, playing the level sets back
+		public readonly KeySet Repoints = new KeySet();
+
 		// Elements the level's deltas changed that none of its records names. Changed like the others, but playback
 		// does not look them up: after several levels played, the last one holds the delta of all of them.
 		public readonly KeySet Wire = new KeySet();
@@ -123,7 +126,7 @@ namespace CodeImp.DoomBuilder.Collab
 
 		public LevelBlock Block;
 
-		// The last check before playback found the map without something the level names
+		// The last check before playback found that the map does not fit the level
 		public bool Missing;
 
 		// No stack holds the level any more
@@ -148,6 +151,7 @@ namespace CodeImp.DoomBuilder.Collab
 			Removes.Freeze();
 			Creates.Freeze();
 			Needed.Freeze();
+			Repoints.Freeze();
 			Wire.Freeze();
 		}
 

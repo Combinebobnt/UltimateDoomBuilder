@@ -13,6 +13,9 @@ namespace Builder.Tests
 		private sealed class Move
 		{
 			public ulong From, To;
+
+			// A write no level holds came between the level's own edits of the element, so what its playback leaves is not modelled
+			public bool Mixed;
 		}
 
 		// A level's moves from before an action played it, kept until the action's delta is answered
@@ -57,7 +60,13 @@ namespace Builder.Tests
 			// Stamps by where they sit, as of the last check
 			public Dictionary<long, int> Live = new Dictionary<long, int>();
 			public readonly HashSet<long> EverLive = new HashSet<long>(), Dead = new HashSet<long>(), MustDie = new HashSet<long>();
+
+			// Dead by a skip alone: the level skipped was recorded by an undo or redo, and the level that one played returns if it is rejected
+			public readonly HashSet<long> SkippedOnly = new HashSet<long>();
 			public long MaxStamp;
+
+			// Levels made inside a call that may also end them there: a refused withdraw or rollback brings one back unseen
+			public readonly HashSet<long> Born = new HashSet<long>();
 			public readonly HashSet<UndoSnapshot> Walked = new HashSet<UndoSnapshot>();
 
 			public readonly Dictionary<long, Dictionary<ElementKey, Move>> Moves = new Dictionary<long, Dictionary<ElementKey, Move>>();
@@ -145,7 +154,16 @@ namespace Builder.Tests
 		{
 			if(!ordinary || p.Playing) return;
 			long stamp = StampOf(p.Undo.RecordingLevel);
-			if(stamp != 0) p.MustDie.Add(stamp);
+			if(stamp == 0) return;
+			p.MustDie.Add(stamp);
+			Orphaned(p, stamp);
+		}
+
+		// What a level's deltas carried stays in the map, or waits for its answer, with no level to hold it once the level is void
+		private static void Orphaned(Peer p, long stamp)
+		{
+			foreach(KeyValuePair<long, long> tag in p.LevelOf)
+				if(tag.Value == stamp) p.Touched.UnionWith(p.DeltaKeys[tag.Key]);
 		}
 
 		private void HistoryAnswered(Peer p, long number, bool accepted)
@@ -156,7 +174,11 @@ namespace Builder.Tests
 			{
 				List<ElementKey>? keys;
 				if(p.DeltaKeys.TryGetValue(number, out keys)) p.Touched.UnionWith(keys);
-				if(p.LevelOf.TryGetValue(number, out stamp)) p.MustDie.Add(stamp);
+				if(p.LevelOf.TryGetValue(number, out stamp))
+				{
+					p.MustDie.Add(stamp);
+					Orphaned(p, stamp);
+				}
 			}
 			if(!p.ActionOf.TryGetValue(number, out stamps)) return;
 			if(accepted)
@@ -167,6 +189,8 @@ namespace Builder.Tests
 
 			// The levels it played are back as they were; what later actions made of them is gone with it
 			p.DrainRejectedActions++;
+			foreach(long played in stamps)
+				if(p.SkippedOnly.Remove(played)) p.Dead.Remove(played);
 			foreach(SavedMoves s in p.Saved.Where(s => s.Number == number).ToList())
 			{
 				if(s.Old != null) p.Moves[s.Stamp] = s.Old; else p.Moves.Remove(s.Stamp);
@@ -212,6 +236,9 @@ namespace Builder.Tests
 			if(stamp == 0)
 			{
 				p.Touched.Add(key);
+				Dictionary<ElementKey, Move>? open;
+				Move? mixed;
+				if(p.Moves.TryGetValue(StampOf(p.Undo.RecordingLevel), out open) && open.TryGetValue(key, out mixed)) mixed.Mixed = true;
 				return;
 			}
 			Dictionary<ElementKey, Move> rec = MovesOf(p, stamp);
@@ -338,7 +365,13 @@ namespace Builder.Tests
 
 					// What a cancelled edit wrote past the hooks stays as that edit's open intent
 					if(unsent && intent != null && intent.After == print) continue;
-					throw new SimFailure("action ledger", "peer " + p.Number + ": " + what + " changed " + key + " and no delta carried it");
+
+					// Or it wrote an older unsent write back to the session's state, which closed that intent
+					Intent? old;
+					if(unsent && intent == null && intents.TryGetValue(key, out old) && old.Before == print) continue;
+					throw new SimFailure("action ledger", "peer " + p.Number + ": " + what + " changed " + key + " and no delta carried it (now "
+						+ PublicState.TextOf(p.Registry.Find(key.Type, key.Id), p.Registry) + (intent == null ? ", no open write" : print == intent.Before ? ", as before its open write" : ", not as its open write left it")
+						+ (unsent ? ", unsent" : "") + ")");
 				}
 
 				// Refused, or nothing to play: only an unsent write may have gone, back to the session's state, and a refusal names it
@@ -405,7 +438,7 @@ namespace Builder.Tests
 					Dictionary<ElementKey, Move>? rec;
 					Move? m;
 					if(!p.Moves.TryGetValue(stamp, out rec) || !rec.TryGetValue(key, out m)) continue;
-					if(known && cur == m.From)
+					if(known && !m.Mixed && cur == m.From)
 					{
 						cur = m.To;
 						matched.Add(new KeyValuePair<long, Move>(stamp, m));
@@ -489,6 +522,7 @@ namespace Builder.Tests
 			AfterFlush(p, false);
 			UndoSnapshot? level = p.Undo.RecordingLevel;
 			long stamp = StampOf(level);
+			if(stamp != 0) p.Born.Add(stamp);
 			RandomEdit(p, true);
 
 			// Refused where it was made: its level left with it
@@ -516,6 +550,7 @@ namespace Builder.Tests
 			AfterFlush(p, false);
 			UndoSnapshot? level = p.Undo.RecordingLevel;
 			long stamp = StampOf(level);
+			if(stamp != 0) p.Born.Add(stamp);
 			int steps = 2 + rng.Below(2);
 			for(int i = 0; i < steps; i++)
 			{
@@ -597,6 +632,9 @@ namespace Builder.Tests
 					if(!drain) throw new SimFailure("U5", who + "was reported with no answer in hand");
 					if(r.Peer == 0) { Counters.Values[SimCounters.UndoRejectedPlayable]++; break; }
 					Counters.Values[SimCounters.UndoRejectedBlocked]++;
+
+					// A level that was out with its action when a newer one left its changes behind comes back blocked by them
+					if(r.Peer == p.Number) goto case UndoRefusalCause.Kept;
 					goto case UndoRefusalCause.Blocked;
 
 				case UndoRefusalCause.Blocked:
@@ -611,21 +649,27 @@ namespace Builder.Tests
 							if(!own.Contains(key)) throw new SimFailure("U6", who + "names " + key + ", which is none of the level's elements");
 							continue;
 						}
-						RecordHeader h;
-						Hash128 hash;
-						if(w.Change.Kind == ChangeKind.Remove || w.Change.HeaderError(out h, out hash) != null) throw new SimFailure("U6", who + "names " + key + ", which attaches to nothing");
-						bool attached = own.Contains(new ElementKey(RecordType.Vertex, h.Start)) || own.Contains(new ElementKey(RecordType.Vertex, h.End))
-							|| own.Contains(new ElementKey(RecordType.Sidedef, h.Front)) || own.Contains(new ElementKey(RecordType.Sidedef, h.Back))
-							|| own.Contains(new ElementKey(RecordType.Sector, h.Sector));
-						if(!attached) throw new SimFailure("U6", who + "names " + key + ", which attaches to none of the level's elements");
+
+						// The block is from the write that attached it; that mapper may have moved or removed the element since
+						bool attached = false;
+						foreach(Write write in writes[key])
+						{
+							RecordHeader h;
+							Hash128 hash;
+							if(write.Seq > p.Session.LastSeq || write.Peer != r.Peer || write.Change.Kind == ChangeKind.Remove || write.Change.HeaderError(out h, out hash) != null) continue;
+							attached |= own.Contains(new ElementKey(RecordType.Vertex, h.Start)) || own.Contains(new ElementKey(RecordType.Vertex, h.End))
+								|| own.Contains(new ElementKey(RecordType.Sidedef, h.Front)) || own.Contains(new ElementKey(RecordType.Sidedef, h.Back))
+								|| own.Contains(new ElementKey(RecordType.Sector, h.Sector));
+						}
+						if(!attached) throw new SimFailure("U6", who + "names " + key + ", which mapper " + r.Peer + " attached to none of the level's elements");
 					}
 					break;
 
 				case UndoRefusalCause.Kept:
-					Counters.RefusedKept++;
+					if(r.Cause == UndoRefusalCause.Kept) Counters.RefusedKept++;
 					if(r.Peer != p.Number || r.Elements.Length == 0) throw new SimFailure("U5", who + "names no kept change of this mapper");
 					foreach(ElementKey key in r.Elements)
-						if(!p.KeptNoticed.Contains(key)) throw new SimFailure("U5", who + "names " + key + ", which no notice reported as kept");
+						if(!p.KeptNoticed.Contains(key) && !p.Notices.Any(n => n.Kept.Contains(key))) throw new SimFailure("U5", who + "names " + key + ", which no notice reported as kept");
 					break;
 
 				case UndoRefusalCause.Unanswered:
@@ -653,6 +697,18 @@ namespace Builder.Tests
 					}
 					break;
 
+				case UndoRefusalCause.Standing:
+					Counters.Values[SimCounters.RefusedStanding]++;
+					if(r.Elements.Length == 0) throw new SimFailure("U5", who + "names nothing");
+					foreach(ElementKey key in r.Elements)
+					{
+						if(!own.Contains(key)) throw new SimFailure("U6", who + "names " + key + ", which is none of the level's elements");
+						if(!StoodOn(p, key).Any(on => HasCause(p, on)))
+							throw new SimFailure("U6", who + "names " + key + ", and nothing but the level put a line or side on it (on it: "
+								+ string.Join(", ", StoodOn(p, key).Select(on => on + (own.Contains(on) ? " of the level" : ""))) + ")");
+					}
+					break;
+
 				case UndoRefusalCause.OutsideLevel:
 				case UndoRefusalCause.NotLastWriter:
 				case UndoRefusalCause.LocalCheck:
@@ -660,9 +716,32 @@ namespace Builder.Tests
 					if(!r.Elements.Any(key => HasCause(p, key))) throw new SimFailure("U6", who + "and nothing but its levels touched the elements it names");
 					break;
 
+				case UndoRefusalCause.Fault:
+					// Only the playback's own stop before a vertex or sector that is still in use, and only for a line or side something else touched
+					Counters.RefusedExact++;
+					if(!r.TakenBack || !(r.Thrown is InvalidOperationException) || !r.Thrown.Message.StartsWith("An undo record removes "))
+						throw new SimFailure("U6", who + "has no cause the simulation made");
+					if(!own.Any(key => StoodOn(p, key).Any(on => HasCause(p, on))))
+						throw new SimFailure("U6", who + "and nothing but the level touched a line or side on its elements");
+					break;
+
 				default:
 					throw new SimFailure("U6", who + "has no cause the simulation made");
 			}
+		}
+
+		// The lines on a vertex, or the sides of a sector, in this mapper's map
+		private static List<ElementKey> StoodOn(Peer p, ElementKey key)
+		{
+			List<ElementKey> on = new List<ElementKey>();
+			MapElement? e = p.Registry.Find(key.Type, key.Id);
+			IEnumerable<MapElement> users = e is Vertex v ? v.Linedefs.Cast<MapElement>() : e is Sector s ? s.Sidedefs.Cast<MapElement>() : new MapElement[0];
+			foreach(MapElement user in users)
+			{
+				long id;
+				if(p.Registry.TryGetId(user, out id)) on.Add(new ElementKey(ElementRegistry.RecordTypeOf(user.ElementType), id));
+			}
+			return on;
 		}
 
 		// Every element a level is known to hold: what its records name and what its deltas carried
@@ -759,7 +838,13 @@ namespace Builder.Tests
 			{
 				Note("peer " + p.Number + " notice: " + n.Sentence);
 				named.UnionWith(n.Stamps);
+				foreach(long stamp in n.Stamps)
+				{
+					if(n.Skipped && !p.Dead.Contains(stamp)) p.SkippedOnly.Add(stamp);
+					if(n.Void) p.SkippedOnly.Remove(stamp);
+				}
 				if(n.Void || n.Skipped) p.Dead.UnionWith(n.Stamps);
+				if(n.Void) foreach(long stamp in n.Stamps) Orphaned(p, stamp);
 				p.KeptNoticed.UnionWith(n.Kept);
 				p.Touched.UnionWith(n.Kept);
 				if(n.Void) Counters.Values[SimCounters.LevelsVoid] += n.Stamps.Length;
@@ -797,8 +882,10 @@ namespace Builder.Tests
 					throw new SimFailure("U2", "peer " + p.Number + ": a refused action moved level " + level.Key);
 			}
 			fresh.Sort();
+			long newest = fresh.Count > 0 ? fresh[fresh.Count - 1] : 0;
+			fresh.RemoveAll(stamp => p.Born.Contains(stamp));
 			if(fresh.Count > 0 && fresh[0] <= p.MaxStamp) throw new SimFailure("U4", "peer " + p.Number + ": new level " + fresh[0] + " is older than level " + p.MaxStamp);
-			if(fresh.Count > 0) p.MaxStamp = fresh[fresh.Count - 1];
+			p.MaxStamp = Math.Max(p.MaxStamp, newest);
 
 			foreach(KeyValuePair<long, int> level in p.Live)
 			{

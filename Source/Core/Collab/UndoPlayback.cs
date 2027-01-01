@@ -198,6 +198,13 @@ namespace CodeImp.DoomBuilder.Collab
 			// A throw stopped at the level played last; a refused result belongs to all of them
 			r.Level = p.Origins.Count > 0 ? Info(p.Origins[thrown != null ? p.Origins.Count - 1 : 0]) : null;
 			r.Elements = (thrown == null && p.FailElements != null) ? p.FailElements : new ElementKey[0];
+
+			// The level that threw does not fit the map as it is, so it may be skipped; the next check judges it afresh
+			if(thrown != null && r.Level != null && !p.Unsent)
+			{
+				r.Level.Missing = true;
+				r.CanSkip = r.Level.CanSkip;
+			}
 			r.Sentence = r.Level != null ? UndoReportText.Refusal(r, null) : (p.Verb ?? (p.Redo ? "Redo" : "Undo")) + " refused: it could not be played back.";
 			return r;
 		}
@@ -259,14 +266,15 @@ namespace CodeImp.DoomBuilder.Collab
 			p.Saved = null;
 		}
 
-		// A record lives until its own delta and every delta of the levels it played are answered
+		// A record lives until its own delta and every delta of the levels it played are answered, and those of the
+		// levels they were recorded from: a refused edit voids every level that descends from it through the records
 		private void TryFinish(UndoPlayback p)
 		{
 			if(p.Number != 0 && !p.Answered) return;
 			foreach(UndoSnapshot o in p.Origins)
 			{
-				UndoLevelInfo info = Info(o);
-				if(info != null && !info.Void && info.Deltas.Count > 0) return;
+				for(UndoLevelInfo info = Info(o); info != null; info = Info(info.Origin))
+					if(!info.Void && info.Deltas.Count > 0) return;
 			}
 			Release(p);
 		}
@@ -307,7 +315,7 @@ namespace CodeImp.DoomBuilder.Collab
 			else
 			{
 				// A later delta of a level that is void already stood after all, and nothing is left to undo it
-				Kept(info, elements, Older(info));
+				Kept(info, elements, Older(info), false);
 				Notice(new[] { info }, elements, n => n.Void = true, "Changes of " + info.Description + " stay in the map and can no longer be undone.");
 			}
 		}
@@ -328,7 +336,7 @@ namespace CodeImp.DoomBuilder.Collab
 			List<UndoSnapshot> older = Older(info);
 			MakeVoid(info, gone);
 			ElementKey[] kept = info.Accepted.ToArray();
-			if(kept.Length > 0) Kept(info, kept, older);
+			if(kept.Length > 0) Kept(info, kept, older, false);
 
 			// A level that had left already, with nothing kept of it, is no news
 			if(gone.Count == 0 && kept.Length == 0) return;

@@ -498,5 +498,32 @@ namespace Builder.Tests
 			rig.Settle();
 			rig.AssertConverged();
 		}
+
+		[Fact]
+		public void ALineNoLevelHoldsOnAVertexTheLevelMadeRefusesItsUndoBeforeAnythingPlays()
+		{
+			SyncRig rig = new SyncRig(1, undo: true);
+			Thing a = rig[1].Map.Things.First();
+			Level(rig, 1, "Draw", map => Assert.True(Tools.DrawLines(CollabToolSpikeTests.Points(512, 512, 576, 512, 576, 576, 512, 576, 512, 512))));
+			Level(rig, 1, "Move", map => a.Move(new Vector3D(40, 48, 0)));
+			rig.Settle();
+			long corner = rig[1].IdOf(CollabToolSpikeTests.At(rig[1].Map, 576, 576));
+			Act(rig, 1, m => m.PerformUndo());
+			rig.Settle();
+
+			// The undo closed the level it recorded, so this line is in no level
+			rig.Edit(1, map => map.CreateLinedef(rig[1].Find<Vertex>(corner), map.CreateVertex(new Vector2D(704, 704))));
+			rig.Settle();
+			UndoRefusal refusal = Refused(rig, 1, m => m.PerformUndo());
+			Assert.Equal(UndoRefusalCause.Standing, refusal.Cause);
+			Assert.Equal(new[] { Key(RecordType.Vertex, corner) }, refusal.Elements);
+			Assert.False(refusal.TakenBack);
+			Assert.True(refusal.CanSkip);
+			Assert.Equal("Undo of Draw refused: lines or sides that are not part of it are on 1 of its vertices.", refusal.Sentence);
+			Act(rig, 1, m => Assert.True(m.SkipLevel(m.NextUndo)));
+			Assert.Empty(Undo(rig, 1).GetUndoList());
+			rig.Settle();
+			rig.AssertConverged();
+		}
 	}
 }

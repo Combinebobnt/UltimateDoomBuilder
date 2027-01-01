@@ -1226,7 +1226,7 @@ namespace CodeImp.DoomBuilder.Editing
 				}
 			}
 
-			session.Skipped(level.Session, later);
+			session.Skipped(level.Session, later, redo);
 			level.Dispose();
 
 			// The stash counts levels from a branch point this one sat above or below
@@ -2271,6 +2271,8 @@ namespace CodeImp.DoomBuilder.Editing
 		private void PlayAddVertex(DeserializerStream ds)
 		{
 			Vertex v = ReadVertex(ds);
+			// In a session a line may be here that no record took away: stop before anything is half removed
+			if((session != null) && (v.Linedefs.Count > 0)) throw new InvalidOperationException("An undo record removes " + session.NameOf(v) + ", which " + session.NamesOf(v.Linedefs) + " still use");
 			foreach(Linedef l in v.Linedefs) l.Marked = true;
 			v.Dispose();
 			geometrychanged = true;
@@ -2394,7 +2396,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRefLinedefStart(Linedef l)
 		{
 			if(!BeginRecordData(StreamCodes.RefLinedefStart)) return;
-			if(session != null) session.NoteRef(snapshot, l, l.Start);
+			if(session != null) session.NoteRef(snapshot, l, l.Start, true);
 			WriteRef(l);
 			WriteRefOrNone(l.Start);
 			EndRecordData();
@@ -2416,7 +2418,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRefLinedefEnd(Linedef l)
 		{
 			if(!BeginRecordData(StreamCodes.RefLinedefEnd)) return;
-			if(session != null) session.NoteRef(snapshot, l, l.End);
+			if(session != null) session.NoteRef(snapshot, l, l.End, true);
 			WriteRef(l);
 			WriteRefOrNone(l.End);
 			EndRecordData();
@@ -2438,7 +2440,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRefLinedefFront(Linedef l)
 		{
 			if(!BeginRecordData(StreamCodes.RefLinedefFront)) return;
-			if(session != null) session.NoteRef(snapshot, l, l.Front);
+			if(session != null) session.NoteRef(snapshot, l, l.Front, false);
 			WriteRef(l);
 			WriteRefOrNone(l.Front);
 			EndRecordData();
@@ -2464,7 +2466,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRefLinedefBack(Linedef l)
 		{
 			if(!BeginRecordData(StreamCodes.RefLinedefBack)) return;
-			if(session != null) session.NoteRef(snapshot, l, l.Back);
+			if(session != null) session.NoteRef(snapshot, l, l.Back, false);
 			WriteRef(l);
 			WriteRefOrNone(l.Back);
 			EndRecordData();
@@ -2559,7 +2561,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRefSidedefSector(Sidedef s)
 		{
 			if(!BeginRecordData(StreamCodes.RefSidedefSector)) return;
-			if(session != null) session.NoteRef(snapshot, s, s.Sector);
+			if(session != null) session.NoteRef(snapshot, s, s.Sector, true);
 			WriteRef(s);
 			WriteRefOrNone(s.Sector);
 			EndRecordData();
@@ -2592,6 +2594,7 @@ namespace CodeImp.DoomBuilder.Editing
 		private void PlayAddSector(DeserializerStream ds)
 		{
 			Sector s = ReadSector(ds);
+			if((session != null) && (s.Sidedefs.Count > 0)) throw new InvalidOperationException("An undo record removes " + session.NameOf(s) + ", which " + session.NamesOf(s.Sidedefs) + " still use");
 			s.Dispose();
 			geometrychanged = true;
 		}
