@@ -155,9 +155,10 @@ namespace CodeImp.DoomBuilder.Data
 				cyclemembers = new Dictionary<TEXTURESImage, string>();
 			}
 
-			int[] canvas;
-			try { canvas = new int[checked(width * height)]; }
-			catch(Exception e) when(e is OverflowException || e is OutOfMemoryException)
+			// The layers are drawn straight into the bitmap's memory: a managed canvas would be one more large object per texture
+			Bitmap bitmap;
+			try { bitmap = new Bitmap(width, height, PixelFormat.Format32bppArgb); }
+			catch(Exception e) when(e is ArgumentException || e is OutOfMemoryException)
 			{
 				messages.Add(new LogMessage(ErrorType.Error, "Unable to load texture image \"" + this.Name + "\". " + e.GetType().Name + ": " + e.Message));
 				return new LocalLoadResult(null, messages);
@@ -165,9 +166,19 @@ namespace CodeImp.DoomBuilder.Data
 
 			int missingpatches = 0; //mxd
 			bool completed = false;
+			BitmapData data = null;
 			loadingstack.Add(this);
 			try
 			{
+				data = bitmap.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.ReadWrite, PixelFormat.Format32bppArgb);
+				int pitch = data.Stride / 4;
+				int* canvas = (int*)data.Scan0;
+				for(int y = 0; y < height; y++)
+				{
+					int* row = canvas + (long)y * pitch;
+					for(int x = 0; x < width; x++) row[x] = 0;
+				}
+
 				for(int index = 0; index < patches.Count; index++)
 				{
 					TexturePatch p = patches[index];
@@ -183,18 +194,20 @@ namespace CodeImp.DoomBuilder.Data
 					if(layer == null) { missingpatches++; continue; }
 							
 					int lw = layer.Width, lh = layer.Height;
+					// Unflipped and unrotated these are the layer cache's shared pixels, so the blend is applied as they are read
 					int[] pixels = TransformLayer(layer.Pixels, ref lw, ref lh, p.FlipX, p.FlipY, p.Rotate);
-					ApplyBlend(pixels, p.BlendStyle, p.BlendColor);
-					CompositeLayer(canvas, width, height, pixels, lw, lh, p.X, p.Y, p.RenderStyle, p.AlphaFixed);
+					CompositeLayer(canvas, pitch, width, height, pixels, lw, lh, p.X, p.Y, p.RenderStyle, p.AlphaFixed, new LayerBlend(p.BlendStyle, p.BlendColor));
 				}
 				completed = true;
 			}
 			finally
 			{
+				if(data != null) bitmap.UnlockBits(data);
 				loadingstack.RemoveAt(loadingstack.Count - 1);
 				// An exception must not leave cycle marks for a later load on this thread
 				if(!completed)
 				{
+					bitmap.Dispose();
 					cyclemembers.Remove(this);
 					if(loadingstack.Count == 0) cyclemembers.Clear();
 				}
@@ -214,8 +227,12 @@ namespace CodeImp.DoomBuilder.Data
 				if(!optional) messages.Add(new LogMessage(ErrorType.Error, "No layer of texture \"" + Name + "\" could be loaded"));
 			}
 
-			if(!nulltexture && messages.Any(x => x.Type == ErrorType.Error)) return new LocalLoadResult(null, messages);
-			return new LocalLoadResult(MakeBitmap(canvas, messages), messages);
+			if(!nulltexture && messages.Any(x => x.Type == ErrorType.Error))
+			{
+				bitmap.Dispose();
+				return new LocalLoadResult(null, messages);
+			}
+			return new LocalLoadResult(bitmap, messages);
 		}
 
 		private Bitmap MakeBitmap(int[] canvas, List<LogMessage> messages)
@@ -233,7 +250,7 @@ namespace CodeImp.DoomBuilder.Data
 
 		#region ================== Layer lookup
 
-		// The layer's pixels (caller-owned) or null; a layer that can't be drawn is left out with a warning
+		// The layer's pixels (shared, read-only) or null; a layer that can't be drawn is left out with a warning
 		private LayerSource ResolveLayer(TexturePatch p, CompositeLayerSource source, List<LogMessage> messages)
 		{
 			DataManager data = General.Map.Data;
@@ -489,47 +506,77 @@ namespace CodeImp.DoomBuilder.Data
 			return src;
 		}
 
-		// Blend in 16.16 as both engines' truecolor compositor does; alpha is kept
-		internal static void ApplyBlend(int[] pixels, TexturePathBlendStyle style, PixelColor color)
+		// A layer's blend in 16.16 as both engines' truecolor compositor does; alpha is kept. The default blends nothing.
+		internal struct LayerBlend
 		{
-			if(style == TexturePathBlendStyle.BLEND)
+			private readonly TexturePathBlendStyle style;
+			private readonly int r, g, b, inv;
+
+			public LayerBlend(TexturePathBlendStyle style, PixelColor color)
 			{
-				int mr = color.r * 65536 / 255, mg = color.g * 65536 / 255, mb = color.b * 65536 / 255;
-				for(int i = 0; i < pixels.Length; i++)
+				this.style = style;
+				if(style == TexturePathBlendStyle.TINT)
 				{
-					int c = pixels[i];
-					int r = ((c >> 16) & 255) * mr >> 16, g = ((c >> 8) & 255) * mg >> 16, b = (c & 255) * mb >> 16;
-					pixels[i] = (c & unchecked((int)0xFF000000)) | (r << 16) | (g << 8) | b;
+					// color.a is the stored 1..254 of 255
+					int f = color.a * 65536 / 255;
+					inv = 65536 - f;
+					r = color.r * f; g = color.g * f; b = color.b * f;
+				}
+				else
+				{
+					inv = 0;
+					r = color.r * 65536 / 255; g = color.g * 65536 / 255; b = color.b * 65536 / 255;
 				}
 			}
-			else if(style == TexturePathBlendStyle.TINT)
+
+			public bool Active { get { return style == TexturePathBlendStyle.BLEND || style == TexturePathBlendStyle.TINT; } }
+
+			public int Apply(int c)
 			{
-				// color.a is the stored 1..254 of 255
-				int f = color.a * 65536 / 255, inv = 65536 - f;
-				int tr = color.r * f, tg = color.g * f, tb = color.b * f;
-				for(int i = 0; i < pixels.Length; i++)
-				{
-					int c = pixels[i];
-					int r = (((c >> 16) & 255) * inv + tr) >> 16, g = (((c >> 8) & 255) * inv + tg) >> 16, b = ((c & 255) * inv + tb) >> 16;
-					pixels[i] = (c & unchecked((int)0xFF000000)) | (r << 16) | (g << 8) | b;
-				}
+				int cr = (c >> 16) & 255, cg = (c >> 8) & 255, cb = c & 255;
+				if(style == TexturePathBlendStyle.BLEND) { cr = cr * r >> 16; cg = cg * g >> 16; cb = cb * b >> 16; }
+				else if(style == TexturePathBlendStyle.TINT) { cr = (cr * inv + r) >> 16; cg = (cg * inv + g) >> 16; cb = (cb * inv + b) >> 16; }
+				else return c;
+				return (c & unchecked((int)0xFF000000)) | (cr << 16) | (cg << 8) | cb;
 			}
 		}
 
-		// One layer onto the canvas with the engines' per-style operators (zdoom-agent-docs textures/concepts/patch-blocks.md).
-		// A layer pixel with alpha 0 is skipped; any other writes the operator's colour.
+		internal static void ApplyBlend(int[] pixels, TexturePathBlendStyle style, PixelColor color)
+		{
+			LayerBlend blend = new LayerBlend(style, color);
+			if(!blend.Active) return;
+			for(int i = 0; i < pixels.Length; i++) pixels[i] = blend.Apply(pixels[i]);
+		}
+
 		internal static void CompositeLayer(int[] canvas, int cw, int ch, int[] src, int sw, int sh, int px, int py, TexturePathRenderStyle style, int a)
 		{
+			CompositeLayer(canvas, cw, ch, src, sw, sh, px, py, style, a, default(LayerBlend));
+		}
+
+		// One layer onto the canvas with the engines' per-style operators (zdoom-agent-docs textures/concepts/patch-blocks.md).
+		// A layer pixel with alpha 0 is skipped; any other is blended, then written with the operator's colour. src is only read.
+		internal static void CompositeLayer(int[] canvas, int cw, int ch, int[] src, int sw, int sh, int px, int py, TexturePathRenderStyle style, int a, LayerBlend blend)
+		{
+			if(canvas.Length < cw * ch) throw new ArgumentException("The canvas is smaller than its size");
+			fixed(int* c = canvas) CompositeLayer(c, cw, cw, ch, src, sw, sh, px, py, style, a, blend);
+		}
+
+		// The same onto a canvas of pitch ints per row, such as a locked bitmap
+		internal static void CompositeLayer(int* canvas, int pitch, int cw, int ch, int[] src, int sw, int sh, int px, int py, TexturePathRenderStyle style, int a, LayerBlend blend)
+		{
+			bool blending = blend.Active;
 			int x0 = Math.Max(px, 0), y0 = Math.Max(py, 0);
 			int x1 = Math.Min(px + sw, cw), y1 = Math.Min(py + sh, ch);
 			for(int y = y0; y < y1; y++)
 			{
-				int srow = (y - py) * sw - px, drow = y * cw;
+				int srow = (y - py) * sw - px;
+				long drow = (long)y * pitch;
 				for(int x = x0; x < x1; x++)
 				{
 					int s = src[srow + x];
 					int pa = (s >> 24) & 255;
 					if(pa == 0) continue;
+					if(blending) s = blend.Apply(s);
 					int d = canvas[drow + x];
 					int sr = (s >> 16) & 255, sg = (s >> 8) & 255, sb = s & 255;
 					int dr = (d >> 16) & 255, dg = (d >> 8) & 255, db = d & 255, da = (d >> 24) & 255;

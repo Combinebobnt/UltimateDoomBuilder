@@ -1043,6 +1043,8 @@ namespace CodeImp.DoomBuilder.Data
 										(Stopwatch.GetTimestamp() - backgroundloadstart) * 1000.0 / Stopwatch.Frequency) + " since loader start");
 									drainparts?.Log(backgroundloadstart, lastenqueue, layersources);
 								}
+								// The layer sources only speed up a burst of composite builds: once every loader is idle they go
+								if(waitingloaders == backgroundloader.Length) layersources?.Clear();
 								Monitor.Wait(syncobject);
 							}
 							finally { waitingloaders--; }

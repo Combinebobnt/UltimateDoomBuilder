@@ -265,5 +265,40 @@ namespace Builder.Tests
 			using(var pool = manager.DetachReadersForReload())
 				Assert.False(pool.TryTake(CreateArchive(), out _));
 		}
+
+		// A retired load's image kept by a panel keeps its reader through AnimationSource, so the reader must drop the
+		// load's image lists on reuse and on dispose, or the whole retired load stays reachable
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void ReuseAndDisposeDropTheLoadsImageLists(bool reuse)
+		{
+			DataLocation location = CreateArchive();
+			var reader = new PK3Reader(location, config, true);
+			WADReader embedded = Assert.Single(reader.Wads);
+			foreach(DataReader r in new DataReader[] { reader, embedded })
+			{
+				r.AnimationTextures = new List<ImageData>();
+				r.AnimationFlats = new List<ImageData>();
+				r.GraphicDefinitions = new List<ImageData>();
+			}
+			if(reuse)
+			{
+				reader.BatchMode = false;
+				using(var pool = new ResourceReaderPool())
+				{
+					Assert.True(pool.TryAdd(reader, null));
+					Assert.True(pool.TryTake(location, out _));
+				}
+			}
+			else reader.Dispose();
+			foreach(DataReader r in new DataReader[] { reader, embedded })
+			{
+				Assert.Null(r.AnimationTextures);
+				Assert.Null(r.AnimationFlats);
+				Assert.Null(r.GraphicDefinitions);
+			}
+			if(reuse) reader.Dispose();
+		}
 	}
 }

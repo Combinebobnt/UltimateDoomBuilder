@@ -132,6 +132,7 @@ namespace CodeImp.DoomBuilder.Data
 			{
 				// Done
 				textureset = null;
+				ReleaseImageReferences();
 				isdisposed = true;
 			}
 		}
@@ -147,8 +148,16 @@ namespace CodeImp.DoomBuilder.Data
 		{
 			// Reader indexes survive; image references belong to the old DataManager.
 			textureset = new ResourceTextureSet(GetTitle(), location);
+			ReleaseImageReferences();
+		}
+
+		// An image something else keeps (a panel's last texture) keeps its reader through AnimationSource,
+		// so the reader must not keep its whole load's images too
+		private void ReleaseImageReferences()
+		{
 			AnimationTextures = null;
 			AnimationFlats = null;
+			GraphicDefinitions = null;
 		}
 
 		// This suspends use of this resource

@@ -26,9 +26,6 @@ namespace CodeImp.DoomBuilder.Data
 		}
 
 		public long Bytes { get { return Pixels == null ? 0 : Pixels.LongLength * 4; } }
-
-		// Callers flip and blend their pixels in place, so every hand-out is a copy
-		public LayerSource Copy() { return new LayerSource(Width, Height, Pixels == null ? null : (int[])Pixels.Clone(), Messages, Location, Exists); }
 	}
 
 	internal delegate LayerSource LayerSourceBuilder(out bool cacheable);
@@ -79,7 +76,7 @@ namespace CodeImp.DoomBuilder.Data
 		public long PeakBytes { get { lock(sync) return peakbytes; } }
 		public int Count { get { lock(sync) return entries.Count; } }
 
-		// Returns a copy the caller owns
+		// The result may be shared with other callers and the cache: never write its pixels
 		public LayerSource GetOrBuild(object key, LayerSourceBuilder build)
 		{
 			if(key == null) throw new ArgumentNullException(nameof(key));
@@ -116,12 +113,11 @@ namespace CodeImp.DoomBuilder.Data
 				if(found == null) misses++;
 			}
 
-			// Entries are never written after they are stored, so the copy needs no lock
-			if(found != null) return found.Copy();
+			// Entries are never written after they are stored, so a hit needs no lock
+			if(found != null) return found;
 
 			LayerSource built = null;
 			bool cacheable = false;
-			bool stored = false;
 			try
 			{
 				built = build(out cacheable);
@@ -134,12 +130,12 @@ namespace CodeImp.DoomBuilder.Data
 					{
 						inflight.Remove(key);
 						mine.Done = true;
-						if(built != null && cacheable && enabled) stored = Store(key, built);
+						if(built != null && cacheable && enabled) Store(key, built);
 						Monitor.PulseAll(sync);
 					}
 				}
 			}
-			return stored ? built.Copy() : built;
+			return built;
 		}
 
 		public void Clear()

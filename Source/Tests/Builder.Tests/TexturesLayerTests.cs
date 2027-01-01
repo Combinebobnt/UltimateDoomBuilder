@@ -242,6 +242,34 @@ namespace Builder.Tests
 			Assert.DoesNotContain(Get<Dictionary<object, LinkedListNode<KeyValuePair<object, LayerSource>>>>(data.LayerSources, "entries").Keys, k => k is TEXTURESImage);
 		}
 
+		// The layer cache hands every user of BASE the same pixels: a tinted use must not change what a plain use sees
+		[Fact]
+		public void TintedAndPlainUsesOfOneCachedLayerAgreeInEitherOrder()
+		{
+			ConfigureLayers(false);
+			const string defs = "Texture \"T\", 4, 1 { Patch \"BASE\", 0, 0 { Blend \"#c08040\", 0.5 } }\nTexture \"P\", 4, 1 { Patch \"BASE\", 0, 0 }\n";
+			var results = new List<Dictionary<string, int[]>>();
+			foreach(string[] order in new[] { new[] { "T", "P", "T" }, new[] { "P", "T", "P" } })
+			{
+				var data = Load(Archive(Grays("patches/BASE.png"), Text("TEXTURES", defs)));
+				var got = new Dictionary<string, int[]>();
+				foreach(string name in order)
+					using(Bitmap bmp = Build(data.GetTextureImage(name), out _))
+					{
+						int[] px = TEXTURESImage.BitmapToPixels(bmp);
+						if(got.ContainsKey(name)) Assert.Equal(got[name], px);
+						else got[name] = px;
+					}
+				Assert.True(data.LayerSources.Hits >= 2);
+				results.Add(got);
+			}
+			for(int x = 0; x < BaseGrays.Length; x++)
+				Assert.Equal(Color.FromArgb(255, BaseGrays[x], BaseGrays[x], BaseGrays[x]).ToArgb(), results[0]["P"][x]);
+			Assert.Equal(results[0]["P"], results[1]["P"]);
+			Assert.Equal(results[0]["T"], results[1]["T"]);
+			Assert.NotEqual(results[0]["T"], results[0]["P"]);
+		}
+
 		[Fact]
 		public void HelperWarningsReachTheParentOnACacheHitAsWellAsAMiss()
 		{
@@ -363,6 +391,53 @@ namespace Builder.Tests
 			TEXTURESImage.ApplyBlend(pixels, TexturePathBlendStyle.TINT, new PixelColor(128, 200, 100, 51));
 			Assert.Equal(Argb(128, 209, 75, 90), pixels[0]);
 		}
+
+		// The compositor blends each layer pixel as it reads it, because the layer may be the cache's shared array:
+		// the result must equal blending a copy first, and the layer must be left as it was
+		[Theory]
+		[InlineData(TexturePathBlendStyle.NONE)]
+		[InlineData(TexturePathBlendStyle.BLEND)]
+		[InlineData(TexturePathBlendStyle.TINT)]
+		public void BlendingWhileCompositingMatchesBlendingACopyAndLeavesTheLayer(TexturePathBlendStyle blend)
+		{
+			var color = new PixelColor(128, 200, 100, 51);
+			int d = Argb(200, 100, 240, 30);
+			int[] layer = { Argb(255, 1, 2, 3), Argb(0, 220, 50, 130), Argb(128, 220, 50, 130), Argb(255, 220, 50, 130) };
+			int[] original = (int[])layer.Clone();
+			foreach(TexturePathRenderStyle style in Enum.GetValues(typeof(TexturePathRenderStyle)))
+			{
+				int[] blended = (int[])layer.Clone();
+				TEXTURESImage.ApplyBlend(blended, blend, color);
+				int[] expected = { d, d, d, d };
+				TEXTURESImage.CompositeLayer(expected, 4, 1, blended, 4, 1, -1, 0, style, 32768);
+				int[] canvas = { d, d, d, d };
+				TEXTURESImage.CompositeLayer(canvas, 4, 1, layer, 4, 1, -1, 0, style, 32768, new TEXTURESImage.LayerBlend(blend, color));
+				Assert.Equal(expected, canvas);
+				Assert.Equal(original, layer);
+			}
+		}
+
+		// Composites draw into a locked bitmap, whose rows may be longer than the texture: the pitched canvas must match
+		// the array canvas and never write past a row's width
+		[Fact]
+		public unsafe void APitchedCanvasMatchesTheArrayCanvasAndLeavesRowPaddingAlone()
+		{
+			const int w = 3, h = 2, pitch = 5, pad = 0x7E7E7E7E;
+			int d = Argb(200, 100, 240, 30);
+			int[] layer = { Argb(255, 10, 20, 30), Argb(128, 220, 50, 130), Argb(255, 1, 2, 3), Argb(64, 90, 80, 70), Argb(0, 5, 5, 5), Argb(255, 250, 0, 9) };
+			var blend = new TEXTURESImage.LayerBlend(TexturePathBlendStyle.TINT, new PixelColor(128, 200, 100, 51));
+			foreach(int px in new[] { -1, 0, 1, 2 })
+			{
+				int[] expected = Enumerable.Repeat(d, w * h).ToArray();
+				TEXTURESImage.CompositeLayer(expected, w, h, layer, 3, 2, px, 1, TexturePathRenderStyle.BLEND, 32768, blend);
+				int[] pitched = Enumerable.Repeat(pad, pitch * (h + 1)).ToArray();
+				for(int y = 0; y < h; y++) for(int x = 0; x < w; x++) pitched[y * pitch + x] = d;
+				fixed(int* c = pitched) TEXTURESImage.CompositeLayer(c, pitch, w, h, layer, 3, 2, px, 1, TexturePathRenderStyle.BLEND, 32768, blend);
+				for(int y = 0; y < h + 1; y++)
+					for(int x = 0; x < pitch; x++)
+						Assert.Equal(y < h && x < w ? expected[y * w + x] : pad, pitched[y * pitch + x]);
+			}
+		}
 	}
 
 	public class LayerSourceCacheTests
@@ -377,19 +452,18 @@ namespace Builder.Tests
 			return result;
 		}
 
+		// Hand-outs are shared, never copied: a copy per hit was most of a large session's large-object allocations
 		[Fact]
-		public void AHitIsAnIndependentCopy()
+		public void AHitHandsOutTheStoredEntry()
 		{
 			var cache = new LayerSourceCache();
 			int builds = 0;
 			LayerSource first = Get(cache, "k", () => Pixels(1, 2, 3), ref builds);
-			first.Pixels[0] = 99;
 			LayerSource second = Get(cache, "k", () => Pixels(7, 7, 7), ref builds);
 			Assert.Equal(1, builds);
+			Assert.Same(first, second);
 			Assert.Equal(new[] { 1, 2, 3 }, second.Pixels);
-			second.Pixels[1] = 98;
-			Assert.Equal(new[] { 1, 2, 3 }, Get(cache, "k", () => Pixels(7, 7, 7), ref builds).Pixels);
-			Assert.Equal(2, cache.Hits); Assert.Equal(1, cache.Misses);
+			Assert.Equal(1, cache.Hits); Assert.Equal(1, cache.Misses);
 		}
 
 		[Fact]
@@ -459,7 +533,7 @@ namespace Builder.Tests
 			Assert.Equal(1, builds);
 			Assert.Equal(new[] { 5, 6 }, a.Pixels);
 			Assert.Equal(new[] { 5, 6 }, b.Pixels);
-			Assert.NotSame(a.Pixels, b.Pixels);
+			Assert.Same(a, b);
 		}
 
 		// Thread 1 builds "a" and needs "b" while thread 2 builds "b" and needs "a": whichever asks second must build
