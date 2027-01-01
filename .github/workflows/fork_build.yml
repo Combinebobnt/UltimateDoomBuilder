@@ -275,7 +275,8 @@ jobs:
               complete_check_line = re.compile(r'^.*Fork update check: .*\n', re.MULTILINE)
 
               def failed(text):
-                  return crash.exists() or 'Exception' in check_line.sub('', text)
+                  return (crash.exists() or 'Exception' in check_line.sub('', text)
+                          or 'Mono Hwnd sweep off' in text)
 
               process = subprocess.Popen(['xvfb-run', '-a', str(image)], env=env, start_new_session=True)
               try:

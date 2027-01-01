@@ -11,7 +11,8 @@ using System.Windows.Forms;
 
 namespace CodeImp.DoomBuilder.Windows
 {
-	// Mono's X11 driver drops DestroyNotify for windows it marked zombie, so Hwnd.windows never shrinks
+	// Mono's X11 driver drops DestroyNotify for windows it marked zombie, so Hwnd.windows never shrinks.
+	// Never pump messages from a HandleDestroyed handler: a sweep there frees a parent before its XDestroyWindow.
 	internal static class MonoHwndSweep
 	{
 		#region ================== Constants
@@ -37,6 +38,8 @@ namespace CodeImp.DoomBuilder.Windows
 		private static FieldInfo zombieF;
 		private static FieldInfo exposeF;
 		private static FieldInfo ncexposeF;
+		private static FieldInfo clientF;
+		private static FieldInfo wholeF;
 		private static PropertyInfo queueP;
 		private static FieldInfo threadF;
 		private static PropertyInfo countP;
@@ -101,6 +104,10 @@ namespace CodeImp.DoomBuilder.Windows
 			exposeF = hwndT.GetField("expose_pending", ANY);
 			ncexposeF = hwndT.GetField("nc_expose_pending", ANY);
 			queueP = hwndT.GetProperty("Queue", ANY);
+			clientF = hwndT.GetField("client_window", ANY);
+			wholeF = hwndT.GetField("whole_window", ANY);
+			if(clientF == null || clientF.FieldType != typeof(IntPtr)) return "no Hwnd.client_window";
+			if(wholeF == null || wholeF.FieldType != typeof(IntPtr)) return "no Hwnd.whole_window";
 			if(windowsF == null || !windowsF.IsStatic || !typeof(Hashtable).IsAssignableFrom(windowsF.FieldType)) return "no Hwnd.windows";
 			if(zombieF == null || zombieF.FieldType != typeof(bool)) return "no Hwnd.zombie";
 			if(exposeF == null || exposeF.FieldType != typeof(bool)) return "no Hwnd.expose_pending";
@@ -178,6 +185,8 @@ namespace CodeImp.DoomBuilder.Windows
 					foreach(object hwnd in windows.Values)
 					{
 						if(!seen.Add(hwnd) || !(bool)zombieF.GetValue(hwnd)) continue;
+						// Dispose removes both ids by key: skip one whose recycled id now belongs to a live window
+						if(windows[clientF.GetValue(hwnd)] != hwnd || windows[wholeF.GetValue(hwnd)] != hwnd) continue;
 						object queue = queueP.GetValue(hwnd, null);
 						if(queue != null && threadF.GetValue(queue) == self) dead.Add(hwnd);
 					}

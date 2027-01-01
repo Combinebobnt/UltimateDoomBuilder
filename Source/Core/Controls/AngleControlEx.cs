@@ -115,7 +115,8 @@ namespace CodeImp.DoomBuilder.Controls
 
 		protected override void OnHandleDestroyed(EventArgs e)
 		{
-			toolTip.Hide(this);
+			// A disposing control has already disposed its tooltip, which stopped the timer
+			if(!Disposing && !IsDisposed) toolTip.Hide(this);
 			base.OnHandleDestroyed(e);
 		}
 
