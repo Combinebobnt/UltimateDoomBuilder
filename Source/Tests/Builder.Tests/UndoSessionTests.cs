@@ -122,9 +122,8 @@ namespace Builder.Tests
 			using(UndoRig rig = new UndoRig(UndoTest.Format(udmf), true))
 			{
 				UndoSoloBaselineTests.Scenarios[scenario](rig);
+				// The rig checked after every step that the session saw what the step changed
 				shared = rig.Trace;
-
-				// The session saw the edits: every step that changed the map sent a delta
 				Assert.True(rig.Authority!.LastSeq > 0);
 			}
 
@@ -141,7 +140,7 @@ namespace Builder.Tests
 			using(UndoRig rig = new UndoRig(UndoTest.Format(udmf), true))
 			{
 				Linedef wall = CollabToolSpikeTests.Between(rig.Map, 128, 0, 128, 128);
-				rig.Undo.CreateUndo("Reorder");
+				Assert.True(rig.Undo.CreateUndo("Reorder") > 0);
 				wall.ChangeIndex(0);
 				rig.Map.Things.Last().ChangeIndex(0);
 				rig.Map.Sectors.Last().ChangeIndex(1);
@@ -152,7 +151,56 @@ namespace Builder.Tests
 				Assert.Equal(0, (int)CollabTest.Get(rig.Undo, "commandswritten")!);
 				rig.Sync();
 				Assert.Equal(0L, rig.Authority!.LastSeq);
+
+				// The level is open all the while: a property change records
+				wall.Action = 80;
+				Assert.Equal(1, (int)CollabTest.Get(rig.Undo, "commandswritten")!);
 			}
+		}
+
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void ASessionBoundaryEndsTheUndoGroup(bool udmf)
+		{
+			using(UndoRig rig = new UndoRig(UndoTest.Format(udmf)))
+			{
+				Sector room = rig.Map.Sectors.First();
+				int floor = room.FloorHeight;
+				Assert.True(rig.EditGrouped("Raise floor", 7, 1, () => room.FloorHeight += 8) > 0);
+				Assert.Equal(-1, rig.EditGrouped("Raise floor", 7, 1, () => room.FloorHeight += 8));
+
+				// The level the group was recording into is gone, so the same group and tag start a level
+				rig.Join();
+				Assert.True(rig.EditGrouped("Raise floor", 7, 1, () => room.FloorHeight += 8) > 0);
+				Assert.Equal(-1, rig.EditGrouped("Raise floor", 7, 1, () => room.FloorHeight += 8));
+				rig.UndoLevels(1);
+				Assert.Equal(floor + 16, room.FloorHeight);
+				rig.RedoLevels(1);
+				Assert.True(rig.EditGrouped("Raise floor", 7, 1, () => room.FloorHeight += 8) > 0);
+				Assert.Equal(-1, rig.EditGrouped("Raise floor", 7, 1, () => room.FloorHeight += 8));
+
+				rig.Leave();
+				Assert.True(rig.EditGrouped("Raise floor", 7, 1, () => room.FloorHeight += 8) > 0);
+				rig.UndoLevels(1);
+				Assert.Equal(floor + 48, room.FloorHeight);
+			}
+		}
+
+		// The session run's list is written out by hand; a scenario added to the solo set must be added there too
+		[Fact]
+		public void EverySoloScenarioButTheIndexChangesRunsInASession()
+		{
+			List<string> listed = new List<string>();
+			foreach(System.Reflection.CustomAttributeData a in typeof(UndoSessionTests).GetMethod("SoloScenariosReadTheSameInASession")!.GetCustomAttributesData())
+			{
+				if(a.AttributeType.Name != "InlineDataAttribute") continue;
+				var row = (IEnumerable<System.Reflection.CustomAttributeTypedArgument>)a.ConstructorArguments[0].Value!;
+				listed.Add((string)row.First().Value!);
+			}
+			List<string> expected = UndoSoloBaselineTests.Scenarios.Keys.Where(k => k != "IndicesChanged").OrderBy(k => k, StringComparer.Ordinal).ToList();
+			Assert.Equal(string.Join(", ", expected), string.Join(", ", listed.Distinct().OrderBy(k => k, StringComparer.Ordinal)));
+			Assert.Equal(expected.Count * 2, listed.Count);
 		}
 
 		[Theory]

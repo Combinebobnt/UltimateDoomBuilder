@@ -75,6 +75,8 @@ namespace Builder.Tests
 		private readonly HashSet<UndoSnapshot> seen = new HashSet<UndoSnapshot>();
 		private readonly List<Delta> outbox = new List<Delta>();
 		private readonly SimStandIn.Scope scope;
+		private string lastcanon = "";
+		private long lastseq;
 
 		public UndoRig(Type io) : this(io, false) { }
 
@@ -111,6 +113,8 @@ namespace Builder.Tests
 			Authority = new Authority(start.Entries, limits);
 			Authority.RecordCheck = Authority.ParseCheck(limits);
 			Guard = UndoSessionGuard.Join(Undo, Peer.Map, registry, 1, start.Entries, limits, this, d => outbox.Add(d), Peer.Refresh);
+			lastcanon = UndoTest.Canon(Peer.Map);
+			lastseq = 0;
 		}
 
 		public void Leave()
@@ -226,9 +230,25 @@ namespace Builder.Tests
 
 		private void Step()
 		{
-			if(Guard != null) Sync();
+			string canon;
+			if(Guard != null)
+			{
+				Sync();
+
+				// Nothing the step changed went past the session: an exact pass finds the map as the session expects it,
+				// and a step that changed the map had a delta accepted
+				Assert.Equal(0, Guard.Session.AuditAll());
+				canon = UndoTest.Canon(Peer.Map);
+				if(canon != lastcanon) Assert.True(Authority!.LastSeq > lastseq, "the map changed and the session accepted no delta");
+				lastseq = Authority!.LastSeq;
+			}
+			else
+			{
+				canon = UndoTest.Canon(Peer.Map);
+			}
+			lastcanon = canon;
 			Collect();
-			Trace.Add(UndoTest.Canon(Peer.Map));
+			Trace.Add(canon);
 		}
 
 		#endregion
