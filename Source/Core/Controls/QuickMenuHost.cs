@@ -84,6 +84,25 @@ namespace CodeImp.DoomBuilder.Controls
 			return any;
 		}
 
+		// The sections that draw themselves, in order: what a strip shown by an unlock lays out
+		internal static List<Control> OverlayCapable(IEnumerable<Control> applicable)
+		{
+			return applicable.Where(c => c is IQuickMenuOverlay).ToList();
+		}
+
+		internal enum Placement { None, Docked, OverlayPinned, OverlayUnlock }
+
+		// pinned: the strip is pinned; unlockshown: Unlock Cursor showed it; canoverlay: every applicable section draws
+		// itself; capable: how many do. An unlock-shown strip is always drawn over the view: docking resizes the view
+		internal static Placement OverlayWanted(bool visualmode, bool pinned, bool unlockshown, bool cursorfree, bool overlaysetting,
+			bool canoverlay, int applicable, int capable)
+		{
+			if(!visualmode) return Placement.None;
+			if(pinned && applicable > 0) return (overlaysetting && canoverlay) ? Placement.OverlayPinned : Placement.Docked;
+			if(unlockshown && cursorfree && capable > 0) return Placement.OverlayUnlock;
+			return Placement.None;
+		}
+
 		internal void UpdateSections(EditMode mode)
 		{
 			foreach(QuickMenuSection s in sections) s.Control.Visible = Applies(s, mode);

@@ -655,15 +655,18 @@ macros
 		[Fact]
 		public void RadialMenuUnlockSettingsTransferWithPreferences()
 		{
-			Configuration cfg = Parse("currentversion = 4000;\nradialmenuonunlock = true;\nradialmenupinned = true;\n");
+			Configuration cfg = Parse("currentversion = 4000;\nradialmenuonunlock = true;\nradialmenupinned = true;\nunlockgadgets = \"strip,ring\";\n");
 			List<SettingsUnit> units = SettingsTransfer.EnumerateUnits(cfg);
-			foreach(string key in new[] { "radialmenuonunlock", "radialmenupinned" })
+			foreach(string key in new[] { "radialmenuonunlock", "radialmenupinned", "unlockgadgets" })
 			{
 				SettingsUnit unit = units.Find(u => u.Path == key);
 				Assert.NotNull(unit);
 				Assert.Equal(SettingsGroup.Preferences, unit.Group);
-				Assert.True(Export(cfg, SettingsGroup.Preferences).ReadSetting(key, false), key);
 			}
+			Configuration exported = Export(cfg, SettingsGroup.Preferences);
+			Assert.True(exported.ReadSetting("radialmenuonunlock", false));
+			Assert.True(exported.ReadSetting("radialmenupinned", false));
+			Assert.Equal("strip,ring", exported.ReadSetting("unlockgadgets", ""));
 		}
 	}
 }

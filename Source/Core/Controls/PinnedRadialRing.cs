@@ -33,6 +33,7 @@ namespace CodeImp.DoomBuilder.Controls
 		private List<string> labels = new List<string>();
 		private object highlighted;
 		private int hover = -1;
+		private bool awaitmove;
 
 		// The left press in progress: its slice's action and the object it was aimed at
 		private bool pressed;
@@ -77,12 +78,33 @@ namespace CodeImp.DoomBuilder.Controls
 
 		#region ================== Methods
 
-		// Centres the ring on the point; the host's next resize or this call's caller clamps it
-		internal void MoveTo(Point centre, Size view)
+		// Centres the ring on the point, kept inside the whole view
+		internal void MoveTo(Point centre, Size view) { MoveTo(centre, new Rectangle(Point.Empty, view)); }
+
+		// Centres the ring on the point, kept inside the free area; clamped off the point, it waits for a move (AwaitingMove)
+		internal void MoveTo(Point centre, Rectangle free)
 		{
 			Size size = Bounds.Size;
-			Bounds = ClampInside(new Rectangle(centre.X - size.Width / 2, centre.Y - size.Height / 2, size.Width, size.Height), view);
+			Bounds = ClampInside(new Rectangle(centre.X - size.Width / 2, centre.Y - size.Height / 2, size.Width, size.Height), free);
+			awaitmove = false;
+			if(Centre != centre) AwaitMove();
 		}
+
+		internal override void OnPlace(Rectangle free)
+		{
+			Rectangle before = Bounds;
+			base.OnPlace(free);
+			if(Bounds != before) AwaitMove();
+		}
+
+		// The ring moved under a still pointer, which now sits on some slice: no hover or release pick until it moves
+		private void AwaitMove()
+		{
+			awaitmove = true;
+			SetHover(-1);
+		}
+
+		internal bool AwaitingMove { get { return awaitmove; } }
 
 		// Follows the highlighted object: a kind change re-reads the slices and drops a press made on the old ring
 		internal void Refresh(object highlightedobj)
@@ -137,7 +159,7 @@ namespace CodeImp.DoomBuilder.Controls
 		// The hovered slice's action for a release pick, or null
 		internal string TakeReleaseSlice()
 		{
-			return (hover >= 0 && hover < slices.Count) ? slices[hover].Action : null;
+			return (!awaitmove && hover >= 0 && hover < slices.Count) ? slices[hover].Action : null;
 		}
 
 		// The object a release pick acts on
@@ -164,7 +186,11 @@ namespace CodeImp.DoomBuilder.Controls
 			RadialMenuLayout.Draw(g, new Rectangle(Point.Empty, Bounds.Size), labels, hover, RadialMenuSettings.DisplayName(kind), font, false);
 		}
 
-		internal override void OnMouseMove(Point p) { SetHover(SliceAt(p)); }
+		internal override void OnMouseMove(Point p)
+		{
+			awaitmove = false;
+			SetHover(SliceAt(p));
+		}
 
 		internal override void OnMouseLeave() { SetHover(-1); }
 
@@ -200,6 +226,7 @@ namespace CodeImp.DoomBuilder.Controls
 		{
 			pressed = false;
 			hover = -1;
+			awaitmove = false;
 		}
 
 		#endregion

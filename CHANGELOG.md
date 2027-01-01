@@ -42,7 +42,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 
 - **Lighting and fog:** UZDoom light modes per pixel, distance darkening, coloured fog with the engine's density rules, and floor glow on things.
 - **Classic rendering:** sectors show their light colour, fade and desaturation as the software renderer draws them.
-- **Quick menu:** an optional strip with pinned and recent textures, drawn over the bottom of the 3D view (or docked below it, Preferences > Radial Menu), its background fading with Gadget opacity, clickable with the cursor unlocked, which stays unlocked for further picks.
+- **Quick menu:** an optional strip with pinned and recent textures, drawn over the bottom of the 3D view (or docked below it, Preferences > Radial Menu), its background fading with Gadget opacity, clickable with the cursor unlocked, which stays unlocked for further picks. Unlock Cursor can show it too, until the cursor is locked again (Preferences > Radial Menu).
 - **Materials:** GLDEFS brightmaps, hardware shaders and, in GZDoom-family configurations, normal, specular and PBR layers lit by dynamic lights.
 - **Material editing:** Tools > Edit Material of Target opens a surface's GLDEFS block and shader in the script editor with live preview, error marks at your lines and crash-safe drafts.
 - **Animation:** ANIMDEFS and ANIMATED textures and flats cycle, including warp and swirl effects.

@@ -595,7 +595,7 @@ namespace CodeImp.DoomBuilder.VisualModes
 
 			if(General.MainWindow == null) return;
 			General.MainWindow.OnVisualCursorUnlockChanged(cursorunlocked);
-			if(cursorunlocked) General.MainWindow.OpenRadialMenuOnUnlock();
+			if(cursorunlocked) General.MainWindow.ShowUnlockGadgets();
 		}
 
 		[EndAction("unlockcursor", BaseAction = true)]

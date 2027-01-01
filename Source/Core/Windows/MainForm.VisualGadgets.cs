@@ -1,7 +1,9 @@
 #region ================== Namespaces
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Drawing;
 using System.Windows.Forms;
 using CodeImp.DoomBuilder.Actions;
@@ -82,8 +84,15 @@ namespace CodeImp.DoomBuilder.Windows
 		internal void OnVisualCursorUnlockChanged(bool unlocked)
 		{
 			// An unlock aims at the crosshair until the pointer moves
-			if(unlocked) visualgadgets.ForgetModePoint();
-			else visualgadgets.HideTransient();
+			if(unlocked)
+			{
+				visualgadgets.ForgetModePoint();
+				return;
+			}
+			bool stripwasshown = stripunlockshown;
+			stripunlockshown = false;
+			visualgadgets.HideTransient();
+			if(stripwasshown) UpdateQuickMenu();
 		}
 
 		// Once, from the constructor after the strip is made: the mode's leave and return for gadgets that count as off the
@@ -94,7 +103,13 @@ namespace CodeImp.DoomBuilder.Windows
 			visualgadgets.ModeReturned += GadgetModeReturned;
 			quickoverlay = new QuickMenuOverlay(quickmenu, () => General.Editing != null ? General.Editing.Mode : null,
 				() => PopupBackdrop.Alpha(General.Settings != null ? General.Settings.GadgetOpacity : 100),
-				ShowQuickOverlayHint, ClearQuickOverlayHint);
+				ShowQuickOverlayHint, ClearQuickOverlayHint, visualgadgets.EdgeChanged);
+			unlockgadgets = new List<UnlockGadget>
+			{
+				new UnlockGadget("ring", "Radial ring", "Z unlocks the cursor and shows the radial ring in one press", GadgetSlot.Pointer, ShowUnlockRing),
+				new UnlockGadget("strip", "Quick menu strip",
+					"Z unlocks the cursor and draws the quick menu strip over the bottom of the view until Z or Escape", GadgetSlot.BottomEdge, ShowUnlockStrip),
+			};
 			quickmenu.SectionsLayoutRequested += (sender, e) => { if(visualgadgets.IsShown(quickoverlay)) quickoverlay.Relayout(display.ClientSize); };
 		}
 
@@ -138,12 +153,56 @@ namespace CodeImp.DoomBuilder.Windows
 			return visualgadgets.MouseWheel(pointer, e.Delta);
 		}
 
-		// Called by Visual mode right after an unlock: with the setting on, the ring opens too
-		internal void OpenRadialMenuOnUnlock()
+		// A gadget Unlock Cursor can show (Preferences > Radial Menu, "Unlock Cursor shows"): a new one is one row here
+		internal sealed class UnlockGadget
 		{
+			internal string Id { get; private set; }
+			internal string Title { get; private set; }
+			internal string Tooltip { get; private set; }
+			internal GadgetSlot Slot { get; private set; }
+			internal System.Action Show { get; private set; }
+
+			internal UnlockGadget(string id, string title, string tooltip, GadgetSlot slot, System.Action show)
+			{
+				Id = id;
+				Title = title;
+				Tooltip = tooltip;
+				Slot = slot;
+				Show = show;
+			}
+		}
+
+		// In display order
+		private List<UnlockGadget> unlockgadgets = new List<UnlockGadget>();
+		internal IList<UnlockGadget> UnlockGadgets { get { return unlockgadgets.AsReadOnly(); } }
+
+		// Called by Visual mode right after an unlock: shows the ticked gadgets, edge ones first so pointer ones are
+		// placed clear of them
+		internal void ShowUnlockGadgets()
+		{
+			if(stripunlockshown)
+			{
+				stripunlockshown = false;
+				UpdateQuickMenu();
+			}
 			// The pointer-stall resume unlocks with the pointer outside the view
-			if(!General.Settings.RadialMenuOnUnlock || suppressstopwarp || !VisualCursorFree) return;
+			if(suppressstopwarp || !VisualCursorFree) return;
 			if(!display.ClientRectangle.Contains(display.PointToClient(Cursor.Position))) return;
+			foreach(UnlockGadget gadget in unlockgadgets.OrderBy(g => g.Slot == GadgetSlot.Pointer ? 1 : 0))
+				if(General.Settings.UnlockShows(gadget.Id)) gadget.Show();
+		}
+
+		// Up until the relock, even when already pinned, so unpinning while unlocked keeps it
+		private void ShowUnlockStrip()
+		{
+			stripunlockshown = true;
+			UpdateQuickMenu();
+		}
+
+		private void ShowUnlockRing()
+		{
+			// A popup ring's backdrop is a snapshot of the last frame, which must already have the strip
+			if(stripunlockshown && visualgadgets.IsShown(quickoverlay)) General.Interface.RedrawDisplay();
 			if(General.Actions.CurrentHasTrigger())
 			{
 				OpenRadialMenu(false);
@@ -192,7 +251,7 @@ namespace CodeImp.DoomBuilder.Windows
 			}
 			visualgadgets.OnDisplayResize(display.ClientSize);
 			visualgadgets.Show(ring);
-			ring.MoveTo(centre, display.ClientSize);
+			ring.MoveTo(centre, visualgadgets.FreeArea(display.ClientSize));
 			ring.Refresh(General.Editing.Mode.HighlightedObject);
 		}
 

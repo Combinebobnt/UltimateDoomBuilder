@@ -357,6 +357,90 @@ namespace Builder.Tests
 			Assert.Equal(new Point(400, 300), probe.Ring.Centre);
 		}
 
+		// A bottom-edge gadget (the strip) with a fixed rectangle
+		private sealed class EdgeStub : VisualGadget
+		{
+			internal Rectangle Laid;
+			internal EdgeStub(Rectangle laid) { Laid = laid; Bounds = laid; }
+			internal override GadgetSlot Slot { get { return GadgetSlot.BottomEdge; } }
+			internal override void Paint(Graphics g) { }
+			internal override void OnDisplayResize(Size size) { Bounds = Laid; }
+		}
+
+		private static readonly Size PlaceView = new Size(1000, 800);
+
+		[Fact]
+		public void FreeAreaEndsAtTheTopOfTheHighestBottomEdgeGadget()
+		{
+			Assert.Equal(new Rectangle(0, 0, 1000, 800), VisualGadgetHost.FreeArea(PlaceView, new VisualGadget[0]));
+			EdgeStub strip = new EdgeStub(new Rectangle(300, 700, 400, 100));
+			EdgeStub taller = new EdgeStub(new Rectangle(0, 650, 50, 150));
+			Assert.Equal(new Rectangle(0, 0, 1000, 700), VisualGadgetHost.FreeArea(PlaceView, new VisualGadget[] { strip }));
+			Assert.Equal(new Rectangle(0, 0, 1000, 650), VisualGadgetHost.FreeArea(PlaceView, new VisualGadget[] { strip, taller }));
+			// An empty strip (no sections) and pointer gadgets cut nothing
+			Assert.Equal(new Rectangle(0, 0, 1000, 800), VisualGadgetHost.FreeArea(PlaceView,
+				new VisualGadget[] { new EdgeStub(Rectangle.Empty), new Stub(new Rectangle(0, 700, 100, 100)) }));
+		}
+
+		// The ring must never sit on the strip: it would block the cells under it
+		[Fact]
+		public void PointerGadgetsKeepClearOfTheStrip()
+		{
+			VisualGadgetHost host = Host();
+			host.OnDisplayResize(PlaceView);
+			EdgeStub strip = new EdgeStub(new Rectangle(300, 700, 400, 100));
+			host.Show(strip);
+
+			// Shown near the bottom: lands above the strip, off the pointer, so it waits for a move
+			RingProbe probe = new RingProbe();
+			host.Show(probe.Ring);
+			probe.Ring.MoveTo(new Point(500, 750), host.FreeArea(PlaceView));
+			Assert.True(probe.Ring.Bounds.Bottom <= 700);
+			Assert.True(probe.Ring.AwaitingMove);
+			host.Hide(strip);
+
+			// The strip shown under an open ring moves it up; hiding the strip leaves it there
+			probe.Ring.MoveTo(new Point(500, 620), host.FreeArea(PlaceView));
+			Assert.False(probe.Ring.AwaitingMove);
+			Assert.True(probe.Ring.Bounds.Bottom > 700);
+			host.Show(strip);
+			Assert.True(probe.Ring.Bounds.Bottom <= 700);
+			Rectangle above = probe.Ring.Bounds;
+			host.Hide(strip);
+			Assert.Equal(above, probe.Ring.Bounds);
+
+			// A strip relaid taller, then a resize: the host re-places the ring each time
+			host.Show(strip);
+			strip.Laid = new Rectangle(300, 600, 400, 200);
+			strip.Bounds = strip.Laid;
+			host.EdgeChanged();
+			Assert.True(probe.Ring.Bounds.Bottom <= 600);
+			strip.Laid = new Rectangle(300, 400, 400, 100);
+			host.OnDisplayResize(new Size(1000, 500));
+			Assert.True(probe.Ring.Bounds.Bottom <= 400);
+
+			// A view too short for both: the ring keeps its top at 0 and overlaps
+			strip.Laid = new Rectangle(300, 200, 400, 100);
+			host.OnDisplayResize(new Size(1000, 300));
+			Assert.Equal(0, probe.Ring.Bounds.Top);
+		}
+
+		// Clamped off a still pointer, the ring has some slice under it: a key release there must not pick it
+		[Fact]
+		public void ARingClampedOffThePointerTakesNoReleasePickUntilAMove()
+		{
+			RingProbe probe = new RingProbe();
+			probe.Ring.Refresh(null);
+			probe.Ring.OnMouseMove(SlicePoint(1));
+			Assert.NotNull(probe.Ring.TakeReleaseSlice());
+			probe.Ring.MoveTo(new Point(500, 750), new Rectangle(0, 0, 1000, 700));
+			Assert.True(probe.Ring.AwaitingMove);
+			Assert.Null(probe.Ring.TakeReleaseSlice());
+			probe.Ring.OnMouseMove(RadialMenuTests.At(probe.Ring.Centre, 120, 90.0));
+			Assert.False(probe.Ring.AwaitingMove);
+			Assert.Equal("None_1", probe.Ring.TakeReleaseSlice());
+		}
+
 		#endregion
 
 		#region ================== Wiring
@@ -376,6 +460,42 @@ namespace Builder.Tests
 		{
 			return TexturePaletteTests.Calls(type.GetMethod(method, Methods));
 		}
+
+		// Field operands of ldfld/ldsfld/stfld/stsfld, with their IL offsets
+		private static List<KeyValuePair<int, FieldInfo>> FieldOps(MethodBase method, bool stores)
+		{
+			var opcodes = typeof(System.Reflection.Emit.OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
+				.Where(field => field.FieldType == typeof(System.Reflection.Emit.OpCode))
+				.Select(field => (System.Reflection.Emit.OpCode)field.GetValue(null)).ToDictionary(op => op.Value);
+			var result = new List<KeyValuePair<int, FieldInfo>>();
+			byte[] code = method.GetMethodBody().GetILAsByteArray();
+			for(int i = 0; i < code.Length;)
+			{
+				int offset = i;
+				short value = code[i++];
+				if(value == 0xFE) value = (short)(0xFE00 | code[i++]);
+				System.Reflection.Emit.OpCode opcode = opcodes[value];
+				bool store = opcode == System.Reflection.Emit.OpCodes.Stfld || opcode == System.Reflection.Emit.OpCodes.Stsfld;
+				bool load = opcode == System.Reflection.Emit.OpCodes.Ldfld || opcode == System.Reflection.Emit.OpCodes.Ldsfld;
+				if(opcode.OperandType == System.Reflection.Emit.OperandType.InlineField && (stores ? store : load))
+					result.Add(new KeyValuePair<int, FieldInfo>(offset, method.Module.ResolveField(BitConverter.ToInt32(code, i))));
+				switch(opcode.OperandType)
+				{
+					case System.Reflection.Emit.OperandType.InlineNone: break;
+					case System.Reflection.Emit.OperandType.ShortInlineBrTarget: case System.Reflection.Emit.OperandType.ShortInlineI:
+					case System.Reflection.Emit.OperandType.ShortInlineVar: i++; break;
+					case System.Reflection.Emit.OperandType.InlineVar: i += 2; break;
+					case System.Reflection.Emit.OperandType.InlineI8: case System.Reflection.Emit.OperandType.InlineR: i += 8; break;
+					case System.Reflection.Emit.OperandType.InlineSwitch: i += 4 + 4 * BitConverter.ToInt32(code, i); break;
+					default: i += 4; break;
+				}
+			}
+			return result;
+		}
+
+		private static IEnumerable<FieldInfo> FieldRefs(MethodBase method) { return FieldOps(method, false).Select(f => f.Value); }
+
+		private static List<KeyValuePair<int, FieldInfo>> FieldStores(MethodBase method) { return FieldOps(method, true); }
 
 		// A gadget route after KeyPressed would run the view's click action under the ring
 		[Fact]
@@ -457,12 +577,22 @@ namespace Builder.Tests
 		{
 			var begin = CallsOf(typeof(VisualMode), "BeginUnlockCursor");
 			Assert.True(Offset(begin, "StopExclusiveMouseInput") < Offset(begin, "OnVisualCursorUnlockChanged"));
-			Assert.True(Offset(begin, "OnVisualCursorUnlockChanged") < Offset(begin, "OpenRadialMenuOnUnlock"));
-			var onunlock = CallsOf(typeof(MainForm), "OpenRadialMenuOnUnlock");
-			Assert.True(Offset(onunlock, "get_RadialMenuOnUnlock") < Offset(onunlock, "CurrentHasTrigger"));
-			Assert.True(Offset(onunlock, "CurrentHasTrigger") < Offset(onunlock, "OpenRadialMenu"));
-			Assert.Contains(onunlock, call => call.Value.Name == "OpenRingAfterDropdown");
+			Assert.True(Offset(begin, "OnVisualCursorUnlockChanged") < Offset(begin, "ShowUnlockGadgets"));
+			var onunlock = CallsOf(typeof(MainForm), "ShowUnlockGadgets");
+			Assert.Contains(onunlock, call => call.Value.Name == "UnlockShows");
+			// The pointer-stall resume shows nothing
+			Assert.Contains(FieldRefs(typeof(MainForm).GetMethod("ShowUnlockGadgets", Methods)), f => f.Name == "suppressstopwarp");
+			var ring = CallsOf(typeof(MainForm), "ShowUnlockRing");
+			Assert.True(Offset(ring, "CurrentHasTrigger") < Offset(ring, "OpenRadialMenu"));
+			Assert.Contains(ring, call => call.Value.Name == "OpenRingAfterDropdown");
+			Assert.Contains(CallsOf(typeof(MainForm), "ShowUnlockStrip"), call => call.Value.Name == "UpdateQuickMenu");
+			MethodInfo relock = typeof(MainForm).GetMethod("OnVisualCursorUnlockChanged", Methods);
 			Assert.Contains(CallsOf(typeof(MainForm), "OnVisualCursorUnlockChanged"), call => call.Value.Name == "HideTransient");
+			// The unlock strip's flag is cleared before the relock hides the gadgets, so no update can show it again
+			int store = FieldStores(relock).First(f => f.Value.Name == "stripunlockshown").Key;
+			Assert.True(store < Offset(CallsOf(typeof(MainForm), "OnVisualCursorUnlockChanged"), "HideTransient"));
+			Assert.Contains(FieldStores(typeof(MainForm).GetMethod("EditModeChanged", Methods)), f => f.Value.Name == "stripunlockshown");
+			Assert.Contains(CallsOf(typeof(MainForm), "UpdateQuickMenu"), call => call.Value.Name == "OverlayWanted");
 			Assert.Contains(CallsOf(typeof(MainForm), "OnVisualCursorUnlockChanged"), call => call.Value.Name == "ForgetModePoint");
 			Assert.Contains(CallsOf(typeof(MainForm), "RouteGadgetMove"), call => call.Value.Name == "NoteModePoint");
 			Assert.Contains(CallsOf(typeof(VisualMode), "OnDisengage"), call => call.Value.Name == "HideAll");

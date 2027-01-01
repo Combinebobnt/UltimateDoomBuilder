@@ -504,6 +504,64 @@ namespace Builder.Tests
 			Assert.True(typeof(IQuickMenuOverlay).IsAssignableFrom(typeof(TextureHistoryPanel)));
 		}
 
+		// Where the strip goes: pinned as before; shown by an unlock, always over the view (docking would resize it) and
+		// only while the cursor is free
+		[Theory]
+		//          visual pinned unlock free  setting canov appl capable expected
+		[InlineData(true,  true,  false, false, true,  true,  1,   1,      "OverlayPinned")]
+		[InlineData(true,  true,  false, false, false, true,  1,   1,      "Docked")]
+		[InlineData(true,  true,  false, false, true,  false, 2,   1,      "Docked")]
+		[InlineData(true,  true,  true,  true,  true,  true,  1,   1,      "OverlayPinned")]
+		[InlineData(true,  true,  true,  true,  false, true,  1,   1,      "Docked")]
+		[InlineData(true,  false, true,  true,  false, true,  1,   1,      "OverlayUnlock")]
+		[InlineData(true,  false, true,  true,  true,  false, 2,   1,      "OverlayUnlock")]
+		[InlineData(true,  false, true,  false, true,  true,  1,   1,      "None")]
+		[InlineData(true,  false, true,  true,  true,  false, 1,   0,      "None")]
+		[InlineData(true,  false, false, true,  true,  true,  1,   1,      "None")]
+		[InlineData(false, true,  true,  true,  true,  true,  1,   1,      "None")]
+		[InlineData(true,  true,  false, false, true,  false, 0,   0,      "None")]
+		public void ThePlacementFollowsThePinAndTheUnlock(bool visual, bool pinned, bool unlock, bool free, bool setting, bool canoverlay,
+			int applicable, int capable, string expected)
+		{
+			Assert.Equal(expected, "" + QuickMenuHost.OverlayWanted(visual, pinned, unlock, free, setting, canoverlay, applicable, capable));
+		}
+
+		// An unlock-shown strip lays out only the sections that draw themselves, so a plain section can't hide the palette
+		[Fact]
+		public void AnUnpinnedStripDropsSectionsThatCantDrawThemselves()
+		{
+			FakeSection a = new FakeSection(100, 40);
+			Panel plain = new Panel();
+			Assert.Equal(new Control[] { a }, QuickMenuHost.OverlayCapable(new Control[] { plain, a }).ToArray());
+			int relaid = 0;
+			EditMode mode = AnyMode();
+			QuickMenuOverlay overlay = new QuickMenuOverlay(Host(a, plain), () => mode, () => 255, h => { }, h => { }, () => relaid++);
+			Assert.True(overlay.Persistent);
+			overlay.Relayout(View);
+			Assert.Equal(2, overlay.SectionRects.Length);
+			overlay.Pinned = false;
+			Assert.False(overlay.Persistent);
+			overlay.Relayout(View);
+			Assert.Single(overlay.SectionRects);
+			Assert.Equal(2, relaid);
+			Assert.Equal(GadgetSlot.BottomEdge, overlay.Slot);
+		}
+
+		// A relock hides a strip shown only by the unlock and keeps a pinned one
+		[Fact]
+		public void RelockHidesAnUnpinnedStripAndKeepsAPinnedOne()
+		{
+			EditMode mode = AnyMode();
+			QuickMenuOverlay overlay = new QuickMenuOverlay(Host(new FakeSection(100, 40)), () => mode, () => 255, h => { }, h => { });
+			VisualGadgetHost host = new VisualGadgetHost(g => { });
+			host.Show(overlay);
+			host.HideTransient();
+			Assert.True(host.IsShown(overlay));
+			overlay.Pinned = false;
+			host.HideTransient();
+			Assert.False(host.IsShown(overlay));
+		}
+
 		#endregion
 
 		#region ================== Painting

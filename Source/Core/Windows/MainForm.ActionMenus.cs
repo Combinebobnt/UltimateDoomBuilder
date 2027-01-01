@@ -1,6 +1,7 @@
 #region ================== Namespaces
 
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -153,21 +154,38 @@ namespace CodeImp.DoomBuilder.Windows
 			if(quickmenu == null) return;
 			EditMode mode = General.Editing != null ? General.Editing.Mode : null;
 			quickmenu.UpdateSections(mode);
-			bool show = QuickMenuHost.ShouldShow(mode is VisualMode, General.Settings != null && General.Settings.VisualQuickMenu, quickmenu.ApplicableCount(mode));
-			bool wantoverlay = show && General.Settings.QuickMenuOverlay;
-			bool overlay = wantoverlay && QuickMenuHost.CanOverlay(quickmenu.ApplicableControls(mode));
-			LogQuickMenuDocked(wantoverlay && !overlay, mode);
+			List<Control> applicable = quickmenu.ApplicableControls(mode);
+			bool pinned = General.Settings != null && General.Settings.VisualQuickMenu;
+			bool overlaysetting = General.Settings != null && General.Settings.QuickMenuOverlay;
+			bool unlockwanted = stripunlockshown && VisualCursorFree;
+			QuickMenuHost.Placement placement = QuickMenuHost.OverlayWanted(mode is VisualMode, pinned, stripunlockshown, VisualCursorFree,
+				overlaysetting, QuickMenuHost.CanOverlay(applicable), applicable.Count, QuickMenuHost.OverlayCapable(applicable).Count);
+			LogQuickMenuDocked(placement == QuickMenuHost.Placement.Docked && overlaysetting, mode);
+			LogQuickMenuNotOnUnlock(mode is VisualMode && unlockwanted && placement == QuickMenuHost.Placement.None);
 
-			bool docked = show && !overlay;
+			bool docked = placement == QuickMenuHost.Placement.Docked;
 			if(quickmenu.Visible != docked) quickmenu.Visible = docked;
 			if(docked) quickmenu.Relayout();
 			if(quickoverlay == null) return;
-			if(overlay)
+			if(placement == QuickMenuHost.Placement.OverlayPinned || placement == QuickMenuHost.Placement.OverlayUnlock)
 			{
+				quickoverlay.Pinned = placement == QuickMenuHost.Placement.OverlayPinned;
 				if(!visualgadgets.IsShown(quickoverlay)) visualgadgets.Show(quickoverlay);
 				quickoverlay.Relayout(display.ClientSize);
 			}
 			else visualgadgets.Hide(quickoverlay);
+		}
+
+		// Unlock Cursor showed the strip (the setting ticked); cleared on the relock and on a mode change
+		private bool stripunlockshown;
+
+		// Once per change of that state
+		private bool quickmenunotonunlock;
+		private void LogQuickMenuNotOnUnlock(bool notshown)
+		{
+			if(notshown == quickmenunotonunlock) return;
+			quickmenunotonunlock = notshown;
+			if(notshown) General.WriteLogLine("Quick menu: not shown on unlock, no section can be drawn over the view");
 		}
 
 		// Once per change of that state

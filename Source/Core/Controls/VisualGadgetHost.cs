@@ -94,8 +94,41 @@ namespace CodeImp.DoomBuilder.Controls
 			while(index > 0 && gadgets[index - 1].Layer > gadget.Layer) index--;
 			gadgets.Insert(index, gadget);
 			gadget.Dirty = true;
-			if(!displaysize.IsEmpty) gadget.OnDisplayResize(displaysize);
+			if(displaysize.IsEmpty) return;
+			if(gadget.Slot == GadgetSlot.Pointer)
+			{
+				gadget.OnPlace(FreeArea(displaysize));
+				return;
+			}
+			gadget.OnDisplayResize(displaysize);
+			Replace();
 		}
+
+		// The view minus a full-width band from the top of the highest bottom-edge gadget down
+		internal static Rectangle FreeArea(Size view, IEnumerable<VisualGadget> shown)
+		{
+			int bottom = view.Height;
+			foreach(VisualGadget gadget in shown)
+			{
+				Rectangle b = gadget.Bounds;
+				if(gadget.Slot == GadgetSlot.BottomEdge && b.Width > 0 && b.Height > 0) bottom = Math.Min(bottom, b.Top);
+			}
+			return new Rectangle(0, 0, view.Width, Math.Max(0, bottom));
+		}
+
+		internal Rectangle FreeArea(Size view) { return FreeArea(view, gadgets); }
+
+		// Keeps every pointer gadget inside the free area
+		private void Replace()
+		{
+			if(displaysize.IsEmpty) return;
+			Rectangle free = FreeArea(displaysize);
+			foreach(VisualGadget gadget in gadgets)
+				if(gadget.Slot == GadgetSlot.Pointer) gadget.OnPlace(free);
+		}
+
+		// An edge gadget laid itself out again
+		internal void EdgeChanged() { Replace(); }
 
 		internal bool IsShown(VisualGadget gadget) { return gadget != null && gadgets.Contains(gadget); }
 
@@ -103,6 +136,7 @@ namespace CodeImp.DoomBuilder.Controls
 		{
 			if(gadget == null || !gadgets.Remove(gadget)) return;
 			Forget(gadget);
+			if(gadget.Slot != GadgetSlot.Pointer) Replace();
 		}
 
 		internal void HideAll()
@@ -169,7 +203,9 @@ namespace CodeImp.DoomBuilder.Controls
 			// A minimised window's empty view would push every gadget to the corner
 			if(size.Width <= 0 || size.Height <= 0) return;
 			displaysize = size;
-			foreach(VisualGadget gadget in gadgets) gadget.OnDisplayResize(size);
+			foreach(VisualGadget gadget in gadgets)
+				if(gadget.Slot != GadgetSlot.Pointer) gadget.OnDisplayResize(size);
+			Replace();
 		}
 
 		internal void OnSettingsChanged()

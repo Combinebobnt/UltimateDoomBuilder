@@ -31,6 +31,7 @@ namespace CodeImp.DoomBuilder.Controls
 		private readonly Func<int> alpha;
 		private readonly Action<string> showhint;
 		private readonly Action<string> clearhint;
+		private readonly System.Action relaidout;
 
 		private List<Control> sections = new List<Control>();
 		// Section rectangles, relative to Bounds
@@ -49,9 +50,13 @@ namespace CodeImp.DoomBuilder.Controls
 
 		#region ================== Properties
 
-		internal override bool Persistent { get { return true; } }
+		// True while the strip is pinned; false while it is up only because the cursor is unlocked, so a relock hides it
+		internal bool Pinned { get; set; } = true;
+
+		internal override bool Persistent { get { return Pinned; } }
 		internal override bool LeavesView { get { return true; } }
 		internal override bool TakesWheel { get { return true; } }
+		internal override GadgetSlot Slot { get { return GadgetSlot.BottomEdge; } }
 
 		internal Rectangle[] SectionRects { get { return (Rectangle[])rects.Clone(); } }
 
@@ -60,8 +65,10 @@ namespace CodeImp.DoomBuilder.Controls
 		#region ================== Constructor
 
 		// mode: the current edit mode; alpha: the fills' alpha (0..255); showhint: puts a hint in the status bar;
-		// clearhint: takes the hint shown before out again, if it is still what the status bar shows
-		internal QuickMenuOverlay(QuickMenuHost host, Func<EditMode> mode, Func<int> alpha, Action<string> showhint, Action<string> clearhint)
+		// clearhint: takes the hint shown before out again, if it is still what the status bar shows; relaidout: after
+		// each layout, so the host keeps pointer gadgets clear of the strip
+		internal QuickMenuOverlay(QuickMenuHost host, Func<EditMode> mode, Func<int> alpha, Action<string> showhint, Action<string> clearhint,
+			System.Action relaidout = null)
 		{
 			if(host == null) throw new ArgumentNullException("host");
 			this.host = host;
@@ -69,6 +76,7 @@ namespace CodeImp.DoomBuilder.Controls
 			this.alpha = alpha;
 			this.showhint = showhint;
 			this.clearhint = clearhint;
+			this.relaidout = relaidout;
 		}
 
 		#endregion
@@ -84,7 +92,9 @@ namespace CodeImp.DoomBuilder.Controls
 			try
 			{
 				viewsize = view;
-				SetSections(host.ApplicableControls(mode != null ? mode() : null));
+				// Shown by an unlock, only the sections that draw themselves: an unrelated plugin section can't hide the palette
+				List<Control> applicable = host.ApplicableControls(mode != null ? mode() : null);
+				SetSections(Pinned ? applicable : QuickMenuHost.OverlayCapable(applicable));
 				int maxheight = Math.Max(0, (int)(view.Height * QuickMenuHost.MAX_HEIGHT_SHARE) - PAD * 2);
 				Rectangle client = new Rectangle(0, 0, Math.Max(0, view.Width - PAD * 2), maxheight);
 				Size[] preferred = sections.Select(c => c.GetPreferredSize(new Size(client.Width, maxheight))).ToArray();
@@ -110,6 +120,7 @@ namespace CodeImp.DoomBuilder.Controls
 				Dirty = true;
 			}
 			finally { inlayout = false; }
+			if(relaidout != null) relaidout();
 		}
 
 		private void SetSections(List<Control> controls)

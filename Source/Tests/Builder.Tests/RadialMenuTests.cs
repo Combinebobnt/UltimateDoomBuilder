@@ -472,26 +472,62 @@ namespace Builder.Tests
 		public void UnlockSettingsDefaultOffAndSurviveASave()
 		{
 			Configuration empty = Parse("currentversion = 1;\n");
-			Assert.False(ProgramConfiguration.ReadRadialMenuOnUnlock(empty));
+			Assert.Empty(ProgramConfiguration.ReadUnlockGadgets(empty));
 			Assert.False(ProgramConfiguration.ReadRadialMenuPinned(empty));
-			Assert.False(new ProgramConfiguration().RadialMenuOnUnlock);
+			Assert.False(new ProgramConfiguration().UnlockShows("ring"));
+			Assert.False(new ProgramConfiguration().UnlockShows("strip"));
 			Assert.False(new ProgramConfiguration().RadialMenuPinned);
 
 			Configuration cfg = Parse("currentversion = 1;\n");
-			ProgramConfiguration.WriteRadialMenuOnUnlock(cfg, true);
+			ProgramConfiguration.WriteUnlockGadgets(cfg, new[] { "strip", "ring" });
 			ProgramConfiguration.WriteRadialMenuPinned(cfg, true);
 			Configuration back = Parse(Saved(cfg));
-			Assert.True(ProgramConfiguration.ReadRadialMenuOnUnlock(back));
+			Assert.Equal(new[] { "strip", "ring" }, ProgramConfiguration.ReadUnlockGadgets(back).ToArray());
 			Assert.True(ProgramConfiguration.ReadRadialMenuPinned(back));
 			// The real load and save go through these helpers
 			var load = TexturePaletteTests.Calls(typeof(ProgramConfiguration).GetMethod("Load", Methods));
 			var save = TexturePaletteTests.Calls(typeof(ProgramConfiguration).GetMethod("Save", Methods));
-			foreach(string name in new[] { "ReadRadialMenuOnUnlock", "ReadRadialMenuPinned" }) Assert.Contains(load, call => call.Value.Name == name);
-			foreach(string name in new[] { "WriteRadialMenuOnUnlock", "WriteRadialMenuPinned" }) Assert.Contains(save, call => call.Value.Name == name);
-			// Preferences applies both checkboxes
+			foreach(string name in new[] { "ReadUnlockGadgets", "ReadRadialMenuPinned" }) Assert.Contains(load, call => call.Value.Name == name);
+			foreach(string name in new[] { "WriteUnlockGadgets", "WriteRadialMenuPinned" }) Assert.Contains(save, call => call.Value.Name == name);
+			// Preferences applies the gadget list and the pinned checkbox
 			var apply = TexturePaletteTests.Calls(typeof(PreferencesForm).GetMethod("ApplyRadialMenuSettings", Methods));
-			Assert.Contains(apply, call => call.Value.Name == "set_RadialMenuOnUnlock");
+			Assert.Contains(apply, call => call.Value.Name == "SetUnlockShows");
 			Assert.Contains(apply, call => call.Value.Name == "set_RadialMenuPinned");
+		}
+
+		// The old bool "Unlock Cursor opens the ring" comes across as the ring ticked, and goes on the next save
+		[Theory]
+		[InlineData("radialmenuonunlock = true;\n", "ring")]
+		[InlineData("radialmenuonunlock = false;\n", "")]
+		[InlineData("unlockgadgets = \"strip\";\nradialmenuonunlock = true;\n", "strip,ring")]
+		[InlineData("unlockgadgets = \"ring\";\nradialmenuonunlock = true;\n", "ring")]
+		[InlineData("unlockgadgets = \" strip, ,strip,later \";\n", "strip,later")]
+		public void UnlockGadgetsReadTheOldRingSetting(string keys, string expected)
+		{
+			Configuration cfg = Parse("currentversion = 1;\n" + keys);
+			List<string> ids = ProgramConfiguration.ReadUnlockGadgets(cfg);
+			Assert.Equal(expected, string.Join(",", ids));
+			ProgramConfiguration.WriteUnlockGadgets(cfg, ids);
+			Configuration back = Parse(Saved(cfg));
+			Assert.False(back.SettingExists("radialmenuonunlock"));
+			// Unknown ids survive the round trip
+			Assert.Equal(expected, string.Join(",", ProgramConfiguration.ReadUnlockGadgets(back)));
+		}
+
+		[Fact]
+		public void SetUnlockShowsAddsAndRemovesKeepingOthers()
+		{
+			ProgramConfiguration settings = new ProgramConfiguration();
+			typeof(ProgramConfiguration).GetField("unlockgadgets", BindingFlags.NonPublic | BindingFlags.Instance)
+				.SetValue(settings, new List<string> { "later", "ring" });
+			settings.SetUnlockShows("strip", true);
+			settings.SetUnlockShows("strip", true);
+			settings.SetUnlockShows("ring", false);
+			Assert.True(settings.UnlockShows("strip"));
+			Assert.False(settings.UnlockShows("ring"));
+			Assert.True(settings.UnlockShows("later"));
+			var list = (List<string>)typeof(ProgramConfiguration).GetField("unlockgadgets", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(settings);
+			Assert.Equal(new[] { "later", "strip" }, list.ToArray());
 		}
 
 		// The command palette's documented examples; both it and the Preferences pool search use this

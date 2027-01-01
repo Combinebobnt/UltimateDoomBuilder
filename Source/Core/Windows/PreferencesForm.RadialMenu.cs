@@ -35,7 +35,9 @@ namespace CodeImp.DoomBuilder.Windows
 		private ListView radialpool;
 		private Label radialfull;
 		private CheckBox radialreleasepick;
-		private CheckBox radialonunlock, radialpinned;
+		private CheckBox radialpinned;
+		// Unlock Cursor shows: gadget id to its checkbox
+		private readonly Dictionary<string, CheckBox> unlockchecks = new Dictionary<string, CheckBox>();
 		private NumericUpDown gadgetopacity, radialcentreopacity;
 		private CheckBox quickmenuoverlay;
 		private bool radialfilling;
@@ -102,15 +104,24 @@ namespace CodeImp.DoomBuilder.Windows
 			radialfull.Visible = false;
 
 			// Bottom right: the ring with the cursor unlocked in Visual mode
-			GroupBox unlockgroup = new GroupBox { Text = "Visual mode, cursor unlocked", Location = new Point(346, 414), Size = new Size(326, 72) };
-			radialonunlock = new CheckBox { AutoSize = true, Location = new Point(10, 20), UseVisualStyleBackColor = true,
-				Text = "Unlock Cursor opens the ring", Checked = General.Settings.RadialMenuOnUnlock };
-			toolTip1.SetToolTip(radialonunlock, "Z unlocks the cursor and shows the radial ring in one press");
-			radialpinned = new CheckBox { AutoSize = true, Location = new Point(10, 44), UseVisualStyleBackColor = true,
+			GroupBox unlockgroup = new GroupBox { Text = "Visual mode, cursor unlocked", Location = new Point(346, 414), Size = new Size(326, 100) };
+			Label unlockshowslabel = MakeLabel("Unlock Cursor shows:", 10, 20, false);
+			// One checkbox per gadget Unlock Cursor can show
+			FlowLayoutPanel unlockshows = new FlowLayoutPanel { Location = new Point(10, 38), Size = new Size(306, 26), WrapContents = true, Margin = Padding.Empty };
+			unlockchecks.Clear();
+			IList<MainForm.UnlockGadget> rows = General.MainWindow != null ? General.MainWindow.UnlockGadgets : new List<MainForm.UnlockGadget>();
+			foreach(MainForm.UnlockGadget row in rows)
+			{
+				CheckBox check = new CheckBox { AutoSize = true, UseVisualStyleBackColor = true, Text = row.Title, Checked = General.Settings.UnlockShows(row.Id) };
+				toolTip1.SetToolTip(check, row.Tooltip);
+				unlockchecks[row.Id] = check;
+				unlockshows.Controls.Add(check);
+			}
+			radialpinned = new CheckBox { AutoSize = true, Location = new Point(10, 70), UseVisualStyleBackColor = true,
 				Text = "Keep the ring open while the cursor is unlocked", Checked = General.Settings.RadialMenuPinned };
 			toolTip1.SetToolTip(radialpinned, "The ring stays on the view while you click; Z or Escape closes it");
-			unlockgroup.Controls.AddRange(new Control[] { radialonunlock, radialpinned });
-			quickmenuoverlay = new CheckBox { AutoSize = true, Location = new Point(346, 496), UseVisualStyleBackColor = true,
+			unlockgroup.Controls.AddRange(new Control[] { unlockshowslabel, unlockshows, radialpinned });
+			quickmenuoverlay = new CheckBox { AutoSize = true, Location = new Point(346, unlockgroup.Bottom + 8), UseVisualStyleBackColor = true,
 				Text = "Quick menu strip over the 3D view", Checked = General.Settings.QuickMenuOverlay };
 			toolTip1.SetToolTip(quickmenuoverlay, "Draws the pinned strip over the bottom of the view instead of a band below it; its background fades with Gadget opacity");
 
@@ -282,7 +293,7 @@ namespace CodeImp.DoomBuilder.Windows
 			foreach(KeyValuePair<RadialTargetKind, List<RadialSlice>> ring in radialmodel.Result())
 				General.Settings.RadialRings[ring.Key] = ring.Value;
 			General.Settings.RadialMenuReleasePick = radialreleasepick.Checked;
-			General.Settings.RadialMenuOnUnlock = radialonunlock.Checked;
+			foreach(KeyValuePair<string, CheckBox> check in unlockchecks) General.Settings.SetUnlockShows(check.Key, check.Value.Checked);
 			General.Settings.RadialMenuPinned = radialpinned.Checked;
 			General.Settings.GadgetOpacity = (int)gadgetopacity.Value;
 			General.Settings.QuickMenuOverlay = quickmenuoverlay.Checked;

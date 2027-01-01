@@ -110,7 +110,7 @@ namespace CodeImp.DoomBuilder.Config
 		private int antialiasingsamples; //mxd
 		private bool showtexturesizes;
 		private bool radialmenureleasepick = true;
-		private bool radialmenuonunlock;
+		private List<string> unlockgadgets = new List<string>();
 		private bool radialmenupinned;
 		private int gadgetopacity = MAX_OPACITY;
 		private int radialcentreopacity = MAX_OPACITY;
@@ -283,7 +283,6 @@ namespace CodeImp.DoomBuilder.Config
 		public int AntiAliasingSamples { get { return antialiasingsamples; } internal set { antialiasingsamples = value; } } //mxd
 		public bool ShowTextureSizes { get { return showtexturesizes; } internal set { showtexturesizes = value; } }
 		public bool RadialMenuReleasePick { get { return radialmenureleasepick; } internal set { radialmenureleasepick = value; } }
-		public bool RadialMenuOnUnlock { get { return radialmenuonunlock; } internal set { radialmenuonunlock = value; } }
 		public bool RadialMenuPinned { get { return radialmenupinned; } internal set { radialmenupinned = value; } }
 		public int GadgetOpacity { get { return gadgetopacity; } internal set { gadgetopacity = ClampOpacity(value, GADGET_OPACITY_MIN); } }
 		public int RadialCentreOpacity { get { return radialcentreopacity; } internal set { radialcentreopacity = ClampOpacity(value, 0); } }
@@ -437,7 +436,7 @@ namespace CodeImp.DoomBuilder.Config
 				compilerprograms = ReadCompilerOverrides(cfg);
 				radialrings = ReadRadialRings(cfg);
 				radialmenureleasepick = ReadRadialMenuReleasePick(cfg);
-				radialmenuonunlock = ReadRadialMenuOnUnlock(cfg);
+				unlockgadgets = ReadUnlockGadgets(cfg);
 				radialmenupinned = ReadRadialMenuPinned(cfg);
 				gadgetopacity = ReadGadgetOpacity(cfg);
 				radialcentreopacity = ReadRadialCentreOpacity(cfg);
@@ -689,10 +688,34 @@ namespace CodeImp.DoomBuilder.Config
 			config.WriteSetting("radialmenureleasepick", value);
 		}
 
-		// Visual mode: Unlock Cursor also opens the ring
-		internal static bool ReadRadialMenuOnUnlock(Configuration config) { return config.ReadSetting("radialmenuonunlock", false); }
+		// Visual mode: the gadget ids Unlock Cursor shows (MainForm's UnlockGadgets rows). The old bool radialmenuonunlock,
+		// present only when an older build or an old export wrote it, adds "ring"
+		internal static List<string> ReadUnlockGadgets(Configuration config)
+		{
+			List<string> ids = new List<string>();
+			foreach(string part in config.ReadSetting("unlockgadgets", string.Empty).Split(','))
+			{
+				string id = part.Trim();
+				if(id.Length > 0 && !ids.Contains(id)) ids.Add(id);
+			}
+			if(config.ReadSetting("radialmenuonunlock", false) && !ids.Contains("ring")) ids.Add("ring");
+			return ids;
+		}
 
-		internal static void WriteRadialMenuOnUnlock(Configuration config, bool value) { config.WriteSetting("radialmenuonunlock", value); }
+		// Unknown ids are kept, so a gadget a later build adds keeps its tick
+		internal static void WriteUnlockGadgets(Configuration config, IEnumerable<string> ids)
+		{
+			config.WriteSetting("unlockgadgets", string.Join(",", ids));
+			config.DeleteSetting("radialmenuonunlock");
+		}
+
+		public bool UnlockShows(string id) { return unlockgadgets.Contains(id); }
+
+		internal void SetUnlockShows(string id, bool on)
+		{
+			if(on && !unlockgadgets.Contains(id)) unlockgadgets.Add(id);
+			else if(!on) unlockgadgets.Remove(id);
+		}
 
 		// Visual mode: with the cursor unlocked the ring stays on the view (a gadget) instead of a one-pick popup
 		internal static bool ReadRadialMenuPinned(Configuration config) { return config.ReadSetting("radialmenupinned", false); }
@@ -765,7 +788,7 @@ namespace CodeImp.DoomBuilder.Config
 			WriteCompilerOverrides(cfg, compilerprograms);
 			RadialMenuSettings.WriteRings(cfg, radialrings, ActionTitle);
 			WriteRadialMenuReleasePick(cfg, radialmenureleasepick);
-			WriteRadialMenuOnUnlock(cfg, radialmenuonunlock);
+			WriteUnlockGadgets(cfg, unlockgadgets);
 			WriteRadialMenuPinned(cfg, radialmenupinned);
 			WriteGadgetOpacity(cfg, gadgetopacity);
 			WriteRadialCentreOpacity(cfg, radialcentreopacity);

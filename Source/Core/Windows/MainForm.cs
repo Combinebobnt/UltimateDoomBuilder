@@ -381,6 +381,8 @@ namespace CodeImp.DoomBuilder.Windows
 				General.MainWindow.DisplayModeName("");
 			}
 
+			// A strip shown by an unlock goes with the mode
+			stripunlockshown = false;
 			UpdateQuickMenu();
 
 			// View mode only matters in classic editing modes
