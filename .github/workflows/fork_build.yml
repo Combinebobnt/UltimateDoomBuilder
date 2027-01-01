@@ -380,6 +380,14 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: Ultimate Doom Builder ${{ needs.version.outputs.label }}
           body: |
+            ### Which file do I download?
+
+            - **Windows, 64-bit (almost everyone):** `UltimateDoomBuilder-${{ needs.version.outputs.label }}-x64.zip`. Right-click it, choose Extract All, then run `Builder.exe` in the extracted folder. The first time, Windows may say "Windows protected your PC": choose More info, then Run anyway.
+            - **Windows, 32-bit only:** `UltimateDoomBuilder-${{ needs.version.outputs.label }}-x86.zip`, with the same steps. Pick it only if your Windows is 32-bit.
+            - **Linux on a 64-bit Intel or AMD PC:** `UltimateDoomBuilder-${{ needs.version.outputs.label }}-x86_64.AppImage`, a single file with Mono included, so nothing else needs installing. Make it executable (`chmod +x`, or tick Allow executing in its file properties) and run it. If it won't start because FUSE is missing, start it from a terminal with `APPIMAGE_EXTRACT_AND_RUN=1 ./UltimateDoomBuilder-${{ needs.version.outputs.label }}-x86_64.AppImage`.
+
+            Both Windows zips need .NET Framework 4.7.2, which Windows 10 and 11 already include. You don't need the Source code (zip, tar.gz) files GitHub attaches to run the editor.
+
             Based on upstream R${{ needs.version.outputs.upstream }}.
 
             Changes since the previous fork release:
@@ -390,8 +398,6 @@ jobs:
             ${{ needs.version.outputs.notes }}
 
             </details>
-
-            The Linux AppImage bundles Mono and libgdiplus. Windows zips need .NET Framework 4.7.2 (included in Windows 10 and 11).
           files: artifacts/*
           fail_on_unmatched_files: true
           prerelease: false
