@@ -119,8 +119,15 @@ namespace CodeImp.DoomBuilder.Data
 		private static LightBakeRestoreResult RestoreCore(MapSet map, GeneratedManifest manifest, GeneratedUser user, string skyflat, LightBakeScope scope)
 		{
 			LightBakeRestoreResult result = new LightBakeRestoreResult();
-			// Per sector, the last restored record that raised its level
-			Dictionary<Sector, LightBakeRecord> raised = new Dictionary<Sector, LightBakeRecord>();
+			// Per sector, the restored records that raised its level
+			Dictionary<Sector, List<LightBakeRecord>> raised = new Dictionary<Sector, List<LightBakeRecord>>();
+			Action<Sector, LightBakeRecord> note = (s, record) =>
+			{
+				List<LightBakeRecord> list;
+				if(record.RaisedLevel < 0) return;
+				if(!raised.TryGetValue(s, out list)) raised.Add(s, list = new List<LightBakeRecord>());
+				list.Add(record);
+			};
 			foreach(Sector s in map.Sectors)
 				foreach(bool ceiling in new[] { false, true })
 				{
@@ -132,7 +139,7 @@ namespace CodeImp.DoomBuilder.Data
 					if(ceiling) s.SetCeilTexture(entry.Light.Base);
 					else s.SetFloorTexture(entry.Light.Base);
 					LightBakeFields.Restore(record, s.Fields, null);
-					if(record.RaisedLevel >= 0) raised[s] = record;
+					note(s, record);
 					result.Planes++;
 				}
 			foreach(Sidedef sd in map.Sidedefs)
@@ -148,7 +155,7 @@ namespace CodeImp.DoomBuilder.Data
 					if(record == null) { result.Unmatched.Add("sidedef " + sd.Index + " " + GeneratedFormats.Name(part)); continue; }
 					SetTexture(sd, part, entry.Light.Base);
 					fields = fields ?? record;
-					if(record.RaisedLevel >= 0) raised[sd.Sector] = record;
+					note(sd.Sector, record);
 					any = true;
 				}
 				if(!any) continue;
@@ -158,8 +165,9 @@ namespace CodeImp.DoomBuilder.Data
 			// A level the user changed since the bake stays; so does one while any surface the sector lights still shows a bake
 			foreach(var kv in raised)
 			{
-				if(kv.Key.Brightness != kv.Value.RaisedLevel || ShowsLightBake(manifest, kv.Key)) continue;
-				kv.Key.Brightness = kv.Value.SectorLevel;
+				LightBakeRecord match = kv.Value.LastOrDefault(r => r.RaisedLevel == kv.Key.Brightness);
+				if(match == null || ShowsLightBake(manifest, kv.Key)) continue;
+				kv.Key.Brightness = match.SectorLevel;
 				result.Sectors++;
 			}
 			return result;

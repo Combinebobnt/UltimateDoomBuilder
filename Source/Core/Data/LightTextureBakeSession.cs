@@ -165,9 +165,10 @@ namespace CodeImp.DoomBuilder.Data
 				rel[i] = g.Sidedef != null ? LightTexturePlanner.FakeContrast(g.Sidedef, plan.Rules) : 0;
 				first[i] = g.Refusal == null && !g.Unlit && !fixedlevel.Contains(g.Sector);
 				if(levels.ContainsKey(g.Sector)) continue;
-				int shown;
-				if(!plan.Shown.TryGetValue(g.Sector.Index, out shown)) shown = Math.Max(0, Math.Min(255, g.Sector.Brightness));
-				levels.Add(g.Sector, new LightBakeSectorLevel { Old = shown, New = shown });
+				// A sector an earlier bake holds raised stays raised: its surfaces refit to that level and their records keep it
+				int now = Math.Max(0, Math.Min(255, g.Sector.Brightness)), shown;
+				if(!plan.Shown.TryGetValue(g.Sector.Index, out shown)) shown = now;
+				levels.Add(g.Sector, new LightBakeSectorLevel { Old = now, New = shown });
 			}
 			long units = 0, total = count + first.Count(f => f);
 			Action step = () => { if(progress != null) progress((int)(++units * count / Math.Max(1, total))); };
@@ -262,8 +263,11 @@ namespace CodeImp.DoomBuilder.Data
 			return new LightBakeOutcome(level, g.Parts.Select(p => LightTextureBaker.UniformPatch(p.Base.Width, p.Base.Height, p.Ambient, denominator, shared)).ToArray(), 0, true);
 		}
 
+		// Flicker, strobe, glow and fire specials take their low level from the darkest neighbour when the map loads
+		private static readonly HashSet<int> neighbourlightspecials = new HashSet<int> { 65, 66, 67, 68, 72, 76, 77, 81 };
+
 		// Sectors a bake keeps at their level: one with a surface that can't take a patch (a sky plane shows no sector light),
-		// a masked middle, a light special, a surface out of scope, or that is a light transfer source
+		// a masked middle, a light special or a neighbour's that reads it, a surface out of scope, or that is a light transfer source
 		internal static HashSet<Sector> Unraisable(LightTextureBakePlan plan)
 		{
 			HashSet<Sector> result = new HashSet<Sector>();
@@ -274,6 +278,9 @@ namespace CodeImp.DoomBuilder.Data
 			{
 				int action = plan.Rules.Action(l);
 				if((action == 210 || action == 211 || action == 16) && l.Front != null) result.Add(l.Front.Sector);
+				if(l.Front == null || l.Back == null) continue;
+				if(neighbourlightspecials.Contains(l.Front.Sector.Effect & 0xff)) result.Add(l.Back.Sector);
+				if(neighbourlightspecials.Contains(l.Back.Sector.Effect & 0xff)) result.Add(l.Front.Sector);
 			}
 			foreach(Sector s in plan.Planned.Sectors)
 			{

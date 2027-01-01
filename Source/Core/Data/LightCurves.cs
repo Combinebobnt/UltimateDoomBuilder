@@ -48,12 +48,13 @@ namespace CodeImp.DoomBuilder.Data
 		// ZandronumGl by final light value (after the mode 3 remap and ambient clip), so fake contrast can be added after the remap
 		private static readonly float[] zandronumglfinal = FinalLight();
 
-		// Zandronum GL mode 3, ambient 20: gl_CalcLightLevel's remap and ambient clip (gl_lightdata.cpp)
+		// Zandronum GL mode 3, ambient 20: gl_CalcLightLevel's remap in float, xs_CRoundToInt's half to even, and ambient clip.
+		// Distance fog follows the sector level, not the contrast-shifted one: under 1% at the curve's 256 units.
 		internal static int ZandronumGlRemap(int level)
 		{
 			level = Math.Max(0, Math.Min(255, level));
 			if(level == 0) return 0;
-			int light = level < 192 ? (int)Math.Round(192 - (192 - level) * 1.95, MidpointRounding.AwayFromZero) : level;
+			int light = level < 192 ? (int)Math.Round(192f - (192 - level) * 1.95f, MidpointRounding.ToEven) : level;
 			return Math.Max(light, 20);
 		}
 
@@ -64,7 +65,7 @@ namespace CodeImp.DoomBuilder.Data
 			level = Math.Max(0, Math.Min(255, level));
 			if(level == 0) return zandronumglfinal[0];
 			int rellight = level >= 253 ? 0 : level - rel > 256 ? 256 - level + rel : rel;
-			int raw = level < 192 ? (int)Math.Round(192 - (192 - level) * 1.95, MidpointRounding.AwayFromZero) : level;
+			int raw = level < 192 ? (int)Math.Round(192f - (192 - level) * 1.95f, MidpointRounding.ToEven) : level;
 			if(raw < 20 && rellight < 0) rellight >>= 1;
 			return zandronumglfinal[Math.Max(0, Math.Min(255, Math.Max(raw, 20) + rellight))];
 		}

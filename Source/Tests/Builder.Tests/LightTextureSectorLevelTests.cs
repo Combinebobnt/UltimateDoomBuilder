@@ -147,6 +147,7 @@ namespace Builder.Tests
 				("Transfer_CeilingLight control sector", r => Set(r.South, "action", 211), null, false),
 				("Transfer_WallLight front sector", r => Set(r.South, "action", 16), null, false),
 				("a light special baked anyway", r => { Set(r.A, "effect", 1); r.Rules.BakeLightSpecials = true; }, null, false),
+				("a neighbour's glow reads its level", r => Set(r.B, "effect", 72), null, false),
 				("a wall out of scope", r => { }, r => new LightBakeScope { Side = sd => sd.Line.Index != r.West.Index }, false),
 				("the ceiling out of scope", r => { }, r => new LightBakeScope { Plane = (s, c) => !c }, false),
 			};
@@ -185,10 +186,17 @@ namespace Builder.Tests
 			LightTextureBakePlan plan = SectorLevelBake(r, pack, manifest, user, part);
 			Assert.Equal(raised, plan.Shown[r.A.Index]);
 			Assert.Equal(160, plan.Planned.GetSectorByIndex(r.A.Index).Brightness);
-			Assert.False(plan.Levels[r.A.Index].Raised);
-			Assert.All(plan.Baked.Where(kv => kv.Key.Sector.Index == r.A.Index && kv.Value != null && kv.Value.Level >= 0), kv => Assert.Equal(raised, kv.Value.Level));
+			// Held at its raised level, so every in-scope surface of A refits to it, unlit walls filled though FillUnlit is off
+			Assert.Equal(160, plan.Levels[r.A.Index].Old);
+			Assert.Equal(raised, plan.Levels[r.A.Index].New);
+			var ofA = plan.Baked.Where(kv => kv.Key.Sector.Index == r.A.Index).ToList();
+			Assert.All(ofA, kv => Assert.Equal(raised, kv.Value.Level));
+			Assert.Contains(ofA, kv => kv.Value.Fill && kv.Key.Sidedef != null);
 			Assert.Equal(raised, r.A.Brightness);
 			Assert.StartsWith("LB", west.MiddleTexture);
+			// West first leaves the level; the rest of A's records still carry the raise, so restoring them puts it back
+			Assert.Equal(0, LightBakeRestore.Restore(r.Map, manifest, user, "F_SKY1", new LightBakeScope { Plane = (s, c) => false, Side = sd => sd == west }).Sectors);
+			Assert.Equal(raised, r.A.Brightness);
 			Assert.Equal(1, LightBakeRestore.Restore(r.Map, manifest, user, "F_SKY1", new LightBakeScope()).Sectors);
 			Assert.Equal(160, r.A.Brightness);
 		}
