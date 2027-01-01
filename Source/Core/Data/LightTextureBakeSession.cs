@@ -298,7 +298,7 @@ namespace CodeImp.DoomBuilder.Data
 		internal static HashSet<Sector> PolyobjectSectors(MapSet map, LightBakeMapRules rules)
 		{
 			HashSet<Sector> result = new HashSet<Sector>();
-			bool hexen = map.Things.Any(t => t.Type == 3000);
+			bool hexen = rules.HexenPolyobjectThings;
 			Dictionary<int, Vector2D> anchors = new Dictionary<int, Vector2D>();
 			Dictionary<int, List<Vector2D>> spots = new Dictionary<int, List<Vector2D>>();
 			foreach(Thing t in map.Things)
@@ -335,9 +335,14 @@ namespace CodeImp.DoomBuilder.Data
 				else if(action == 5)
 				{
 					add(a[0], l.Start); add(a[0], l.End);
-					// Zandronum takes the mirror from the line first in order (po_man.cpp)
+					// Zandronum takes the mirror from the line first in order, none when that line has none (po_man.cpp)
 					int order;
-					if(a[2] != 0 && (!explicitorder.TryGetValue(a[0], out order) || a[1] < order)) { mirror[a[0]] = a[2]; explicitorder[a[0]] = a[1]; }
+					if(!explicitorder.TryGetValue(a[0], out order) || a[1] < order)
+					{
+						explicitorder[a[0]] = a[1];
+						if(a[2] != 0) mirror[a[0]] = a[2];
+						else mirror.Remove(a[0]);
+					}
 				}
 			}
 

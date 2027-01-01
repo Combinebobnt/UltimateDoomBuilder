@@ -202,26 +202,55 @@ namespace Builder.Tests
 			Assert.Equal(160, r.A.Brightness);
 		}
 
-		// A polyobject drawn in its own sector C, number 1, a 32-unit square (radius about 22.6) anchored at its centre
-		private static void Polyobject(Rooms r, double spotx, double spoty, int type = 9301)
+		// Polyobject po drawn in its own sector at x drawx, a 32-unit square (radius about 22.6) anchored at its centre, from a
+		// Polyobj_StartLine; returns its lines, the start line first. The anchor is 9300 for a 9301 spot, else 3000.
+		private static Linedef[] Polyobject(Rooms r, double spotx, double spoty, int type = 9301, int po = 1, double drawx = 512, int anchortype = 0)
 		{
 			Sector c = r.Sector(0, 128, 160);
-			Vertex[] v = { r.Map.CreateVertex(new Vector2D(512, 0)), r.Map.CreateVertex(new Vector2D(544, 0)),
-				r.Map.CreateVertex(new Vector2D(544, 32)), r.Map.CreateVertex(new Vector2D(512, 32)) };
-			Linedef start = r.Line(v[1], v[0], c, null);
-			r.Line(v[2], v[1], c, null);
-			r.Line(v[3], v[2], c, null);
-			r.Line(v[0], v[3], c, null);
-			Set(start, "action", 1);
-			Set(start, "args", new[] { 1, 0, 0, 0, 0 });
+			Vertex[] v = { r.Map.CreateVertex(new Vector2D(drawx, 0)), r.Map.CreateVertex(new Vector2D(drawx + 32, 0)),
+				r.Map.CreateVertex(new Vector2D(drawx + 32, 32)), r.Map.CreateVertex(new Vector2D(drawx, 32)) };
+			Linedef[] lines = { r.Line(v[1], v[0], c, null), r.Line(v[2], v[1], c, null), r.Line(v[3], v[2], c, null), r.Line(v[0], v[3], c, null) };
+			Set(lines[0], "action", 1);
+			Set(lines[0], "args", new[] { po, 0, 0, 0, 0 });
 			Thing anchor = r.Map.CreateThing();
-			Set(anchor, "type", type == 9301 ? 9300 : 3000);
-			Set(anchor, "angledoom", 1);
-			Set(anchor, "pos", new Vector3D(528, 16, 0));
+			Set(anchor, "type", anchortype != 0 ? anchortype : type == 9301 ? 9300 : 3000);
+			Set(anchor, "angledoom", po);
+			Set(anchor, "pos", new Vector3D(drawx + 16, 16, 0));
 			Thing spot = r.Map.CreateThing();
 			Set(spot, "type", type);
-			Set(spot, "angledoom", 1);
+			Set(spot, "angledoom", po);
 			Set(spot, "pos", new Vector3D(spotx, spoty, 0));
+			return lines;
+		}
+
+		// Polyobj_StartLine's mirror argument
+		private static void Mirror(Linedef[] lines, int po, int mirror) { Set(lines[0], "args", new[] { po, mirror, 0, 0, 0 }); }
+
+		// Polyobj_ExplicitLine on every line in order 1-4, mirrors[i] on the line of order i + 1
+		private static void Explicit(Linedef[] lines, int po, params int[] mirrors)
+		{
+			for(int i = 0; i < lines.Length; i++)
+			{
+				Set(lines[i], "action", 5);
+				Set(lines[i], "args", new[] { po, i + 1, i < mirrors.Length ? mirrors[i] : 0, 0, 0 });
+			}
+		}
+
+		// A thing running a special once; MoveToSpot targets come from things by tag
+		private static Thing Trigger(Rooms r, int action, params int[] args)
+		{
+			Thing trigger = r.Map.CreateThing();
+			Set(trigger, "action", action);
+			Set(trigger, "args", args.Concat(new int[5 - args.Length]).ToArray());
+			return trigger;
+		}
+
+		private static void MapSpot(Rooms r, int tag, double x, double y)
+		{
+			Thing spot = r.Map.CreateThing();
+			Set(spot, "type", 9001);
+			Set(spot, "tag", tag);
+			Set(spot, "pos", new Vector3D(x, y, 0));
 		}
 
 		[Fact]
@@ -233,7 +262,49 @@ namespace Builder.Tests
 			{
 				("spot in B, clear of A", r => Polyobject(r, 200, 64), true),
 				("spot in A", r => Polyobject(r, 64, 64), false),
-				("Hexen spawn spot in A", r => Polyobject(r, 64, 64, 3001), false),
+				("Hexen spawn spot in A, Hexen game", r => { Polyobject(r, 64, 64, 3001); r.Rules.HexenPolyobjectThings = true; }, false),
+				("Hexen spawn spot in A, another game", r => Polyobject(r, 64, 64, 3001), true),
+				("9300 anchor, Hexen spawn spot in A, Hexen game", r => { Polyobject(r, 64, 64, 3001, anchortype: 9300); r.Rules.HexenPolyobjectThings = true; }, false),
+				("Polyobj_MoveTo into A", r => { Polyobject(r, 200, 64); Trigger(r, 88, 1, 8, 64, 64); }, false),
+				("Polyobj_OR_MoveTo into A", r => { Polyobject(r, 200, 64); Trigger(r, 89, 1, 8, 64, 64); }, false),
+				("Polyobj_MoveTo within B", r => { Polyobject(r, 200, 64); Trigger(r, 88, 1, 8, 220, 64); }, true),
+				("Polyobj_MoveToSpot into A", r => { Polyobject(r, 200, 64); MapSpot(r, 5, 64, 64); Trigger(r, 86, 1, 8, 5); }, false),
+				("Polyobj_OR_MoveToSpot into A", r => { Polyobject(r, 200, 64); MapSpot(r, 5, 64, 64); Trigger(r, 59, 1, 8, 5); }, false),
+				("Polyobj_MoveToSpot within B", r => { Polyobject(r, 200, 64); MapSpot(r, 5, 220, 64); Trigger(r, 86, 1, 8, 5); }, true),
+				// Polyobject 1 moves east; a mirror moves west from B into A
+				("a mirror moving into A", r =>
+				{
+					Mirror(Polyobject(r, 600, 64), 1, 2);
+					Polyobject(r, 200, 64, po: 2, drawx: 600);
+					Trigger(r, 4, 1, 8, 0, 64);
+				}, false),
+				("a mirror's mirror", r =>
+				{
+					Mirror(Polyobject(r, 600, 64), 1, 2);
+					Mirror(Polyobject(r, 600, 64, po: 2, drawx: 600), 2, 3);
+					Polyobject(r, 200, 64, po: 3, drawx: 688);
+					Trigger(r, 4, 1, 8, 0, 64);
+				}, false),
+				("no mirror, the same move", r =>
+				{
+					Polyobject(r, 600, 64);
+					Polyobject(r, 200, 64, po: 2, drawx: 600);
+					Trigger(r, 4, 1, 8, 0, 64);
+				}, true),
+				("ExplicitLine polyobject spot in A", r => Explicit(Polyobject(r, 64, 64), 1), false),
+				("ExplicitLine mirror from its first line", r =>
+				{
+					Explicit(Polyobject(r, 600, 64), 1, 2);
+					Polyobject(r, 200, 64, po: 2, drawx: 600);
+					Trigger(r, 4, 1, 8, 0, 64);
+				}, false),
+				// Zandronum reads the mirror off the first line only, none here
+				("ExplicitLine mirror on a later line", r =>
+				{
+					Explicit(Polyobject(r, 600, 64), 1, 0, 2);
+					Polyobject(r, 200, 64, po: 2, drawx: 600);
+					Trigger(r, 4, 1, 8, 0, 64);
+				}, true),
 				("spot in B, within its radius of A", r => Polyobject(r, 140, 64), false),
 				("Polyobj_Move west into A", r =>
 				{

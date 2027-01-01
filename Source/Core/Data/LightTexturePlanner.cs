@@ -102,6 +102,8 @@ namespace CodeImp.DoomBuilder.Data
 		// sector levels instead of setting surface fields, and plans every drawn surface
 		internal bool SectorLevels;
 		internal bool PlansUnlit { get { return FillUnlit || SectorLevels; } }
+		// Things 3000-3002 are polyobject anchors and spawn spots, as Zandronum reads them in the Hexen game only
+		internal bool HexenPolyobjectThings;
 		internal Func<int, int, bool> SectorTagArgument = (action, arg) => false;
 		// GLDEFS gives the sector's floor or ceiling flat a glow
 		internal Func<Sector, bool, bool> GldefsGlow = (s, ceiling) => false;
@@ -145,6 +147,7 @@ namespace CodeImp.DoomBuilder.Data
 				TerrainLoaded = () => map.Data.HasModFloorTerrain,
 				ConvertedLines = ConvertedLinesOf(map),
 				SectorLevels = !(map.FormatInterface is IO.UniversalMapSetIO),
+				HexenPolyobjectThings = map.Config.BaseGame == Config.GameType.HEXEN,
 			};
 		}
 

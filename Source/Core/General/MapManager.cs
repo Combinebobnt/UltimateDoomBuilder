@@ -2723,7 +2723,18 @@ namespace CodeImp.DoomBuilder
 			return WriteTextmap(new UniversalStreamWriter(), outputset, engine);
 		}
 
-		// A converted copy's stored lighting goes on its last ZDRayInfo thing, or on a new one at the copy's centre
+		// Bake lighting follows a format change between binary and UDMF: a binary map's store goes onto the ZDRayInfo thing, a
+		// UDMF thing's values into the store, and the old side's copy is cleared, so a stale one never revives over the other
+		internal static void MoveBakeLighting(MapSet map, LightmapBakeMapSettings settings, LightmapLighting lighting, bool fromudmf, bool toudmf)
+		{
+			if(fromudmf == toudmf) return;
+			bool stored = settings.Info.Count > 0;
+			settings.Info = (!toudmf && lighting.HasThing ? lighting.ToStore() : new SortedDictionary<string, string>(StringComparer.Ordinal));
+			if(toudmf && stored) WriteBakeLighting(map, lighting);
+		}
+
+		// Stored lighting goes on the map's last ZDRayInfo thing, or on a new one at its centre (a bake's converted copy, or a
+		// map converted to UDMF)
 		internal static void WriteBakeLighting(MapSet outputset, LightmapLighting lighting)
 		{
 			if(!lighting.HasThing) return;
@@ -4801,6 +4812,8 @@ namespace CodeImp.DoomBuilder
 			General.WriteLogLine("Loading game configuration \"" + options.ConfigFile + "\"...");
 			configinfo = General.GetConfigurationInfo(options.ConfigFile);
 			Type oldiotype = io.GetType(); //mxd
+			int infocount;
+			LightmapLighting oldlighting = ReadLightmapLighting(out infocount);
 
 			if(conversion == null) LegacyTranslateBeforeSwitch(oldiotype);
 
@@ -4847,6 +4860,7 @@ namespace CodeImp.DoomBuilder
 				map.SnapAllToAccuracy();
 				map.Update();
 			}
+			MoveBakeLighting(map, options.LightmapBake, oldlighting, oldiotype == typeof(UniversalMapSetIO), io is UniversalMapSetIO);
 
 			map.UpdateCustomLinedefColors();
 

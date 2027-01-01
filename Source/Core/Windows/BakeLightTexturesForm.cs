@@ -35,6 +35,10 @@ namespace CodeImp.DoomBuilder.Windows
 		private readonly TextBox output;
 		private readonly LightmapBakeRunner runner = new LightmapBakeRunner();
 		private readonly ToolTip tips = new ToolTip();
+		private readonly TabPage lightingpage;
+		private readonly LightmapOptionRows lightingrows;
+		private readonly LightmapLightingEdit lighting = new LightmapLightingEdit(LightmapBakePurpose.Textures);
+		private readonly LightmapFeatureProbe probe;
 		private readonly HashSet<int> selectedsectors, selectedlines;
 		// A Doom- or Hexen-format map bakes for Zandronum's OpenGL renderer only: it raises sector levels, which software light dims with distance
 		private readonly bool glonly = General.Map.LightBakeStore != null;
@@ -62,13 +66,15 @@ namespace CodeImp.DoomBuilder.Windows
 			MinimizeBox = false;
 			MaximizeBox = false;
 			StartPosition = FormStartPosition.CenterParent;
-			ClientSize = new Size(640, 648);
-			MinimumSize = new Size(560, 568);
+			ClientSize = new Size(640, 688);
+			MinimumSize = new Size(560, 608);
 			AnchorStyles across = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+			// Sized as the tab page will be before its controls go in, so their anchors keep these margins
+			Panel bakepanel = new Panel { Size = new Size(620, 344) };
 
 			LightTextureBakeSession.Selection(General.Map.Map, out selectedsectors, out selectedlines);
 			bool hasselection = selectedsectors.Count + selectedlines.Count > 0;
-			GroupBox scope = new GroupBox { Text = "Surfaces", Location = new Point(12, 8), Size = new Size(616, 74), Anchor = across };
+			GroupBox scope = new GroupBox { Text = "Surfaces", Location = new Point(8, 4), Size = new Size(604, 74), Anchor = across };
 			wholemap = new RadioButton { Text = "Whole map", Location = new Point(12, 20), AutoSize = true, Checked = !hasselection };
 			selection = new RadioButton { Text = "Selection (" + selectedsectors.Count + " sector(s), " + selectedlines.Count + " line(s))",
 				Location = new Point(130, 20), AutoSize = true, Enabled = hasselection, Checked = hasselection };
@@ -77,49 +83,66 @@ namespace CodeImp.DoomBuilder.Windows
 			walls = new CheckBox { Text = "Walls", Location = new Point(248, 46), AutoSize = true, Checked = true };
 			scope.Controls.AddRange(new Control[] { wholemap, selection, floors, ceilings, walls });
 
-			Label curvelabel = new Label { Text = "Light curve:", Location = new Point(12, 94), AutoSize = true };
-			curve = new ComboBox { Location = new Point(130, 90), Width = 220, DropDownStyle = ComboBoxStyle.DropDownList };
+			Label curvelabel = new Label { Text = "Light curve:", Location = new Point(8, 90), AutoSize = true };
+			curve = new ComboBox { Location = new Point(126, 86), Width = 220, DropDownStyle = ComboBoxStyle.DropDownList };
 			curve.Items.AddRange(new object[] { "Zandronum OpenGL", "Zandronum software" });
 			curve.SelectedIndex = 0;
 			curve.Enabled = !glonly;
-			Label qualitylabel = new Label { Text = "Bake quality:", Location = new Point(12, 124), AutoSize = true };
-			qualitybox = new ComboBox { Location = new Point(130, 120), Width = 220, DropDownStyle = ComboBoxStyle.DropDownList };
+			Label qualitylabel = new Label { Text = "Bake quality:", Location = new Point(8, 120), AutoSize = true };
+			qualitybox = new ComboBox { Location = new Point(126, 116), Width = 220, DropDownStyle = ComboBoxStyle.DropDownList };
 			qualitybox.Items.AddRange(new object[] { "Quick", "Draft", "Normal", "Final" });
 			LightmapQualityPreset preset = EffectiveQuality().Preset;
 			qualitybox.SelectedIndex = Array.IndexOf(QUALITY_PRESETS, (LightmapQualityPreset?)(preset == LightmapQualityPreset.Custom ? LightmapQualityPreset.Final : preset));
-			lightspecials = new CheckBox { Text = "Bake sectors with light specials (their light stops changing)", Location = new Point(12, 150), AutoSize = true };
-			glowingplanes = new CheckBox { Text = "Bake glowing planes (the glow stays on top)", Location = new Point(12, 174), AutoSize = true };
-			stretchedshaders = new CheckBox { Text = "Also bake shader surfaces whose pattern would stretch (e.g. caustic water)", Location = new Point(12, 198), AutoSize = true };
-			unlitsurfaces = new CheckBox { Text = "Bake unlit surfaces too (they stop brightening near the player)", Location = new Point(12, 222), AutoSize = true, Checked = true };
+			lightspecials = new CheckBox { Text = "Bake sectors with light specials (their light stops changing)", Location = new Point(8, 146), AutoSize = true };
+			glowingplanes = new CheckBox { Text = "Bake glowing planes (the glow stays on top)", Location = new Point(8, 170), AutoSize = true };
+			stretchedshaders = new CheckBox { Text = "Also bake shader surfaces whose pattern would stretch (e.g. caustic water)", Location = new Point(8, 194), AutoSize = true };
+			unlitsurfaces = new CheckBox { Text = "Bake unlit surfaces too (they stop brightening near the player)", Location = new Point(8, 218), AutoSize = true, Checked = true };
 
-			Label packcaption = new Label { Text = "Pack:", Location = new Point(12, 254), AutoSize = true };
-			packlabel = new Label { Location = new Point(130, 254), Size = new Size(400, 18), AutoEllipsis = true, Anchor = across };
-			packbutton = new Button { Text = "Change...", Location = new Point(538, 249), Width = 90, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+			Label packcaption = new Label { Text = "Pack:", Location = new Point(8, 250), AutoSize = true };
+			packlabel = new Label { Location = new Point(126, 250), Size = new Size(388, 18), AutoEllipsis = true, Anchor = across };
+			packbutton = new Button { Text = "Change...", Location = new Point(522, 245), Width = 90, Anchor = AnchorStyles.Top | AnchorStyles.Right };
 
 			Label note = new Label
 			{
-				Location = new Point(12, 280), Size = new Size(616, 62), Anchor = across,
+				Location = new Point(8, 276), Size = new Size(604, 62), Anchor = across,
 				Text = "Light comes from the Light Bake Sources things. Baked surfaces get absolute light, so Light_* specials and scripts "
 					+ "no longer change them. Movement, light changes and scrolling done by ACS can't be detected: leave such surfaces out "
 					+ "of the selection. Restore Baked Textures puts the original textures and light back.",
 			};
 
-			status = new Label { Location = new Point(12, 348), Size = new Size(616, 18), AutoEllipsis = true, Anchor = across };
-			progress = new ProgressBar { Location = new Point(12, 370), Size = new Size(616, 16), Anchor = across };
+			status = new Label { Location = new Point(12, 388), Size = new Size(616, 18), AutoEllipsis = true, Anchor = across };
+			progress = new ProgressBar { Location = new Point(12, 410), Size = new Size(616, 16), Anchor = across };
 			output = new TextBox
 			{
-				Location = new Point(12, 394), Size = new Size(616, 206), Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
+				Location = new Point(12, 434), Size = new Size(616, 206), Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
 				WordWrap = false, Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
 			};
 
-			bake = new Button { Text = "Bake", Location = new Point(12, 610), Width = 90, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
-			apply = new Button { Text = "Apply", Location = new Point(108, 610), Width = 90, Enabled = false, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
-			bakerbutton = new Button { Text = "ZDRay...", Location = new Point(204, 610), Width = 90, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
-			close = new Button { Text = "Close", Location = new Point(538, 610), Width = 90, Anchor = AnchorStyles.Bottom | AnchorStyles.Right };
+			bake = new Button { Text = "Bake", Location = new Point(12, 650), Width = 90, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+			apply = new Button { Text = "Apply", Location = new Point(108, 650), Width = 90, Enabled = false, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+			bakerbutton = new Button { Text = "ZDRay...", Location = new Point(204, 650), Width = 90, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+			close = new Button { Text = "Close", Location = new Point(538, 650), Width = 90, Anchor = AnchorStyles.Bottom | AnchorStyles.Right };
 			CancelButton = close;
 
-			Controls.AddRange(new Control[] { scope, curvelabel, curve, qualitylabel, qualitybox, lightspecials, glowingplanes, stretchedshaders, unlitsurfaces, packcaption, packlabel,
-				packbutton, note, status, progress, output, bake, apply, bakerbutton, close });
+			bakepanel.Controls.AddRange(new Control[] { scope, curvelabel, curve, qualitylabel, qualitybox, lightspecials, glowingplanes, stretchedshaders, unlitsurfaces,
+				packcaption, packlabel, packbutton, note });
+			bakepanel.Dock = DockStyle.Fill;
+			TabControl tabs = new TabControl { Location = new Point(6, 6), Size = new Size(628, 376), Anchor = across };
+			TabPage bakepage = new TabPage("Bake");
+			bakepage.Controls.Add(bakepanel);
+			lightingpage = new TabPage("Lighting") { Padding = new Padding(6) };
+			tabs.TabPages.Add(bakepage);
+			tabs.TabPages.Add(lightingpage);
+
+			// The bake lighting Bake Lightmaps edits: the ZDRayInfo thing, or a Doom- or Hexen-format map's settings file
+			lightingrows = new LightmapOptionRows(this, tips, o => o.Kind == LightmapOptionKind.ReadOnly ? null : lighting.Edited[o.Id], LightingChanged);
+			lightingrows.BuildLightingTab(lightingpage, lighting);
+			lighting.ApplyButton.Click += (s, e) => ApplyLighting();
+			probe = new LightmapFeatureProbe(this);
+			probe.Done += UpdateLightingRows;
+			lightingrows.Load();
+
+			Controls.AddRange(new Control[] { tabs, status, progress, output, bake, apply, bakerbutton, close });
 
 			packpath = AlignedFlatBaker.PackPath;
 			packchosen = AlignedFlatBaker.HasPack;
@@ -171,6 +194,7 @@ namespace CodeImp.DoomBuilder.Windows
 				+ "and the engine's own lighting. OpenGL curve only.");
 			UpdateUnlitOption();
 			UpdateAvailability();
+			UpdateLightingRows();
 		}
 
 		#endregion
@@ -187,6 +211,38 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			if(MonoHelpKey.ShouldRaise(this, keyData)) OnHelpRequested(new HelpEventArgs(MousePosition));
 			return base.ProcessCmdKey(ref msg, keyData);
+		}
+
+		protected override void OnShown(EventArgs e)
+		{
+			base.OnShown(e);
+			probe.NotifyIfDone();
+		}
+
+		// Greys out the Lighting tab's values the configured baker can't bake, and its Apply while the bake purpose is unavailable
+		private void UpdateLightingRows()
+		{
+			lightingrows.UpdateAvailability(probe.Get(General.Settings.LightmapBake.BakerPath, false), probe.Probing, lighting.Edited);
+			lighting.ApplyButton.Enabled = !busy && lighting.CanApply;
+		}
+
+		private void LightingChanged(LightmapBakeOption o, object value)
+		{
+			lighting.Edited[o.Id] = value;
+			if(o.Id == "sun") UpdateLightingRows();
+			OptionsChanged();
+		}
+
+		// Writes the Lighting tab's edits; true when anything was written
+		private bool ApplyLighting()
+		{
+			lightingrows.CommitTypedNumbers();
+			if(!lighting.Apply()) return false;
+			lightingrows.Load();
+			UpdateLightingRows();
+			OptionsChanged();
+			UpdateAvailability();
+			return true;
 		}
 
 		private void UpdateAvailability()
@@ -228,6 +284,7 @@ namespace CodeImp.DoomBuilder.Windows
 				General.Settings.LightmapBake.BakerPath = dialog.FileName;
 			}
 			UpdateAvailability();
+			UpdateLightingRows();
 		}
 
 		private void ShowPack()
@@ -282,6 +339,8 @@ namespace CodeImp.DoomBuilder.Windows
 			foreach(Control c in new Control[] { wholemap, floors, ceilings, walls, curve, qualitybox, lightspecials, glowingplanes, stretchedshaders })
 				c.Enabled = !value;
 			curve.Enabled = !value && !glonly;
+			lightingpage.Enabled = !value;
+			lighting.ApplyButton.Enabled = !value && lighting.CanApply;
 			selection.Enabled = !value && selectedsectors.Count + selectedlines.Count > 0;
 			UpdateUnlitOption();
 		}
@@ -343,6 +402,8 @@ namespace CodeImp.DoomBuilder.Windows
 			string refusal = AlignedFlatBaker.PackRefusal(packpath);
 			if(refusal != null) { status.Text = refusal; return; }
 
+			// Pending Lighting tab edits go to the map first, as Bake Lightmaps does, so the bake and its source hash carry them
+			ApplyLighting();
 			write = null;
 			plan = null;
 			sourcehash = LightBakeSourceHash.Compute(General.Map.Map, General.Map.EmissiveDigest, General.Map.LightBakeStore);
@@ -549,6 +610,12 @@ namespace CodeImp.DoomBuilder.Windows
 				if(runner.Running) runner.Cancel();
 				else if(cancel != null) cancel.Cancel();
 				closerequested = true;
+				e.Cancel = true;
+				return;
+			}
+			lightingrows.CommitTypedNumbers();
+			if(!lighting.ConfirmClose(this, Text, "Some Lighting tab values aren't applied yet. Apply them?"))
+			{
 				e.Cancel = true;
 				return;
 			}
