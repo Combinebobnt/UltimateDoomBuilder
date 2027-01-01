@@ -61,6 +61,9 @@ namespace CodeImp.DoomBuilder.Collab
 		// The level that stopped it may leave unplayed, its changes staying
 		public bool CanSkip;
 		public string Sentence;
+
+		// What the playback threw, for the log; null unless the cause is Fault
+		public System.Exception Thrown;
 	}
 
 	// Levels that left their stack unplayed

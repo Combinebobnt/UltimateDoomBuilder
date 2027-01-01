@@ -88,7 +88,12 @@ namespace CodeImp.DoomBuilder.Collab
 
 				if(entry == null) { if(live != null) remove.Add(live); }
 				else if(live == null) create.Add(entry);
-				else if(!LiveRecord.Same(live, registry, scratch, entry.Record)) change.Add(entry);
+				else
+				{
+					// Removed and brought back within one batch, the same object stands at a new place in the order
+					registry.AdoptKey(live, entry.Key);
+					if(!LiveRecord.Same(live, registry, scratch, entry.Record)) change.Add(entry);
+				}
 			}
 			if(create.Count + change.Count + remove.Count == 0) return 0;
 

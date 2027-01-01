@@ -236,7 +236,9 @@ namespace CodeImp.DoomBuilder.Collab
 				TableEntry e = Get(c.Type, c.Id);
 				if(c.Kind == ChangeKind.Create)
 				{
+					KeyValuePair<int, long> by;
 					if(e != null) found.Add(Named(ClashRule.IdInUse, e, null));
+					else if(d.OwnOnly && removers != null && removers.TryGetValue(c.Key, out by) && by.Key != d.Peer) found.Add(Gone(ClashRule.LastWriter, c.Type, c.Id));
 				}
 				else if(e == null)
 				{
@@ -245,6 +247,11 @@ namespace CodeImp.DoomBuilder.Collab
 				else if(e.Hash != c.Previous)
 				{
 					found.Add(Named(ClashRule.PreviousHash, e, null));
+				}
+				else if(d.OwnOnly && e.WriterPeer != d.Peer)
+				{
+					// The same bytes as the sender expects, written by someone else since
+					found.Add(Named(ClashRule.LastWriter, e, null));
 				}
 			}
 			foreach(ReadEntry r in d.Reads)

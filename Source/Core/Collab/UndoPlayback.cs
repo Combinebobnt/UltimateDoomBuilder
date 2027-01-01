@@ -141,7 +141,12 @@ namespace CodeImp.DoomBuilder.Collab
 					if(entry == null || entry.WriterPeer != Session.Peer) notmine.Add(c.Key);
 				}
 			}
-			if(outside.Count == 0 && notmine.Count == 0) return null;
+			if(outside.Count == 0 && notmine.Count == 0)
+			{
+				// The authority holds the result to the same rule, against what it has accepted by then
+				delta.OwnOnly = true;
+				return null;
+			}
 
 			action.Failed = true;
 			action.FailCause = outside.Count > 0 ? UndoRefusalCause.OutsideLevel : UndoRefusalCause.NotLastWriter;
@@ -184,6 +189,7 @@ namespace CodeImp.DoomBuilder.Collab
 			if(thrown == null && !p.Failed) return null;
 			UndoRefusal r = new UndoRefusal();
 			r.Cause = thrown != null ? UndoRefusalCause.Fault : p.FailCause;
+			r.Thrown = thrown;
 			r.Redo = p.Redo;
 			r.Verb = p.Verb;
 			r.TakenBack = true;

@@ -130,6 +130,16 @@ namespace CodeImp.DoomBuilder.Collab
 			entry.Key = key;
 		}
 
+		// Gives a live element the key its table entry holds, a pending entry any pending key; true when the key changed
+		public bool AdoptKey(MapElement e, OrderKey key)
+		{
+			Entry entry;
+			if(!entries[SlotOf(e.ElementType)].TryGetValue(e, out entry)) throw new InvalidOperationException(e.ElementType + " " + e.Index + " is not bound");
+			if(key.IsPending ? entry.Key.IsPending : entry.Key == key) return false;
+			entry.Key = key.IsPending ? NewPendingKey() : key;
+			return true;
+		}
+
 		public bool IsBound(MapElement e) { return entries[SlotOf(e.ElementType)].ContainsKey(e); }
 
 		// The element bound to the ID, or null; it may be disposed

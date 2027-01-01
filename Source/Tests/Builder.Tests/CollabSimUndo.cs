@@ -281,8 +281,15 @@ namespace Builder.Tests
 			}
 			catch(Exception ex)
 			{
-				throw new SimFailure("U2", "peer " + p.Number + ": an exception left " + what + ": " + ex.GetType().Name + ": " + ex.Message + " at " + (ex.StackTrace ?? "").Split('\n').FirstOrDefault());
+				throw new SimFailure("U2", "peer " + p.Number + ": an exception left " + what + ": " + Frames(ex));
 			}
+		}
+
+		// An exception with the top of its stack, on one line
+		private static string Frames(Exception ex)
+		{
+			IEnumerable<string> frames = (ex.StackTrace ?? "").Split('\n').Take(8).Select(f => f.Trim().Split(new[] { " [0x" }, StringSplitOptions.None)[0]);
+			return ex.GetType().Name + ": " + ex.Message + " < " + string.Join(" < ", frames);
 		}
 
 		// Judges one history action against the map from before it. Returns the refusal, or null when it played or had nothing to play.
@@ -365,7 +372,7 @@ namespace Builder.Tests
 			p.Prints = now;
 			if(refusal != null)
 			{
-				Note("peer " + p.Number + " " + what + " refused: " + refusal.Sentence);
+				Note("peer " + p.Number + " " + what + " refused: " + refusal.Sentence + (refusal.Thrown != null ? " [" + Frames(refusal.Thrown) + "]" : ""));
 				JudgeRefusal(p, refusal, false);
 				if(refusal.TakenBack) Counters.Values[SimCounters.Reverted]++;
 			}

@@ -65,7 +65,8 @@ namespace CodeImp.DoomBuilder.Collab
 		// Another mapper's accepted delta reached the mirror; the map is written afterwards
 		void RemoteApplied(Delta delta);
 
-		// Before a delta leaves: a reason keeps it here, and its elements go back to the session's state
+		// Before a delta leaves: a reason keeps it here, and its elements go back to the session's state.
+		// An undo or redo's result that may leave is marked OwnOnly.
 		string CheckOutgoing(Delta delta);
 
 		// An edit was refused here and never left. Ordinary as for Sent. True when the history reports it itself.
@@ -251,10 +252,15 @@ namespace CodeImp.DoomBuilder.Collab
 					creates.Add(new KeyValuePair<OrderKey, Change>(registry.KeyOf(live), Change.Create(key.Type, key.Id, scratch.ToArray())));
 					changed.Add(key);
 				}
-				else if(!scratch.SameAs(entry.Record, 0, entry.Record.Length))
+				else
 				{
-					others.Add(Change.Modify(key.Type, key.Id, entry.Hash, scratch.ToArray()));
-					changed.Add(key);
+					// Removed and brought back between two flushes, the element is the session's old one and keeps its place
+					if(registry.AdoptKey(live, entry.Key)) orderdirty = true;
+					if(!scratch.SameAs(entry.Record, 0, entry.Record.Length))
+					{
+						others.Add(Change.Modify(key.Type, key.Id, entry.Hash, scratch.ToArray()));
+						changed.Add(key);
+					}
 				}
 
 				// A line that is new or runs between other vertices depends on where those vertices are

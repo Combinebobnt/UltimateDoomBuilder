@@ -119,6 +119,9 @@ namespace CodeImp.DoomBuilder.Collab
 		public readonly List<Change> Changes = new List<Change>();
 		public readonly List<ReadEntry> Reads = new List<ReadEntry>();
 
+		// An undo or redo's result: it may change or remove only what its sender wrote last, and bring back only what its sender removed
+		public bool OwnOnly;
+
 		public Delta(int peer, long number)
 		{
 			Peer = peer;
@@ -132,6 +135,7 @@ namespace CodeImp.DoomBuilder.Collab
 			Delta d = new Delta(Peer, Number);
 			foreach(Change c in Changes) d.Changes.Add(c.Copy());
 			d.Reads.AddRange(Reads);
+			d.OwnOnly = OwnOnly;
 			return d;
 		}
 	}
@@ -157,7 +161,9 @@ namespace CodeImp.DoomBuilder.Collab
 		// An element count is over the format's limit
 		Count,
 		// The authority's record check refused a record
-		Record
+		Record,
+		// An undo or redo's result reaches an element another mapper wrote or removed last
+		LastWriter
 	}
 
 	// Why a delta was refused, with who last wrote the clashing element
