@@ -13,8 +13,13 @@ namespace CodeImp.DoomBuilder.Windows
 	{
 		#region ================== Variables
 
+		// False when unavailable; true with top null when the window at p isn't ours
+		internal delegate bool TopLevelLookup(Point p, out Control top);
+
 		private readonly Func<Point> pointer;
 		private readonly Func<bool> bypass;
+		private readonly TopLevelLookup toplevelat;
+		private readonly Func<Form, bool> ismodal;
 
 		#endregion
 
@@ -34,12 +39,16 @@ namespace CodeImp.DoomBuilder.Windows
 
 		#region ================== Constructor
 
-		public MonoWheelRouter() : this(() => Cursor.Position, () => ShouldBypass(General.MainWindow)) { }
+		public MonoWheelRouter() : this(() => Cursor.Position, () => ShouldBypass(General.MainWindow), X11Stacking.TryTopLevelAt) { }
 
-		internal MonoWheelRouter(Func<Point> pointer, Func<bool> bypass)
+		internal MonoWheelRouter(Func<Point> pointer, Func<bool> bypass) : this(pointer, bypass, NoLookup) { }
+
+		internal MonoWheelRouter(Func<Point> pointer, Func<bool> bypass, TopLevelLookup toplevelat, Func<Form, bool> ismodal = null)
 		{
 			this.pointer = pointer;
 			this.bypass = bypass;
+			this.toplevelat = toplevelat;
+			this.ismodal = ismodal ?? (f => f.Modal);
 		}
 
 		#endregion
@@ -74,9 +83,35 @@ namespace CodeImp.DoomBuilder.Windows
 			if(form == null || !form.Visible) return false;
 
 			Point p = pointer();
-			if(!form.RectangleToScreen(form.ClientRectangle).Contains(p) || OverOtherForm(form, p)) return false;
+			Control root = form;
+			bool samewindow = true;
+			Control top;
+			bool known = toplevelat(p, out top);
+			if(known && top == null)
+			{
+				// X only delivers an ungrabbed wheel over our windows, so this is most likely a wrong lookup
+				X11Stacking.LogFallback("no window of ours at the pointer");
+				known = false;
+			}
 
-			Control hovered = form;
+			if(!known)
+			{
+				if(!form.RectangleToScreen(form.ClientRectangle).Contains(p) || OverOtherForm(form, p)) return false;
+			}
+			else if(!(top is Form))
+			{
+				// Open menus and popups don't use the wheel; a control hosted in one keeps Mono's default
+				return top != focused && !top.Contains(focused);
+			}
+			else
+			{
+				root = top;
+				samewindow = (top == form || top.Contains(form));
+				if(!samewindow && ModalBlocks((Form)top, ismodal)) return true;
+				if(!root.RectangleToScreen(root.ClientRectangle).Contains(p)) return !samewindow;
+			}
+
+			Control hovered = root;
 			while(true)
 			{
 				Control child = hovered.GetChildAtPoint(hovered.PointToClient(p), GetChildAtPointSkip.Invisible | GetChildAtPointSkip.Disabled);
@@ -86,7 +121,7 @@ namespace CodeImp.DoomBuilder.Windows
 			WheelTarget = hovered;
 
 			// Focused control (or an implicit child the hit test can't see) is already the right target
-			bool overfocused = focused.RectangleToScreen(focused.ClientRectangle).Contains(p);
+			bool overfocused = samewindow && focused.RectangleToScreen(focused.ClientRectangle).Contains(p);
 			if(overfocused && (focused == hovered || hovered.Contains(focused))) return false;
 
 			Point local = hovered.PointToClient(p);
@@ -108,7 +143,30 @@ namespace CodeImp.DoomBuilder.Windows
 			return true;
 		}
 
-		// Owned and topmost forms (floating dockers, popups) over the pointer keep Mono's handling
+		// Windows disables every other window while a modal dialog runs, except the dialog's own owned windows
+		internal static bool ModalBlocks(Form top, Func<Form, bool> ismodal)
+		{
+			foreach(Form other in Application.OpenForms)
+			{
+				if(other == top || !other.Visible || !ismodal(other)) continue;
+				bool owner = false;
+				Form o = top.Owner;
+				for(int depth = 0; o != null && depth < 32; depth++, o = o.Owner)
+				{
+					if(o == other) { owner = true; break; }
+				}
+				if(!owner) return true;
+			}
+			return false;
+		}
+
+		private static bool NoLookup(Point p, out Control top)
+		{
+			top = null;
+			return false;
+		}
+
+		// Fallback without the X lookup: owned and topmost forms over the pointer keep Mono's handling
 		private static bool OverOtherForm(Control form, Point p)
 		{
 			foreach(Form other in Application.OpenForms)

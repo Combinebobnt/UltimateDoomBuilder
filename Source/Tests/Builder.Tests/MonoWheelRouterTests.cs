@@ -347,5 +347,218 @@ namespace Builder.Tests
 				Assert.True(owns == false, "docker target: " + owns);
 			}
 		}
+
+		private MonoWheelRouter RealLookupRouter()
+		{
+			return new MonoWheelRouter(() => pointer, () => bypass, X11Stacking.TryTopLevelAt);
+		}
+
+		private MonoWheelRouter InjectedRouter(bool known, Control top, Func<Form, bool> ismodal = null)
+		{
+			return new MonoWheelRouter(() => pointer, () => bypass, (Point p, out Control t) => { t = top; return known; }, ismodal);
+		}
+
+		private static Form ShowExtra(Point location, Size size, Form owner, params Control[] controls)
+		{
+			var form = new Form { StartPosition = FormStartPosition.Manual, Location = location, ClientSize = size, ShowInTaskbar = false, Owner = owner };
+			foreach(Control c in controls) form.Controls.Add(c);
+			form.Show();
+			Application.DoEvents();
+			return form;
+		}
+
+		// X11 stacking, not Application.OpenForms, decides which window is under the pointer
+		[Fact]
+		public void RealLookupRoutesIntoTheUnownedWindowOnTopAndFollowsARaise()
+		{
+			if(!IsMono) return;
+			var lista = LongList();
+			var input = new TextBox { Dock = DockStyle.Top };
+			using(Form a = ShowForm(lista, input))
+			{
+				var listb = LongList();
+				Point overlap = Center(lista);
+				using(Form b = ShowExtra(new Point(overlap.X - 60, overlap.Y - 60), new Size(160, 160), null, listb))
+				{
+					int awheels = 0, bwheels = 0;
+					lista.MouseWheel += (s, e) => awheels++;
+					listb.MouseWheel += (s, e) => bwheels++;
+					int topb = listb.TopItem.Index;
+
+					pointer = overlap;
+					Assert.True(Wheel(RealLookupRouter(), input, -120), "wheel over the window on top not routed");
+					Application.DoEvents();
+					Assert.Equal(0, awheels);
+					Assert.Equal(1, bwheels);
+					Assert.True(listb.TopItem.Index > topb, "top window's list did not scroll from " + topb);
+
+					a.BringToFront();
+					Application.DoEvents();
+					Assert.True(Wheel(RealLookupRouter(), input, -120), "wheel after the raise not routed");
+					Assert.Equal(1, awheels);
+					Assert.Equal(1, bwheels);
+				}
+			}
+		}
+
+		[Fact]
+		public void RealLookupFindsTheFormAndNothingOutsideItQuickly()
+		{
+			if(!IsMono) return;
+			using(Form a = ShowForm(LongList()))
+			{
+				Control top;
+				Assert.True(X11Stacking.TryTopLevelAt(Center(a), out top), "lookup unavailable");
+				Assert.Same(a, top);
+
+				Rectangle screen = Screen.PrimaryScreen.Bounds;
+				Point corner = new Point(screen.Right - 2, screen.Bottom - 2);
+				Assert.False(a.Bounds.Contains(corner), "test form covers the screen corner");
+				Assert.True(X11Stacking.TryTopLevelAt(corner, out top), "lookup unavailable at the corner");
+				Assert.Null(top);
+
+				var timer = System.Diagnostics.Stopwatch.StartNew();
+				for(int i = 0; i < 200; i++) X11Stacking.TryTopLevelAt(Center(a), out top);
+				Assert.True(timer.ElapsedMilliseconds < 1000, "200 lookups took " + timer.ElapsedMilliseconds + " ms");
+			}
+		}
+
+		[Fact]
+		public void RealLookupRoutesIntoAnOwnedFormOverTheList()
+		{
+			if(!IsMono) return;
+			var lista = LongList();
+			var input = new TextBox { Dock = DockStyle.Top };
+			using(Form a = ShowForm(lista, input))
+			{
+				var listb = LongList();
+				using(Form owned = ShowExtra(Center(lista), new Size(120, 120), a, listb))
+				{
+					int awheels = 0, bwheels = 0;
+					lista.MouseWheel += (s, e) => awheels++;
+					listb.MouseWheel += (s, e) => bwheels++;
+					pointer = Center(listb);
+					Assert.True(Wheel(RealLookupRouter(), input, -120), "wheel over the owned form not routed");
+					Assert.Equal(0, awheels);
+					Assert.Equal(1, bwheels);
+				}
+			}
+		}
+
+		[Fact]
+		public void RealLookupDropsAWheelOverAnOpenContextMenu()
+		{
+			if(!IsMono) return;
+			var list = LongList();
+			var input = new TextBox { Dock = DockStyle.Top };
+			using(Form form = ShowForm(list, input))
+			using(var menu = new ContextMenuStrip())
+			{
+				for(int i = 0; i < 6; i++) menu.Items.Add("entry " + i);
+				int listwheels = 0, inputwheels = 0;
+				list.MouseWheel += (s, e) => listwheels++;
+				input.MouseWheel += (s, e) => inputwheels++;
+				int toprow = list.TopItem.Index;
+				menu.Show(Center(list));
+				Application.DoEvents();
+				try
+				{
+					Assert.True(menu.Visible, "menu did not open");
+					Rectangle bounds = menu.Bounds;
+					pointer = new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
+					Control top;
+					Assert.True(X11Stacking.TryTopLevelAt(pointer, out top), "lookup unavailable over the menu");
+					Assert.Same(menu, top);
+
+					Assert.True(Wheel(RealLookupRouter(), input, -120), "wheel over the menu not dropped");
+					Application.DoEvents();
+					Assert.Equal(0, listwheels);
+					Assert.Equal(0, inputwheels);
+					Assert.Equal(toprow, list.TopItem.Index);
+					Assert.Null(MonoWheelRouter.WheelTarget);
+				}
+				finally { menu.Close(); }
+			}
+		}
+
+		[Fact]
+		public void UnavailableOrForeignLookupKeepsTheWindowListRule()
+		{
+			if(!IsMono) return;
+			var list = LongList();
+			var input = new TextBox { Dock = DockStyle.Top };
+			using(Form form = ShowForm(list, input))
+			{
+				foreach(bool known in new[] { false, true })
+				{
+					pointer = Center(list);
+					Assert.True(Wheel(InjectedRouter(known, null), input, -120), "not routed over the list, known " + known);
+					using(Form owned = ShowExtra(Center(list), new Size(120, 120), form))
+					{
+						pointer = Center(owned);
+						Assert.False(Wheel(InjectedRouter(known, null), input, -120), "owned form not left to Mono, known " + known);
+						Assert.Null(MonoWheelRouter.WheelTarget);
+					}
+				}
+			}
+		}
+
+		[Fact]
+		public void PopupOnTopDropsTheWheelUnlessFocusIsInsideIt()
+		{
+			if(!IsMono) return;
+			var list = LongList();
+			var panel = new Panel { Dock = DockStyle.Top, Height = 40 };
+			var input = new TextBox { Dock = DockStyle.Top };
+			panel.Controls.Add(input);
+			using(Form form = ShowForm(list, panel))
+			using(var popup = new Panel())
+			{
+				int listwheels = 0;
+				list.MouseWheel += (s, e) => listwheels++;
+				pointer = Center(list);
+				Assert.True(Wheel(InjectedRouter(true, popup), input, -120), "wheel over a popup not dropped");
+				Assert.Equal(0, listwheels);
+				Assert.Null(MonoWheelRouter.WheelTarget);
+
+				Assert.False(Wheel(InjectedRouter(true, panel), input, -120), "focused control inside the popup lost Mono's default");
+				Assert.Equal(0, listwheels);
+			}
+		}
+
+		[Fact]
+		public void ModalDialogBlocksItsOwnerButNotItsOwnedWindow()
+		{
+			if(!IsMono) return;
+			var mainlist = LongList();
+			using(Form main = ShowForm(mainlist))
+			{
+				var dialoginput = new TextBox { Dock = DockStyle.Top };
+				using(Form dialog = ShowExtra(new Point(500, 40), new Size(200, 150), main, dialoginput))
+				{
+					var childlist = LongList();
+					using(Form child = ShowExtra(new Point(500, 250), new Size(150, 150), dialog, childlist))
+					{
+						Func<Form, bool> ismodal = f => f == dialog;
+						int mainwheels = 0, childwheels = 0;
+						mainlist.MouseWheel += (s, e) => mainwheels++;
+						childlist.MouseWheel += (s, e) => childwheels++;
+
+						Assert.True(MonoWheelRouter.ModalBlocks(main, ismodal));
+						Assert.False(MonoWheelRouter.ModalBlocks(dialog, ismodal));
+						Assert.False(MonoWheelRouter.ModalBlocks(child, ismodal));
+						Assert.False(MonoWheelRouter.ModalBlocks(main, f => false));
+
+						pointer = Center(mainlist);
+						Assert.True(Wheel(InjectedRouter(true, main, ismodal), dialoginput, -120), "wheel over the blocked owner not dropped");
+						Assert.Equal(0, mainwheels);
+
+						pointer = Center(childlist);
+						Assert.True(Wheel(InjectedRouter(true, child, ismodal), dialoginput, -120), "wheel over the dialog's owned window not routed");
+						Assert.Equal(1, childwheels);
+					}
+				}
+			}
+		}
 	}
 }
