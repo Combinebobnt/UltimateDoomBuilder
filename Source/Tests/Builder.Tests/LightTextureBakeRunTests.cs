@@ -5,6 +5,7 @@ using CodeImp.DoomBuilder.Data;
 using CodeImp.DoomBuilder.Geometry;
 using CodeImp.DoomBuilder.IO;
 using CodeImp.DoomBuilder.Map;
+using CodeImp.DoomBuilder.Map.Conversion;
 using CodeImp.DoomBuilder.Types;
 using System.Reflection;
 using System.Text;
@@ -325,6 +326,93 @@ namespace Builder.Tests
 			// Only the copy changed; without names the input is the map as it is
 			Assert.Equal("LB000001", west.FloorTexture);
 			Assert.Contains("texturefloor = \"LB000001\"", textmap(null));
+		}
+
+		private static string ConfigPath(string name)
+		{
+			return Path.Combine(Path.GetDirectoryName(typeof(Configuration).Assembly.Location)!, "Configurations", name);
+		}
+
+		private static ConfigurationInfo Info(string name, bool enabled)
+		{
+			var info = (ConfigurationInfo)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(ConfigurationInfo));
+			GC.SuppressFinalize(info);
+			SetField(info, "filename", name);
+			SetField(info, "name", name);
+			SetField(info, "config", new Configuration(ConfigPath(name), true));
+			SetField(info, "enabled", enabled);
+			return info;
+		}
+
+		// A Hexen-format map's bake input is its UDMF twin's TEXTMAP, of the map as a reload of the saved Hexen map holds it
+		[Fact]
+		public void AHexenMapsBakeInputIsItsConvertedUdmfTwin()
+		{
+			SetMap("io", System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(HexenMapSetIO)));
+			SetMap("maploading", true);
+			GameConfiguration hexen = Load("Zandronum_DoomHexen.cfg");
+			SetMap("config", hexen);
+			var info = (ConfigurationInfo)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(ConfigurationInfo));
+			GC.SuppressFinalize(info);
+			info.LinedefColorPresets = new CodeImp.DoomBuilder.GZBuilder.Data.LinedefColorPreset[0];
+			SetMap("configinfo", info);
+			var (set, west, east, shared) = LightBakePackTests.Rooms(false);
+			Linedef outer = set.Linedefs.First(l => l.Back == null);
+			outer.SetFlag("1", true); // blocking
+			shared.SetFlag("4", true); // two-sided
+			SetField(shared, "action", 121); // Line_SetIdentification
+			shared.Args[0] = 7;
+			shared.Args[4] = 1; // ID high byte: 263
+			Vertex corner = set.Vertices.First(v => v.Position.x == 256 && v.Position.y == 0);
+			corner.Move(new Vector2D(255.6, 0.3));
+			Thing light = set.CreateThing();
+			SetField(light, "type", 9876);
+			light.Move(new Vector3D(64.7, -10.5, 8.9));
+			light.Args[3] = 300;
+			light.SetFlag("1", true);
+			light.SetFlag("2", true);
+			light.SetFlag("4", true);
+			foreach(Sector s in set.Sectors) s.UpdateBBox();
+
+			var conversion = new BakeInputConversion(
+				FormatProfile.FromConfigurationFile(ConfigPath("Zandronum_DoomHexen.cfg"), ""),
+				FormatProfile.FromConfigurationFile(ConfigPath("Zandronum_DoomUDMF.cfg"), ""), hexen.LinedefActivationsFilter);
+			MapSet copy = set.Clone();
+			string text = Encoding.ASCII.GetString(MapManager.BakeInputTextmap(copy, null!, hexen.EngineName, conversion));
+
+			Assert.Contains("namespace = \"zdoom\"", text);
+			Assert.Matches(@"\bid = 263;", text);
+			Assert.Matches(@"\bblocking = true;", text);
+			Assert.Matches(@"\btwosided = true;", text);
+			Assert.Matches(@"\bskill1 = true;", text);
+			Assert.Matches(@"\bskill5 = true;", text);
+			Assert.DoesNotMatch(@"(?m)^\s*\d+ = true;", text); // no numeric flag keys
+			Assert.Matches(@"\barg3 = 44;", text);
+			Assert.DoesNotContain("arg3 = 300", text);
+			Assert.DoesNotContain("255.6", text);
+			Assert.DoesNotContain("64.7", text);
+			Assert.Matches(@"\bx = 64(\.0+)?;", text);
+			Assert.Matches(@"\by = -10(\.0+)?;", text);
+			// The open map is left as it is
+			Assert.Equal(300, light.Args[3]);
+			Assert.Equal(255.6, corner.Position.x);
+			Assert.Equal(121, shared.Action);
+		}
+
+		[Theory]
+		[InlineData("Zandronum_DoomHexen.cfg", "Zandronum_DoomUDMF.cfg")]
+		[InlineData("Zandronum_HereticHexen.cfg", "Zandronum_HereticUDMF.cfg")]
+		[InlineData("Zandronum_HexenHexen.cfg", "Zandronum_HexenUDMF.cfg")]
+		[InlineData("Zandronum_StrifeHexen.cfg", "Zandronum_StrifeUDMF.cfg")]
+		public void AHexenConfigsBakeTwinIsItsPortsUdmfConfigEvenWhenDisabled(string source, string twin)
+		{
+			string dir = Path.GetDirectoryName(ConfigPath(source))!;
+			List<ConfigurationInfo> configs = Directory.GetFiles(dir, "*.cfg").Select(Path.GetFileName)
+				.Where(n => n!.EndsWith("UDMF.cfg") || n == source).Select(n => Info(n!, n != twin)).ToList();
+			ConfigurationInfo self = configs.First(c => c.Filename == source);
+			Assert.Equal(twin, CodeImp.DoomBuilder.Windows.ConvertMapFormatForm.Twin(configs, self, MapFormat.Udmf, true)?.Filename);
+			// Convert Map Format still offers enabled configs only
+			Assert.NotEqual(twin, CodeImp.DoomBuilder.Windows.ConvertMapFormatForm.Twin(configs, self, MapFormat.Udmf, false)?.Filename);
 		}
 
 		[Fact]

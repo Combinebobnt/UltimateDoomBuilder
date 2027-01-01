@@ -171,15 +171,34 @@ namespace CodeImp.DoomBuilder.Windows
 
 		private List<ConfigurationInfo> EligibleConfigs(MapFormat format)
 		{
-			// Enabled configs of the same game in that format that the converter covers
+			return EligibleConfigs(General.Configs, format, basegame, false);
+		}
+
+		// Configs of the game basegame in that format that the converter covers; enabled ones only unless includedisabled
+		internal static List<ConfigurationInfo> EligibleConfigs(IEnumerable<ConfigurationInfo> configs, MapFormat format, string basegame, bool includedisabled)
+		{
 			List<ConfigurationInfo> list = new List<ConfigurationInfo>();
-			foreach(ConfigurationInfo info in General.Configs)
+			foreach(ConfigurationInfo info in configs)
 			{
-				if(!info.Enabled || FormatProfile.FormatOf(info.Configuration) != format || !FormatProfile.Covers(info.Configuration)) continue;
+				if((!info.Enabled && !includedisabled) || FormatProfile.FormatOf(info.Configuration) != format || !FormatProfile.Covers(info.Configuration)) continue;
 				if(info.Configuration.ReadSetting("basegame", string.Empty).ToLowerInvariant() != basegame) continue;
 				list.Add(info);
 			}
 			return list;
+		}
+
+		// The config Convert Map Format preselects for source in that format, null when none is eligible
+		internal static ConfigurationInfo Twin(IEnumerable<ConfigurationInfo> configs, ConfigurationInfo source, MapFormat format, bool includedisabled)
+		{
+			List<ConfigurationInfo> eligible = EligibleConfigs(configs, format, source.Configuration.ReadSetting("basegame", string.Empty).ToLowerInvariant(), includedisabled);
+			List<string> files = new List<string>(), engines = new List<string>();
+			foreach(ConfigurationInfo info in eligible)
+			{
+				files.Add(info.Filename);
+				engines.Add(info.Configuration.ReadSetting("engine", ""));
+			}
+			int pick = PickConfig(files, engines, source.Filename, source.Configuration.ReadSetting("engine", ""));
+			return pick >= 0 ? eligible[pick] : null;
 		}
 
 		private static string PortPrefix(string filename)

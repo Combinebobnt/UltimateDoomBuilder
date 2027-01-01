@@ -1,6 +1,7 @@
 using CodeImp.DoomBuilder;
 using CodeImp.DoomBuilder.Data;
 using CodeImp.DoomBuilder.Geometry;
+using CodeImp.DoomBuilder.IO;
 using CodeImp.DoomBuilder.Map;
 using CodeImp.DoomBuilder.Rendering;
 using CodeImp.DoomBuilder.Types;
@@ -415,6 +416,53 @@ namespace Builder.Tests
 				if(actual != c.expected) failures.Add(c.name + ": expected " + (c.expected ?? "baked") + ", got " + (actual ?? "baked"));
 			}
 			Assert.True(failures.Count == 0, string.Join("\n", failures));
+		}
+
+		// A Hexen-format map's line IDs and 3D floor tags reach the planner as its UDMF twin reads them
+		[Fact]
+		public void AHexenMapsLineIdsAndThreeDFloorHighBytesAreSeen()
+		{
+			string dir = Path.Combine(Path.GetDirectoryName(typeof(Configuration).Assembly.Location)!, "Configurations");
+			var hexencfg = new Configuration(Path.Combine(dir, "Zandronum_DoomHexen.cfg"), true);
+			var conversion = new CodeImp.DoomBuilder.Map.Conversion.BakeInputConversion(
+				CodeImp.DoomBuilder.Map.Conversion.FormatProfile.FromConfiguration("hexen", hexencfg, ""),
+				CodeImp.DoomBuilder.Map.Conversion.FormatProfile.FromConfigurationFile(Path.Combine(dir, "Zandronum_DoomUDMF.cfg"), ""),
+				hexencfg.ReadSetting("linedefactivationsfilter", 0));
+			var cases = new List<(string name, Action<Rooms> setup, Func<Rooms, LightBakeGroup> group, string? expected)>
+			{
+				// Line_SetIdentification gives West ID 7 + 256 * 1; the transfer names it
+				("wall light transfer by Hexen line ID", r => { HexenId(r.West, 7, 1); Set(r.South, "action", 16); r.South.Args[0] = 263; },
+					r => r.Group(r.West.Front), LightTexturePlanner.WallLightTransfer),
+				("Hexen line ID's own line keeps no special", r => HexenId(r.West, 7, 1), r => r.Group(r.West.Front), null),
+				("Scroll_Wall by Hexen line ID", r => { HexenId(r.West, 9, 0); Set(r.South, "action", 52); r.South.Args[0] = 9; },
+					r => r.Group(r.West.Front), LightTexturePlanner.Scrolled),
+				// Sector_Set3dFloor's arg4 is the tag's high byte without flag 8
+				("3D floor tag with a high byte", r => { r.B.Tags = new List<int> { 5 + 256 * 2 }; Set(r.South, "action", 160); r.South.Args[0] = 5; r.South.Args[4] = 2; },
+					r => r.Group(r.B, false), LightTexturePlanner.ThreeDFloor),
+				("3D floor low byte alone misses", r => { r.B.Tags = new List<int> { 5 }; Set(r.South, "action", 160); r.South.Args[0] = 5; r.South.Args[4] = 2; },
+					r => r.Group(r.B, false), null),
+			};
+			var failures = new List<string>();
+			foreach(var c in cases)
+			{
+				var r = new Rooms();
+				foreach(Sector s in r.Map.Sectors) { r.Source.Square(s, false, 0, 0, 128, 128); r.Source.Square(s, true, 0, 0, 128, 128); }
+				foreach(Sidedef sd in r.Map.Sidedefs) foreach(LightmapWallPart p in Enum.GetValues(typeof(LightmapWallPart))) r.Source.Wall(sd, p);
+				c.setup(r);
+				r.Rules.ConvertedLines = conversion.Plan(r.Map).Lines;
+				string? actual;
+				try { actual = c.group(r).Refusal; }
+				catch(Exception e) { actual = e.GetType().Name + ": " + e.Message; }
+				if(actual != c.expected) failures.Add(c.name + ": expected " + (c.expected ?? "baked") + ", got " + (actual ?? "baked"));
+			}
+			Assert.True(failures.Count == 0, string.Join("\n", failures));
+		}
+
+		private static void HexenId(Linedef l, int low, int high)
+		{
+			Set(l, "action", 121);
+			l.Args[0] = low;
+			l.Args[4] = high;
 		}
 
 		private static List<KeyValuePair<LightBakeGroup, LightBakeOutcome>> BakeAll(List<LightBakeGroup> groups, ILightBakeSource source)

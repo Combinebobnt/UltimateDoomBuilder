@@ -108,6 +108,13 @@ namespace CodeImp.DoomBuilder.Data
 		internal Func<string, bool> BaseLoaded = name => true;
 		// Whether a loaded mod maps flats apart from the engine table; without one, no terrain is cleared
 		internal Func<bool> TerrainLoaded = () => true;
+		// A Hexen-format map's lines as its UDMF twin reads them, by linedef index (IDs from Line_SetIdentification and ID
+		// args, a 3D floor tag's high byte); null reads the lines as they are
+		internal IList<Map.Conversion.LineRecord> ConvertedLines;
+
+		internal int Action(Linedef l) { return ConvertedLines != null ? ConvertedLines[l.Index].Action : l.Action; }
+		internal int[] Args(Linedef l) { return ConvertedLines != null ? ConvertedLines[l.Index].Args : l.Args; }
+		internal IList<int> Ids(Linedef l) { return ConvertedLines != null ? ConvertedLines[l.Index].Tags : l.Tags; }
 
 		internal static LightBakeMapRules FromMap(MapManager map)
 		{
@@ -132,7 +139,15 @@ namespace CodeImp.DoomBuilder.Data
 				FloorTerrain = map.Data.FloorTerrain,
 				BaseLoaded = map.Data.GetFlatExists,
 				TerrainLoaded = () => map.Data.HasModFloorTerrain,
+				ConvertedLines = ConvertedLinesOf(map),
 			};
+		}
+
+		private static IList<Map.Conversion.LineRecord> ConvertedLinesOf(MapManager map)
+		{
+			string unavailable;
+			Map.Conversion.BakeInputConversion conversion = map.LightBakeConversion(out unavailable);
+			return conversion != null ? conversion.Plan(map.Map).Lines : null;
 		}
 	}
 
@@ -209,8 +224,9 @@ namespace CodeImp.DoomBuilder.Data
 			foreach(Linedef l in map.Linedefs)
 			{
 				Sector front = l.Front != null ? l.Front.Sector : null, back = l.Back != null ? l.Back.Sector : null;
-				int[] args = l.Args;
-				switch(l.Action)
+				int[] args = rules.Args(l);
+				int action = rules.Action(l);
+				switch(action)
 				{
 					case 160: tagged(args[0], ThreeDFloor); whole(front, ThreeDFloor); break;
 					case 50: tagged(args[0], ThreeDFloor); whole(front, ThreeDFloor); break;
@@ -227,12 +243,12 @@ namespace CodeImp.DoomBuilder.Data
 							foreach(Sector s in targets)
 							{
 								SectorRefusal r = get(s);
-								if(l.Action == 210) r.Floor = r.Floor ?? LightTransfer;
+								if(action == 210) r.Floor = r.Floor ?? LightTransfer;
 								else r.Ceiling = r.Ceiling ?? LightTransfer;
 							}
 						break;
 					default:
-						ApplySpecial(l.Action, args, back, rules, tagged, whole);
+						ApplySpecial(action, args, back, rules, tagged, whole);
 						break;
 				}
 			}
@@ -562,7 +578,7 @@ namespace CodeImp.DoomBuilder.Data
 			Dictionary<Sidedef, string> result = new Dictionary<Sidedef, string>();
 			Dictionary<int, List<Linedef>> byid = new Dictionary<int, List<Linedef>>();
 			foreach(Linedef l in map.Linedefs)
-				foreach(int tag in l.Tags)
+				foreach(int tag in rules.Ids(l))
 				{
 					if(tag == 0) continue;
 					List<Linedef> list;
@@ -589,8 +605,9 @@ namespace CodeImp.DoomBuilder.Data
 
 			foreach(Linedef l in map.Linedefs)
 			{
-				int[] a = l.Args;
-				switch(l.Action)
+				int[] a = rules.Args(l);
+				int action = rules.Action(l);
+				switch(action)
 				{
 					case 100: case 101: case 102: case 103: sides(l, false, Scrolled); break; // Scroll_Texture_Left/Right/Up/Down
 					case 221: if(a[0] == 0) sides(l, false, Scrolled); break; // Scroll_Texture_Both
@@ -614,7 +631,7 @@ namespace CodeImp.DoomBuilder.Data
 							}
 						}
 						break;
-					default: runtime(l.Action, a); break;
+					default: runtime(action, a); break;
 				}
 			}
 			foreach(Thing t in map.Things) runtime(t.Action, t.Args);
@@ -623,9 +640,10 @@ namespace CodeImp.DoomBuilder.Data
 			Func<Sidedef, bool> showsswitch = sd => sd != null && (rules.SwitchTexture(sd.HighTexture) || rules.SwitchTexture(sd.MiddleTexture) || rules.SwitchTexture(sd.LowTexture));
 			foreach(Linedef l in map.Linedefs)
 			{
-				if(l.Action == 0 && !l.Tags.Any(tag => tag != 0)) continue;
+				int action = rules.Action(l);
+				if(action == 0 && !rules.Ids(l).Any(tag => tag != 0)) continue;
 				if(showsswitch(l.Front) && !result.ContainsKey(l.Front)) result.Add(l.Front, Switch);
-				if(l.Action == 49 && showsswitch(l.Back) && !result.ContainsKey(l.Back)) result.Add(l.Back, Switch); // GlassBreak
+				if(action == 49 && showsswitch(l.Back) && !result.ContainsKey(l.Back)) result.Add(l.Back, Switch); // GlassBreak
 			}
 			return result;
 		}

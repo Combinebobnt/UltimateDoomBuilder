@@ -53,15 +53,19 @@ namespace CodeImp.DoomBuilder.Map.Conversion
 			unavailable = null;
 			FormatProfile from = Profile(source, ref unavailable), to = Profile(target, ref unavailable);
 			if(from == null || to == null) return null;
+			return Plan(map, sourceconfig.LinedefActivationsFilter, from, to, hasscripts);
+		}
 
+		internal static MapSetConversion Plan(MapSet map, int activationfilter, FormatProfile from, FormatProfile to, bool hasscripts)
+		{
 			List<string> folded;
-			MapRecords records = Read(map, from.Format, to.IsBinary, sourceconfig.LinedefActivationsFilter, out folded);
+			MapRecords records = Read(map, from.Format, to.IsBinary, activationfilter, out folded);
 			records.HasScripts = hasscripts;
 			ConversionReport report = new ConversionReport();
 			return new MapSetConversion(from, to, MapFormatConverter.Convert(records, from, to, report), folded, report);
 		}
 
-		private static FormatProfile Profile(ConfigurationInfo info, ref string unavailable)
+		internal static FormatProfile Profile(ConfigurationInfo info, ref string unavailable)
 		{
 			try
 			{
@@ -254,9 +258,13 @@ namespace CodeImp.DoomBuilder.Map.Conversion
 			       && map.Sidedefs.Count == foldedparts.Count && map.Vertices.Count == result.VertexCount;
 		}
 
+		// Per linedef, its converted record: a Hexen line's IDs from Line_SetIdentification and the ID args, its 3D floor tag's high byte
+		internal IList<LineRecord> Lines { get { return result.Lines.AsReadOnly(); } }
+
 		internal void Apply(MapSet map, GameConfiguration config)
 		{
-			// Runs after the target configuration and its map format interface are in place, so element flags use the new config's keys
+			// Runs after the target configuration and its map format interface are in place, so element flags use the new config's keys.
+			// config may be null for a UDMF target, which reads none of it.
 			if(!Fits(map)) throw new InvalidOperationException("The map changed after its format conversion was planned");
 			bool binary = Target.IsBinary;
 			bool fromudmf = Source.Format == MapFormat.Udmf;

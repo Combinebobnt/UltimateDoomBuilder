@@ -99,6 +99,9 @@ namespace CodeImp.DoomBuilder
 		private MapSetIO io;
 		private MapOptions options;
 		private ConfigurationInfo configinfo;
+		private BakeInputConversion bakeconversion; // LightBakeConversion's, for bakeconversionfor
+		private string bakeconversionerror;
+		private ConfigurationInfo bakeconversionfor;
 		private GameConfiguration config;
 		private DataManager data;
 		private MaterialOverlayStore materialoverlays;
@@ -2661,8 +2664,9 @@ namespace CodeImp.DoomBuilder
 		}
 
 		// The map's TEXTMAP as the output set writes it, and its bake fingerprint (null when it doesn't parse back).
-		// basenames, when given, puts each light-baked surface's base texture back in the copy.
-		private byte[] OutputTextmap(out string fingerprint, IDictionary<string, string> basenames)
+		// basenames, when given, puts each light-baked surface's base texture back in the copy. conversion, when
+		// given, makes the copy of a Hexen-format map its UDMF twin.
+		private byte[] OutputTextmap(out string fingerprint, IDictionary<string, string> basenames, BakeInputConversion conversion = null)
 		{
 			// Creating and disposing the copy's sidedefs sets the changed flag (Sidedef.SetSectorP); the copy is no edit
 			bool waschanged = changed;
@@ -2671,7 +2675,7 @@ namespace CodeImp.DoomBuilder
 			try
 			{
 				outputset = CloneForOutput();
-				data = BakeInputTextmap(outputset, basenames, config.EngineName);
+				data = BakeInputTextmap(outputset, basenames, config.EngineName, conversion);
 			}
 			finally
 			{
@@ -2702,10 +2706,17 @@ namespace CodeImp.DoomBuilder
 			}
 		}
 
-		// The TEXTMAP of an output copy with each light-baked surface's base put back (basenames may be null)
-		internal static byte[] BakeInputTextmap(MapSet outputset, IDictionary<string, string> basenames, string engine)
+		// The TEXTMAP of an output copy with each light-baked surface's base put back (basenames may be null); a Hexen-format
+		// copy is converted to its UDMF twin with conversion and written in the twin's namespace
+		internal static byte[] BakeInputTextmap(MapSet outputset, IDictionary<string, string> basenames, string engine, BakeInputConversion conversion = null)
 		{
 			LightBakeBases.SubstituteBaseNames(outputset, basenames);
+			if(conversion != null)
+			{
+				MapSetConversion converted = conversion.Convert(outputset);
+				General.WriteLogLine("Light bake input converted to \"" + conversion.TwinName + "\": " + converted.Report.Summary());
+				engine = conversion.Namespace;
+			}
 			return WriteTextmap(new UniversalStreamWriter(), outputset, engine);
 		}
 
@@ -2823,6 +2834,22 @@ namespace CodeImp.DoomBuilder
 				(quality != null ? quality.Describe() : "unknown") + ") in " + timer.ElapsedMilliseconds + " ms.");
 		}
 
+		// For a Hexen-format map, its bake input's conversion to the map's UDMF twin (disabled configs count: the twin only
+		// supplies a profile); null for any other map, or with why not. Kept until the configuration changes.
+		internal BakeInputConversion LightBakeConversion(out string unavailable)
+		{
+			unavailable = null;
+			if(!(io is HexenMapSetIO)) return null;
+			if(!ReferenceEquals(bakeconversionfor, configinfo))
+			{
+				ConfigurationInfo twin = ConvertMapFormatForm.Twin(General.Configs, configinfo, MapFormat.Udmf, true);
+				bakeconversion = BakeInputConversion.Create(configinfo, twin, config.LinedefActivationsFilter, out bakeconversionerror);
+				bakeconversionfor = configinfo;
+			}
+			unavailable = bakeconversionerror;
+			return bakeconversion;
+		}
+
 		// Null when this map can be baked for the purpose, else why not
 		internal string LightmapBakeUnavailable(LightmapBakePurpose purpose)
 		{
@@ -2880,9 +2907,15 @@ namespace CodeImp.DoomBuilder
 				basenames = LightBakedBaseNames(out error);
 				if(basenames == null) return null;
 			}
+			BakeInputConversion conversion = LightBakeConversion(out error);
+			if(error != null)
+			{
+				error = "The map can't be baked as UDMF: " + error + ".";
+				return null;
+			}
 
 			string fingerprint;
-			byte[] data = OutputTextmap(out fingerprint, basenames);
+			byte[] data = OutputTextmap(out fingerprint, basenames, conversion);
 			if(fingerprint == null)
 			{
 				error = "The map's TEXTMAP could not be parsed back.";
