@@ -204,7 +204,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				TextLabel[] labelarray = new TextLabel[s.Labels.Count];
 				for(int i = 0; i < s.Labels.Count; i++)
 				{
-					labelarray[i] = new TextLabel(TextLabelKind.SectorLabel);
+					labelarray[i] = new TextLabel(TextLabelKind.SectorLabel, lazyfont: true);
 					labelarray[i].TransformCoords = true;
 					labelarray[i].Location = s.Labels[i].position;
 					labelarray[i].AlignX = TextAlignmentX.Center;
