@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using CodeImp.DoomBuilder.Collab;
@@ -411,5 +412,154 @@ namespace Builder.Tests
 		}
 
 		public void Dispose() { try { Socket.Close(); } catch(Exception) { } }
+	}
+
+	// The standalone server as its own process, with its output lines collected as they come
+	internal sealed class ServerProcess : IDisposable
+	{
+		public readonly Process Process;
+		private readonly List<string> output = new List<string>();
+		private readonly List<string> errors = new List<string>();
+		public string Code = "";
+		public int Port;
+
+		// UDB_COLLAB_SERVER, else Build/ found by walking up from the test assembly; never a skip
+		public static string ExePath()
+		{
+			string? env = Environment.GetEnvironmentVariable("UDB_COLLAB_SERVER");
+			if(!string.IsNullOrEmpty(env))
+			{
+				Assert.True(File.Exists(env), "UDB_COLLAB_SERVER names " + env + ", which does not exist");
+				return env!;
+			}
+			for(DirectoryInfo? d = new DirectoryInfo(Path.GetDirectoryName(typeof(ServerProcess).Assembly.Location)!); d != null; d = d.Parent)
+			{
+				string path = Path.Combine(d.FullName, "Build", "UDBCollabServer.exe");
+				if(File.Exists(path)) return path;
+			}
+			Assert.Fail("UDBCollabServer.exe not found: set UDB_COLLAB_SERVER or build the server into Build/");
+			return "";
+		}
+
+		private ServerProcess(params string[] args)
+		{
+			string exe = ExePath();
+			string quoted = string.Join(" ", args.Select(a => "\"" + a + "\""));
+			bool windows = Environment.OSVersion.Platform == PlatformID.Win32NT;
+			ProcessStartInfo info = new ProcessStartInfo
+			{
+				FileName = windows ? exe : "mono",
+				Arguments = windows ? quoted : "\"" + exe + "\" " + quoted,
+				UseShellExecute = false,
+				CreateNoWindow = true,
+				RedirectStandardInput = true,
+				RedirectStandardOutput = true,
+				RedirectStandardError = true
+			};
+			Process = new Process { StartInfo = info };
+			Process.OutputDataReceived += (sender, e) => { if(e.Data != null) lock(output) output.Add(e.Data); };
+			Process.ErrorDataReceived += (sender, e) => { if(e.Data != null) lock(errors) errors.Add(e.Data); };
+			Assert.True(Process.Start(), "the server process did not start");
+			Process.BeginOutputReadLine();
+			Process.BeginErrorReadLine();
+		}
+
+		public static ServerProcess Run(params string[] args) { return new ServerProcess(args); }
+
+		// Listening on loopback at a port the OS picks, with the code and port read from its first lines
+		public static ServerProcess Serve(params string[] extra)
+		{
+			ServerProcess s = new ServerProcess(new[] { "--port", "0", "--bind", "127.0.0.1" }.Concat(extra).ToArray());
+			try
+			{
+				string code = s.WaitLine("Room code: ").Substring("Room code: ".Length);
+				Assert.True(RoomCode.Normalize(code) != null, "the room code line names \"" + code + "\", which is not a room code");
+				s.Code = code;
+				string listening = s.WaitLine("Listening on 127.0.0.1:");
+				Assert.True(int.TryParse(listening.Substring("Listening on 127.0.0.1:".Length), out s.Port) && s.Port > 0, "no port in \"" + listening + "\"");
+			}
+			catch
+			{
+				s.Dispose();
+				throw;
+			}
+			return s;
+		}
+
+		public List<string> Output { get { lock(output) return output.ToList(); } }
+		public List<string> Errors { get { lock(errors) return errors.ToList(); } }
+
+		private string Seen { get { return "\nstdout:\n" + string.Join("\n", Output) + "\nstderr:\n" + string.Join("\n", Errors); } }
+
+		public string WaitLine(string start, int ms = 10000)
+		{
+			string? found = null;
+			long until = NetClock.NowMs + ms;
+			while((found = Output.FirstOrDefault(l => l.StartsWith(start, StringComparison.Ordinal))) == null)
+			{
+				if(Process.HasExited)
+				{
+					// Lets the output reader reach the end before the last look
+					Process.WaitForExit();
+					found = Output.FirstOrDefault(l => l.StartsWith(start, StringComparison.Ordinal));
+					if(found != null) break;
+					Assert.Fail("the server exited with " + Process.ExitCode + " before a line starting \"" + start + "\"" + Seen);
+				}
+				if(NetClock.NowMs > until) Assert.Fail("no server line starting \"" + start + "\" after " + ms + " ms" + Seen);
+				Thread.Sleep(5);
+			}
+			return found!;
+		}
+
+		// The exit code; a server still running at the deadline is killed and fails the test
+		public int WaitExit(int ms = 10000)
+		{
+			if(!Process.WaitForExit(ms))
+			{
+				Kill();
+				Assert.Fail("the server was still running after " + ms + " ms" + Seen);
+			}
+			// The parameterless wait also waits for the output readers to reach the end
+			Process.WaitForExit();
+			return Process.ExitCode;
+		}
+
+		public void Type(string line)
+		{
+			Process.StandardInput.WriteLine(line);
+			Process.StandardInput.Flush();
+		}
+
+		private bool inputclosed;
+
+		public void CloseInput()
+		{
+			inputclosed = true;
+			Process.StandardInput.Close();
+		}
+
+		private void Kill()
+		{
+			try { if(!Process.HasExited) Process.Kill(); } catch(Exception) { }
+			try { Process.WaitForExit(5000); } catch(Exception) { }
+		}
+
+		public void Dispose()
+		{
+			try
+			{
+				if(!Process.HasExited)
+				{
+					if(inputclosed) Kill();
+					else
+					{
+						try { Type("quit"); } catch(Exception) { }
+						if(!Process.WaitForExit(5000)) Kill();
+					}
+				}
+			}
+			catch(Exception) { }
+			Process.Dispose();
+		}
 	}
 }
