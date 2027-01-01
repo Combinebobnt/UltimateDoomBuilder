@@ -14,7 +14,7 @@ namespace CodeImp.DoomBuilder.Collab
 	}
 
 	// One undo, redo, withdraw, rollback or branch restore that played. The levels it consumed are kept until
-	// the authority has answered, so a refused result can put them back.
+	// the authority has answered it and every edit they descend from, so a refused result can put them back.
 	internal sealed class UndoPlayback
 	{
 		// The levels played, in play order; for each the level recorded from it (null once discarded) and where it came from

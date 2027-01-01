@@ -288,7 +288,8 @@ namespace CodeImp.DoomBuilder.Collab
 			foreach(UndoLevelInfo level in fresh) undo.SessionBlocked(level.Level);
 		}
 
-		// Changes of a level that stay in the map with no level left to undo them block the given levels as another mapper's would
+		// Changes of a level that stay in the map with no level left to undo them block the given levels as another
+		// mapper's would, and the levels of that stack an unanswered undo or redo holds
 		private void Kept(UndoLevelInfo level, IList<ElementKey> kept, IList<UndoSnapshot> later, bool redo)
 		{
 			HashSet<UndoLevelInfo> only = new HashSet<UndoLevelInfo>();
@@ -298,6 +299,7 @@ namespace CodeImp.DoomBuilder.Collab
 			// A level an unanswered undo or redo took from that stack comes back to it if the answer is a refusal
 			foreach(UndoPlayback p in playbacks)
 			{
+				if(p.Number == 0 || p.Answered) continue;
 				for(int i = 0; i < p.Origins.Count; i++)
 				{
 					UndoLevelInfo held = Info(p.Origins[i]);
@@ -437,7 +439,9 @@ namespace CodeImp.DoomBuilder.Collab
 		}
 
 		// True when a line on the vertex, or a side of the sector, is none of the given elements. The map as it is now
-		// answers, so an element an earlier level of the action brings back is not asked about.
+		// answers and a line counts as handled whichever end is pointed elsewhere, so three cases pass here and stop at
+		// the playback's own check: a line an earlier level of the action brings back or points onto the element, and
+		// a line whose other end the level points elsewhere.
 		private bool StoodOn(ElementKey key, HashSet<ElementKey> handled)
 		{
 			MapElement e = registry.Find(key.Type, key.Id);
