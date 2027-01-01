@@ -78,7 +78,8 @@ namespace Builder.Tests
 		public void FreshDialogPerUseWhenNotReusing()
 		{
 			List<FileDialog> seen = new List<FileDialog>();
-			WithShow((d, o) => { seen.Add(d); return DialogResult.Cancel; }, false, () =>
+			int disposed = 0;
+			WithShow((d, o) => { seen.Add(d); d.Disposed += (s, e) => disposed++; return DialogResult.Cancel; }, false, () =>
 			{
 				NativeFileDialogs.Open(null);
 				NativeFileDialogs.Open(null);
@@ -87,6 +88,7 @@ namespace Builder.Tests
 			Assert.Equal(3, seen.Count);
 			Assert.NotSame(seen[0], seen[1]);
 			Assert.True(seen[0] is OpenFileDialog && seen[2] is SaveFileDialog, "the kinds");
+			Assert.Equal(3, disposed);
 		}
 
 		[Fact]

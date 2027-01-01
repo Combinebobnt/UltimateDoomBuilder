@@ -44,7 +44,7 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 		private string browsedir;
 		private string browsename;
 
-		public WavefrontSettingsForm(int sectorsCount)
+		public WavefrontSettingsForm(int sectorsCount) 
 		{
 			InitializeComponent();
 
@@ -55,8 +55,8 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 				browsedir = tmpPath;
 				browsename = Path.GetDirectoryName(tmpPath) + Path.DirectorySeparatorChar + name;
 				tbExportPath.Text = browsename;
-			}
-			else
+			} 
+			else 
 			{
 				browsedir = General.Map.SourcePathName;
 				browsename = General.Map.SourceDirectory + Path.DirectorySeparatorChar + name;
