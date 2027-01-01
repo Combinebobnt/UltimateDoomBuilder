@@ -121,7 +121,7 @@ namespace CodeImp.DoomBuilder.Data
 		}
 		
 		// The texture and flat twins of one TEXTURES definition are the same image
-		private bool SameDefinition(TEXTURESImage other)
+		internal bool SameDefinition(TEXTURESImage other)
 		{
 			if(ReferenceEquals(this, other)) return true;
 			return DefinitionSource != null && ReferenceEquals(DefinitionSource, other.DefinitionSource)

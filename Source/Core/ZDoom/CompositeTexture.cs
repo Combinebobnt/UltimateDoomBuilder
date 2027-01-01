@@ -206,6 +206,8 @@ namespace CodeImp.DoomBuilder.ZDoom
 			{
 				if(!Enum.TryParse(sources[i], out CompositeLayerSource source) || !Enum.IsDefined(typeof(CompositeLayerSource), source))
 					throw new FormatException("Invalid composite layer source: " + sources[i]);
+				if(source != CompositeLayerSource.Automatic && model.Layers[i].Kind != TextureLayerKind.Patch)
+					throw new FormatException("A " + model.Layers[i].Kind + " layer has no layer source.");
 				model.Layers[i].Source = source;
 			}
 			return model;
@@ -334,6 +336,8 @@ namespace CodeImp.DoomBuilder.ZDoom
 			var root = generated[name];
 			internalNames.Add(root.Name);
 			const int PACK = int.MaxValue; // The pack's own definitions load after every resource but the map WAD
+			// A WAD inside a PK3 loads with its parent, which is the container
+			int Container(DataReader reader) { return containers.IndexOf((reader as WADReader)?.ParentResource ?? reader); }
 
 			// An external TEXTURES definition's layers, with their kinds; container: its resource's load index
 			string WalkExternal(TEXTURESImage defined, string layer, int depth, int container)
@@ -347,7 +351,7 @@ namespace CodeImp.DoomBuilder.ZDoom
 						return "Cannot verify all dependencies of external texture " + layer + " (unsupported: " + string.Join(", ", copy.SkippedKeywords) + "). Use its patches directly.";
 					foreach(var child in copy.Layers)
 					{
-						string refusal = Check(child.Name, child.Kind, true, false, depth + 1, container);
+						string refusal = Check(child.Name, child.Kind, true, false, depth + 1, container, defined);
 						if(refusal != null) return refusal;
 					}
 					return null;
@@ -364,7 +368,7 @@ namespace CodeImp.DoomBuilder.ZDoom
 					return "Layer " + layer + " resolves to the map WAD, which Zandronum loads after the generated pack. Move the layer to a separate resource loaded before the pack.";
 				if(generated.ContainsKey(helper.DefinitionName) || generated.ContainsKey(layer))
 					return "Layer " + layer + " is both a generated definition and a graphic definition in a separate resource. Choose an unambiguous layer.";
-				int container = owner == null ? -1 : containers.IndexOf(owner);
+				int container = owner == null ? -1 : Container(owner);
 				if(zandronum && container < 0)
 					return "Cannot verify the resource supplying layer " + layer + ". Use a separate resource loaded before the generated pack.";
 				if(zandronum && container > referrer)
@@ -372,14 +376,16 @@ namespace CodeImp.DoomBuilder.ZDoom
 				return WalkExternal(helper, layer, depth, container);
 			}
 
-			string Check(string layer, TextureLayerKind kind, bool crossedResource, bool patchOnly, int depth, int referrer)
+			// self: the external definition whose layers these are; a lookup returning it moves on (TEXTURESImage.TryImage)
+			string Check(string layer, TextureLayerKind kind, bool crossedResource, bool patchOnly, int depth, int referrer, TEXTURESImage self = null)
 			{
+				bool Self(ImageData found) { return self != null && found is TEXTURESImage t && t.SameDefinition(self); }
 				if(depth > 128) return "Cannot verify the layer chain through " + layer + ": it is too deeply nested.";
 				string key = layer.Replace('/', Path.DirectorySeparatorChar).ToUpperInvariant();
 				if(!patchOnly && key == "TNT1A0") return null; // Empty patch in TEXTURESImage.
 				bool graphic = !patchOnly && kind == TextureLayerKind.Graphic;
 				// A Graphic layer looks in the top-level definitions first (TEXTURESImage.ResolveLayer)
-				if(graphic && data.GetLayerDefinition(layer, TextureNamespace.GRAPHIC) is TEXTURESImage first)
+				if(graphic && data.GetLayerDefinition(layer, TextureNamespace.GRAPHIC) is TEXTURESImage first && !Self(first))
 					return CheckHelper(first, layer, depth, referrer);
 				if(!crossedResource && packPatches != null && packPatches.Contains(key)) return null;
 				bool longName = !patchOnly && Path.GetFileNameWithoutExtension(key) != key;
@@ -397,6 +403,8 @@ namespace CodeImp.DoomBuilder.ZDoom
 				// Without mixing, a Graphic layer never reads textures, so generated entries are out of its reach too.
 				bool textures = !patchOnly && (!graphic || config.MixTexturesFlats);
 				var image = patchReader == null && textures && config.MixTexturesFlats ? data.GetTextureImage(key) : null;
+				// A same-named older texture is what the engines take here; the walk accepted it before as already checked
+				if(Self(image)) return null;
 				var defined = image as TEXTURESImage;
 				var owner = patchReader ?? defined?.DefinitionSource?.Resource ?? image?.AnimationSource;
 				string ownerPath = MaterialEditing.FullPath(owner?.Location.location);
@@ -423,16 +431,16 @@ namespace CodeImp.DoomBuilder.ZDoom
 					return null;
 				}
 				if((image == null || image is UnknownImage) && !patchOnly && !graphic
-					&& data.GetLayerDefinition(layer, TextureNamespace.GRAPHIC) is TEXTURESImage last)
+					&& data.GetLayerDefinition(layer, TextureNamespace.GRAPHIC) is TEXTURESImage last && !Self(last))
 					return CheckHelper(last, layer, depth, referrer); // A Patch layer's last lookup before flats
 				if(image == null || image is UnknownImage || (zandronum && owner == null))
 					return "Cannot verify the resource supplying layer " + layer + ". Use a separate resource loaded before the generated pack.";
-				if(defined != null) return WalkExternal(defined, layer, depth, containers.IndexOf(owner));
+				if(defined != null) return WalkExternal(defined, layer, depth, Container(owner));
 				if(!externalImages.Add(image)) return null;
 				if(zandronum && image is TextureImage classic)
 					foreach(var child in classic.Patches)
 					{
-						string refusal = Check(child.LumpName, TextureLayerKind.Patch, true, true, depth + 1, containers.IndexOf(owner));
+						string refusal = Check(child.LumpName, TextureLayerKind.Patch, true, true, depth + 1, Container(owner));
 						if(refusal != null) return refusal;
 					}
 				return null;

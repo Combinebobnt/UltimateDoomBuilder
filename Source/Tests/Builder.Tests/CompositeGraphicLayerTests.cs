@@ -150,6 +150,33 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void ALayerNamingItsOwnDefinitionMovesOnInsteadOfClosingACycle()
+		{
+			ConfigureLayers(false, true);
+			// SELF's own layer is the same-named texture underneath; GS's Graphic GS skips itself and finds the GS lump
+			Load(Archive(Grays("patches/BASE.png"), Grays("patches/GS.png"), Text("TEXTURES",
+				"Texture \"SELF\", 4, 1 { Patch \"SELF\", 0, 0 }\nGraphic \"GS\", 4, 1 { Graphic \"GS\", 0, 0 }\n")));
+			Assert.Null(Refusal(Proposed("Texture NEW, 4, 1 { Patch SELF, 0, 0 }")));
+			Assert.Null(Refusal(Proposed("Texture NEW, 4, 1 { Graphic GS, 0, 0 }")));
+		}
+
+		[Fact]
+		public void UnderZandronumAWadInsideAPk3LoadsWithItsParent()
+		{
+			ConfigureLayers(true, true);
+			byte[] inner = File.ReadAllBytes(Wad(Helper + Variant));
+			Load(Archive(Grays("patches/BASE.png"), new KeyValuePair<string, byte[]>("inner.wad", inner)));
+			Assert.Null(Refusal(Proposed("Texture NEW, 4, 1 { Patch V, 0, 0 }")));
+		}
+
+		[Fact]
+		public void AStoredLayerSourceOnAGraphicLayerIsRefusedWhenRead()
+		{
+			Assert.Throws<FormatException>(() => CompositeTexture.Parse("// UDB layer sources: Wall\nTexture \"T\", 4, 1 { Graphic \"H\", 0, 0 }"));
+			Assert.Equal(CompositeLayerSource.Wall, CompositeTexture.Parse("// UDB layer sources: Wall\nTexture \"T\", 4, 1 { Patch \"H\", 0, 0 }").Layers[0].Source);
+		}
+
+		[Fact]
 		public void UnderZandronumAHelperMayNotNeedAGeneratedLayer()
 		{
 			ConfigureLayers(true, true);
