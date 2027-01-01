@@ -26,7 +26,7 @@
 		<b>Side panel:</b> Textures (View -&gt; Side Panels -&gt; Textures)<br>
 		<b>Actions:</b> "Texture palette", "Select Texture" and "Pin Quick Menu" (Visual Modes category). "Select Texture" defaults to Ctrl + right mouse button; the other two have no default key. You can bind them in Preferences -&gt; Controls.<br>
 		<br>
-		The editor keeps a short list of the textures and flats you used recently, next to the ones you pinned. You can pick from that list in three places: the <b>texture palette</b>, a popup that opens on a key; the <b>Textures</b> side panel; and, in Visual mode, the <b>quick menu</b> strip under the 3D view. A pick applies the texture to the selected or highlighted surfaces and also sets the texture brush.
+		The editor keeps a short list of the textures and flats you used recently, next to the ones you pinned. You can pick from that list in three places: the <b>texture palette</b>, a popup that opens on a key; the <b>Textures</b> side panel; and, in Visual mode, the <b>quick menu</b> strip at the bottom of the 3D view. A pick applies the texture to the selected or highlighted surfaces and also sets the texture brush.
 	</p>
 
 	<h2>What the list contains</h2>
@@ -116,13 +116,19 @@
 
 	<h2>Visual mode quick menu</h2>
 	<p>
-		<b>Pin Quick Menu</b> (the Visual -&gt; Textures menu, its action, or <b>Pin quick menu in Visual mode</b> in Preferences -&gt; Appearance) keeps a strip under the 3D view while you are in Visual mode. The status bar says <i>Quick menu pinned in Visual mode.</i> or <i>Quick menu unpinned.</i> The setting is remembered between sessions; the strip is never shown in other modes.
+		<b>Pin Quick Menu</b> (the Visual -&gt; Textures menu, its action, or <b>Pin quick menu in Visual mode</b> in Preferences -&gt; Appearance) keeps a strip at the bottom of the 3D view while you are in Visual mode. The status bar says <i>Quick menu pinned in Visual mode.</i> or <i>Quick menu unpinned.</i> The setting is remembered between sessions; the strip is never shown in other modes.
 	</p>
 	<p>
 		The strip shows compact rows of pinned and then recent entries, as many as fit the width: one row of textures and one of flats, or a single row when textures and flats are mixed. A name that is both pinned and recent is shown once. It takes at most about a third of the 3D view's height. With nothing to show it reads <i>No recent textures. Choose or copy a texture first.</i> or <i>Recent textures are off (Preferences &gt; Advanced, Recent textures kept is 0)</i>.
 	</p>
 	<p>
 		To use the strip, free the mouse with <b>Unlock Cursor</b> (default key Z) and click an entry. It applies to the selection, or to the surface under the crosshair when nothing is selected, exactly like a side panel click in Visual mode. The cursor stays unlocked: click walls to select them and entries to apply, then press Z or Escape for mouse look. Holding Z while you click and letting go gives a one-shot pick. The "Texture palette" key still opens the popup palette while the strip is shown.
+	</p>
+	<p>
+		By default the strip is drawn over the bottom edge of the 3D view, centred and just big enough for its entries, so the view keeps its full size and the map shows on both sides of a short strip. Its background fades with <b>Gadget opacity (ring, palette, strip)</b> in Preferences -&gt; Radial Menu, so the map shows through it; thumbnails and names stay solid. It stays on screen in mouse look too, and a <a href="radial_menu.html">radial menu</a> ring kept open over it is drawn on top and takes the clicks there. Untick <b>Quick menu strip over the 3D view</b> on the same tab to dock the strip as a band below the view instead, which makes the view shorter while it is shown.
+	</p>
+	<p>
+		Moving the pointer onto the strip counts as leaving the view, as with the docked band: the surface under the pointer is no longer highlighted, and a pick acts on the selection, else on the surface under the crosshair, never on the wall or floor you passed on the way down. A press and release on the same entry picks it; a press dragged on or off the strip picks nothing. With the pointer over the strip, the status bar shows the hovered entry's tooltip text, or the strip's usage hint between entries, in place of tooltip windows; a pick's own message stays until you move to another entry. When the strip holds more rows than fit, a thin bar on its right edge shows the scroll position, and the mouse wheel over the strip scrolls it; the wheel never reaches the map's wheel actions while the pointer is on the strip.
 	</p>
 
 	<h2>Select Texture</h2>
