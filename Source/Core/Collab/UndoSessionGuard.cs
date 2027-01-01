@@ -6,7 +6,7 @@ using CodeImp.DoomBuilder.Map;
 namespace CodeImp.DoomBuilder.Collab
 {
 	// The link between a shared session and one mapper's undo history: levels name elements by ID while it stands
-	internal sealed class UndoSessionGuard : ISessionHistory
+	internal sealed partial class UndoSessionGuard : ISessionHistory
 	{
 		// Element to the levels holding it in one of their sets
 		private sealed class LevelIndex
@@ -80,6 +80,7 @@ namespace CodeImp.DoomBuilder.Collab
 		public void Leave()
 		{
 			Session.Close();
+			DropPlaybacks();
 			undo.EndSession();
 			left = true;
 			changed.Clear();
@@ -183,11 +184,19 @@ namespace CodeImp.DoomBuilder.Collab
 		// What the wire saw of the edits a level recorded is the level's too
 		public void Sent(Delta delta, bool ordinary)
 		{
-			UndoLevelInfo info = (left || !ordinary) ? null : Info(undo.RecordingLevel);
+			if(left) return;
+			if(action != null)
+			{
+				SentByAction(delta);
+				return;
+			}
+			UndoLevelInfo info = ordinary ? Info(undo.RecordingLevel) : null;
 			if(info == null || info.Gone) return;
 			info.Deltas.Add(delta.Number);
+			info.Flushed = true;
 			foreach(Change c in delta.Changes)
 				if(!info.Changed.Contains(c.Key) && info.Wire.Add(c.Key)) changed.Add(c.Key, info);
+			tags.Add(delta.Number, new DeltaTag(info, null, delta));
 		}
 
 		// The level is on no stack any more
@@ -196,6 +205,7 @@ namespace CodeImp.DoomBuilder.Collab
 			if(info.Gone) return;
 			info.Gone = true;
 			if(left) return;
+			// A level a record holds may come back, so it stays guarded until the record ends
 			changed.Remove(info.Changed, info);
 			changed.Remove(info.Wire, info);
 			removes.Remove(info.Removes, info);
@@ -272,42 +282,60 @@ namespace CodeImp.DoomBuilder.Collab
 			foreach(UndoLevelInfo level in fresh) undo.SessionBlocked(level.Level);
 		}
 
-		// A level leaves unplayed and its changes stay: they block the levels after it in its list as another mapper's would
-		internal void Skipped(UndoLevelInfo level, IList<UndoSnapshot> later)
+		// Changes of a level that stay in the map with no level left to undo them block the given levels as another mapper's would
+		private void Kept(UndoLevelInfo level, IList<ElementKey> kept, IList<UndoSnapshot> later)
 		{
 			HashSet<UndoLevelInfo> only = new HashSet<UndoLevelInfo>();
 			foreach(UndoSnapshot s in later)
-				if(s.Session != null) only.Add(s.Session);
+				if(s.Session != null && s.Session != level) only.Add(s.Session);
 
 			HashSet<UndoLevelInfo> fresh = new HashSet<UndoLevelInfo>();
 			List<ElementKey> refs = new List<ElementKey>(4);
-			ElementKey[] kept = level.AllChanged();
 			foreach(ElementKey key in kept)
 			{
 				TableEntry entry = Session.Expected.Get(key);
 				Hit(fresh, changed.Get(key), only, UndoRefusalCause.Kept, BlockRule.Changed, Session.Peer, level.Description, key, entry == null);
-				if(entry == null) continue;
+				if(entry == null)
+				{
+					// What the level's edit removed; an element it made and removed again was never anyone's to need
+					if(!level.Removes.Contains(key))
+						Hit(fresh, needed.Get(key), only, UndoRefusalCause.Kept, BlockRule.NeededRemoved, Session.Peer, level.Description, key, true);
+					continue;
+				}
 				refs.Clear();
 				AddRefs(refs, entry.Type, entry.Start, entry.End, entry.Front, entry.Back, entry.Sector);
 				foreach(ElementKey r in refs)
 					Hit(fresh, removes.Get(r), only, UndoRefusalCause.Kept, BlockRule.Attached, Session.Peer, level.Description, key, false);
 			}
-			foreach(ElementKey key in level.Creates.ToArray())
-			{
-				if(level.Removes.Contains(key) || Session.Expected.Get(key) != null) continue;
-				Hit(fresh, needed.Get(key), only, UndoRefusalCause.Kept, BlockRule.NeededRemoved, Session.Peer, level.Description, key, true);
-			}
+			foreach(UndoLevelInfo blocked in fresh) undo.SessionBlocked(blocked.Level);
+		}
 
+		// A level leaves unplayed and its changes stay
+		internal void Skipped(UndoLevelInfo level, IList<UndoSnapshot> later)
+		{
+			ElementKey[] kept = level.AllChanged();
+			Kept(level, kept, later);
 			Forget(level);
-			if(reports != null)
+			Notice(new[] { level }, kept, n => n.Skipped = true, "Skipped " + level.Description + ": its changes stay in the map.");
+		}
+
+		private void Notice(IList<UndoLevelInfo> levels, IList<ElementKey> kept, Action<LevelNotice> why, string sentence)
+		{
+			General.WriteLogLine(sentence);
+			if(reports == null) return;
+			LevelNotice notice = new LevelNotice();
+			notice.Levels = new string[levels.Count];
+			notice.Stamps = new long[levels.Count];
+			for(int i = 0; i < levels.Count; i++)
 			{
-				LevelNotice notice = new LevelNotice();
-				notice.Levels = new[] { level.Description };
-				notice.Kept = kept;
-				notice.Skipped = true;
-				notice.Sentence = "Skipped " + level.Description + ": its changes stay in the map.";
-				reports.LevelsLeft(notice);
+				notice.Levels[i] = levels[i].Description;
+				notice.Stamps[i] = levels[i].Stamp;
 			}
+			notice.Kept = new ElementKey[kept.Count];
+			kept.CopyTo(notice.Kept, 0);
+			why(notice);
+			notice.Sentence = sentence;
+			reports.LevelsLeft(notice);
 		}
 
 		internal UndoLevelState StateOf(UndoSnapshot level)
@@ -336,15 +364,21 @@ namespace CodeImp.DoomBuilder.Collab
 		#region ================== The check before playback
 
 		// Null when every level can be played now, in this order; nothing is written either way
-		internal UndoRefusal Check(IList<UndoSnapshot> levels, bool redo)
+		internal UndoRefusal Check(IList<UndoSnapshot> levels, bool redo, string verb)
 		{
+			this.verb = verb;
 			// What the levels checked so far will have removed (false) and brought back (true)
 			Dictionary<ElementKey, bool> played = new Dictionary<ElementKey, bool>();
 			foreach(UndoSnapshot s in levels)
 			{
 				UndoLevelInfo info = s.Session;
 				if(info == null || info.Faulted) return Refuse(levels, s, redo, UndoRefusalCause.Fault, null, new ElementKey[0]);
+				if(info.Void) return Refuse(levels, s, redo, UndoRefusalCause.LocalCheck, null, new ElementKey[0]);
 				if(info.Block != null) return Refuse(levels, s, redo, info.Block.Cause, info.Block, info.Block.Elements.ToArray());
+
+				// Its edits are out of the map for now and come back if the delta is accepted late
+				foreach(long number in info.Deltas)
+					if(Session.IsSuspended(number)) return Refuse(levels, s, redo, UndoRefusalCause.Unanswered, null, new ElementKey[0]);
 
 				List<ElementKey> missing = new List<ElementKey>();
 				ElementKey[] creates = info.Creates.ToArray(), gone = info.Removes.ToArray();
@@ -378,6 +412,7 @@ namespace CodeImp.DoomBuilder.Collab
 			UndoRefusal r = new UndoRefusal();
 			r.Cause = cause;
 			r.Redo = redo;
+			r.Verb = verb;
 			r.Levels = new string[levels.Count];
 			for(int i = 0; i < levels.Count; i++) r.Levels[i] = levels[i].Description;
 			r.Level = at.Session;
@@ -391,6 +426,30 @@ namespace CodeImp.DoomBuilder.Collab
 			r.Sentence = at.Session != null ? UndoReportText.Refusal(r, block) : (redo ? "Redo" : "Undo") + " refused: " + at.Description + " was not recorded in this session.";
 			if(reports != null) reports.UndoRefused(r);
 			return r;
+		}
+
+		// The flush before an action took the edits of a level it would play out of the map
+		internal UndoRefusal RefuseVoid(IList<UndoSnapshot> levels, UndoSnapshot at, bool redo, string verb)
+		{
+			this.verb = verb;
+			return Refuse(levels, at, redo, UndoRefusalCause.LocalCheck, null, new ElementKey[0]);
+		}
+
+		// Every element the levels' sets name: what an action on them can touch
+		internal List<ElementKey> KeysOf(IList<UndoSnapshot> levels)
+		{
+			List<ElementKey> keys = new List<ElementKey>();
+			foreach(UndoSnapshot s in levels)
+			{
+				UndoLevelInfo info = s.Session;
+				if(info == null) continue;
+				keys.AddRange(info.Changed.ToArray());
+				keys.AddRange(info.Wire.ToArray());
+				keys.AddRange(info.Removes.ToArray());
+				keys.AddRange(info.Creates.ToArray());
+				keys.AddRange(info.Needed.ToArray());
+			}
+			return keys;
 		}
 
 		#endregion

@@ -135,6 +135,31 @@ namespace CodeImp.DoomBuilder.Editing
 		private int sessionwrites;
 		private bool sessionrefused;
 
+		// The undo, redo or branch restore that is playing in a session, and the history from before it
+		private UndoPlayback openaction;
+		private bool withdrawing;
+		private int playbackfreezes;
+
+		// Set while a branch restore redoes the branch's own levels
+		private bool restoringbranch;
+
+		// Moves whenever a level is made, played, removed or returned
+		private long historyepoch;
+
+		// Test hook: called with each level right before it plays back
+		internal Action<UndoSnapshot> PlaybackProbe;
+
+		// The stacks as they stood before an action, so a failed one leaves no trace
+		private sealed class HistoryState
+		{
+			public UndoSnapshot[] Undos, Redos, Branch;
+			public UndoSnapshot Flight;
+			public bool FlightIsRedo;
+			public int Commands;
+			public int BranchDepth;
+			public bool BranchForked;
+		}
+
 		// Background thread
 		private volatile bool dobackgroundwork;
 		private Thread backgroundthread;
@@ -540,6 +565,7 @@ namespace CodeImp.DoomBuilder.Editing
 			ss.Begin();
 			commandswritten = 0;
 			propsrecorded = null;
+			historyepoch++;
 			snapshot = new UndoSnapshot(description, stream, ticketid);
 			if(session != null) snapshot.Session = session.NewLevel(snapshot, origin);
 		}
@@ -800,18 +826,338 @@ namespace CodeImp.DoomBuilder.Editing
 			return (session != null) ? session.StateOf(level) : new UndoLevelState();
 		}
 
-		// Flushes, then checks every level an undo or redo would play before the first one plays. False refuses the action.
-		private bool SessionAllows(bool redo, int levels)
+		// The next levels an undo or redo would play, in play order
+		private List<UndoSnapshot> Planned(bool redo, int levels)
 		{
-			SessionBoundary();
 			List<UndoSnapshot> list = redo ? GetRedoList() : GetUndoList();
 			if(list.Count > levels) list.RemoveRange(levels, list.Count - levels);
-			UndoRefusal refusal = session.Check(list, redo);
-			sessionrefused = (refusal != null);
-			if(refusal == null) return true;
-			General.WriteLogLine(refusal.Sentence);
-			host.DisplayStatus(StatusType.Warning, refusal.Sentence);
+			return list;
+		}
+
+		// The start of an action in a shared session: what is unsent leaves first, then every level is checked before
+		// the first one plays. False refuses the action with nothing changed.
+		private bool SessionBegin(List<UndoSnapshot> list, bool redo, string verb, out HistoryState saved)
+		{
+			saved = null;
+			sessionrefused = false;
+
+			// A cancelled edit the wire never saw sends nothing, before or after
+			bool unsent = (withdrawing || compoundrollback) && !redo && (list.Count == 1) && (list[0] == snapshot)
+				&& (list[0].Session != null) && !list[0].Session.Flushed;
+
+			UndoRefusal refusal = null;
+			if(!unsent)
+			{
+				// Edits made so far are their own level's delta. If that is refused here the level is void, and the action stops there.
+				SessionBoundary();
+				foreach(UndoSnapshot s in list)
+				{
+					if((s.Session == null) || !s.Session.Void) continue;
+					refusal = session.RefuseVoid(list, s, redo, verb);
+					break;
+				}
+
+				// A write nobody marked on an element the action can touch leaves as a delta no level holds
+				if(refusal == null) session.Session.FlushSeeded(session.KeysOf(list));
+			}
+			if(refusal == null) refusal = session.Check(list, redo, verb);
+			if(refusal != null)
+			{
+				sessionrefused = true;
+				SessionStatus(refusal.Sentence);
+				return false;
+			}
+
+			saved = SaveHistory();
+			openaction = session.BeginAction(redo, verb, unsent);
+			return true;
+		}
+
+		// The end of an action: what the playback changed leaves as one delta, or map and history go back to where
+		// they were. False when it was taken back.
+		private bool SessionFinish(HistoryState saved, Exception thrown, bool restore)
+		{
+			UndoPlayback play = openaction;
+			openaction = null;
+			FinishRecording();
+			if(thrown == null) session.Session.Flush();
+			else General.WriteLogLine("Playback failed in a shared session: " + thrown);
+
+			UndoRefusal refusal = session.Failure(play, thrown);
+			if(refusal == null)
+			{
+				session.EndAction(play, null, restore ? saved : null, historyepoch);
+				return true;
+			}
+
+			List<ElementKey> keys = session.KeysOf(play.Origins);
+			keys.AddRange(session.KeysOf(play.Twins));
+			session.Session.RevertUnflushed(keys);
+			RestoreHistory(saved, null);
+			session.EndAction(play, refusal, null, 0);
+
+			// The session's state never held a cancelled edit the wire did not see, so its level has nothing left to undo
+			if(play.Unsent) session.Lost(play.Origins);
+			sessionrefused = true;
+			SessionStatus(refusal.Sentence);
 			return false;
+		}
+
+		internal void SessionStatus(string sentence)
+		{
+			General.WriteLogLine(sentence);
+			host.DisplayStatus(StatusType.Warning, sentence);
+		}
+
+		private HistoryState SaveHistory()
+		{
+			HistoryState state = new HistoryState();
+			lock(undos) state.Undos = undos.ToArray();
+			lock(redos) state.Redos = redos.ToArray();
+			lock(branch)
+			{
+				state.Branch = new UndoSnapshot[branch.Count];
+				for(int i = 0; i < state.Branch.Length; i++) state.Branch[i] = branch[i];
+				state.BranchDepth = branch.Depth;
+				state.BranchForked = branch.ForkedBelow;
+			}
+			state.Flight = snapshot;
+			state.FlightIsRedo = isundosnapshot;
+			state.Commands = commandswritten;
+			return state;
+		}
+
+		// Puts the stacks back and disposes every level made since. A level in flight comes back closed.
+		private void RestoreHistory(HistoryState state, Predicate<UndoSnapshot> gone)
+		{
+			HashSet<UndoSnapshot> keep = new HashSet<UndoSnapshot>(state.Undos);
+			keep.UnionWith(state.Redos);
+			keep.UnionWith(state.Branch);
+			if(state.Flight != null) keep.Add(state.Flight);
+
+			FinishRecording();
+			List<UndoSnapshot> made = GetUndoList();
+			made.AddRange(GetRedoList());
+			lock(branch)
+			{
+				for(int i = 0; i < branch.Count; i++) made.Add(branch[i]);
+			}
+			foreach(UndoSnapshot u in made)
+				if(!keep.Contains(u)) u.Dispose();
+
+			Predicate<UndoSnapshot> usable = u => !u.IsDisposed && ((gone == null) || !gone(u));
+			lock(undos)
+			{
+				undos.Clear();
+				undos.AddRange(Array.FindAll(state.Undos, usable));
+				for(int i = 0; i < undos.Count; i++) undos[i].StoreOnDisk = (i > 0);
+			}
+			lock(redos)
+			{
+				redos.Clear();
+				redos.AddRange(Array.FindAll(state.Redos, usable));
+				for(int i = 0; i < redos.Count; i++) redos[i].StoreOnDisk = (i > 0);
+			}
+			lock(branch)
+			{
+				// A branch that lost a level is no branch
+				UndoSnapshot[] held = Array.FindAll(state.Branch, usable);
+				if(held.Length == state.Branch.Length) branch.Restore(held, state.BranchDepth, state.BranchForked);
+				else
+				{
+					foreach(UndoSnapshot u in held) u.Dispose();
+					branch.Invalidate();
+				}
+			}
+
+			snapshot = ((state.Flight != null) && usable(state.Flight)) ? state.Flight : null;
+			isundosnapshot = (snapshot != null) && state.FlightIsRedo;
+			stream = null;
+			commandswritten = state.Commands;
+			lastgroupplugin = null;
+			historyepoch++;
+			dobackgroundwork = true;
+			RaiseBranchChanged();
+		}
+
+		// For a rejected branch restore: the history from before it, when nothing was made or played since
+		internal bool RestoreSaved(object saved, long epoch, Predicate<UndoSnapshot> gone)
+		{
+			if(epoch != historyepoch) return false;
+			RestoreHistory((HistoryState)saved, gone);
+			host.UpdateInterface();
+			return true;
+		}
+
+		private static long StampOf(UndoSnapshot level) { return (level.Session != null) ? level.Session.Stamp : 0; }
+
+		// The discarded branch counts levels from a point that a level leaving or returning moves, so it goes
+		private void DropBranchIrregular(string reason)
+		{
+			List<UndoSnapshot> held = new List<UndoSnapshot>();
+			lock(branch)
+			{
+				for(int i = 0; i < branch.Count; i++) held.Add(branch[i]);
+			}
+			if(held.Count == 0) return;
+			if(session != null) session.StashDropped(held);
+			DropBranch(reason);
+			host.DisplayStatus(StatusType.Warning, "The discarded changes can no longer be restored.");
+			RaiseBranchChanged();
+		}
+
+		// A level leaves wherever it sits, unplayed; the caller disposes it
+		internal UndoLevelPlace RemoveLevel(UndoSnapshot level)
+		{
+			UndoLevelPlace place = UndoLevelPlace.None;
+			if(level == snapshot)
+			{
+				place = isundosnapshot ? UndoLevelPlace.Redo : UndoLevelPlace.Undo;
+				FinishRecording();
+				snapshot = null;
+				stream = null;
+				isundosnapshot = false;
+				lastgroupplugin = null;
+			}
+			else if(level == parkedsnapshot)
+			{
+				place = parkedisredo ? UndoLevelPlace.Redo : UndoLevelPlace.Undo;
+				if((parkedstream != null) && (parkedss != null))
+				{
+					parkedss.wInt(parkedcommands);
+					parkedss.End();
+					if(level.Session != null) level.Session.Freeze();
+				}
+				ClearParked();
+			}
+			else
+			{
+				lock(undos)
+				{
+					int index = undos.IndexOf(level);
+					if(index >= 0)
+					{
+						undos.RemoveAt(index);
+						if((index == 0) && (undos.Count > 0)) undos[0].StoreOnDisk = false;
+						place = UndoLevelPlace.Undo;
+					}
+				}
+				if(place == UndoLevelPlace.None)
+				{
+					lock(redos)
+					{
+						int index = redos.IndexOf(level);
+						if(index >= 0)
+						{
+							redos.RemoveAt(index);
+							if((index == 0) && (redos.Count > 0)) redos[0].StoreOnDisk = false;
+							place = UndoLevelPlace.Redo;
+						}
+					}
+				}
+				if(place == UndoLevelPlace.None)
+				{
+					lock(branch)
+					{
+						for(int i = 0; i < branch.Count; i++)
+							if(branch[i] == level) place = UndoLevelPlace.Branch;
+					}
+				}
+			}
+			if(place == UndoLevelPlace.None) return place;
+
+			historyepoch++;
+			baseline.Invalidate();
+			withdrawselection.Invalidate();
+			DropBranchIrregular("a level left the history");
+			dobackgroundwork = true;
+			host.UpdateInterface();
+			return place;
+		}
+
+		// The level in flight goes onto its stack, finished
+		private void LandFlight()
+		{
+			FinishRecording();
+			List<UndoSnapshot> list = isundosnapshot ? redos : undos;
+			lock(list)
+			{
+				if(list.Count > 0) list[0].StoreOnDisk = true;
+				list.Insert(0, snapshot);
+				LimitUndoRedoLevel(list);
+			}
+			snapshot = null;
+			stream = null;
+			isundosnapshot = false;
+			lastgroupplugin = null;
+		}
+
+		// A level an undo or redo consumed comes back because the authority refused the result. It takes its place by
+		// stamp, and levels that can no longer follow it leave: they are added to left for the caller to dispose.
+		// False when the level itself can no longer be redone and must leave.
+		internal bool ReturnLevel(UndoSnapshot level, bool redo, List<UndoSnapshot> left)
+		{
+			long stamp = StampOf(level);
+			historyepoch++;
+			baseline.Invalidate();
+			withdrawselection.Invalidate();
+			DropBranchIrregular("a level came back");
+
+			if(!redo)
+			{
+				// An older level still in flight or parked goes onto the stack first
+				if((snapshot != null) && !isundosnapshot && (StampOf(snapshot) < stamp)) LandFlight();
+				if((parkedsnapshot != null) && !parkedisredo && (StampOf(parkedsnapshot) < stamp)) CommitParked();
+				lock(undos)
+				{
+					int at = 0;
+					while((at < undos.Count) && (StampOf(undos[at]) > stamp)) at++;
+					undos.Insert(at, level);
+					for(int i = 0; i < undos.Count; i++) undos[i].StoreOnDisk = (i > 0);
+					LimitUndoRedoLevel(undos);
+				}
+
+				// What was undone before this level cannot be redone on top of it
+				if((snapshot != null) && isundosnapshot && (StampOf(snapshot) < stamp))
+				{
+					left.Add(snapshot);
+					FinishRecording();
+					snapshot = null;
+					stream = null;
+					isundosnapshot = false;
+				}
+				lock(redos)
+				{
+					for(int i = redos.Count - 1; i >= 0; i--)
+					{
+						if(StampOf(redos[i]) >= stamp) continue;
+						left.Add(redos[i]);
+						redos.RemoveAt(i);
+					}
+					if(redos.Count > 0) redos[0].StoreOnDisk = false;
+				}
+			}
+			else
+			{
+				// A newer edit stands on the undo side: the level cannot be redone above it
+				long newest = 0;
+				foreach(UndoSnapshot u in GetUndoList()) newest = Math.Max(newest, StampOf(u));
+				if(newest > stamp) return false;
+
+				if((snapshot != null) && isundosnapshot && (StampOf(snapshot) > stamp)) LandFlight();
+				lock(redos)
+				{
+					int at = 0;
+					while((at < redos.Count) && (StampOf(redos[at]) < stamp)) at++;
+					redos.Insert(at, level);
+					for(int i = 0; i < redos.Count; i++) redos[i].StoreOnDisk = (i > 0);
+					LimitUndoRedoLevel(redos);
+				}
+			}
+
+			dobackgroundwork = true;
+			host.UpdateInterface();
+			return true;
 		}
 
 		// A level that cannot be played leaves its stack unplayed. Its changes stay in the map, and block the levels
@@ -859,9 +1205,9 @@ namespace CodeImp.DoomBuilder.Editing
 			level.Dispose();
 
 			// The stash counts levels from a branch point this one sat above or below
-			bool branchchanged = DropBranch("a level was skipped");
+			historyepoch++;
+			DropBranchIrregular("a level was skipped");
 			dobackgroundwork = true;
-			if(branchchanged) RaiseBranchChanged();
 			host.UpdateInterface();
 			return true;
 		}
@@ -1006,8 +1352,9 @@ namespace CodeImp.DoomBuilder.Editing
 
 			if(InteractionLog.Enabled) InteractionLog.BeginWithdraw();
 			sessionrefused = false;
+			withdrawing = true;
 			try { PerformUndo(1, false, keep); }
-			finally { InteractionLog.EndWithdraw(); }
+			finally { withdrawing = false; InteractionLog.EndWithdraw(); }
 
 			// A shared session refused the undo: nothing was played, so there is no redo to discard
 			if((session != null) && sessionrefused)
@@ -1084,6 +1431,15 @@ namespace CodeImp.DoomBuilder.Editing
 			lastgroupplugin = null;
 			SessionBoundary();
 
+			// A shared session refused the run's edits here: its level is gone and the map is back
+			if((session != null) && (snapshot == null))
+			{
+				ResumeParked();
+				compound.End();
+				host.UpdateInterface();
+				return;
+			}
+
 			if(commandswritten == 0)
 			{
 				DiscardCompoundLevel();
@@ -1114,7 +1470,7 @@ namespace CodeImp.DoomBuilder.Editing
 		{
 			if(!compound.Active) return true;
 			ignorepropchanges = false;
-			if(commandswritten == 0) { EndCompound(); return true; }
+			if((commandswritten == 0) || ((session != null) && (snapshot == null))) { EndCompound(); return true; }
 
 			compoundrollback = true;
 			try { PerformUndo(1, false); }
@@ -1215,6 +1571,13 @@ namespace CodeImp.DoomBuilder.Editing
 			parkedprops = null;
 		}
 
+		// A playback threw: the map's own switches go back before the session takes the action back
+		private void SessionPlaybackFailed()
+		{
+			General.Map.Map.AutoRemove = true;
+			isrecordingcommand = false;
+		}
+
 		// This performs an undo
 		[BeginAction("undo")]
 		public void PerformUndo()
@@ -1255,8 +1618,10 @@ namespace CodeImp.DoomBuilder.Editing
 					geometrychanged = false;
 					populationchanged = false;
 
-					// In a shared session nothing plays unless every level can
-					if((session != null) && !SessionAllows(false, levels))
+					// In a shared session nothing plays unless every level can. Inside a branch restore the restore checked.
+					HistoryState saved = null;
+					bool ownaction = (session != null) && (openaction == null);
+					if(ownaction && !SessionBegin(Planned(false, levels), false, null, out saved))
 					{
 						host.UndoEnded();
 						host.RefreshAfterUndo();
@@ -1268,6 +1633,10 @@ namespace CodeImp.DoomBuilder.Editing
 
 					General.Map.Map.ClearAllMarks(false);
 					General.Map.Map.BeginAddRemove();
+					playbackfreezes++;
+					Exception thrown = null;
+					try
+					{
 						
 					// Go for all levels to undo
 					for(int lvl = 0; lvl < levels; lvl++)
@@ -1332,26 +1701,39 @@ namespace CodeImp.DoomBuilder.Editing
 						// Make a snapshot for redo
 						StartRecording(u.Description, u);
 						isundosnapshot = true;
+						if(openaction != null) session.Played(openaction, u, snapshot, UndoLevelPlace.Undo);
 							
 						// Reset grouping
 						lastgroupplugin = null;
 
-						// Play back the stream in reverse
-						MemoryStream data = u.GetStream();
+						// Play back the stream in reverse. A session plays a copy: the level stays readable until the result is answered.
+						if(PlaybackProbe != null) PlaybackProbe(u);
+						MemoryStream data = (session == null) ? u.GetStream() : new MemoryStream(u.GetStream().ToArray());
 						PlaybackStream(data);
 						data.Dispose();
 							
 						// Done with this snapshot
 						undoneticket = u.TicketID;
-						if(u.Session != null) u.Session.Forget();
 						u = null;
 						levelsundone++;
 						if(!compoundrollback) lock(branch) branch.LevelUndone();
 					}
+
+					}
+					catch(Exception e) when(ownaction)
+					{
+						thrown = e;
+						SessionPlaybackFailed();
+					}
 						
 					General.Map.Map.EndAddRemove();
+					playbackfreezes--;
+
+					// The result leaves as one delta, or the map and the history go back
+					bool played = !ownaction || SessionFinish(saved, thrown, false);
+					if(!played) { levelsundone = 0; keep = null; }
 						
-					if((levels > 1) && showmessage)
+					if(played && (levels > 1) && showmessage)
 						host.DisplayStatus(StatusType.Action, "Undone " + levelsundone + " changes.");
 						
 					// Remove selection
@@ -1434,8 +1816,10 @@ namespace CodeImp.DoomBuilder.Editing
 					geometrychanged = false;
 					populationchanged = false;
 
-					// In a shared session nothing plays unless every level can
-					if((session != null) && !SessionAllows(true, levels))
+					// In a shared session nothing plays unless every level can. Inside a branch restore the restore checked.
+					HistoryState saved = null;
+					bool ownaction = (session != null) && (openaction == null);
+					if(ownaction && !SessionBegin(Planned(true, levels), true, null, out saved))
 					{
 						host.RedoEnded();
 						host.RefreshAfterRedo();
@@ -1447,6 +1831,10 @@ namespace CodeImp.DoomBuilder.Editing
 
 					General.Map.Map.ClearAllMarks(false);
 					General.Map.Map.BeginAddRemove();
+					playbackfreezes++;
+					Exception thrown = null;
+					try
+					{
 					
 					// Go for all levels to redo
 					for(int lvl = 0; lvl < levels; lvl++)
@@ -1510,25 +1898,38 @@ namespace CodeImp.DoomBuilder.Editing
 
 						StartRecording(r.Description, r);
 						isundosnapshot = false;
+						if(openaction != null) session.Played(openaction, r, snapshot, restoringbranch ? UndoLevelPlace.Branch : UndoLevelPlace.Redo);
 						
 						// Reset grouping
 						lastgroupplugin = null;
 
-						// Play back the stream in reverse
-						MemoryStream data = r.GetStream();
+						// Play back the stream in reverse. A session plays a copy: the level stays readable until the result is answered.
+						if(PlaybackProbe != null) PlaybackProbe(r);
+						MemoryStream data = (session == null) ? r.GetStream() : new MemoryStream(r.GetStream().ToArray());
 						PlaybackStream(data);
 						data.Dispose();
 						
 						// Done with this snapshot
-						if(r.Session != null) r.Session.Forget();
 						r = null;
 						levelsundone++;
 						lock(branch) branch.LevelRedone();
 					}
 
-					General.Map.Map.EndAddRemove();
+					}
+					catch(Exception e) when(ownaction)
+					{
+						thrown = e;
+						SessionPlaybackFailed();
+					}
 
-					if((levels > 1) && showmessage)
+					General.Map.Map.EndAddRemove();
+					playbackfreezes--;
+
+					// The result leaves as one delta, or the map and the history go back
+					bool played = !ownaction || SessionFinish(saved, thrown, false);
+					if(!played) levelsundone = 0;
+
+					if(played && (levels > 1) && showmessage)
 						host.DisplayStatus(StatusType.Action, "Redone " + levelsundone + " changes.");
 					
 					// Remove selection

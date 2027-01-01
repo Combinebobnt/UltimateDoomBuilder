@@ -44,9 +44,15 @@ namespace CodeImp.DoomBuilder.Collab
 		public BlockRule Rule = BlockRule.None;
 		public bool Redo;
 
+		// "Restore" for a branch restore; null for a plain undo or redo
+		public string Verb;
+
 		// The levels the action would have played, in play order, and the one that stopped it
 		public string[] Levels;
 		public UndoLevelInfo Level;
+
+		// The action had played and was taken back: at once (the map never left this mapper) or by the authority's answer
+		public bool TakenBack;
 
 		// The mapper named: another one for Blocked, this one for Kept, 0 otherwise
 		public int Peer;
@@ -62,9 +68,17 @@ namespace CodeImp.DoomBuilder.Collab
 	{
 		public string[] Levels;
 
+		// Their places in the mapper's edit order
+		public long[] Stamps;
+
 		// Their changes that stay in the map with no level left to undo them
 		public ElementKey[] Kept;
+
+		// Why they left: the mapper skipped it; its edits were refused; an older level came back under it; the discarded branch was dropped
 		public bool Skipped;
+		public bool Void;
+		public bool Order;
+		public bool Stash;
 		public string Sentence;
 	}
 
@@ -113,16 +127,21 @@ namespace CodeImp.DoomBuilder.Collab
 		// "Undo of Draw Sector refused: mapper 3 changed 2 of its lines."
 		public static string Refusal(UndoRefusal r, LevelBlock block)
 		{
-			string action = r.Redo ? "Redo" : "Undo";
+			string action = r.Verb ?? (r.Redo ? "Redo" : "Undo");
 			string head = r.Levels.Length == 1
 				? action + " of " + r.Level.Description + " refused: "
 				: action + " of " + r.Levels.Length + " changes refused at " + r.Level.Description + ": ";
 
 			switch(r.Cause)
 			{
+				case UndoRefusalCause.Rejected:
+					// Taken back by the authority's answer: blocked meanwhile, or free to be tried again
+					if(block == null) return head + "another mapper's edit came first. Try again.";
+					goto case UndoRefusalCause.Blocked;
+
 				case UndoRefusalCause.Blocked:
 				case UndoRefusalCause.Kept:
-					string who = r.Cause == UndoRefusalCause.Kept ? "the changes kept from " + block.Source : "mapper " + r.Peer;
+					string who = block.Cause == UndoRefusalCause.Kept ? "the changes kept from " + block.Source : "mapper " + block.Peer;
 					switch(block.Rule)
 					{
 						case BlockRule.Attached: return head + who + " attached " + Count(r.Elements, false) + " to it.";
@@ -134,7 +153,20 @@ namespace CodeImp.DoomBuilder.Collab
 					return head + "the map no longer fits " + Count(r.Elements, true) + ".";
 
 				case UndoRefusalCause.Fault:
-					return head + "it holds an element the session does not know.";
+					return head + (r.TakenBack ? "it could not be played back." : "it holds an element the session does not know.");
+
+				case UndoRefusalCause.Unanswered:
+					return head + "an edit of its own still waits for its answer. Try again.";
+
+				case UndoRefusalCause.OutsideLevel:
+					return head + "it would have changed " + Count(r.Elements, false) + " outside it.";
+
+				case UndoRefusalCause.NotLastWriter:
+					return head + "another mapper wrote " + Count(r.Elements, true) + " last.";
+
+				case UndoRefusalCause.LocalCheck:
+					return head + "the result does not fit the map.";
+
 
 				default:
 					return head + r.Cause + ".";

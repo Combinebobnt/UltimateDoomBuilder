@@ -66,6 +66,18 @@ namespace CodeImp.DoomBuilder.Editing
 			return (levels.Count > 0) && !forkedbelow && (depth >= 0) && (levels.Count >= discardedcount);
 		}
 
+		// Whether a level was created below the branch point, for Restore
+		public bool ForkedBelow { get { return forkedbelow; } }
+
+		// Puts back a branch exactly as it was held before
+		public void Restore(IEnumerable<T> held, int olddepth, bool oldforkedbelow)
+		{
+			levels.Clear();
+			levels.AddRange(held);
+			depth = olddepth;
+			forkedbelow = oldforkedbelow;
+		}
+
 		// Drops the branch and returns its levels
 		public List<T> Invalidate()
 		{

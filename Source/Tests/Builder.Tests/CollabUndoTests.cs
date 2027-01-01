@@ -94,13 +94,127 @@ namespace Builder.Tests
 				room.Fields.BeforeFieldsChange();
 				room.Fields["user_count"] = new UniValue(UniversalType.Integer, 1.5);
 			});
-			length = StreamLength(rig, 1);
 			Assert.Null(rig.Flush(1));
 			Assert.Equal(RefusalCause.LocalCheck, rig[1].Refused.Single().Cause);
 			Assert.False(room.Fields.ContainsKey("user_count"));
-			Assert.Equal(length, StreamLength(rig, 1));
+
+			// The level that recorded the refused edit is void: it leaves, what was accepted of it stays, and nothing records until the next level
+			LevelNotice left = rig[1].Notices.Single();
+			Assert.True(left.Void);
+			Assert.Equal(new[] { "Move thing" }, left.Levels);
+			Assert.Equal(new[] { Key(RecordType.Thing, id) }, left.Kept);
+			Assert.Equal("|", Stacks(rig, 1));
+			Assert.Null(Undo(rig, 1).RecordingLevel);
 			rig.Edit(1, map => room.FloorHeight += 8);
-			Assert.True(StreamLength(rig, 1) > length);
+			Assert.Null(Undo(rig, 1).RecordingLevel);
+			Level(rig, 1, "Raise floor", map => room.FloorHeight += 8);
+			Assert.True(StreamLength(rig, 1) > 0);
+			rig.Settle();
+			rig.AssertConverged();
+		}
+
+		[Fact]
+		public void AnUndoTheAuthorityRejectsPutsItsLevelBackBlockedAndItsTwinLeaves()
+		{
+			SyncRig rig = new SyncRig(2, undo: true);
+			UndoManager undo = Undo(rig, 1);
+			Thing a = rig[1].Map.Things.First();
+			long aid = rig[1].IdOf(a);
+			Level(rig, 1, "A", map => a.Move(new Vector3D(40, 48, 0)));
+			rig.Settle();
+
+			// Another mapper's change reaches the authority first; this mapper has not seen it when the undo plays
+			Level(rig, 2, "Move A's thing", map => rig[2].Find<Thing>(aid).Move(new Vector3D(200, 100, 0)));
+			rig.Flush(2);
+			rig.Submit(2);
+			Act(rig, 1, m => m.PerformUndo());
+			Assert.Empty(rig[1].Refusals);
+			Assert.Equal("|A", Stacks(rig, 1));
+			rig.Submit(1);
+			rig.Drain(1);
+
+			UndoRefusal refusal = rig[1].Refusals.Single();
+			Assert.Equal(UndoRefusalCause.Rejected, refusal.Cause);
+			Assert.True(refusal.TakenBack && refusal.CanSkip);
+			Assert.Equal(2, refusal.Peer);
+			Assert.Equal("Undo of A refused: mapper 2 changed 1 of its things.", refusal.Sentence);
+			Assert.Contains("Warning: " + refusal.Sentence, rig[1].Stand.UndoHost!.Status);
+			Assert.Equal("A|", Stacks(rig, 1));
+			Assert.True(undo.StateOf(undo.NextUndo).Blocked);
+			Assert.Equal(new Vector2D(200, 100), (Vector2D)rig[1].Find<Thing>(aid).Position);
+			rig.Settle();
+			rig.AssertConverged();
+		}
+
+		[Fact]
+		public void AThrowInsidePlaybackLeavesTheMapAndTheHistoryAsTheyWere()
+		{
+			SyncRig rig = new SyncRig(2, undo: true);
+			UndoManager undo = Undo(rig, 1);
+			Thing a = rig[1].Map.Things.ElementAt(0), b = rig[1].Map.Things.ElementAt(1);
+			long aid = rig[1].IdOf(a);
+			Vector3D ahome = a.Position;
+			Level(rig, 1, "A", map => a.Move(new Vector3D(40, 48, 0)));
+			Level(rig, 1, "B", map => b.Move(new Vector3D(56, 48, 0)));
+			rig.Settle();
+
+			// The newer level has played when the older one fails
+			undo.PlaybackProbe = level => { if(level.Description == "A") throw new InvalidOperationException("probe"); };
+			UndoRefusal refusal = Refused(rig, 1, m => m.PerformUndo(2));
+			Assert.Equal(UndoRefusalCause.Fault, refusal.Cause);
+			Assert.True(refusal.TakenBack);
+			Assert.Equal(new[] { "B", "A" }, refusal.Levels);
+			Assert.Equal("Undo of 2 changes refused at B: it could not be played back.", refusal.Sentence);
+
+			undo.PlaybackProbe = null;
+			Act(rig, 1, m => m.PerformUndo(2));
+			Assert.Single(rig[1].Refusals);
+			Assert.Equal("|A,B", Stacks(rig, 1));
+			Assert.Equal(ahome, rig[1].Find<Thing>(aid).Position);
+			rig.Settle();
+			rig.AssertConverged();
+		}
+
+		[Fact]
+		public void ALevelWithAnAcceptedAndARejectedDeltaLeavesAndWhatWasAcceptedBlocksAnOlderLevel()
+		{
+			SyncRig rig = new SyncRig(2, undo: true);
+			UndoManager undo = Undo(rig, 1);
+			Thing u = rig[1].Map.Things.ElementAt(0), t = rig[1].Map.Things.ElementAt(1);
+			Sector s = rig[1].Map.Sectors.First();
+			long sid = rig[1].IdOf(s), tid = rig[1].IdOf(t), uid = rig[1].IdOf(u);
+			Vector3D uhome = u.Position;
+			int floor = s.FloorHeight;
+			Level(rig, 1, "Old", map => u.Move(new Vector3D(40, 48, 0)));
+			Level(rig, 1, "Older T", map => t.Move(new Vector3D(56, 48, 0)));
+			Level(rig, 1, "P", map => t.Move(new Vector3D(56, 64, 0)));
+			rig.Settle();
+
+			// The same level goes on with an edit the authority refuses: another mapper changed the sector first
+			Level(rig, 2, "Raise ceiling", map => rig[2].Find<Sector>(sid).CeilHeight += 8);
+			rig.Flush(2);
+			rig.Submit(2);
+			rig.Edit(1, map => s.FloorHeight += 8);
+			Assert.NotNull(rig.Flush(1));
+			rig.Submit(1);
+			rig.Drain(1);
+
+			LevelNotice notice = rig[1].Notices.Single();
+			Assert.True(notice.Void);
+			Assert.Equal(new[] { "P" }, notice.Levels);
+			Assert.Equal(new[] { Key(RecordType.Thing, tid) }, notice.Kept);
+			Assert.Equal("Older T,Old|", Stacks(rig, 1));
+			Assert.Equal(floor, rig[1].Find<Sector>(sid).FloorHeight);
+			Assert.Equal(new Vector2D(56, 64), (Vector2D)rig[1].Find<Thing>(tid).Position);
+
+			UndoRefusal refusal = Refused(rig, 1, m => m.PerformUndo());
+			Assert.Equal(UndoRefusalCause.Kept, refusal.Cause);
+			Assert.Equal(new[] { Key(RecordType.Thing, tid) }, refusal.Elements);
+			Assert.Equal("Undo of Older T refused: the changes kept from P changed 1 of its things.", refusal.Sentence);
+			Act(rig, 1, m => Assert.True(m.SkipLevel(m.NextUndo)));
+			Act(rig, 1, m => m.PerformUndo());
+			Assert.Single(rig[1].Refusals);
+			Assert.Equal(uhome, rig[1].Find<Thing>(uid).Position);
 			rig.Settle();
 			rig.AssertConverged();
 		}

@@ -111,8 +111,15 @@ namespace CodeImp.DoomBuilder.Collab
 		// does not look them up: after several levels played, the last one holds the delta of all of them.
 		public readonly KeySet Wire = new KeySet();
 
-		// The deltas flushed while the level recorded
+		// The level's deltas that wait for their answer, and whether one ever left
 		public readonly List<long> Deltas = new List<long>();
+		public bool Flushed;
+
+		// The elements of its deltas the authority accepted
+		public readonly List<ElementKey> Accepted = new List<ElementKey>();
+
+		// The edits it recorded are not in the map (a delta of it was refused), so it must never be played
+		public bool Void;
 
 		public LevelBlock Block;
 
@@ -133,7 +140,7 @@ namespace CodeImp.DoomBuilder.Collab
 		public string Description { get { return Level.Description; } }
 
 		// May be skipped: it cannot be played as things stand
-		public bool CanSkip { get { return !Gone && (Block != null || Missing || Faulted); } }
+		public bool CanSkip { get { return !Gone && !Void && (Block != null || Missing || Faulted); } }
 
 		public void Freeze()
 		{

@@ -155,6 +155,7 @@
     <Compile Include="Collab\SessionStart.cs" />
     <Compile Include="Collab\SessionTaps.cs" />
     <Compile Include="Collab\UndoLevelInfo.cs" />
+    <Compile Include="Collab\UndoPlayback.cs" />
     <Compile Include="Collab\UndoSessionGuard.cs" />
     <Compile Include="Collab\UndoSessionReports.cs" />
     <Compile Include="Compilers\AccCompiler.cs" />

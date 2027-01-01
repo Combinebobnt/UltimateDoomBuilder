@@ -45,6 +45,7 @@ namespace CodeImp.DoomBuilder.Editing
 		public int TicketID { get { return ticketid; } }
 		internal bool StoreOnDisk { get { return storeondisk; } set { storeondisk = value; } }
 		public bool IsOnDisk { get { return isondisk; } }
+		internal bool IsDisposed { get { return isdisposed; } }
 
 		// Null for a level recorded outside a shared session
 		internal Collab.UndoLevelInfo Session;

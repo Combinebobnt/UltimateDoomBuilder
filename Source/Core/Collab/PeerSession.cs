@@ -64,6 +64,15 @@ namespace CodeImp.DoomBuilder.Collab
 
 		// Another mapper's accepted delta reached the mirror; the map is written afterwards
 		void RemoteApplied(Delta delta);
+
+		// Before a delta leaves: a reason keeps it here, and its elements go back to the session's state
+		string CheckOutgoing(Delta delta);
+
+		// An edit was refused here and never left. Ordinary as for Sent.
+		void RefusedHere(ElementKey[] elements, bool ordinary);
+
+		// The authority's answer to a delta of this mapper, in the order they were sent
+		void Answered(long number, bool accepted);
 	}
 
 	// A delta sent and not yet answered
@@ -263,7 +272,8 @@ namespace CodeImp.DoomBuilder.Collab
 			}
 
 			ElementKey[] elements = keys.ToArray();
-			if(failure != null) return Refuse(keys, elements, null, failure);
+			bool ordinary = seeds == null;
+			if(failure != null) return Refuse(keys, elements, null, failure, ordinary);
 			if(creates.Count == 0 && others.Count == 0) return null;
 
 			Delta delta = new Delta(Peer, nextnumber);
@@ -285,19 +295,53 @@ namespace CodeImp.DoomBuilder.Collab
 				if(c.Kind == ChangeKind.Remove) continue;
 				ElementRecord parsed;
 				string error;
-				if(!ElementRecord.TryParse(c.Record, limits, out parsed, out error)) return Refuse(keys, elements, null, c.Key + ": " + error);
+				if(!ElementRecord.TryParse(c.Record, limits, out parsed, out error)) return Refuse(keys, elements, null, c.Key + ": " + error, ordinary);
 			}
+			string held = history != null ? history.CheckOutgoing(delta) : null;
+			if(held != null) return Refuse(keys, elements, null, held, ordinary);
 			PendingDelta p = new PendingDelta(delta);
 			Clash[] clashes;
-			if(!expected.TryApply(delta, OrderKey.PendingSeq, out clashes, p.Undo)) return Refuse(keys, elements, clashes, "the edit breaks the map's rules");
+			if(!expected.TryApply(delta, OrderKey.PendingSeq, out clashes, p.Undo)) return Refuse(keys, elements, clashes, "the edit breaks the map's rules", ordinary);
 
 			nextnumber++;
 			pending.Add(p);
 			foreach(Change c in delta.Changes)
 				if(c.Kind != ChangeKind.Change) orderdirty = true;
-			if(history != null) history.Sent(delta, seeds == null);
+			if(history != null) history.Sent(delta, ordinary);
 			send(delta);
 			return delta;
+		}
+
+		// Looks at the named elements whether or not anything marked them; a difference leaves as a delta no undo level holds
+		public Delta FlushSeeded(IEnumerable<ElementKey> seeds)
+		{
+			KeyList keys = new KeyList();
+			foreach(ElementKey key in seeds) keys.Add(key);
+			return Flush(keys);
+		}
+
+		// Whether the delta waits because a remote change made it fail; its edits are not in the map meanwhile
+		public bool IsSuspended(long number)
+		{
+			foreach(PendingDelta p in pending)
+				if(p.Delta.Number == number) return p.Suspended;
+			return false;
+		}
+
+		// Takes back everything changed since the last flush, and the named elements, to the session's state. Nothing is sent or reported.
+		public void RevertUnflushed(IEnumerable<ElementKey> more)
+		{
+			KeyList keys = new KeyList();
+			foreach(MapElement e in taps.Take())
+			{
+				long id;
+				if(registry.TryGetId(e, out id)) keys.Add(ElementRegistry.RecordTypeOf(e.ElementType), id);
+			}
+			foreach(ElementKey key in more) keys.Add(key);
+			for(int i = 0; i < keys.Count; i++) Grow(keys, keys[i], Live(keys[i]), expected.Get(keys[i]));
+			Write(keys);
+			orderdirty = true;
+			Settle();
 		}
 
 		// The element bound to the key if it is still in the map; a disposed one is unbound, so its ID can be bound again
@@ -374,11 +418,12 @@ namespace CodeImp.DoomBuilder.Collab
 		}
 
 		// Puts the edit's elements back to the session's state and reports it
-		private Delta Refuse(KeyList keys, ElementKey[] elements, Clash[] clashes, string reason)
+		private Delta Refuse(KeyList keys, ElementKey[] elements, Clash[] clashes, string reason, bool ordinary)
 		{
 			Write(keys);
 			orderdirty = true;
 			if(afterapply != null) afterapply();
+			if(history != null) history.RefusedHere(elements, ordinary);
 			sink.EditRefused(new RefusedEdit(RefusalCause.LocalCheck, 0, elements, clashes, reason));
 			return null;
 		}
@@ -443,6 +488,7 @@ namespace CodeImp.DoomBuilder.Collab
 					}
 					pending.RemoveAt(0);
 					dirty.AddChanges(p.Delta);
+					if(history != null) history.Answered(ack.Number, true);
 				}
 				else if(reject != null)
 				{
@@ -452,6 +498,7 @@ namespace CodeImp.DoomBuilder.Collab
 					ElementKey[] elements = new ElementKey[p.Delta.Changes.Count];
 					for(int i = 0; i < elements.Length; i++) elements[i] = p.Delta.Changes[i].Key;
 					sink.EditRefused(new RefusedEdit(RefusalCause.Rejected, reject.Number, elements, reject.Clashes, "another mapper's edit came first"));
+					if(history != null) history.Answered(reject.Number, false);
 				}
 				else
 				{
