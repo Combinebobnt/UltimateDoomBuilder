@@ -2041,11 +2041,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 			BuilderPlug.SwitchPhase("esm.disengage.reaccept", ref phase);
 
-			// Update
+			// ChangeMode redraws once the incoming mode has engaged.
 			General.Map.ThingsFilter.Update();
-			phase = BuilderPlug.SwitchStart();
-			General.Interface.RedrawDisplay();
-			BuilderPlug.SwitchPhase("esm.disengage.redraw", ref phase);
 			
 			// Hide highlight info
 			General.Interface.HideInfo();
