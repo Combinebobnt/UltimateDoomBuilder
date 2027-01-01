@@ -135,9 +135,7 @@ namespace CodeImp.DoomBuilder.Windows
 			quickmenuposition = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(452, positiontop), Size = new Size(220, 21) };
 			quickmenuposition.Items.AddRange(new object[] { "Bottom edge of the view", "Under the radial ring", "Where it was dragged" });
 			quickmenuposition.SelectedIndex = (int)General.Settings.QuickMenuPosition;
-			toolTip1.SetToolTip(quickmenuposition, "Drag the dotted grip on the strip's left end to move it; Visual > Textures > Reset Quick Menu Position puts it back under the ring");
-			quickmenuposition.Enabled = quickmenuoverlay.Checked;
-			quickmenuoverlay.CheckedChanged += (s, e) => quickmenuposition.Enabled = quickmenuoverlay.Checked;
+			toolTip1.SetToolTip(quickmenuposition, "Also places the strip Unlock Cursor shows. Drag the dotted grip on the strip's left end to move it; Visual > Textures > Reset Quick Menu Position puts it back under the ring");
 
 			tabradialmenu.Controls.AddRange(new Control[] { ringlabel, radialring, radialslices, radialup, radialdown, radialremove, radialreset,
 				labellabel, radiallabel, radialpreview, radialreleasepick, gadgetopacitylabel, gadgetopacity, MakeLabel("%", 294, 474, false),

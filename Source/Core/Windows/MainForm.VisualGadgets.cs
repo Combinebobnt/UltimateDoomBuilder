@@ -109,6 +109,7 @@ namespace CodeImp.DoomBuilder.Windows
 				new UnlockGadget("ring", "Radial ring", "Z unlocks the cursor and shows the radial ring in one press", GadgetSlot.Pointer, ShowUnlockRing),
 				new UnlockGadget("strip", "Quick menu strip",
 					"Z unlocks the cursor and draws the quick menu strip over the view, at the place set in Preferences, until Z or Escape",
+					// Its slot only orders the show: the strip places itself (QuickMenuOverlay.Slot)
 					GadgetSlot.BottomEdge, ShowUnlockStrip),
 			};
 			quickmenu.SectionsLayoutRequested += (sender, e) => { if(visualgadgets.IsShown(quickoverlay)) quickoverlay.Relayout(display.ClientSize); };
@@ -117,7 +118,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private QuickMenuPlace QuickOverlayPlace()
 		{
 			PinnedRadialRing ring = visualgadgets.Find<PinnedRadialRing>();
-			if(General.Settings == null) return new QuickMenuPlace(QuickMenuPosition.UnderRing, new PointF(0.5f, 0.75f), null);
+			if(General.Settings == null) return new QuickMenuPlace(QuickMenuPosition.UnderRing, QuickMenuOverlay.DEFAULT_CUSTOM, null);
 			return new QuickMenuPlace(General.Settings.QuickMenuPosition, General.Settings.QuickMenuCustom, ring != null ? ring.Centre : (Point?)null);
 		}
 
@@ -194,7 +195,7 @@ namespace CodeImp.DoomBuilder.Windows
 		internal IList<UnlockGadget> UnlockGadgets { get { return unlockgadgets.AsReadOnly(); } }
 
 		// Called by Visual mode right after an unlock: shows the ticked gadgets, edge ones first so pointer ones are
-		// placed clear of them
+		// placed clear of a bottom-edge strip
 		internal void ShowUnlockGadgets()
 		{
 			if(stripunlockshown)

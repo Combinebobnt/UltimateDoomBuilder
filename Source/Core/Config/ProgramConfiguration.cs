@@ -93,7 +93,7 @@ namespace CodeImp.DoomBuilder.Config
 		private bool visualquickmenu;
 		private bool quickmenuoverlay = true;
 		private QuickMenuPosition quickmenuposition = QuickMenuPosition.UnderRing;
-		private PointF quickmenucustom = new PointF(0.5f, 0.75f);
+		private PointF quickmenucustom = QuickMenuOverlayGadget.DEFAULT_CUSTOM;
 		private int previousversion;
 		private PasteOptions pasteoptions;
 		private int clipboardhistorysize = 20;
@@ -748,7 +748,7 @@ namespace CodeImp.DoomBuilder.Config
 
 		internal static PointF ReadQuickMenuCustom(Configuration config)
 		{
-			return ClampQuickMenuCustom(new PointF(config.ReadSetting("quickmenux", 0.5f), config.ReadSetting("quickmenuy", 0.75f)));
+			return ClampQuickMenuCustom(new PointF(config.ReadSetting("quickmenux", QuickMenuOverlayGadget.DEFAULT_CUSTOM.X), config.ReadSetting("quickmenuy", QuickMenuOverlayGadget.DEFAULT_CUSTOM.Y)));
 		}
 
 		internal static void WriteQuickMenuCustom(Configuration config, PointF value)
@@ -760,7 +760,7 @@ namespace CodeImp.DoomBuilder.Config
 
 		private static PointF ClampQuickMenuCustom(PointF value)
 		{
-			return new PointF(QuickMenuOverlayGadget.Clamp01(value.X, 0.5f), QuickMenuOverlayGadget.Clamp01(value.Y, 0.75f));
+			return new PointF(QuickMenuOverlayGadget.Clamp01(value.X, QuickMenuOverlayGadget.DEFAULT_CUSTOM.X), QuickMenuOverlayGadget.Clamp01(value.Y, QuickMenuOverlayGadget.DEFAULT_CUSTOM.Y));
 		}
 
 		// Percent opacity of gadgets floating over the map (the ring's wedges, the texture palette's background)

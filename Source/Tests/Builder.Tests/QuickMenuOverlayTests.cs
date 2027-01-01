@@ -707,7 +707,8 @@ namespace Builder.Tests
 			ring = new Point(600, 120);
 			overlay.OnFrame();
 			Assert.Equal(before.Size, overlay.Bounds.Size);
-			Assert.Equal(600, overlay.Bounds.X + overlay.Bounds.Width / 2);
+			Rectangle entries = overlay.SectionRects[0];
+			Assert.True(Math.Abs(overlay.Bounds.X + (entries.Left + entries.Right) / 2 - 600) <= 1, overlay.Bounds.ToString());
 			Assert.True(overlay.Bounds.Top > 120 + RadialMenuLayout.OuterRadius(), overlay.Bounds.ToString());
 			Assert.False(overlay.Dirty);
 			ring = null;
@@ -775,9 +776,20 @@ namespace Builder.Tests
 			Assert.Equal(QuickMenuOverlay.Fractions(new Rectangle(start.X, start.Y - 50, start.Width, start.Height), View), commits[0]);
 
 			// Hidden mid-drag commits too
-			overlay.OnMouseDown(MouseButtons.Left, new Point(overlay.Bounds.X + grip.X + 2, overlay.Bounds.Y + grip.Y + 2));
+			Point again = new Point(overlay.Bounds.X + grip.X + 2, overlay.Bounds.Y + grip.Y + 2);
+			overlay.OnMouseDown(MouseButtons.Left, again);
+			overlay.OnMouseMove(new Point(again.X + 30, again.Y));
 			overlay.OnHidden();
 			Assert.Equal(2, commits.Count);
+
+			// A click on the grip that moves nothing keeps the position
+			overlay.Relayout(View);
+			Point click = new Point(overlay.Bounds.X + grip.X + 2, overlay.Bounds.Y + grip.Y + 2);
+			overlay.OnMouseDown(MouseButtons.Left, click);
+			Assert.Equal(GadgetSlot.Anchored, overlay.Slot);
+			overlay.OnMouseUp(MouseButtons.Left, click);
+			Assert.Equal(2, commits.Count);
+			Assert.Equal(GadgetSlot.BottomEdge, overlay.Slot);
 
 			// A press on a section goes to the section
 			overlay.Relayout(View);
@@ -790,6 +802,50 @@ namespace Builder.Tests
 			Assert.Equal(bounds, overlay.Bounds);
 			Assert.Equal(2, commits.Count);
 			Assert.Contains("down Left 5,5", a.Log);
+		}
+
+		// The real commit relays the strip out; a relock mid-drag goes through the host's leave and keeps the strip shown
+		[Fact]
+		public void ARelockMidDragThroughTheHostCommitsOnce()
+		{
+			QuickMenuPosition position = QuickMenuPosition.BottomEdge;
+			PointF custom = QuickMenuOverlay.DEFAULT_CUSTOM;
+			int commits = 0;
+			VisualGadgetHost host = new VisualGadgetHost(g => { });
+			QuickMenuOverlay overlay = null;
+			overlay = PlacedOverlay(Host(new FakeSection(200, 80)), () => At(position, null, custom.X, custom.Y), f =>
+			{
+				commits++;
+				custom = f;
+				position = QuickMenuPosition.Custom;
+				if(host.IsShown(overlay)) overlay.Relayout(View);
+			});
+			Stub ring = new Stub(new Rectangle(350, 250, 100, 100), 1);
+			host.OnDisplayResize(View);
+			host.Show(overlay);
+			host.Show(ring);
+			overlay.Relayout(View);
+			Rectangle grip = overlay.GripRect;
+			Point press = new Point(overlay.Bounds.X + grip.X + 2, overlay.Bounds.Y + grip.Y + 2);
+			Assert.True(host.MouseDown(MouseButtons.Left, press, MouseButtons.None));
+			Assert.True(host.MouseMove(new Point(press.X - 40, press.Y - 300), MouseButtons.Left));
+			Rectangle dropped = overlay.Bounds;
+			host.HideTransient();
+			Assert.Equal(1, commits);
+			Assert.True(host.IsShown(overlay));
+			Assert.False(host.IsShown(ring));
+			Assert.Equal(GadgetSlot.Anchored, overlay.Slot);
+			Assert.Equal(dropped, overlay.Bounds);
+		}
+
+		[Fact]
+		public void UnderTheRingCentresTheEntriesNotTheGrip()
+		{
+			QuickMenuOverlay overlay = PlacedOverlay(Host(new FakeSection(200, 80)), () => At(QuickMenuPosition.UnderRing, new Point(400, 200)));
+			overlay.Relayout(View);
+			Rectangle section = overlay.SectionRects[0];
+			int centre = overlay.Bounds.X + (section.Left + section.Right) / 2;
+			Assert.True(Math.Abs(centre - 400) <= 1, centre.ToString());
 		}
 
 		[Fact]

@@ -44,6 +44,8 @@ namespace CodeImp.DoomBuilder.Controls
 		private const int GRIP_WIDTH = 10;
 		private const int RING_GAP = 8;
 		internal const string GRIP_HINT = "Drag to move the quick menu strip";
+		// Custom's place before any drag: centred, three quarters down
+		internal static readonly PointF DEFAULT_CUSTOM = new PointF(0.5f, 0.75f);
 
 		#endregion
 
@@ -65,6 +67,7 @@ namespace CodeImp.DoomBuilder.Controls
 		private int grip;
 		private bool dragging;
 		private Point dragoffset;
+		private Point dragstart;
 		// Section rectangles, relative to Bounds
 		private Rectangle[] rects = new Rectangle[0];
 		private Size viewsize;
@@ -88,7 +91,7 @@ namespace CodeImp.DoomBuilder.Controls
 		internal override bool LeavesView { get { return true; } }
 		internal override bool TakesWheel { get { return true; } }
 		// Only a strip on the bottom edge keeps the pinned ring above it
-		internal override GadgetSlot Slot { get { return CurrentPlace().Position == QuickMenuPosition.BottomEdge ? GadgetSlot.BottomEdge : GadgetSlot.Anchored; } }
+		internal override GadgetSlot Slot { get { return !dragging && CurrentPlace().Position == QuickMenuPosition.BottomEdge ? GadgetSlot.BottomEdge : GadgetSlot.Anchored; } }
 
 		internal Rectangle[] SectionRects { get { return (Rectangle[])rects.Clone(); } }
 
@@ -175,15 +178,15 @@ namespace CodeImp.DoomBuilder.Controls
 
 		private Point Locate(Size view)
 		{
-			return Place(view, edgebox, CurrentPlace(), RadialMenuLayout.OuterRadius(), Scaled(RING_GAP));
+			return Place(view, edgebox, CurrentPlace(), RadialMenuLayout.OuterRadius(), Scaled(RING_GAP), grip);
 		}
 
 		private static int Scaled(int pixels) { return Math.Max(pixels, (int)Math.Round(pixels * MainForm.DPIScaler.Width)); }
 
 		// Where the box goes: edgebox is its bottom-edge place. Under the ring: below the ring (the shown one, else the
-		// one at the view centre), above it when it doesn't fit below, clamped into the view when neither fits.
-		// Custom: centre X and top Y at the fractions of the view, clamped into it
-		internal static Point Place(Size view, Rectangle edgebox, QuickMenuPlace place, int ringradius, int gap)
+		// one at the view centre) with the entries right of the grip centred on it, above it when it doesn't fit below,
+		// clamped into the view when neither fits. Custom: centre X and top Y at the fractions of the view, clamped into it
+		internal static Point Place(Size view, Rectangle edgebox, QuickMenuPlace place, int ringradius, int gap, int grip = 0)
 		{
 			Size box = edgebox.Size;
 			Rectangle r;
@@ -194,11 +197,11 @@ namespace CodeImp.DoomBuilder.Controls
 					int below = anchor.Y + ringradius + gap;
 					int above = anchor.Y - ringradius - gap - box.Height;
 					int y = (below + box.Height <= view.Height || above < 0) ? below : above;
-					r = new Rectangle(anchor.X - box.Width / 2, y, box.Width, box.Height);
+					r = new Rectangle(anchor.X - (box.Width + grip) / 2, y, box.Width, box.Height);
 					break;
 				case QuickMenuPosition.Custom:
-					r = new Rectangle((int)Math.Round(Clamp01(place.Custom.X, 0.5f) * view.Width - box.Width / 2f),
-						(int)Math.Round(Clamp01(place.Custom.Y, 0.75f) * view.Height), box.Width, box.Height);
+					r = new Rectangle((int)Math.Round(Clamp01(place.Custom.X, DEFAULT_CUSTOM.X) * view.Width - box.Width / 2f),
+						(int)Math.Round(Clamp01(place.Custom.Y, DEFAULT_CUSTOM.Y) * view.Height), box.Width, box.Height);
 					break;
 				default:
 					return edgebox.Location;
@@ -209,8 +212,8 @@ namespace CodeImp.DoomBuilder.Controls
 		// The box's place as Custom's fractions, which Place maps back to the same location
 		internal static PointF Fractions(Rectangle box, Size view)
 		{
-			if(view.Width <= 0 || view.Height <= 0) return new PointF(0.5f, 0.75f);
-			return new PointF(Clamp01((box.X + box.Width / 2f) / view.Width, 0.5f), Clamp01(box.Y / (float)view.Height, 0.75f));
+			if(view.Width <= 0 || view.Height <= 0) return DEFAULT_CUSTOM;
+			return new PointF(Clamp01((box.X + box.Width / 2f) / view.Width, DEFAULT_CUSTOM.X), Clamp01(box.Y / (float)view.Height, DEFAULT_CUSTOM.Y));
 		}
 
 		// Into 0..1; not a number reads as the fallback
@@ -226,7 +229,7 @@ namespace CodeImp.DoomBuilder.Controls
 			if(dragging || place == null || viewsize.IsEmpty || Bounds.Width <= 0) return;
 			QuickMenuPlace current = place();
 			if(current.Position != QuickMenuPosition.UnderRing) return;
-			Point at = Place(viewsize, edgebox, current, RadialMenuLayout.OuterRadius(), Scaled(RING_GAP));
+			Point at = Place(viewsize, edgebox, current, RadialMenuLayout.OuterRadius(), Scaled(RING_GAP), grip);
 			if(at != Bounds.Location) Bounds = new Rectangle(at, Bounds.Size);
 		}
 
@@ -386,6 +389,7 @@ namespace CodeImp.DoomBuilder.Controls
 				if(button == MouseButtons.Left && GripRect.Contains(local))
 				{
 					dragging = true;
+					dragstart = Bounds.Location;
 					dragoffset = local;
 					return;
 				}
@@ -427,6 +431,8 @@ namespace CodeImp.DoomBuilder.Controls
 		private void EndDrag()
 		{
 			dragging = false;
+			// A click on the grip that moved nothing keeps the position as it was
+			if(Bounds.Location == dragstart) return;
 			if(moved != null && !viewsize.IsEmpty) moved(Fractions(Bounds, viewsize));
 		}
 
