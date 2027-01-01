@@ -63,7 +63,7 @@ namespace CodeImp.DoomBuilder.Data
 		
 		// Data containers
 		private List<DataReader> containers;
-		private string lumpfilterkey = ""; // The lump filter names applied to the containers, empty when off
+		private string lumpfilterkey = "off"; // "off", or "on:" and the lump filter names applied to the containers
 		private DataReader currentreader;
 		// Owned by MapManager; null when none was handed over
 		private MaterialOverlayStore materialoverlays;
@@ -507,7 +507,7 @@ namespace CodeImp.DoomBuilder.Data
 			}
 
 			// Engine filter/<name>/ content, before anything reads the containers
-			lumpfilterkey = "";
+			lumpfilterkey = "off";
 			if(General.Map.Config.UseLumpFilters) ApplyLumpFilters();
 			if(General.Map.Options != null && !string.IsNullOrEmpty(General.Map.Options.GeneratedTextures.PackPath))
 				AlignedFlatBaker.WarnIfClassicTablesStale(containers);
@@ -4226,11 +4226,13 @@ namespace CodeImp.DoomBuilder.Data
 			}
 		}
 
-		// Serials of the loaded containers, for pruning per-reader caches
-		internal List<long> ContainerSerials()
+		// Serials of the containers whose files can't change while loaded (as the reader pool reuses), for per-reader caches
+		internal List<long> ReusableContainerSerials()
 		{
 			List<long> serials = new List<long>();
-			if(containers != null) foreach(DataReader reader in containers) serials.Add(reader.Serial);
+			if(containers == null) return serials;
+			foreach(DataReader reader in containers)
+				if(ResourceReaderPool.IsReusable(reader, General.Map != null ? General.Map.FilePathName : null)) serials.Add(reader.Serial);
 			return serials;
 		}
 
@@ -4783,7 +4785,7 @@ namespace CodeImp.DoomBuilder.Data
 
 			string game = (iwad != null ? LumpFilters.GameFromBaseGame(iwad.Game) : null) ?? LumpFilters.GameFromBaseGame(General.Map.Config.BaseGame);
 			List<string> names = LumpFilters.BuildFilterNames(game, (iwad != null ? iwad.AutoName : null));
-			lumpfilterkey = string.Join("|", names);
+			lumpfilterkey = "on:" + string.Join("|", names);
 
 			foreach(DataReader dr in containers)
 				if(dr is PK3StructuredReader) ((PK3StructuredReader)dr).ApplyLumpFilters(names);

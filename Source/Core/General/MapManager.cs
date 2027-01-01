@@ -4357,7 +4357,6 @@ namespace CodeImp.DoomBuilder
 			// Add to the main collection
 			General.Map.Data.ScriptResources[ScriptType.ACS].UnionWith(looseacsfiles);
 			timing.Mark("loose ACS files");
-			acscache.Prune(data.ContainerSerials());
 		}
 
 		internal static bool UseBehaviorScriptNames(bool parsefailed, int parsedcount)
@@ -4390,6 +4389,8 @@ namespace CodeImp.DoomBuilder
 		// Refreshes the LOADACS libraries' scripts; the BEHAVIOR imports are cleared until the fallback reads them
 		private void LoadLibraryScripts()
 		{
+			// Only readers that can't change keep their answers; the rest are read again on every load
+			acscache.Prune(data.ReusableContainerSerials());
 			importlibraries = new AcsObjectScripts();
 			loadacslibraries = CollectLibraries("LOADACS", new List<string>(), data.GetLoadAcsNames(acscache));
 		}

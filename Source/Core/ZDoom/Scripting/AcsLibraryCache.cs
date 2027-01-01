@@ -27,9 +27,8 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 		}
 	}
 
-	// Parsed ACS libraries, LOADACS names and .acs file lists per resource reader, and the map's last BEHAVIOR, kept across reloads.
-	// A reader is keyed by its serial, so a rebuilt reader asks again; an entry also stores the lump filter key it
-	// was read under. Parsed modules are shared, never modified. No editor state, so tests drive it directly.
+	// Parsed ACS libraries, LOADACS names and .acs file lists per reader serial and lump filter key, and the last BEHAVIOR.
+	// Kept across reloads; parsed modules are shared, never modified. No editor state, so tests drive it directly.
 	internal sealed class AcsLibraryCache
 	{
 		private sealed class Entry<T>

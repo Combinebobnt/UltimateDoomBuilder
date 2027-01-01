@@ -51,12 +51,19 @@ namespace CodeImp.DoomBuilder.Data
 	{
 		private readonly Dictionary<string, DataReader> readers = new Dictionary<string, DataReader>(ResourceFingerprint.PathComparer);
 
-		internal bool TryAdd(DataReader reader, string mapfile)
+		// A reader whose files can't change under it: read-only, unchanged on disk and not the map's own file
+		internal static bool IsReusable(DataReader reader, string mapfile)
 		{
 			ResourceFingerprint fingerprint = reader.Fingerprint;
 			if(reader.IsDisposed || reader.IsSuspended || !reader.IsReadOnly || fingerprint == null
 				|| !fingerprint.Matches(ResourceFingerprint.Capture(reader.Location))) return false;
-			if(!string.IsNullOrEmpty(mapfile) && ResourceFingerprint.PathComparer.Equals(fingerprint.PathName, Path.GetFullPath(mapfile))) return false;
+			return string.IsNullOrEmpty(mapfile) || !ResourceFingerprint.PathComparer.Equals(fingerprint.PathName, Path.GetFullPath(mapfile));
+		}
+
+		internal bool TryAdd(DataReader reader, string mapfile)
+		{
+			if(!IsReusable(reader, mapfile)) return false;
+			ResourceFingerprint fingerprint = reader.Fingerprint;
 			if(readers.ContainsKey(fingerprint.PathName)) return false;
 			readers.Add(fingerprint.PathName, reader);
 			return true;
