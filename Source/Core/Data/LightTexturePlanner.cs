@@ -108,6 +108,8 @@ namespace CodeImp.DoomBuilder.Data
 		internal readonly List<Sector> Targets = new List<Sector>();
 		// Sidedefs of non-target sectors across a line from a target; Darkenable ones only where the heights overlap the opening
 		internal readonly List<Sidedef> Viewers = new List<Sidedef>();
+		// Viewers whose wall light a Transfer_WallLight sets, so a raise of their sector doesn't change their face
+		internal readonly HashSet<Sidedef> TransferredLight = new HashSet<Sidedef>();
 	}
 
 	internal sealed class LightBakeMapRules
@@ -371,6 +373,7 @@ namespace CodeImp.DoomBuilder.Data
 		internal static List<ThreeDFloorSide> ThreeDFloorSides(MapSet map, LightBakeMapRules rules, Func<Sidedef, bool> inscope, LightBakeBaseResolver resolve)
 		{
 			List<ThreeDFloorSide> result = new List<ThreeDFloorSide>();
+			HashSet<Sidedef> transferred = WallLightTargets(map, rules);
 			foreach(Linedef l in map.Linedefs)
 			{
 				int[] a = rules.Args(l);
@@ -385,8 +388,27 @@ namespace CodeImp.DoomBuilder.Data
 						// Darkenable sides are seen only through an opening their heights overlap
 						if(f.Kind == ThreeDFloorKind.Darkenable && !OverlapsOpening(l.Front.Sector, sd)) continue;
 						f.Viewers.Add(sd.Other);
+						if(transferred.Contains(sd.Other)) f.TransferredLight.Add(sd.Other);
 					}
 				result.Add(f);
+			}
+			return result;
+		}
+
+		// Sidedefs a Transfer_WallLight line lights: arg1 bit 1 the front, bit 2 the back (p_spec.cpp DWallLightTransfer, lines only)
+		private static HashSet<Sidedef> WallLightTargets(MapSet map, LightBakeMapRules rules)
+		{
+			HashSet<Sidedef> result = new HashSet<Sidedef>();
+			foreach(Linedef l in map.Linedefs)
+			{
+				int[] a = rules.Args(l);
+				if(rules.Action(l) != 16 || a[0] == 0) continue;
+				foreach(Linedef target in map.Linedefs)
+				{
+					if(!rules.Ids(target).Contains(a[0])) continue;
+					if((a[1] & 1) != 0 && target.Front != null) result.Add(target.Front);
+					if((a[1] & 2) != 0 && target.Back != null) result.Add(target.Back);
+				}
 			}
 			return result;
 		}
@@ -402,7 +424,9 @@ namespace CodeImp.DoomBuilder.Data
 			int alpha = a[3];
 			if(alpha < 255 && (string.IsNullOrEmpty(upper) || upper == "-")) alpha = 0;
 			else if(alpha < 255 && upper.StartsWith("#")) alpha = LeadingNumber(upper.Substring(1));
-			if((a[2] & (4 | 8)) != 0 || string.IsNullOrEmpty(mid) || mid == "-" || Math.Max(0, Math.Min(255, alpha)) == 0) return ThreeDFloorKind.NoConstraint;
+			// A control with no height has sides of no height
+			if((a[2] & (4 | 8)) != 0 || string.IsNullOrEmpty(mid) || mid == "-" || Math.Max(0, Math.Min(255, alpha)) == 0
+				|| l.Front.Sector.FloorHeight >= l.Front.Sector.CeilHeight) return ThreeDFloorKind.NoConstraint;
 			int type = a[1] & 3;
 			bool shape = (type == 1 || type == 3) && (a[1] & 4) == 0 && (a[2] & (16 | 32 | 512)) == 0
 				&& l.Front.Sector.Sidedefs.All(sd => sd.Other == null);

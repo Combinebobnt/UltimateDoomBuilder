@@ -83,6 +83,7 @@ namespace Builder.Tests
 				("Vavoom, alpha 0", r => Control(r, 7, type: 0, alpha: 0), ThreeDFloorKind.Fixed),
 				("Vavoom, fog flag", r => Control(r, 7, type: 0, flags: 4), ThreeDFloorKind.Fixed),
 				("type 4 draws no sides", r => Control(r, 7, type: 4), ThreeDFloorKind.NoConstraint),
+				("zero height", r => Control(r, 7, floor: 40, ceil: 40), ThreeDFloorKind.NoConstraint),
 				("signed #N upper", r => Control(r, 7, alpha: 128, upper: "#+64"), ThreeDFloorKind.Darkenable),
 				("swimmable", r => Control(r, 7, type: 2), ThreeDFloorKind.Fixed),
 				("sides drawn from inside", r => Control(r, 7, type: 5), ThreeDFloorKind.Fixed),
@@ -167,6 +168,12 @@ namespace Builder.Tests
 			string summary = LightTextureBakeSession.Summary(write, 0);
 			Assert.Contains("3D floor sides darkened to match raised neighbours: 1.", summary);
 			Assert.DoesNotContain("over tolerance", summary);
+			// The darkened control sidedef left the surfaces left as they are: with its planned refused group back, it counts there again
+			LightBakeGroup planned = plan.Groups.Single(g => g.Sidedef != null && g.Sidedef.Index == control.Front.Index);
+			Assert.Equal(LightTexturePlanner.ThreeDFloor, planned.Refusal);
+			var undarkened = plan.Baked.Select(kv => kv.Value != null && kv.Value.ThreeDFloorSide ? new KeyValuePair<LightBakeGroup, LightBakeOutcome>(planned, null!) : kv).ToList();
+			LightBakeWrite before = LightBakeWriter.Prepare(TempPack("ffbridge2"), new GeneratedManifest(), r.Map, plan.Planned, undarkened, user, "bake", "zandronum-gl", r.Rules, n => false, "", plan.Levels);
+			Assert.Equal(before.Unlit + before.Refused.Values.Sum() - 1, write.Unlit + write.Refused.Values.Sum());
 			LightBakeWriter.Apply(write, r.Map, manifest, user, r.Rules.SkyFlat, all);
 			Assert.StartsWith("LB", control.Front.MiddleTexture);
 			Assert.Equal(level.New, r.A.Brightness);
@@ -333,6 +340,112 @@ namespace Builder.Tests
 			string? refusal;
 			LightTextureBakeSession.PrepareChecked(manifest.ToText(), plan.Baked, prepare, check, out refusal, plan.Levels);
 			Assert.Equal("needs TALL", refusal);
+		}
+
+		// A room 128 deep north of south (floor 0 to 128), sharing south's north wall
+		private static Sector RoomNorth(Rooms r, Sector south, int level)
+		{
+			double y0 = south.Sidedefs.Max(sd => Math.Max(sd.Line.Start.Position.y, sd.Line.End.Position.y));
+			Linedef north = south.Sidedefs.Select(sd => sd.Line).Single(l => l.Back == null && l.Start.Position.y == y0 && l.End.Position.y == y0);
+			Sector s = r.Sector(0, 128, level);
+			Rooms.Texture(north.Front, "-", "UPPER", "LOWER");
+			Rooms.Texture(r.Map.CreateSidedef(north, false, s), "-", "UPPER", "LOWER");
+			Vertex east = north.Start.Position.x > north.End.Position.x ? north.Start : north.End, west = east == north.Start ? north.End : north.Start;
+			Vertex neweast = r.Map.CreateVertex(new Vector2D(east.Position.x, y0 + 128)), newwest = r.Map.CreateVertex(new Vector2D(west.Position.x, y0 + 128));
+			r.Line(newwest, west, s, null);
+			r.Line(neweast, newwest, s, null);
+			r.Line(east, neweast, s, null);
+			return s;
+		}
+
+		[Fact]
+		public void ABoxIsRaisedOrKeptByTheTolerance()
+		{
+			CloneableMap();
+			var seen = new HashSet<bool>();
+			var log = new List<string>();
+			const float k = 0.5f;
+			foreach(int old in new[] { 64, 96, 128, 160 })
+			{
+				// A sees the block B on a vertical line (+16), C on a horizontal one (-16); both lit alike
+				Func<bool, (Rooms r, Sector c, LightTextureBakePlan plan)> bake = withfloor =>
+				{
+					Rooms r = Bridge(old);
+					Sector c = RoomNorth(r, r.B, old);
+					r.Source.Square(c, false, 128, 128, 256, 256);
+					r.Source.Light = (layer, uv) => new Vector3f(k, k, k);
+					if(withfloor) Control(r, 7);
+					return (r, c, SectorLevelBake(r, TempPack("ffbox"), new GeneratedManifest(), new GeneratedUser("/maps/m.wad", "MAP01"), new LightBakeScope(), false));
+				};
+				var free = bake(false);
+				LightBakeSectorLevel a = free.plan.Levels[free.r.A.Index], c = free.plan.Levels[free.c.Index];
+				Assert.True(a.Raised && c.Raised, "old " + old);
+				var box = new ThreeDFloorSide { Kind = ThreeDFloorKind.Darkenable };
+				box.Viewers.Add(free.r.Shared.Front);
+				box.Viewers.Add(free.c.Sidedefs.Single(sd => sd.Other != null));
+				double drift;
+				LightTextureBakeSession.ThreeDFloorSideFactor(box, s => s == free.r.A ? a : s == free.c ? c : null!, free.r.Rules, out drift);
+				bool raise = drift <= LightTextureBakeSession.ThreeDFloorSideTolerance;
+				seen.Add(raise);
+				log.Add(old + ": " + a.New + "/" + c.New + " drift " + drift.ToString("0.000"));
+
+				var held = bake(true);
+				Assert.True(raise == held.plan.Levels[held.r.A.Index].Raised, "A, old " + old + ", drift " + drift);
+				Assert.True(raise == held.plan.Levels[held.c.Index].Raised, "C, old " + old + ", drift " + drift);
+				Assert.Equal(raise ? 1 : 0, held.plan.Baked.Count(kv => kv.Value != null && kv.Value.ThreeDFloorSide));
+			}
+			// Both outcomes occur, so the constant decides
+			Assert.True(seen.Count == 2, string.Join("; ", log));
+		}
+
+		[Fact]
+		public void TheSideFactorIsTheBestSingleFactor()
+		{
+			Rooms r = Bridge();
+			Sector c = RoomNorth(r, r.B, 128);
+			var box = new ThreeDFloorSide { Kind = ThreeDFloorKind.Darkenable };
+			box.Viewers.Add(r.Shared.Front);
+			box.Viewers.Add(c.Sidedefs.Single(sd => sd.Other != null));
+			foreach(var (na, nc) in new[] { (160, 160), (235, 235), (200, 250), (255, 140) })
+			{
+				var levels = new Dictionary<Sector, LightBakeSectorLevel>
+				{
+					{ r.A, new LightBakeSectorLevel { Old = 128, New = na } }, { c, new LightBakeSectorLevel { Old = 128, New = nc } },
+				};
+				double drift, f = LightTextureBakeSession.ThreeDFloorSideFactor(box, s => levels.TryGetValue(s, out var l) ? l : null!, r.Rules, out drift);
+				// Brute force over every factor: none keeps the worst face closer to its old look
+				Func<double, double> worst = g => box.Viewers.Max(sd =>
+				{
+					LightBakeSectorLevel l = levels[sd.Sector];
+					int rel = LightTexturePlanner.FakeContrast(sd, r.Rules);
+					return Math.Abs(g * LightCurves.ZandronumGlShown(l.New, rel) / LightCurves.ZandronumGlShown(l.Old, rel) - 1);
+				});
+				double best = Enumerable.Range(0, 10001).Min(i => worst(i / 10000.0));
+				Assert.Equal(worst(f), drift, 9);
+				Assert.True(Math.Abs(drift - best) < 1e-3, na + "/" + nc + ": " + drift + " vs " + best);
+			}
+		}
+
+		[Fact]
+		public void AViewerWithTransferredWallLightKeepsItsFace()
+		{
+			CloneableMap();
+			foreach(int flags in new[] { 1, 2 })
+			{
+				// Transfer_WallLight from a void sector to the line A sees the block across; flags 1 lights A's side, 2 B's
+				Rooms r = Bridge();
+				Control(r, 7);
+				Linedef transfer = Control(r, 9, x: 1280);
+				Set(transfer, "action", 16);
+				Set(transfer, "args", new[] { 5, flags, 0, 0, 0 });
+				r.Shared.Tags = new List<int> { 5 };
+				ThreeDFloorSide f = LightTexturePlanner.ThreeDFloorSides(r.Map, r.Rules, sd => true, r.Resolve).Single(x => x.Control != transfer);
+				Assert.Equal(flags == 1, f.TransferredLight.Contains(r.Shared.Front));
+				LightTextureBakePlan plan = SectorLevelBake(r, TempPack("fftransfer"), new GeneratedManifest(), new GeneratedUser("/maps/m.wad", "MAP01"), new LightBakeScope(), false);
+				Assert.True(plan.Levels[r.A.Index].Raised, "flags " + flags);
+				// A's face shows the transferred level whatever A's is, so nothing is darkened for it
+				Assert.Equal(flags == 1 ? 0 : 1, plan.Baked.Count(kv => kv.Value != null && kv.Value.ThreeDFloorSide));
+			}
 		}
 	}
 }

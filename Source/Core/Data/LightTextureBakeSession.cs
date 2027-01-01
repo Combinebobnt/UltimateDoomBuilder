@@ -253,7 +253,7 @@ namespace CodeImp.DoomBuilder.Data
 			foreach(Sidedef sd in f.Viewers)
 			{
 				LightBakeSectorLevel viewer = level(sd.Sector);
-				if(viewer == null || !viewer.Raised) { lo = Math.Min(lo, 1); hi = Math.Max(hi, 1); continue; }
+				if(viewer == null || !viewer.Raised || f.TransferredLight.Contains(sd)) { lo = Math.Min(lo, 1); hi = Math.Max(hi, 1); continue; }
 				int rel = LightTexturePlanner.FakeContrast(sd, rules);
 				double before = LightCurves.ZandronumGlShown(viewer.Old, rel), after = LightCurves.ZandronumGlShown(viewer.New, rel);
 				double r = before > 0 ? after / before : double.PositiveInfinity;
