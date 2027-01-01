@@ -1241,26 +1241,28 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 				if(sel != null)
 				{
-					PastePropertiesOptionsForm form = new PastePropertiesOptionsForm();
-					if(form.Setup(MapElementType.THING) && form.ShowDialog(General.Interface) == DialogResult.OK)
+					using(PastePropertiesOptionsForm form = new PastePropertiesOptionsForm())
 					{
-						// Apply properties to selection
-						string rest = (sel.Count == 1 ? "a single thing" : sel.Count + " things");
-						General.Map.UndoRedo.CreateUndo("Paste properties with options to " + rest);
-						BuilderPlug.Me.CopiedThingProps.Apply(sel, true);
-						foreach(Thing t in sel) t.UpdateConfiguration();
-						General.Interface.DisplayStatus(StatusType.Action, "Pasted properties with options to " + rest + ".");
+						if(form.Setup(MapElementType.THING) && form.ShowDialog(General.Interface) == DialogResult.OK)
+						{
+							// Apply properties to selection
+							string rest = (sel.Count == 1 ? "a single thing" : sel.Count + " things");
+							General.Map.UndoRedo.CreateUndo("Paste properties with options to " + rest);
+							BuilderPlug.Me.CopiedThingProps.Apply(sel, true);
+							foreach(Thing t in sel) t.UpdateConfiguration();
+							General.Interface.DisplayStatus(StatusType.Action, "Pasted properties with options to " + rest + ".");
 
-						// Update
-						General.Map.IsChanged = true;
-						General.Map.ThingsFilter.Update();
-						General.Interface.RefreshInfo();
+							// Update
+							General.Map.IsChanged = true;
+							General.Map.ThingsFilter.Update();
+							General.Interface.RefreshInfo();
 
-						//mxd. Update helper lines
-						UpdateHelperObjects();
+							//mxd. Update helper lines
+							UpdateHelperObjects();
 
-						// Redraw
-						General.Interface.RedrawDisplay();
+							// Redraw
+							General.Interface.RedrawDisplay();
+						}
 					}
 				}
 				else
@@ -1665,7 +1667,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				return;
 			}
 
-			new FilterSelectedThingsForm(selection, this).ShowDialog();
+			using(FilterSelectedThingsForm form = new FilterSelectedThingsForm(selection, this))
+				form.ShowDialog();
 		}
 
 		//mxd
@@ -1680,8 +1683,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				return;
 			}
 
-			var form = new SelectSimilarElementOptionsPanel();
-			if(form.Setup(this)) form.ShowDialog(General.Interface);
+			using(var form = new SelectSimilarElementOptionsPanel())
+			{
+				if(form.Setup(this)) form.ShowDialog(General.Interface);
+			}
 		}
 
 		[BeginAction("smartgridtransform", BaseAction = true)]
@@ -1728,16 +1733,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				return;
 			}
 
-			ChangeMapElementIndexForm f = new ChangeMapElementIndexForm("thing", selected[0].Index, General.Map.Map.Things.Count - 1);
-			if (f.ShowDialog() == DialogResult.OK)
+			using(ChangeMapElementIndexForm f = new ChangeMapElementIndexForm("thing", selected[0].Index, General.Map.Map.Things.Count - 1))
 			{
-				int newindex = f.GetNewIndex();
-				int oldindex = selected[0].Index;
-				General.Map.UndoRedo.CreateUndo("Change thing index");
+				if (f.ShowDialog() == DialogResult.OK)
+				{
+					int newindex = f.GetNewIndex();
+					int oldindex = selected[0].Index;
+					General.Map.UndoRedo.CreateUndo("Change thing index");
 
-				selected[0].ChangeIndex(newindex);
+					selected[0].ChangeIndex(newindex);
 
-				General.ToastManager.ShowToast(ToastMessages.CHANGEMAPELEMENTINDEX, ToastType.INFO, "Successfully change thing index", $"Changed index of thing {oldindex} to {newindex}.");
+					General.ToastManager.ShowToast(ToastMessages.CHANGEMAPELEMENTINDEX, ToastType.INFO, "Successfully change thing index", $"Changed index of thing {oldindex} to {newindex}.");
+				}
 			}
 		}
 

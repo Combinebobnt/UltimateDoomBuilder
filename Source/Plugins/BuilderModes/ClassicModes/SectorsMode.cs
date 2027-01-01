@@ -1870,26 +1870,28 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 				if(sel != null)
 				{
-					PastePropertiesOptionsForm form = new PastePropertiesOptionsForm();
-					if(form.Setup(MapElementType.SECTOR) && form.ShowDialog(General.Interface) == DialogResult.OK)
+					using(PastePropertiesOptionsForm form = new PastePropertiesOptionsForm())
 					{
-						// Apply properties to selection
-						string rest = (sel.Count == 1 ? "a single sector" : sel.Count + " sectors");
-						General.Map.UndoRedo.CreateUndo("Paste properties with options to " + rest);
-						BuilderPlug.Me.CopiedSectorProps.Apply(sel, true);
-						foreach(Sector s in sel)
+						if(form.Setup(MapElementType.SECTOR) && form.ShowDialog(General.Interface) == DialogResult.OK)
 						{
-							s.UpdateCeilingSurface();
-							s.UpdateFloorSurface();
-						}
-						General.Interface.DisplayStatus(StatusType.Action, "Pasted properties with options to " + rest + ".");
+							// Apply properties to selection
+							string rest = (sel.Count == 1 ? "a single sector" : sel.Count + " sectors");
+							General.Map.UndoRedo.CreateUndo("Paste properties with options to " + rest);
+							BuilderPlug.Me.CopiedSectorProps.Apply(sel, true);
+							foreach(Sector s in sel)
+							{
+								s.UpdateCeilingSurface();
+								s.UpdateFloorSurface();
+							}
+							General.Interface.DisplayStatus(StatusType.Action, "Pasted properties with options to " + rest + ".");
 
-						// Update and redraw
-						General.Map.IsChanged = true;
-						General.Interface.RefreshInfo();
-						General.Map.Renderer2D.UpdateExtraFloorFlag(); //mxd
-						UpdateEffectLabels(); //mxd
-						General.Interface.RedrawDisplay();
+							// Update and redraw
+							General.Map.IsChanged = true;
+							General.Interface.RefreshInfo();
+							General.Map.Renderer2D.UpdateExtraFloorFlag(); //mxd
+							UpdateEffectLabels(); //mxd
+							General.Interface.RedrawDisplay();
+						}
 					}
 				}
 				else
@@ -2914,8 +2916,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				return;
 			}
 
-			var form = new SelectSimilarElementOptionsPanel();
-			if(form.Setup(this)) form.ShowDialog(General.Interface);
+			using(var form = new SelectSimilarElementOptionsPanel())
+			{
+				if(form.Setup(this)) form.ShowDialog(General.Interface);
+			}
 		}
 		
 		//mxd
@@ -3030,16 +3034,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				return;
 			}
 
-			ChangeMapElementIndexForm f = new ChangeMapElementIndexForm("sector", selected[0].Index, General.Map.Map.Sectors.Count - 1);
-			if (f.ShowDialog() == DialogResult.OK)
+			using(ChangeMapElementIndexForm f = new ChangeMapElementIndexForm("sector", selected[0].Index, General.Map.Map.Sectors.Count - 1))
 			{
-				int newindex = f.GetNewIndex();
-				int oldindex = selected[0].Index;
-				General.Map.UndoRedo.CreateUndo("Change sector index");
+				if (f.ShowDialog() == DialogResult.OK)
+				{
+					int newindex = f.GetNewIndex();
+					int oldindex = selected[0].Index;
+					General.Map.UndoRedo.CreateUndo("Change sector index");
 
-				selected[0].ChangeIndex(newindex);
+					selected[0].ChangeIndex(newindex);
 
-				General.ToastManager.ShowToast(ToastMessages.CHANGEMAPELEMENTINDEX, ToastType.INFO, "Successfully change sector index", $"Changed index of sector {oldindex} to {newindex}.");
+					General.ToastManager.ShowToast(ToastMessages.CHANGEMAPELEMENTINDEX, ToastType.INFO, "Successfully change sector index", $"Changed index of sector {oldindex} to {newindex}.");
+				}
 			}
 		}
 

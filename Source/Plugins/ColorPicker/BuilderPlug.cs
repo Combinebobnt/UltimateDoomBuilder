@@ -150,7 +150,11 @@ namespace CodeImp.DoomBuilder.ColorPicker
 				form.Location = formLocation;
 				form.FormClosed += form_FormClosed;
 				form.ShowDialog(General.Interface);
-			} 
+			}
+
+			// A modal form isn't disposed on close; FormClosed has already saved its location
+			form.Dispose();
+			form = null;
 
 			General.Interface.RedrawDisplay();
 		}

@@ -77,6 +77,7 @@ namespace CodeImp.DoomBuilder.UDBScript
 		public QueryOptions()
 		{
 			form = new QueryOptionsForm();
+			BuilderPlug.Me.ScriptRunner?.AddOwnedForm(form);
 		}
 
 		#endregion

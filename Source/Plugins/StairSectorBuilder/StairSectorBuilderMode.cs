@@ -1277,8 +1277,12 @@ namespace CodeImp.DoomBuilder.StairSectorBuilderMode
 			// Sort of work around so that the DB2 window won't lose focus
 			General.Interface.Focus();
 
+			// Each engage makes a new form; kept (not nulled) so a late redraw can still read it
 			if(stairsectorbuilderform != null)
-			    stairsectorbuilderform.Hide();
+			{
+				stairsectorbuilderform.Hide();
+				stairsectorbuilderform.Dispose();
+			}
 		}
 
 		// This applies the curves and returns to the base mode

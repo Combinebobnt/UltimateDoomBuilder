@@ -81,10 +81,13 @@ namespace CodeImp.DoomBuilder.BuilderEffects
 			{
 				OnAccept();
 			} 
-			else 
+			else
 			{
 				OnCancel();
 			}
+
+			// OnAccept has read the settings and left this mode by now
+			form.Dispose();
 		}
 
 		public override void OnAccept() 

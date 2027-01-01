@@ -49,6 +49,7 @@ namespace CodeImp.DoomBuilder.UDBScript
 		Engine engine;
 		Stopwatch stopwatch;
 		int oldprocessingcount;
+		readonly System.Collections.Generic.List<Form> ownedforms = new System.Collections.Generic.List<Form>();
 
 		#endregion
 
@@ -67,6 +68,11 @@ namespace CodeImp.DoomBuilder.UDBScript
 		/// <summary>
 		/// Stops the timer, pausing the script's runtime constraint
 		/// </summary>
+		public void AddOwnedForm(Form form)
+		{
+			lock(ownedforms) ownedforms.Add(form);
+		}
+
 		public void StopTimer()
 		{
 			stopwatch.Stop();
@@ -91,12 +97,14 @@ namespace CodeImp.DoomBuilder.UDBScript
 					message = string.Empty;
 
 				stopwatch.Stop();
-				MessageForm mf = new MessageForm("OK", null, message.ToString());
-				DialogResult result = mf.ShowDialog();
-				stopwatch.Start();
+				using(MessageForm mf = new MessageForm("OK", null, message.ToString()))
+				{
+					DialogResult result = mf.ShowDialog();
+					stopwatch.Start();
 
-				if (result == DialogResult.Abort)
-					throw new UserScriptAbortException();
+					if (result == DialogResult.Abort)
+						throw new UserScriptAbortException();
+				}
 			}));
 		}
 
@@ -113,14 +121,16 @@ namespace CodeImp.DoomBuilder.UDBScript
 					message = string.Empty;
 
 				stopwatch.Stop();
-				MessageForm mf = new MessageForm("Yes", "No", message.ToString());
-				DialogResult result = mf.ShowDialog();
-				stopwatch.Start();
+				using(MessageForm mf = new MessageForm("Yes", "No", message.ToString()))
+				{
+					DialogResult result = mf.ShowDialog();
+					stopwatch.Start();
 
-				if (result == DialogResult.Abort)
-					throw new UserScriptAbortException();
+					if (result == DialogResult.Abort)
+						throw new UserScriptAbortException();
 
-				return result == DialogResult.OK ? true : false;
+					return result == DialogResult.OK ? true : false;
+				}
 			}));
 		}
 
@@ -182,8 +192,10 @@ namespace CodeImp.DoomBuilder.UDBScript
 				{
 					if (e.Error.Type != Jint.Runtime.Types.String)
 					{
-						UDBScriptErrorForm sef = new UDBScriptErrorForm(e.Message, e.JavaScriptStackTrace, e.StackTrace);
-						sef.ShowDialog();
+						using(UDBScriptErrorForm sef = new UDBScriptErrorForm(e.Message, e.JavaScriptStackTrace, e.StackTrace))
+						{
+							sef.ShowDialog();
+						}
 					}
 					else
 						General.Interface.DisplayStatus(StatusType.Warning, e.Message); // We get here if "throw" is used in a script
@@ -217,8 +229,10 @@ namespace CodeImp.DoomBuilder.UDBScript
 			{
 				if (jse.Error.Type != Jint.Runtime.Types.String)
 				{
-					UDBScriptErrorForm sef = new UDBScriptErrorForm(jse.Message, jse.JavaScriptStackTrace, jse.StackTrace);
-					sef.ShowDialog();
+					using(UDBScriptErrorForm sef = new UDBScriptErrorForm(jse.Message, jse.JavaScriptStackTrace, jse.StackTrace))
+					{
+						sef.ShowDialog();
+					}
 				}
 				else
 					General.Interface.DisplayStatus(StatusType.Warning, jse.Message); // We get here if "throw" is used in a script
@@ -243,10 +257,12 @@ namespace CodeImp.DoomBuilder.UDBScript
 			}
 			else // Catch anything else we didn't think about
 			{
-				UDBScriptErrorForm sef = new UDBScriptErrorForm(e.Message, string.Empty, e.StackTrace);
-				sef.ShowDialog();
+				using(UDBScriptErrorForm sef = new UDBScriptErrorForm(e.Message, string.Empty, e.StackTrace))
+				{
+					sef.ShowDialog();
 
-				abort = true;
+					abort = true;
+				}
 			}
 
 			if (abort)
@@ -418,6 +434,14 @@ namespace CodeImp.DoomBuilder.UDBScript
 		/// </summary>
 		public void PostRun()
 		{
+			// Forms a script made (QueryOptions) can be shown by several calls, so they live until the run ends
+			lock(ownedforms)
+			{
+				foreach(Form form in ownedforms)
+					form.Dispose();
+				ownedforms.Clear();
+			}
+
 			General.Map.Map.IsSafeToAccess = true;
 
 			// Do some updates

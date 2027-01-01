@@ -243,18 +243,20 @@ namespace CodeImp.DoomBuilder.SoundPropagationMode
 
 			if(highlightedthing != null)
 			{
-				ReverbsPickerForm form = new ReverbsPickerForm(highlightedthing);
-				if(form.ShowDialog((Form) General.Interface) == DialogResult.OK)
+				using(ReverbsPickerForm form = new ReverbsPickerForm(highlightedthing))
 				{
-					// Make undo
-					General.Map.UndoRedo.CreateUndo("Change Sound Environment Settings");
+					if(form.ShowDialog((Form) General.Interface) == DialogResult.OK)
+					{
+						// Make undo
+						General.Map.UndoRedo.CreateUndo("Change Sound Environment Settings");
 
-					// Apply changes
-					form.ApplyTo(highlightedthing);
+						// Apply changes
+						form.ApplyTo(highlightedthing);
 
-					// Update
-					UpdateData();
-					General.Interface.RedrawDisplay();
+						// Update
+						UpdateData();
+						General.Interface.RedrawDisplay();
+					}
 				}
 			}
 			else
@@ -559,10 +561,12 @@ namespace CodeImp.DoomBuilder.SoundPropagationMode
 		[BeginAction("soundpropagationcolorconfiguration")]
 		public void ConfigureColors() 
 		{
-			ColorConfiguration cc = new ColorConfiguration();
-			if(cc.ShowDialog((Form)General.Interface) == DialogResult.OK)
+			using(ColorConfiguration cc = new ColorConfiguration())
 			{
-				General.Interface.RedrawDisplay();
+				if(cc.ShowDialog((Form)General.Interface) == DialogResult.OK)
+				{
+					General.Interface.RedrawDisplay();
+				}
 			}
 		}
 

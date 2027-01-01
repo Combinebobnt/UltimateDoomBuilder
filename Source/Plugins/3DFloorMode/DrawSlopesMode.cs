@@ -560,20 +560,22 @@ namespace CodeImp.DoomBuilder.ThreeDFloorMode
 			{
 				General.Map.UndoRedo.CreateUndo("Set up slope data sector");
 
-				SlopeDataSectorDialog sdsd = new SlopeDataSectorDialog();
-				DialogResult dr = sdsd.ShowDialog();
-
-				if (dr == DialogResult.Cancel)
+				using(SlopeDataSectorDialog sdsd = new SlopeDataSectorDialog())
 				{
-					General.Map.UndoRedo.WithdrawUndo();
-					General.Editing.CancelMode();
-					return;
-				}
+					DialogResult dr = sdsd.ShowDialog();
 
-				if (dr == DialogResult.OK)
-				{
-					BuilderPlug.Me.SlopeDataSector = General.Map.Map.GetMarkedSectors(true)[0];
-					BuilderPlug.Me.StoreSlopeVertexGroupsInSector();
+					if (dr == DialogResult.Cancel)
+					{
+						General.Map.UndoRedo.WithdrawUndo();
+						General.Editing.CancelMode();
+						return;
+					}
+
+					if (dr == DialogResult.OK)
+					{
+						BuilderPlug.Me.SlopeDataSector = General.Map.Map.GetMarkedSectors(true)[0];
+						BuilderPlug.Me.StoreSlopeVertexGroupsInSector();
+					}
 				}
 			}
 			else

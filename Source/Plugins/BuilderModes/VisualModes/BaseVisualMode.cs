@@ -4207,13 +4207,15 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 
 			// Show form
-			FitTexturesForm form = new FitTexturesForm();
+			using(FitTexturesForm form = new FitTexturesForm())
+			{
 
-			// Undo changes?
-			if(form.Setup(sides) && form.ShowDialog((Form)General.Interface) == DialogResult.Cancel)
-				General.Map.UndoRedo.WithdrawUndo();
+				// Undo changes?
+				if(form.Setup(sides) && form.ShowDialog((Form)General.Interface) == DialogResult.Cancel)
+					General.Map.UndoRedo.WithdrawUndo();
 
-			PostAction();
+				PostAction();
+			}
 		}
 
 		[BeginAction("toggleupperunpegged")]
@@ -4726,13 +4728,15 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 
 			// Show the form
-			PastePropertiesOptionsForm form = new PastePropertiesOptionsForm();
-			if(form.Setup(targettypes) && form.ShowDialog(General.Interface) == DialogResult.OK)
+			using(PastePropertiesOptionsForm form = new PastePropertiesOptionsForm())
 			{
-				// Paste properties
-				PreAction(UndoGroup.None);
-				foreach(IVisualEventReceiver i in selection)i.OnPasteProperties(true);
-				PostAction();
+				if(form.Setup(targettypes) && form.ShowDialog(General.Interface) == DialogResult.OK)
+				{
+					// Paste properties
+					PreAction(UndoGroup.None);
+					foreach(IVisualEventReceiver i in selection)i.OnPasteProperties(true);
+					PostAction();
+				}
 			}
 		}
 
@@ -5891,18 +5895,20 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			SlopeArcher sa = new SlopeArcher(this, selectedsectors, handles[0], handles[1], theta, offsetangle, 1.0);
 
-			SlopeArchForm saf = new SlopeArchForm(sa);
-			saf.UpdateChangedObjects += Interface_OnUpdateChangedObjects;
-			DialogResult result = saf.ShowDialog();
-			saf.UpdateChangedObjects -= Interface_OnUpdateChangedObjects;
-
-			if (result == DialogResult.Cancel)
-				General.Map.UndoRedo.WithdrawUndo();
-			else
+			using(SlopeArchForm saf = new SlopeArchForm(sa))
 			{
-				UpdateChangedObjects();
+				saf.UpdateChangedObjects += Interface_OnUpdateChangedObjects;
+				DialogResult result = saf.ShowDialog();
+				saf.UpdateChangedObjects -= Interface_OnUpdateChangedObjects;
 
-				General.Interface.DisplayStatus(StatusType.Action, "Arched between slope handles.");
+				if (result == DialogResult.Cancel)
+					General.Map.UndoRedo.WithdrawUndo();
+				else
+				{
+					UpdateChangedObjects();
+
+					General.Interface.DisplayStatus(StatusType.Action, "Arched between slope handles.");
+				}
 			}
 		}
 

@@ -305,11 +305,13 @@ namespace CodeImp.DoomBuilder.UDBScript.Wrapper
 				if (message == null)
 					message = string.Empty;
 
-				MessageForm mf = new MessageForm("OK", null, message.ToString());
-				DialogResult result = mf.ShowDialog();
+				using(MessageForm mf = new MessageForm("OK", null, message.ToString()))
+				{
+					DialogResult result = mf.ShowDialog();
 
-				if (result == DialogResult.Abort)
-					throw new UserScriptAbortException();
+					if (result == DialogResult.Abort)
+						throw new UserScriptAbortException();
+				}
 			}));
 		}
 
@@ -325,13 +327,15 @@ namespace CodeImp.DoomBuilder.UDBScript.Wrapper
 				if (message == null)
 					message = string.Empty;
 
-				MessageForm mf = new MessageForm("Yes", "No", message.ToString());
-				DialogResult result = mf.ShowDialog();
+				using(MessageForm mf = new MessageForm("Yes", "No", message.ToString()))
+				{
+					DialogResult result = mf.ShowDialog();
 
-				if (result == DialogResult.Abort)
-					throw new UserScriptAbortException();
+					if (result == DialogResult.Abort)
+						throw new UserScriptAbortException();
 
-				return result == DialogResult.OK;
+					return result == DialogResult.OK;
+				}
 			}));
 		}
 

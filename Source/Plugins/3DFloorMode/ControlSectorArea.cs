@@ -536,9 +536,11 @@ namespace CodeImp.DoomBuilder.ThreeDFloorMode
 
 		public void Edit()
 		{
-			ControlSectorAreaConfig csacfg = new ControlSectorAreaConfig(this);
+			using(ControlSectorAreaConfig csacfg = new ControlSectorAreaConfig(this))
+			{
 
-			csacfg.ShowDialog((Form)General.Interface);
+				csacfg.ShowDialog((Form)General.Interface);
+			}
 		}
 
 		// When OK is pressed on the preferences dialog

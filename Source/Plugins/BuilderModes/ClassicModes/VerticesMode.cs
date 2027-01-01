@@ -864,19 +864,21 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 				if(sel != null)
 				{
-					PastePropertiesOptionsForm form = new PastePropertiesOptionsForm();
-					if(form.Setup(MapElementType.VERTEX) && form.ShowDialog(General.Interface) == DialogResult.OK)
+					using(PastePropertiesOptionsForm form = new PastePropertiesOptionsForm())
 					{
-						// Apply properties to selection
-						string rest = (sel.Count == 1 ? "a single vertex" : sel.Count + " vertices");
-						General.Map.UndoRedo.CreateUndo("Paste properties with options to " + rest);
-						BuilderPlug.Me.CopiedVertexProps.Apply(sel, true);
-						General.Interface.DisplayStatus(StatusType.Action, "Pasted properties with options to " + rest + ".");
+						if(form.Setup(MapElementType.VERTEX) && form.ShowDialog(General.Interface) == DialogResult.OK)
+						{
+							// Apply properties to selection
+							string rest = (sel.Count == 1 ? "a single vertex" : sel.Count + " vertices");
+							General.Map.UndoRedo.CreateUndo("Paste properties with options to " + rest);
+							BuilderPlug.Me.CopiedVertexProps.Apply(sel, true);
+							General.Interface.DisplayStatus(StatusType.Action, "Pasted properties with options to " + rest + ".");
 
-						// Update and redraw
-						General.Map.IsChanged = true;
-						General.Interface.RefreshInfo();
-						General.Interface.RedrawDisplay();
+							// Update and redraw
+							General.Map.IsChanged = true;
+							General.Interface.RefreshInfo();
+							General.Interface.RedrawDisplay();
+						}
 					}
 				}
 				else
@@ -1195,8 +1197,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				return;
 			}
 
-			var form = new SelectSimilarElementOptionsPanel();
-			if(form.Setup(this)) form.ShowDialog(General.Interface);
+			using(var form = new SelectSimilarElementOptionsPanel())
+			{
+				if(form.Setup(this)) form.ShowDialog(General.Interface);
+			}
 		}
 
 		[BeginAction("smartgridtransform", BaseAction = true)]
@@ -1243,16 +1247,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				return;
 			}
 
-			ChangeMapElementIndexForm f = new ChangeMapElementIndexForm("vertex", selected[0].Index, General.Map.Map.Vertices.Count - 1);
-			if (f.ShowDialog() == DialogResult.OK)
+			using(ChangeMapElementIndexForm f = new ChangeMapElementIndexForm("vertex", selected[0].Index, General.Map.Map.Vertices.Count - 1))
 			{
-				int newindex = f.GetNewIndex();
-				int oldindex = selected[0].Index;
-				General.Map.UndoRedo.CreateUndo("Change vertex index");
+				if (f.ShowDialog() == DialogResult.OK)
+				{
+					int newindex = f.GetNewIndex();
+					int oldindex = selected[0].Index;
+					General.Map.UndoRedo.CreateUndo("Change vertex index");
 
-				selected[0].ChangeIndex(newindex);
+					selected[0].ChangeIndex(newindex);
 
-				General.ToastManager.ShowToast(ToastMessages.CHANGEMAPELEMENTINDEX, ToastType.INFO, "Successfully change vertex index", $"Changed index of vertex {oldindex} to {newindex}.");
+					General.ToastManager.ShowToast(ToastMessages.CHANGEMAPELEMENTINDEX, ToastType.INFO, "Successfully change vertex index", $"Changed index of vertex {oldindex} to {newindex}.");
+				}
 			}
 		}
 

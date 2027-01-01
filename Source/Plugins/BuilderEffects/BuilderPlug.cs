@@ -174,7 +174,8 @@ namespace CodeImp.DoomBuilder.BuilderEffects
 				return;
 			}
 
-			form.ShowDialog(General.Interface);
+			using(form)
+				form.ShowDialog(General.Interface);
 		}
 
 		[BeginAction("applydirectionalshading")]
@@ -311,7 +312,8 @@ namespace CodeImp.DoomBuilder.BuilderEffects
 			}
 
 			// Show the form
-			form.ShowDialog(General.Interface);
+			using(form)
+				form.ShowDialog(General.Interface);
 		}
 
 		#endregion

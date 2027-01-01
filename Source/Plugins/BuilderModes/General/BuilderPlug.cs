@@ -1185,13 +1185,15 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		[BeginAction("exporttoidstudio")]
 		private void ExportToidStudio()
 		{
-			idStudioExporterForm form = new idStudioExporterForm();
-			if(form.ShowDialog() == DialogResult.OK)
+			using(idStudioExporterForm form = new idStudioExporterForm())
 			{
-				idStudioExporter exporter = new idStudioExporter();
-				exporter.Export(form);
-				MessageBox.Show("Map exported successfully", "idStudio Exporter", MessageBoxButtons.OK, MessageBoxIcon.Information,
-					MessageBoxDefaultButton.Button1);
+				if(form.ShowDialog() == DialogResult.OK)
+				{
+					idStudioExporter exporter = new idStudioExporter();
+					exporter.Export(form);
+					MessageBox.Show("Map exported successfully", "idStudio Exporter", MessageBoxButtons.OK, MessageBoxIcon.Information,
+						MessageBoxDefaultButton.Button1);
+				}
 			}
 		}
 
@@ -1210,12 +1212,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 
 			//show settings form
-			WavefrontSettingsForm form = new WavefrontSettingsForm(General.Map.Map.SelectedSectorsCount == 0 ? -1 : sectors.Count);
-			if(form.ShowDialog() == DialogResult.OK) 
+			using(WavefrontSettingsForm form = new WavefrontSettingsForm(General.Map.Map.SelectedSectorsCount == 0 ? -1 : sectors.Count))
 			{
-				WavefrontExportSettings data = new WavefrontExportSettings(form);
-				WavefrontExporter e = new WavefrontExporter();
-				e.Export(sectors, data);
+				if(form.ShowDialog() == DialogResult.OK) 
+				{
+					WavefrontExportSettings data = new WavefrontExportSettings(form);
+					WavefrontExporter e = new WavefrontExporter();
+					e.Export(sectors, data);
+				}
 			}
 		}
 
