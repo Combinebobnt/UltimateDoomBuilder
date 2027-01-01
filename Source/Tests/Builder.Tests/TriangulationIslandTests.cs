@@ -344,22 +344,55 @@ namespace Builder.Tests
 			}
 		}
 
-		// Sawtooth floors with reflex corners on multiples of the grid cell size and on ear boxes
+		// Sawtooth floors with reflex corners on ear boxes. The grid is (int)sqrt(V) cells a side over the 256 box:
+		// tooth 16 gives V=19, 4 cells of 64, and tooth 64 gives V=7, 2 cells of 128, so their reflex tips sit on cell lines;
+		// tooth 32 (V=11, cells of 85.3) is the unaligned control
 		[Theory]
-		[InlineData(16)]
-		[InlineData(32)]
-		[InlineData(64)]
-		public void ReflexCornersOnCellEdgesMatch(int tooth)
+		[InlineData(16, 64)]
+		[InlineData(64, 128)]
+		[InlineData(32, 64)]
+		public void ReflexCornersOnCellEdgesMatch(int tooth, int height)
 		{
 			using(new FakeMap())
 			{
 				Geo g = new Geo();
 				var p = new List<(double, double)> { (0, 0), (0, 256), (256, 256), (256, 0) };
-				for(int x = 256 - tooth; x > 0; x -= tooth) p.Add((x, (x / tooth) % 2 == 1 ? tooth : 0));
+				for(int x = 256 - tooth; x > 0; x -= tooth) p.Add((x, (x / tooth) % 2 == 0 ? height : 0));
 				g.Loop(p.ToArray());
-				g.Hole(64, 128, 128, 192);
-				g.Hole(128, 192, 192, 224);
 				AssertAllSame(g, "sawtooth " + tooth);
+			}
+		}
+
+		// Nested loops sticking out of their parents through crossing lines: J is only found under C when the subtree
+		// boxes of Q and P were widened by C (upstream walks P, Q, C by containment of first vertices alone)
+		[Fact]
+		public void OverhangingLoopWidensEveryAncestor()
+		{
+			using(new FakeMap())
+			{
+				Geo g = new Geo();
+				g.Room(0, 0, 1000, 1000);
+				g.Hole(400, 400, 600, 600);
+				g.Room(420, 420, 580, 580);
+				g.Hole(100, 450, 550, 550);
+				g.Room(150, 480, 250, 520);
+				AssertAllSame(g, "overhang");
+			}
+		}
+
+		// The trace fixture's room at 24x24 holes, with its ties of equal right-most x and shared cut rays, against the reference
+		[Fact]
+		public void HoleGridMatchesTheReference()
+		{
+			using(new FakeMap())
+			{
+				Geo g = new Geo();
+				g.Room(0, 7000, 1100, 8100);
+				for(int i = 0; i < 24; i++)
+					for(int j = 0; j < 24; j++)
+						g.Hole(20 + i * 16, 7020 + j * 16, 28 + i * 16, 7028 + j * 16);
+				Result r = AssertAllSame(g, "hole grid");
+				Assert.Equal(1100.0 * 1100 - 24 * 24 * 64, Area(r), 6);
 			}
 		}
 

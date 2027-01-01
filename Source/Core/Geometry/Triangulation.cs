@@ -1404,7 +1404,7 @@ namespace CodeImp.DoomBuilder.Geometry
 			return true;
 		}
 
-		// DoEarClip's clipping loop with CheckValidEarGrid; ear order and triangles unchanged
+		// DoEarClip's clipping loop with ReflexGrid.ValidEar for CheckValidEar; ear order and triangles unchanged
 		private int ClipWithGrid(LinkedList<EarClipVertex> verts, List<EarClipVertex> convexes, LinkedList<EarClipVertex> reflexes,
 			List<Vector2D> verticeslist, List<Sidedef> sidedefslist)
 		{
