@@ -363,6 +363,26 @@ namespace Builder.Tests
 			}
 		}
 
+		// The trace fixture's island room: 4096 holes took seconds before the fast paths
+		[Fact]
+		public void FourThousandHolesAreFast()
+		{
+			using(new FakeMap())
+			{
+				Geo g = new Geo();
+				g.Room(0, 7000, 1100, 8100);
+				for(int i = 0; i < 64; i++)
+					for(int j = 0; j < 64; j++)
+						g.Hole(20 + i * 16, 7020 + j * 16, 28 + i * 16, 7028 + j * 16);
+				Triangulation.Create(g.S);
+				Stopwatch clock = Stopwatch.StartNew();
+				Triangulation t = Triangulation.Create(g.S);
+				clock.Stop();
+				Assert.True(clock.ElapsedMilliseconds < 1500, "4096 holes took " + clock.ElapsedMilliseconds + " ms");
+				Assert.Equal(1, t.IslandVertices.Count);
+			}
+		}
+
 		// -0.0 and 0.0 tie as the largest x, for trace starts and for hole order
 		[Fact]
 		public void SignedZeroTiesMatch()

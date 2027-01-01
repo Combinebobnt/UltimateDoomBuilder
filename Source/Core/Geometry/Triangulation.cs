@@ -244,17 +244,24 @@ namespace CodeImp.DoomBuilder.Geometry
 			List<Sidedef> visited = new List<Sidedef>();
 			bool pruned = false;
 
+			// Fast paths, set up once the sector proves large
+			int passes = 0, polygons = 0;
+			StartCursor cursor = null;
+			List<TreeNode> mirror = null;
+
 			// Continue until all sidedefs have been processed
 			while(todosides.Count > 0)
 			{
 				// Reset all visited indicators
 				foreach(Sidedef sd in visited) if(todosides.ContainsKey(sd)) todosides[sd] = false;
 				visited.Clear();
-				
+
 				// Find the right-most vertex to start a trace with.
 				// This guarantees that we start out with an outer polygon and we just
 				// have to check if it is inside a previously found polygon.
-				Vertex start = FindRightMostVertex(todosides, ignores);
+				if(cursor == null && UseFast(passes, FastTracePasses)) cursor = new StartCursor(todosides);
+				passes++;
+				Vertex start = (cursor != null) ? cursor.Next(todosides, ignores) : FindRightMostVertex(todosides, ignores);
 
 				// No more possible start vertex found?
 				// Then leave with what we have up till now.
@@ -287,7 +294,16 @@ namespace CodeImp.DoomBuilder.Geometry
 
 					// Create the polygon
 					EarClipPolygon newpoly = path.MakePolygon();
-					
+
+					// Many polygons: insert through the mirror with bounding boxes
+					if(mirror == null && UseFast(polygons, FastTreePolygons)) mirror = BuildMirror(root);
+					polygons++;
+					if(mirror != null)
+					{
+						MirrorInsert(mirror, root, newpoly);
+						continue;
+					}
+
 					// Determine where this polygon goes in our tree
 					foreach(EarClipPolygon p in root)
 					{
@@ -524,7 +540,146 @@ namespace CodeImp.DoomBuilder.Geometry
 			// Return result
 			return found;
 		}
-		
+
+		// FindRightMostVertex as a cursor over the endpoints sorted once: x descending, then the order FindRightMostVertex visits them.
+		// Sidedefs only leave and ignores only grow, so an endpoint skipped once stays invalid.
+		private sealed class StartCursor
+		{
+			private readonly Sidedef[] sides;
+			private readonly Vertex[] ends;
+			private readonly int[] order;
+			private int pos;
+
+			public StartCursor(Dictionary<Sidedef, bool> todosides)
+			{
+				sides = new Sidedef[todosides.Count];
+				ends = new Vertex[todosides.Count * 2];
+				double[] xs = new double[ends.Length];
+				order = new int[ends.Length];
+				int k = 0;
+				foreach(Sidedef sd in todosides.Keys)
+				{
+					sides[k] = sd;
+					ends[2 * k] = sd.Line.Start;
+					ends[2 * k + 1] = sd.Line.End;
+					k++;
+				}
+				for(int i = 0; i < ends.Length; i++) { xs[i] = ends[i].Position.x; order[i] = i; }
+				Array.Sort(order, (a, b) => (xs[a] > xs[b]) ? -1 : (xs[a] < xs[b]) ? 1 : a.CompareTo(b));
+			}
+
+			public Vertex Next(Dictionary<Sidedef, bool> todosides, Dictionary<Vertex, Vertex> ignores)
+			{
+				for(; pos < order.Length; pos++)
+				{
+					int o = order[pos];
+					if(todosides.ContainsKey(sides[o >> 1]) && !ignores.ContainsKey(ends[o])) return ends[o];
+				}
+				return null;
+			}
+		}
+
+		// Polygon tree node with its own bounding box and one around its whole subtree
+		private sealed class TreeNode
+		{
+			public readonly EarClipPolygon Poly;
+			public readonly List<TreeNode> Children = new List<TreeNode>();
+			public double MinX = double.MaxValue, MinY = double.MaxValue, MaxX = double.MinValue, MaxY = double.MinValue;
+			public double SubMinX, SubMinY, SubMaxX, SubMaxY;
+
+			public TreeNode(EarClipPolygon p)
+			{
+				Poly = p;
+				foreach(EarClipVertex v in p)
+				{
+					if(v.Position.x < MinX) MinX = v.Position.x;
+					if(v.Position.x > MaxX) MaxX = v.Position.x;
+					if(v.Position.y < MinY) MinY = v.Position.y;
+					if(v.Position.y > MaxY) MaxY = v.Position.y;
+				}
+				SubMinX = MinX; SubMinY = MinY; SubMaxX = MaxX; SubMaxY = MaxY;
+			}
+
+			public void Widen(TreeNode n)
+			{
+				if(n.SubMinX < SubMinX) SubMinX = n.SubMinX;
+				if(n.SubMinY < SubMinY) SubMinY = n.SubMinY;
+				if(n.SubMaxX > SubMaxX) SubMaxX = n.SubMaxX;
+				if(n.SubMaxY > SubMaxY) SubMaxY = n.SubMaxY;
+			}
+		}
+
+		private static List<TreeNode> BuildMirror(List<EarClipPolygon> polys)
+		{
+			List<TreeNode> nodes = new List<TreeNode>(polys.Count);
+			foreach(EarClipPolygon p in polys)
+			{
+				TreeNode n = new TreeNode(p);
+				n.Children.AddRange(BuildMirror(p.Children));
+				foreach(TreeNode c in n.Children) n.Widen(c);
+				nodes.Add(n);
+			}
+			return nodes;
+		}
+
+		// The root loop and fallback of DoTrace, through the mirror
+		private static void MirrorInsert(List<TreeNode> mirror, List<EarClipPolygon> root, EarClipPolygon newpoly)
+		{
+			TreeNode added = new TreeNode(newpoly);
+			if(newpoly.Count > 0)
+			{
+				Vector2D pt = newpoly.First.Value.Position;
+				foreach(TreeNode n in mirror) if(MirrorInsertChild(n, newpoly, pt, added)) return;
+			}
+			newpoly.Inner = false;
+			root.Add(newpoly);
+			mirror.Add(added);
+		}
+
+		// EarClipPolygon.InsertChild: a point outside a polygon's box is never inside it, and Intersect's check of the children
+		// can't fail here, as each child already refused p only after its own Intersect was false
+		private static bool MirrorInsertChild(TreeNode node, EarClipPolygon p, Vector2D pt, TreeNode added)
+		{
+			if(pt.x < node.SubMinX || pt.x > node.SubMaxX || pt.y < node.SubMinY || pt.y > node.SubMaxY) return false;
+			foreach(TreeNode child in node.Children)
+			{
+				if(MirrorInsertChild(child, p, pt, added))
+				{
+					node.Widen(added);
+					return true;
+				}
+			}
+			if(pt.x < node.MinX || pt.x > node.MaxX || pt.y < node.MinY || pt.y > node.MaxY) return false;
+			if(!CrossesOddEdges(node.Poly, pt)) return false;
+			p.Inner = !node.Poly.Inner;
+			node.Poly.Children.Add(p);
+			node.Children.Add(added);
+			node.Widen(added);
+			return true;
+		}
+
+		// EarClipPolygon.Intersect's edge count, without the children
+		private static bool CrossesOddEdges(EarClipPolygon poly, Vector2D p)
+		{
+			Vector2D v1 = poly.Last.Value.Position;
+			LinkedListNode<EarClipVertex> n = poly.First;
+			uint c = 0;
+			Vector2D v2;
+			while(n != null)
+			{
+				v2 = n.Value.Position;
+				if(v1.y != v2.y
+				  && p.y >  (v1.y < v2.y ? v1.y : v2.y)
+				  && p.y <= (v1.y > v2.y ? v1.y : v2.y)
+				  && (p.x < (v1.x < v2.x ? v1.x : v2.x) || (p.x <= (v1.x > v2.x ? v1.x : v2.x)
+						&& (v1.x == v2.x || p.x <= ((p.y - v1.y) * (v2.x - v1.x) / (v2.y - v1.y) + v1.x)))))
+					c++;
+				v1 = v2;
+				n = n.Next;
+			}
+			return c % 2 != 0;
+		}
+
 		#endregion
 
 		#region ================== Cutting
@@ -556,7 +711,7 @@ namespace CodeImp.DoomBuilder.Geometry
 					}
 
 					// Now do some cutting on this polygon to merge the inner polygons
-					MergeInnerPolys(p);
+					if(UseFast(p.Children.Count, FastCutHoles)) MergeInnerPolysFast(p); else MergeInnerPolys(p);
 				}
 			}
 		}
@@ -752,6 +907,265 @@ namespace CodeImp.DoomBuilder.Geometry
 			}
 		}
 
+		// MergeInnerPolys for many holes: holes aren't changed by cutting, so their order and start vertices are known up front
+		private static void MergeInnerPolysFast(EarClipPolygon p)
+		{
+			int count = p.Children.Count;
+			LinkedListNode<EarClipVertex>[] starts = new LinkedListNode<EarClipVertex>[count];
+			double[] xs = new double[count];
+			int[] order = new int[count];
+			for(int i = 0; i < count; i++)
+			{
+				starts[i] = FindRightMostVertex(p.Children[i]);
+				xs[i] = starts[i].Value.Position.x;
+				order[i] = i;
+			}
+			Array.Sort(order, (a, b) => (xs[a] > xs[b]) ? -1 : (xs[a] < xs[b]) ? 1 : a.CompareTo(b));
+
+			CutRuns runs = CutRuns.Create(p);
+			foreach(int i in order)
+			{
+				if(runs != null) runs.Split(starts[i]); else SplitOuterWithInner(starts[i], p);
+			}
+			p.Children.Clear();
+		}
+
+		// A run of consecutive outer nodes with bounds over every edge ending in one of them
+		private sealed class CutRun
+		{
+			public LinkedListNode<EarClipVertex> First;
+			public int Count;
+			public double MinY, MaxY, MaxX;
+			public LinkedListNode<CutRun> Node;
+		}
+
+		// SplitOuterWithInner over the outer polygon kept in runs, skipping runs that no edge of can become the cut:
+		// right of start is needed for any hit, and a horizontal ray can't reach an edge whose ends are all more than
+		// tol above it, or all below (its line parameter rounds to more than 1 or to less than 0)
+		private sealed class CutRuns
+		{
+			private const int RUNLENGTH = 32;
+			private const double LARGEST = 1152921504606846976.0; // 2^60
+			private const double TOLSCALE = 1.0 / 4294967296.0; // 2^-32
+
+			private readonly EarClipPolygon outer;
+			private readonly LinkedList<CutRun> runs = new LinkedList<CutRun>();
+			private readonly Dictionary<LinkedListNode<EarClipVertex>, CutRun> runof = new Dictionary<LinkedListNode<EarClipVertex>, CutRun>();
+			private double maxx = double.MinValue;
+			private double maxabsy;
+
+			private CutRuns(EarClipPolygon outer) { this.outer = outer; }
+
+			// Null when a coordinate is beyond map scale, where the skip's rounding argument doesn't hold
+			public static CutRuns Create(EarClipPolygon outer)
+			{
+				CutRuns r = new CutRuns(outer);
+				double largest = 0;
+				foreach(EarClipVertex v in outer) largest = Math.Max(largest, Math.Max(Math.Abs(v.Position.x), Math.Abs(v.Position.y)));
+				foreach(EarClipPolygon c in outer.Children)
+					foreach(EarClipVertex v in c) largest = Math.Max(largest, Math.Max(Math.Abs(v.Position.x), Math.Abs(v.Position.y)));
+				if(!(largest < LARGEST)) return null;
+				r.maxabsy = largest;
+				r.AddRuns(outer.First, null, null);
+				return r;
+			}
+
+			// Splits nodes from first up to (not including) stop into new runs placed before the given run (null: at the end)
+			private void AddRuns(LinkedListNode<EarClipVertex> first, LinkedListNode<EarClipVertex> stop, LinkedListNode<CutRun> before)
+			{
+				LinkedListNode<EarClipVertex> n = first;
+				while(n != stop)
+				{
+					CutRun run = new CutRun { First = n };
+					while(n != stop && run.Count < RUNLENGTH)
+					{
+						runof[n] = run;
+						Vector2D pos = n.Value.Position;
+						if(pos.x > maxx) maxx = pos.x;
+						if(Math.Abs(pos.y) > maxabsy) maxabsy = Math.Abs(pos.y);
+						run.Count++;
+						n = n.Next;
+					}
+					run.Node = (before != null) ? runs.AddBefore(before, run) : runs.AddLast(run);
+					SetBounds(run);
+				}
+			}
+
+			private static void SetBounds(CutRun run)
+			{
+				LinkedListNode<EarClipVertex> n = run.First;
+				Vector2D prev = (n.Previous ?? n.List.Last).Value.Position;
+				run.MinY = run.MaxY = prev.y;
+				run.MaxX = prev.x;
+				for(int i = 0; i < run.Count; i++)
+				{
+					Vector2D pos = n.Value.Position;
+					if(pos.y < run.MinY) run.MinY = pos.y;
+					if(pos.y > run.MaxY) run.MaxY = pos.y;
+					if(pos.x > run.MaxX) run.MaxX = pos.x;
+					n = n.Next;
+				}
+			}
+
+			public void Split(LinkedListNode<EarClipVertex> start)
+			{
+				EarClipPolygon p = outer;
+				LinkedListNode<EarClipVertex> insertbefore = null;
+				double foundu = double.MaxValue;
+				Vector2D foundpos = new Vector2D();
+
+				// The ray as SplitOuterWithInner makes it; maxx is its right-most vertex's x
+				double startx = start.Value.Position.x;
+				double endx = maxx + 10.0f;
+				Line2D starttoright = new Line2D(start.Value.Position, new Vector2D(endx, start.Value.Position.y));
+				double bonus = starttoright.GetNearestOnLine(new Vector2D(start.Value.Position.x + 0.1f, start.Value.Position.y));
+
+				// The y skip needs a ray of at least unit length, so no product in the line parameter underflows
+				double y3 = start.Value.Position.y;
+				double tol = (maxabsy + 1.0) * TOLSCALE;
+				bool yskip = (endx - startx) >= 1.0;
+				double above = y3 + tol, below = y3 - tol;
+
+				// Same edges in the same order as the full scan, minus skipped runs
+				for(LinkedListNode<CutRun> rn = runs.First; rn != null; rn = rn.Next)
+				{
+					CutRun run = rn.Value;
+					if(run.MaxX <= startx) continue;
+					if(yskip && (run.MinY > above || run.MaxY < below)) continue;
+					LinkedListNode<EarClipVertex> v2 = run.First;
+					LinkedListNode<EarClipVertex> v1 = v2.Previous ?? v2.List.Last;
+					for(int i = 0; i < run.Count; i++)
+					{
+						CutEdge(v1, v2, start, starttoright, startx, endx, bonus, ref insertbefore, ref foundu, ref foundpos);
+						v1 = v2;
+						v2 = v2.Next;
+					}
+				}
+
+				// Found anything?
+				if(insertbefore != null)
+				{
+					// Where insertbefore sits in its run, before new nodes come between
+					LinkedListNode<EarClipVertex> before = insertbefore.Previous;
+					CutRun run = runof[insertbefore];
+					int k = 0;
+					for(LinkedListNode<EarClipVertex> n = run.First; n != insertbefore; n = n.Next) k++;
+
+					Sidedef sd = (insertbefore.Previous == null) ? insertbefore.List.Last.Value.Sidedef : insertbefore.Previous.Value.Sidedef;
+
+					// Find the position where we have to split the outer polygon
+					EarClipVertex split = new EarClipVertex(foundpos, null);
+
+					// Insert manual split vertices
+					p.AddBefore(insertbefore, new EarClipVertex(split, sd));
+
+					// Start inserting from the start (do I make sense this time?)
+					LinkedListNode<EarClipVertex> v1 = start;
+					do
+					{
+						// Insert inner polygon vertex
+						p.AddBefore(insertbefore, new EarClipVertex(v1.Value));
+						v1 = (v1.Next ?? v1.List.First);
+					} while(v1 != start);
+
+					// Insert manual split vertices
+					p.AddBefore(insertbefore, new EarClipVertex(start.Value, sd));
+					if(split.Position != insertbefore.Value.Position)
+						p.AddBefore(insertbefore, new EarClipVertex(split, sd));
+
+					// The new nodes become runs before insertbefore, whose run is split there or gets a new predecessor
+					if(k > 0)
+					{
+						CutRun tail = new CutRun { First = insertbefore, Count = run.Count - k };
+						run.Count = k;
+						tail.Node = runs.AddAfter(run.Node, tail);
+						LinkedListNode<EarClipVertex> t = insertbefore;
+						for(int i = 0; i < tail.Count; i++) { runof[t] = tail; t = t.Next; }
+						SetBounds(run);
+						run = tail;
+					}
+					SetBounds(run);
+					AddRuns((before != null) ? before.Next : p.First, insertbefore, run.Node);
+				}
+			}
+		}
+
+		// One edge of SplitOuterWithInner's scan, unchanged
+		private static void CutEdge(LinkedListNode<EarClipVertex> v1, LinkedListNode<EarClipVertex> v2, LinkedListNode<EarClipVertex> start, Line2D starttoright,
+			double startx, double endx, double bonus, ref LinkedListNode<EarClipVertex> insertbefore, ref double foundu, ref Vector2D foundpos)
+		{
+			// Check if the line goes between startx and endx
+			if((v1.Value.Position.x > startx || v2.Value.Position.x > startx) &&
+			   (v1.Value.Position.x < endx || v2.Value.Position.x < endx))
+			{
+				// Find intersection
+				Line2D pl = new Line2D(v1.Value.Position, v2.Value.Position);
+				double u, ul;
+				pl.GetIntersection(starttoright, out u, out ul);
+				if(double.IsNaN(u))
+				{
+					// We have found a line that is perfectly horizontal
+					// (parallel to the cut scan line) Check if the line
+					// is overlapping the cut scan line.
+					if(v1.Value.Position.y == start.Value.Position.y)
+					{
+						// Calculate distance of each vertex in units
+						u = starttoright.GetNearestOnLine(v1.Value.Position);
+						ul = starttoright.GetNearestOnLine(v2.Value.Position);
+
+						// Rule out vertices before the scan line
+						if(u < 0.0f) u = double.MaxValue;
+						if(ul < 0.0f) ul = double.MaxValue;
+
+						double insert_u = Math.Min(u, ul);
+						Vector2D inserpos = starttoright.GetCoordinatesAt(insert_u);
+
+						// Check in which direction the line goes.
+						if(v1.Value.Position.x > v2.Value.Position.x)
+						{
+							// The line goes from right to left (towards our start point)
+							// so we must always insert our cut after this line.
+							LinkedListNode<EarClipVertex> v3 = v2.Next ?? v2.List.First;
+							if(v3.Value.Position.y < v2.Value.Position.y)
+								insert_u -= bonus;
+
+							// Remember this when it is a closer match
+							if(insert_u <= foundu)
+							{
+								insertbefore = v2.Next ?? v2.List.First;
+								foundu = insert_u;
+								foundpos = inserpos;
+							}
+						}
+						else
+						{
+							// The line goes from left to right (away from our start point)
+							// so we must always insert our cut before this line.
+							LinkedListNode<EarClipVertex> v3 = v1.Previous ?? v1.List.Last;
+							if(v3.Value.Position.y > v1.Value.Position.y)
+								insert_u -= bonus;
+
+							// Remember this when it is a closer match
+							if(insert_u <= foundu)
+							{
+								insertbefore = v2;
+								foundu = insert_u;
+								foundpos = inserpos;
+							}
+						}
+					}
+				}
+				// Found a closer match?
+				else if((ul >= 0.0f) && (ul <= 1.0f) && (u > 0.0f) && (u <= foundu))
+				{
+					// Found a closer intersection
+					insertbefore = v2;
+					foundu = u;
+					foundpos = starttoright.GetCoordinatesAt(u);
+				}
+			}
+		}
+
 		#endregion
 
 		#region ================== Ear Clipping
@@ -822,6 +1236,9 @@ namespace CodeImp.DoomBuilder.Geometry
 				// Add to reflex or convex list
 				if(IsReflex(GetTriangle(vv))) vv.AddReflex(reflexes); else convexes.Add(vv);
 			}
+
+			// Many reflex vertices: the same clipping, with a grid to find the ones near an ear
+			if(UseFast(reflexes.Count, FastReflexes)) return ClipWithGrid(verts, convexes, reflexes, verticeslist, sidedefslist);
 
 			// Go for all convex vertices to see if they are ear tips
 			foreach(EarClipVertex cv in convexes)
@@ -986,7 +1403,219 @@ namespace CodeImp.DoomBuilder.Geometry
 			// Valid ear!
 			return true;
 		}
-		
+
+		// DoEarClip's clipping loop with CheckValidEarGrid; ear order and triangles unchanged
+		private int ClipWithGrid(LinkedList<EarClipVertex> verts, List<EarClipVertex> convexes, LinkedList<EarClipVertex> reflexes,
+			List<Vector2D> verticeslist, List<Sidedef> sidedefslist)
+		{
+			LinkedList<EarClipVertex> eartips = new LinkedList<EarClipVertex>();
+			ReflexGrid grid = new ReflexGrid(verts, reflexes);
+			EarClipVertex[] t;
+			int countvertices = 0;
+
+			// Go for all convex vertices to see if they are ear tips
+			foreach(EarClipVertex cv in convexes)
+			{
+				// Add when this is a valid ear
+				t = GetTriangle(cv);
+				if(grid.ValidEar(t)) cv.AddEarTip(eartips);
+			}
+
+			#if DEBUG
+			if(OnShowPolygon != null) OnShowPolygon(verts);
+			#endif
+
+			// Process ears until done
+			while((eartips.Count > 0) && (verts.Count > 2))
+			{
+				// Get next ear
+				EarClipVertex v = eartips.First.Value;
+				t = GetTriangle(v);
+
+				// Only save this triangle when it has an area
+				if(TriangleHasArea(t))
+				{
+					// Add ear as triangle
+					AddTriangleToList(t, verticeslist, sidedefslist, (verts.Count == 3));
+					countvertices += 3;
+				}
+
+				// Remove this ear from all lists
+				v.Remove();
+				EarClipVertex v1 = t[0];
+				EarClipVertex v2 = t[2];
+
+				#if DEBUG
+				if(TriangleHasArea(t))
+				{
+					if(OnShowEarClip != null) OnShowEarClip(t, verts);
+				}
+				#endif
+
+				// Test first neighbour
+				EarClipVertex[] t1 = GetTriangle(v1);
+				if(IsReflex(t1))
+				{
+					// List as reflex if not listed yet
+					if(!v1.IsReflex) { v1.AddReflex(reflexes); grid.Add(v1); }
+					v1.RemoveEarTip();
+				}
+				else
+				{
+					// Remove from reflexes
+					v1.RemoveReflex();
+				}
+
+				// Test second neighbour
+				EarClipVertex[] t2 = GetTriangle(v2);
+				if(IsReflex(t2))
+				{
+					// List as reflex if not listed yet
+					if(!v2.IsReflex) { v2.AddReflex(reflexes); grid.Add(v2); }
+					v2.RemoveEarTip();
+				}
+				else
+				{
+					// Remove from reflexes
+					v2.RemoveReflex();
+				}
+
+				// Check if any neightbour have become a valid or invalid ear
+				if(!v1.IsReflex && grid.ValidEar(t1)) v1.AddEarTip(eartips); else v1.RemoveEarTip();
+				if(!v2.IsReflex && grid.ValidEar(t2)) v2.AddEarTip(eartips); else v2.RemoveEarTip();
+			}
+
+			#if DEBUG
+			if(OnShowRemaining != null) OnShowRemaining(verts);
+			#endif
+
+			// Dispose remaining vertices
+			foreach(EarClipVertex ecv in verts) ecv.Dispose();
+
+			// Return the number of vertices in the result
+			return countvertices;
+		}
+
+		// The reflex vertices in a uniform grid over the polygon's box. Entries stay when a vertex stops being reflex
+		// (queries skip those), so a vertex may be listed twice; CheckValidEar's test is the same in any order.
+		private sealed class ReflexGrid
+		{
+			private const int MAXCELLS = 512;
+			private readonly double ox, oy, sx, sy;
+			private readonly int nx, ny;
+			private readonly List<EarClipVertex>[] cells;
+
+			public ReflexGrid(LinkedList<EarClipVertex> verts, LinkedList<EarClipVertex> reflexes)
+			{
+				double minx = double.MaxValue, miny = double.MaxValue, maxx = double.MinValue, maxy = double.MinValue;
+				foreach(EarClipVertex v in verts)
+				{
+					if(v.Position.x < minx) minx = v.Position.x;
+					if(v.Position.x > maxx) maxx = v.Position.x;
+					if(v.Position.y < miny) miny = v.Position.y;
+					if(v.Position.y > maxy) maxy = v.Position.y;
+				}
+				int side = Math.Max(1, Math.Min(MAXCELLS, (int)Math.Sqrt(verts.Count)));
+				ox = minx;
+				oy = miny;
+				nx = side;
+				ny = side;
+				sx = nx / (maxx - minx);
+				sy = ny / (maxy - miny);
+				if(!(maxx > minx) || double.IsInfinity(sx) || double.IsNaN(sx)) { nx = 1; sx = 0; }
+				if(!(maxy > miny) || double.IsInfinity(sy) || double.IsNaN(sy)) { ny = 1; sy = 0; }
+				cells = new List<EarClipVertex>[nx * ny];
+				foreach(EarClipVertex rv in reflexes) Add(rv);
+			}
+
+			// Monotone in the coordinate, so every vertex inside a box lies in the cells between its corners' cells
+			private static int Cell(double v, double origin, double scale, int count)
+			{
+				double f = Math.Floor((v - origin) * scale);
+				if(!(f >= 0.0)) return 0;
+				if(f > count - 1) return count - 1;
+				return (int)f;
+			}
+
+			public void Add(EarClipVertex v)
+			{
+				int i = Cell(v.Position.y, oy, sy, ny) * nx + Cell(v.Position.x, ox, sx, nx);
+				if(cells[i] == null) cells[i] = new List<EarClipVertex>();
+				cells[i].Add(v);
+			}
+
+			// CheckValidEar over the reflex vertices in the cells under the triangle's box
+			public bool ValidEar(EarClipVertex[] t)
+			{
+				// If the triangle has no area, there can never be a point inside
+				if(!TriangleHasArea(t)) return true;
+				Vector2D pos0 = t[0].Position;
+				Vector2D pos1 = t[1].Position;
+				Vector2D pos2 = t[2].Position;
+				int x0 = Cell(Math.Min(pos0.x, Math.Min(pos1.x, pos2.x)), ox, sx, nx), x1 = Cell(Math.Max(pos0.x, Math.Max(pos1.x, pos2.x)), ox, sx, nx);
+				int y0 = Cell(Math.Min(pos0.y, Math.Min(pos1.y, pos2.y)), oy, sy, ny), y1 = Cell(Math.Max(pos0.y, Math.Max(pos1.y, pos2.y)), oy, sy, ny);
+				for(int cy = y0; cy <= y1; cy++)
+				{
+					for(int cx = x0; cx <= x1; cx++)
+					{
+						List<EarClipVertex> cell = cells[cy * nx + cx];
+						if(cell == null) continue;
+						foreach(EarClipVertex rv in cell)
+							if(rv.IsReflex && ReflexInsideEar(t, rv)) return false;
+					}
+				}
+				return true;
+			}
+		}
+
+		// CheckValidEar's test of one reflex vertex for a triangle with area: true where it returns false
+		private static bool ReflexInsideEar(EarClipVertex[] t, EarClipVertex rv)
+		{
+			Vector2D pos0 = t[0].Position;
+			Vector2D pos1 = t[1].Position;
+			Vector2D pos2 = t[2].Position;
+
+			// Not one of the triangle corners?
+			if((rv.Position == pos0) || (rv.Position == pos1) || (rv.Position == pos2)) return false;
+
+			LinkedListNode<EarClipVertex> p = rv.MainListNode;
+			Vector2D vpos = p.Value.Position;
+
+			// Check bounds first...
+			if( vpos.x < Math.Min(pos0.x, Math.Min(pos1.x, pos2.x)) ||
+				vpos.x > Math.Max(pos0.x, Math.Max(pos1.x, pos2.x)) ||
+				vpos.y < Math.Min(pos0.y, Math.Min(pos1.y, pos2.y)) ||
+				vpos.y > Math.Max(pos0.y, Math.Max(pos1.y, pos2.y))) return false;
+
+			double lineside01 = Line2D.GetSideOfLine(pos0, pos1, vpos);
+			double lineside12 = Line2D.GetSideOfLine(pos1, pos2, vpos);
+			double lineside20 = Line2D.GetSideOfLine(pos2, pos0, vpos);
+			double u_on_line = 0.5f;
+
+			// If point p is on the line of an edge, find out where on the edge segment p is.
+			if(lineside01 == 0.0f)
+				u_on_line = Line2D.GetNearestOnLine(pos0, pos1, vpos);
+			else if(lineside12 == 0.0f)
+				u_on_line = Line2D.GetNearestOnLine(pos1, pos2, vpos);
+			else if(lineside20 == 0.0f)
+				u_on_line = Line2D.GetNearestOnLine(pos2, pos0, vpos);
+
+			// On an edge: inside when one of its lines enters the triangle
+			if(lineside01 == 0.0f || lineside12 == 0.0f || lineside20 == 0.0f)
+			{
+				// When the point p is outside the edge segment, then it is not inside the triangle
+				if(u_on_line < 0.0f || u_on_line > 1.0f) return false;
+
+				LinkedListNode<EarClipVertex> p1 = p.Previous ?? p.List.Last;
+				if(LineInsideTriangle(t, vpos, p1.Value.Position)) return true;
+
+				LinkedListNode<EarClipVertex> p2 = p.Next ?? p.List.First;
+				return LineInsideTriangle(t, vpos, p2.Value.Position);
+			}
+
+			return (lineside01 < 0.0f && lineside12 < 0.0f && lineside20 < 0.0f);
+		}
+
 		// This returns the 3-vertex array triangle for an ear
 		private static EarClipVertex[] GetTriangle(EarClipVertex v)
 		{
