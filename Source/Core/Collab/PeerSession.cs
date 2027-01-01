@@ -89,7 +89,7 @@ namespace CodeImp.DoomBuilder.Collab
 	}
 
 	// One peer's side of a session: turns local edits into deltas and brings the map to what the authority accepted
-	internal sealed partial class PeerSession
+	internal sealed partial class PeerSession : IAnswerInbox
 	{
 		private readonly MapSet map;
 		private readonly ElementRegistry registry;
@@ -130,7 +130,13 @@ namespace CodeImp.DoomBuilder.Collab
 
 		// With a history, the mapper's undo levels follow the session
 		public PeerSession(MapSet map, ElementRegistry registry, int peer, IList<TableEntry> start, ImageLimits limits, ISessionSink sink, Action<Delta> send, Action afterapply, ISessionHistory history)
+			: this(map, registry, peer, start, limits, sink, send, afterapply, history, 0) { }
+
+		// A mapper joining a running session starts from a snapshot taken at startseq and expects startseq + 1 next
+		public PeerSession(MapSet map, ElementRegistry registry, int peer, IList<TableEntry> start, ImageLimits limits, ISessionSink sink, Action<Delta> send, Action afterapply, ISessionHistory history, long startseq)
 		{
+			if(startseq < 0) throw new ArgumentOutOfRangeException("startseq");
+			lastseq = startseq;
 			this.history = history;
 			this.map = map;
 			this.registry = registry;

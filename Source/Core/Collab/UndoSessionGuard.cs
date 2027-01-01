@@ -60,13 +60,13 @@ namespace CodeImp.DoomBuilder.Collab
 
 		// Clears the history, which names elements by index, and joins the map to the session
 		public static UndoSessionGuard Join(UndoManager undo, MapSet map, ElementRegistry registry, int peer, IList<TableEntry> start, ImageLimits limits,
-			ISessionSink sink, Action<Delta> send, Action afterapply, IUndoSessionSink reports = null)
+			ISessionSink sink, Action<Delta> send, Action afterapply, IUndoSessionSink reports = null, long startseq = 0)
 		{
 			UndoSessionGuard guard = new UndoSessionGuard(undo, registry, reports);
 			undo.BeginSession(guard);
 			try
 			{
-				guard.Session = new PeerSession(map, registry, peer, start, limits, sink, send, afterapply, guard);
+				guard.Session = new PeerSession(map, registry, peer, start, limits, sink, send, afterapply, guard, startseq);
 			}
 			catch
 			{
