@@ -350,10 +350,10 @@ namespace Builder.Tests
 				}
 				double msolo = Median(solo), mshared = Median(shared), msm = Median(solomoves), mshm = Median(sharedmoves);
 				o.WriteLine("collab perf undo record: " + vertices.Length + " vertices, " + Frames + " preview frames, " + Pairs + " pairs, load " + Load());
-				// The session's taps and flushes are in the whole drag and have their own lines above; the records are what differs in the moves
+				// The session's moves also mark each vertex for the taps; its flushes are only in the whole drag and have their own line above
 				o.WriteLine("collab perf undo record: the recorded moves alone " + msm.ToString("F1") + " ms (x4 " + (msm * 4).ToString("F0") + "), in a session " + mshm.ToString("F1") + " ms (x4 "
-					+ (mshm * 4).ToString("F0") + "), ratio " + (mshm / msm).ToString("F3") + "; the drag alone with that difference added " + ((msolo + mshm - msm) / msolo).ToString("F3")
-					+ " (line 1.15); whole drag alone " + msolo.ToString("F1") + " ms (x4 " + (msolo * 4).ToString("F0") + "), in a session with its flushes " + mshared.ToString("F1") + " ms (x4 "
+					+ (mshm * 4).ToString("F0") + "), ratio " + (mshm / msm).ToString("F3") + " (line 1.15); the drag alone with that difference added " + ((msolo + mshm - msm) / msolo).ToString("F3")
+					+ "; whole drag alone " + msolo.ToString("F1") + " ms (x4 " + (msolo * 4).ToString("F0") + "), in a session with its flushes " + mshared.ToString("F1") + " ms (x4 "
 					+ (mshared * 4).ToString("F0") + "), ratio " + (mshared / msolo).ToString("F3"));
 
 				// The check before playback: every element of the level looked up, nothing written

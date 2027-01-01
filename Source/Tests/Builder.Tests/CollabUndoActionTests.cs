@@ -443,7 +443,8 @@ namespace Builder.Tests
 			rig.Drain(1);
 
 			UndoRefusal refusal = rig[1].Refusals.Single();
-			Assert.Equal("Redo of A refused: mapper 2 changed 1 of its things.", refusal.Sentence);
+			Assert.Equal(UndoRefusalCause.Rejected, refusal.Cause);
+			Assert.True(refusal.Redo);
 			Assert.Equal("|A,B,C", Stacks(rig, 1));
 			Act(rig, 1, m => m.EndCompound());
 			Assert.Equal("|A,B,C", Stacks(rig, 1));
