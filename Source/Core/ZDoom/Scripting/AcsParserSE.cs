@@ -41,6 +41,7 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 		internal List<ScriptItem> NamedScripts { get { return namedscripts; } }
 		internal List<ScriptItem> NumberedScripts { get { return numberedscripts; } }
 		internal List<ScriptItem> Functions { get { return functions; } }
+		internal int ScriptKeywordCount { get; private set; } // Every script read, also those whose number isn't a literal and so aren't listed
 		internal bool IsLibrary { get { return !string.IsNullOrEmpty(libraryname); } }
 		internal string LibraryName { get { return libraryname; } }
 
@@ -130,6 +131,7 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 						break;
 					case "script":
 					{
+						ScriptKeywordCount++;
 						SkipWhitespace(true);
 						int startpos = (int)datastream.Position;
 						token = ReadToken();

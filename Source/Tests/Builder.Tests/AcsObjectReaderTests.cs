@@ -126,6 +126,17 @@ namespace Builder.Tests
 			Assert.NotNull(r);
 			Assert.Equal("1,7", Numbers(r));
 			Assert.Empty(r.Named);
+			Assert.False(r.Complete);
+		}
+
+		// Only an intact object can unlock the SCRIPTS tab by holding no scripts
+		[Fact]
+		public void CompleteOnlyWhenNothingWasSkipped()
+		{
+			Assert.True(AcsObjectReader.Read(Bytes(ZDOOM_ACC)).Complete);
+			Assert.True(AcsObjectReader.Read(Bytes(HEXEN_ACS0)).Complete);
+			Assert.False(AcsObjectReader.Read(Patch(Bytes(ZDOOM_ACC), SNAM_COUNT, 1)).Complete);
+			Assert.False(AcsObjectReader.Read(Patch(Bytes(HEXEN_ACS0), 0x14, 4)).Complete); // Directory count past the data
 		}
 
 		[Fact]

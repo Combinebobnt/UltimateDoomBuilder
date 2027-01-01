@@ -14,6 +14,7 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 		internal string Format; // "ACS0", "ACSe", "ACSE", "bare ACSe" or "bare ACSE"
 		internal List<ScriptItem> Named = new List<ScriptItem>();
 		internal List<ScriptItem> Numbered = new List<ScriptItem>();
+		internal bool Complete = true; // False when a chunk, directory entry or name had to be skipped
 	}
 
 	// Reads the script directory (SPTR) and script names (SNAM) of an ACS object, as the engines' loaders do.
@@ -69,7 +70,7 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 			{
 				string tag = Tag(data, pos);
 				long size = Int32(data, pos + 4);
-				if(size < 0 || pos + 8 + size > chunkend) break;
+				if(size < 0 || pos + 8 + size > chunkend) { result.Complete = false; break; }
 				if(tag == "SPTR" && sptr == -1) { sptr = pos + 8; sptrsize = size; }
 				else if(tag == "SNAM" && snam == -1) { snam = pos + 8; snamsize = size; }
 				pos += 8 + size;
@@ -88,6 +89,8 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 					int index = -number - 1;
 					if(index < names.Length && names[index] != null)
 						result.Named.Add(new ScriptItem(names[index], new List<string>(), -1, false, false));
+					else
+						result.Complete = false;
 				}
 				else
 				{
@@ -102,9 +105,9 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 		private static void ReadOldDirectory(byte[] data, long dirofs, AcsObjectScripts result)
 		{
 			long count = Int32(data, dirofs);
-			if(count < 0) return;
+			if(count < 0) { result.Complete = false; return; }
 			long fit = (data.Length - dirofs - 4) / 12;
-			if(count > fit) count = fit;
+			if(count > fit) { result.Complete = false; count = fit; }
 			for(long i = 0; i < count; i++)
 				result.Numbered.Add(NumberedItem((int)(Int32(data, dirofs + 4 + i * 12) % 1000)));
 		}

@@ -3,7 +3,9 @@ using System.Reflection;
 using CodeImp.DoomBuilder;
 using CodeImp.DoomBuilder.Compilers;
 using CodeImp.DoomBuilder.Config;
+using CodeImp.DoomBuilder.Data;
 using CodeImp.DoomBuilder.IO;
+using CodeImp.DoomBuilder.ZDoom.Scripting;
 
 namespace Builder.Tests
 {
@@ -54,6 +56,7 @@ namespace Builder.Tests
 				case "header": return AcsObjectReaderTests.Bytes(ACC_HEADER);
 				case "bccheader": return AcsObjectReaderTests.Bytes(BCC_HEADER);
 				case "hexenheader": return AcsObjectReaderTests.Bytes(HEXEN_HEADER);
+				case "cut": return AcsObjectReaderTests.Bytes(HEXEN_HEADER.Substring(0, 16) + "01000000"); // Directory claims a script it can't hold
 				case "scripts": return AcsObjectReaderTests.Bytes(AcsObjectReaderTests.ZDOOM_ACC);
 				default: throw new ArgumentException(kind);
 			}
@@ -62,6 +65,8 @@ namespace Builder.Tests
 		// A BEHAVIOR that may hold scripts beside a SCRIPTS declaring none locks the SCRIPTS tab; scripts is null for no SCRIPTS lump
 		[Theory]
 		[InlineData("UZDoom_DoomUDMF.cfg", "junk", null, false, true)]
+		[InlineData("UZDoom_DoomUDMF.cfg", "scripts", null, false, true)]
+		[InlineData("UZDoom_DoomUDMF.cfg", "cut", null, false, true)]
 		[InlineData("UZDoom_DoomUDMF.cfg", "junk", "", false, true)]
 		[InlineData("UZDoom_DoomUDMF.cfg", "junk", " \t\r\n \r\n", false, true)]
 		[InlineData("UZDoom_DoomUDMF.cfg", "scripts", "\n#include \"zcommon.acs\"\n", true, true)]
@@ -94,6 +99,21 @@ namespace Builder.Tests
 				Dictionary<string, MapLumpInfo> lumps = MapLumpsWithScripts(configname);
 				Assert.Equal(expected, MapManager.HasExternalBehavior(lumps.Values, wad, declarenone));
 			}
+		}
+
+		// A script numbered by a constant isn't listed but still counts, so its SCRIPTS doesn't read as declaring none
+		[Theory]
+		[InlineData("#include \"zcommon.acs\"\n// script 1 OPEN {}\n", 0)]
+		[InlineData("#define MYSCRIPT 5\nscript MYSCRIPT OPEN { }\nscript 100+1 (void) { }\n", 2)]
+		[InlineData("script 1 OPEN\n{\n}\nscript \"Named\" ENTER { }\n", 2)]
+		public void ScriptKeywordCountIncludesUnlistedScripts(string source, int expected)
+		{
+			var parser = new AcsParserSE { IsMapScriptsLump = true, IgnoreErrors = true };
+			var data = new TextResourceData(new MemoryStream(System.Text.Encoding.ASCII.GetBytes(source)),
+				new DataLocation(DataLocation.RESOURCE_DIRECTORY, string.Empty, false, false, false, null), "?SCRIPTS");
+			Assert.True(parser.Parse(data, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "zcommon.acs" }, true, AcsParserSE.IncludeType.NONE, false));
+			Assert.False(parser.HasError);
+			Assert.Equal(expected, parser.ScriptKeywordCount);
 		}
 
 		// MapLumps plus the script lumps, each script configuration reduced to its real file's script type and result lump
