@@ -115,9 +115,9 @@ namespace CodeImp.DoomBuilder.Map
 			// Attach sector
 			SetSectorP(s);
 			
+			if(map.Observer != null) map.Observer.Added(this);
 			if(map == General.Map.Map)
 				General.Map.UndoRedo.RecAddSidedef(this);
-			if(map.Observer != null) map.Observer.Added(this);
 			
 			// We have no destructor
 			GC.SuppressFinalize(this);

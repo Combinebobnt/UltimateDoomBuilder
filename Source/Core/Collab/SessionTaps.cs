@@ -9,6 +9,8 @@ namespace CodeImp.DoomBuilder.Collab
 		private readonly ElementRegistry registry;
 		private List<MapElement> touched = new List<MapElement>();
 		private int suspended;
+		private RecordType revivetype;
+		private long reviveid;
 
 		public SessionTaps(ElementRegistry registry) { this.registry = registry; }
 
@@ -19,11 +21,34 @@ namespace CodeImp.DoomBuilder.Collab
 		public void Suspend() { suspended++; }
 		public void Resume() { suspended--; }
 
+		// The next element of the type added is one an undo brings back: it takes its old ID instead of a new one
+		public void ReviveNext(RecordType type, long id)
+		{
+			revivetype = type;
+			reviveid = id;
+		}
+
+		// True when an element took the ID; the request ends either way
+		public bool EndRevive()
+		{
+			bool taken = reviveid == ElementId.None;
+			reviveid = ElementId.None;
+			return taken;
+		}
+
 		// Binds an ID and a pending order key at once, so creation order is tap order
 		public void Added(MapElement e)
 		{
 			if(suspended > 0) return;
-			registry.Bind(e, registry.NewId(e.ElementType), registry.NewPendingKey());
+			if(reviveid != ElementId.None && ElementRegistry.RecordTypeOf(e.ElementType) == revivetype)
+			{
+				registry.Rebind(e, reviveid, registry.NewPendingKey());
+				reviveid = ElementId.None;
+			}
+			else
+			{
+				registry.Bind(e, registry.NewId(e.ElementType), registry.NewPendingKey());
+			}
 			e.SessionTouched = true;
 			touched.Add(e);
 		}

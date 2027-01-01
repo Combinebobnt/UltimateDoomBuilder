@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CodeImp.DoomBuilder.Collab;
 using CodeImp.DoomBuilder.Map;
 
 namespace CodeImp.DoomBuilder.Editing
@@ -8,7 +9,10 @@ namespace CodeImp.DoomBuilder.Editing
 	{
 		private Selection current;
 
-		internal void Record(int ticket, MapSet map) { current = new Selection(ticket, map); }
+		internal void Record(int ticket, MapSet map) { Record(ticket, map, null); }
+
+		// With a registry the selection is kept by element ID: in a shared session indices move under the level
+		internal void Record(int ticket, MapSet map, ElementRegistry ids) { current = new Selection(ticket, map, ids); }
 		internal void Invalidate() { current = null; }
 
 		internal Selection Take(int ticket)
@@ -22,11 +26,13 @@ namespace CodeImp.DoomBuilder.Editing
 		internal sealed class Selection
 		{
 			internal readonly int Ticket;
-			private readonly int[] vertices, lines, sectors, things;
+			private readonly ElementRegistry ids;
+			private readonly long[] vertices, lines, sectors, things;
 
-			internal Selection(int ticket, MapSet map)
+			internal Selection(int ticket, MapSet map, ElementRegistry ids)
 			{
 				Ticket = ticket;
+				this.ids = ids;
 				vertices = Capture(map.SelectedVertices);
 				lines = Capture(map.SelectedLinedefs);
 				sectors = Capture(map.SelectedSectors);
@@ -34,27 +40,34 @@ namespace CodeImp.DoomBuilder.Editing
 			}
 
 			// Playback can recreate an element at its old index. Keep selection order, not object references.
-			private static int[] Capture<T>(LinkedList<T> selected) where T : SelectableElement
+			private long[] Capture<T>(LinkedList<T> selected) where T : SelectableElement
 			{
-				if(selected.Count == 0) return Array.Empty<int>();
-				int[] indices = new int[selected.Count];
+				if(selected.Count == 0) return Array.Empty<long>();
+				long[] keys = new long[selected.Count];
 				int i = 0;
-				foreach(T element in selected) indices[i++] = element.Index;
-				return indices;
+				foreach(T element in selected)
+				{
+					long id = ElementId.None;
+					if(ids != null) ids.TryGetId(element, out id);
+					keys[i++] = ids != null ? id : element.Index;
+				}
+				return keys;
 			}
 
 			internal int Apply(MapSet map)
 			{
-				return Select(vertices, map.GetVertexByIndex) + Select(lines, map.GetLinedefByIndex)
-					+ Select(sectors, map.GetSectorByIndex) + Select(things, map.GetThingByIndex);
+				return Select<Vertex>(vertices, map.GetVertexByIndex) + Select<Linedef>(lines, map.GetLinedefByIndex)
+					+ Select<Sector>(sectors, map.GetSectorByIndex) + Select<Thing>(things, map.GetThingByIndex);
 			}
 
-			private static int Select(int[] indices, Func<int, SelectableElement> lookup)
+			private int Select<T>(long[] keys, Func<int, T> byindex) where T : SelectableElement
 			{
 				int skipped = 0;
-				foreach(int index in indices)
+				foreach(long key in keys)
 				{
-					SelectableElement element = index < 0 ? null : lookup(index);
+					T element;
+					if(ids != null) element = ids.Find<T>(key);
+					else element = key < 0 ? null : byindex((int)key);
 					if(element == null || element.IsDisposed) skipped++;
 					else element.Selected = true;
 				}

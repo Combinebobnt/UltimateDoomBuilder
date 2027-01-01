@@ -167,9 +167,9 @@ namespace CodeImp.DoomBuilder.Map
 			this.triangles = new Triangulation(); //mxd
 			this.surfaceentries = new SurfaceEntryCollection();
 
+			if(map.Observer != null) map.Observer.Added(this);
 			if(map == General.Map.Map)
 				General.Map.UndoRedo.RecAddSector(this);
-			if(map.Observer != null) map.Observer.Added(this);
 
 			// We have no destructor
 			GC.SuppressFinalize(this);

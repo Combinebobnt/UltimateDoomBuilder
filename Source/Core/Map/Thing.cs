@@ -144,9 +144,9 @@ namespace CodeImp.DoomBuilder.Map
 			this.spritescale = new SizeF(1.0f, 1.0f);
 			this.recordundo = recordundo;
 			
+			if(recordundo && map.Observer != null) map.Observer.Added(this);
 			if(map == General.Map.Map && recordundo)
 				General.Map.UndoRedo.RecAddThing(this);
-			if(recordundo && map.Observer != null) map.Observer.Added(this);
 			
 			// We have no destructor
 			GC.SuppressFinalize(this);

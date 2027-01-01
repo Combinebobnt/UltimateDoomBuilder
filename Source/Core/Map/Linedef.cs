@@ -135,9 +135,9 @@ namespace CodeImp.DoomBuilder.Map
 			this.end = end;
 			this.endvertexlistitem = end.AttachLinedefP(this);
 			
+			if(map.Observer != null) map.Observer.Added(this);
 			if(map == General.Map.Map)
 				General.Map.UndoRedo.RecAddLinedef(this);
-			if(map.Observer != null) map.Observer.Added(this);
 			
 			// We have no destructor
 			GC.SuppressFinalize(this);

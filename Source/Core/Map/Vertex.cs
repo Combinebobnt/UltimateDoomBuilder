@@ -110,9 +110,9 @@ namespace CodeImp.DoomBuilder.Map
 			this.zceiling = float.NaN; //mxd
 			this.zfloor = float.NaN; //mxd
 			
+			if(map.Observer != null) map.Observer.Added(this);
 			if(map == General.Map.Map)
 				General.Map.UndoRedo.RecAddVertex(this);
-			if(map.Observer != null) map.Observer.Added(this);
 			
 			// We have no destructor
 			GC.SuppressFinalize(this);

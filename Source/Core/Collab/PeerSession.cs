@@ -52,6 +52,14 @@ namespace CodeImp.DoomBuilder.Collab
 		void AuditFound(RecordType type, long id);
 	}
 
+	// The mapper's undo history, as far as the session calls into it
+	internal interface ISessionHistory
+	{
+		// Around every map write the session makes itself; none of it is the mapper's edit
+		void BeginWrite();
+		void EndWrite();
+	}
+
 	// A delta sent and not yet answered
 	internal sealed class PendingDelta
 	{
@@ -74,6 +82,7 @@ namespace CodeImp.DoomBuilder.Collab
 		private readonly ISessionSink sink;
 		private readonly Action<Delta> send;
 		private readonly Action afterapply;
+		private readonly ISessionHistory history;
 		private readonly ImageWriter scratch = new ImageWriter(1024);
 
 		// What the authority accepted, and that plus the pending deltas still standing
@@ -101,7 +110,12 @@ namespace CodeImp.DoomBuilder.Collab
 
 		// Joins the map to the session's start: a host's map already holds it, an empty map is filled from it
 		public PeerSession(MapSet map, ElementRegistry registry, int peer, IList<TableEntry> start, ImageLimits limits, ISessionSink sink, Action<Delta> send, Action afterapply)
+			: this(map, registry, peer, start, limits, sink, send, afterapply, null) { }
+
+		// With a history, the mapper's undo levels follow the session
+		public PeerSession(MapSet map, ElementRegistry registry, int peer, IList<TableEntry> start, ImageLimits limits, ISessionSink sink, Action<Delta> send, Action afterapply, ISessionHistory history)
 		{
+			this.history = history;
 			this.map = map;
 			this.registry = registry;
 			this.limits = limits;
@@ -120,7 +134,7 @@ namespace CodeImp.DoomBuilder.Collab
 				expected.AddStart(e);
 				all.Add(e.ElementKey);
 			}
-			SessionApply.Run(map, registry, taps, expected, all, limits, scratch);
+			Write(all);
 			map.SortElements(registry.Order);
 			map.Observer = taps;
 			if(afterapply != null) afterapply();
@@ -130,6 +144,20 @@ namespace CodeImp.DoomBuilder.Collab
 		public void Close()
 		{
 			if(map.Observer == taps) map.Observer = null;
+		}
+
+		// Brings the named elements to the expected table. The history records none of it.
+		private void Write(KeyList keys)
+		{
+			if(history != null) history.BeginWrite();
+			try
+			{
+				SessionApply.Run(map, registry, taps, expected, keys, limits, scratch);
+			}
+			finally
+			{
+				if(history != null) history.EndWrite();
+			}
 		}
 
 		// An answer from the authority, in the order it sent them
@@ -341,7 +369,7 @@ namespace CodeImp.DoomBuilder.Collab
 		// Puts the edit's elements back to the session's state and reports it
 		private Delta Refuse(KeyList keys, ElementKey[] elements, Clash[] clashes, string reason)
 		{
-			SessionApply.Run(map, registry, taps, expected, keys, limits, scratch);
+			Write(keys);
 			orderdirty = true;
 			if(afterapply != null) afterapply();
 			sink.EditRefused(new RefusedEdit(RefusalCause.LocalCheck, 0, elements, clashes, reason));
@@ -434,7 +462,7 @@ namespace CodeImp.DoomBuilder.Collab
 			for(int i = 0; i < dirty.Count; i++)
 				if(!check.Contains(dirty[i])) throw new SessionFaultException(dirty[i] + " would be written without having been checked");
 
-			SessionApply.Run(map, registry, taps, expected, dirty, limits, scratch);
+			Write(dirty);
 			orderdirty = true;
 			Settle();
 		}

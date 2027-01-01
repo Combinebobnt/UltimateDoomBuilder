@@ -27,6 +27,7 @@ using CodeImp.DoomBuilder.Windows;
 using CodeImp.DoomBuilder.IO;
 using CodeImp.DoomBuilder.Map;
 using CodeImp.DoomBuilder.Actions;
+using CodeImp.DoomBuilder.Collab;
 
 #endregion
 
@@ -128,6 +129,10 @@ namespace CodeImp.DoomBuilder.Editing
 		// The editor around this manager, or a stand-in for it
 		private readonly IUndoHost host;
 		private readonly bool actionsbound;
+
+		// A shared session: while set, records name elements by ID instead of index
+		private UndoSessionGuard session;
+		private int sessionwrites;
 
 		// Background thread
 		private volatile bool dobackgroundwork;
@@ -522,7 +527,10 @@ namespace CodeImp.DoomBuilder.Editing
 		}
 		
 		// This starts a new recording
-		private void StartRecording(string description)
+		private void StartRecording(string description) { StartRecording(description, null); }
+
+		// origin is the level whose playback this one records
+		private void StartRecording(string description, UndoSnapshot origin)
 		{
 			stream = new MemoryStream(STREAM_CAPACITY);
 			ss = new SerializerStream(stream);
@@ -530,6 +538,7 @@ namespace CodeImp.DoomBuilder.Editing
 			commandswritten = 0;
 			propsrecorded = null;
 			snapshot = new UndoSnapshot(description, stream, ticketid);
+			if(session != null) snapshot.Session = session.NewLevel(origin);
 		}
 
 		// This finishes recording
@@ -549,7 +558,7 @@ namespace CodeImp.DoomBuilder.Editing
 		private bool BeginRecordData(StreamCodes code)
 		{
 			changeversion++;
-			if((ss == null) || isdisposed) return false;
+			if((ss == null) || isdisposed || (sessionwrites > 0)) return false;
 			isrecordingcommand = true;
 			prevstreamlength = stream.Length;
 			ss.wByte((byte)code);
@@ -733,6 +742,42 @@ namespace CodeImp.DoomBuilder.Editing
 			host.UpdateInterface();
 		}
 
+		// True while the levels name elements by shared-session ID
+		internal bool InSession { get { return session != null; } }
+
+		// Levels made so far name elements by index and levels made from here by ID, so the history starts empty
+		internal void BeginSession(UndoSessionGuard guard)
+		{
+			if(guard == null) throw new ArgumentNullException("guard");
+			if(session != null) throw new InvalidOperationException("The undo history is already in a session");
+			ClearAllUndos();
+			ClearAllRedosAndBranch();
+			lastgroupplugin = null;
+			session = guard;
+		}
+
+		// The IDs mean nothing once the session is over, so the history ends empty too
+		internal void EndSession()
+		{
+			if(session == null) return;
+			ClearAllUndos();
+			ClearAllRedosAndBranch();
+			lastgroupplugin = null;
+			sessionwrites = 0;
+			session = null;
+		}
+
+		// Between these the session itself writes the map: nothing is recorded, as nothing of it is the mapper's edit
+		internal void BeginSessionWrite() { sessionwrites++; }
+
+		internal void EndSessionWrite()
+		{
+			if(sessionwrites > 0) sessionwrites--;
+
+			// The element last recorded may have been written, so its next change records again
+			propsrecorded = null;
+		}
+
 		// After a save, or a change no undo level holds, a withdraw no longer leaves the map unchanged
 		internal void InvalidateChangedBaseline()
 		{
@@ -823,7 +868,7 @@ namespace CodeImp.DoomBuilder.Editing
 				
 				// Map changes!
 				baseline.Record(ticketid, General.Map.MapDataChanged);
-				withdrawselection.Record(ticketid, General.Map.Map);
+				withdrawselection.Record(ticketid, General.Map.Map, (session != null) ? session.Registry : null);
 				General.Map.IsChanged = true;
 
 				// Update
@@ -1171,7 +1216,7 @@ namespace CodeImp.DoomBuilder.Editing
 							host.DisplayStatus(StatusType.Action, u.Description + " undone.");
 							
 						// Make a snapshot for redo
-						StartRecording(u.Description);
+						StartRecording(u.Description, u);
 						isundosnapshot = true;
 							
 						// Reset grouping
@@ -1336,7 +1381,7 @@ namespace CodeImp.DoomBuilder.Editing
 						if((levels == 1) && showmessage)
 							host.DisplayStatus(StatusType.Action, r.Description + " redone.");
 
-						StartRecording(r.Description);
+						StartRecording(r.Description, r);
 						isundosnapshot = false;
 						
 						// Reset grouping
@@ -1467,10 +1512,88 @@ namespace CodeImp.DoomBuilder.Editing
 		
 		#region ================== Record and Playback
 
+		// How a record names an element: by index, or by ID in a shared session, where indices move under the level
+		private void WriteRef(MapElement e)
+		{
+			if(session == null) ss.wInt(e.Index);
+			else ss.wLong(session.IdFor(e, snapshot));
+		}
+
+		// The same for a reference that may be empty
+		private void WriteRefOrNone(MapElement e)
+		{
+			if(session == null) ss.wInt((e != null) ? e.Index : -1);
+			else ss.wLong((e != null) ? session.IdFor(e, snapshot) : ElementId.None);
+		}
+
+		private Vertex ReadVertex(DeserializerStream ds)
+		{
+			if(session != null) { long id; ds.rLong(out id); return session.Need<Vertex>(id); }
+			int index; ds.rInt(out index);
+			return General.Map.Map.GetVertexByIndex(index);
+		}
+
+		private Vertex ReadVertexOrNone(DeserializerStream ds)
+		{
+			if(session != null) { long id; ds.rLong(out id); return session.NeedOrNone<Vertex>(id); }
+			int index; ds.rInt(out index);
+			return (index >= 0) ? General.Map.Map.GetVertexByIndex(index) : null;
+		}
+
+		private Linedef ReadLinedef(DeserializerStream ds)
+		{
+			if(session != null) { long id; ds.rLong(out id); return session.Need<Linedef>(id); }
+			int index; ds.rInt(out index);
+			return General.Map.Map.GetLinedefByIndex(index);
+		}
+
+		private Sidedef ReadSidedef(DeserializerStream ds)
+		{
+			if(session != null) { long id; ds.rLong(out id); return session.Need<Sidedef>(id); }
+			int index; ds.rInt(out index);
+			return General.Map.Map.GetSidedefByIndex(index);
+		}
+
+		private Sidedef ReadSidedefOrNone(DeserializerStream ds)
+		{
+			if(session != null) { long id; ds.rLong(out id); return session.NeedOrNone<Sidedef>(id); }
+			int index; ds.rInt(out index);
+			return (index >= 0) ? General.Map.Map.GetSidedefByIndex(index) : null;
+		}
+
+		private Sector ReadSector(DeserializerStream ds)
+		{
+			if(session != null) { long id; ds.rLong(out id); return session.Need<Sector>(id); }
+			int index; ds.rInt(out index);
+			return General.Map.Map.GetSectorByIndex(index);
+		}
+
+		private Sector ReadSectorOrNone(DeserializerStream ds)
+		{
+			if(session != null) { long id; ds.rLong(out id); return session.NeedOrNone<Sector>(id); }
+			int index; ds.rInt(out index);
+			return (index >= 0) ? General.Map.Map.GetSectorByIndex(index) : null;
+		}
+
+		private Thing ReadThing(DeserializerStream ds)
+		{
+			if(session != null) { long id; ds.rLong(out id); return session.Need<Thing>(id); }
+			int index; ds.rInt(out index);
+			return General.Map.Map.GetThingByIndex(index);
+		}
+
+		// Where a removed element comes back: its old index, or in a session its old ID
+		private void ReadPlace(DeserializerStream ds, out int index, out long id)
+		{
+			index = 0;
+			id = ElementId.None;
+			if(session == null) ds.rInt(out index); else ds.rLong(out id);
+		}
+
 		internal void RecAddVertex(Vertex v)
 		{
 			if(!BeginRecordData(StreamCodes.AddVertex)) return;
-			ss.wInt(v.Index);
+			WriteRef(v);
 			EndRecordData();
 
 			//LogRecordInfo("REC: Adding vertex " + v.Index + " at " + v.Position);
@@ -1479,9 +1602,7 @@ namespace CodeImp.DoomBuilder.Editing
 
 		private void PlayAddVertex(DeserializerStream ds)
 		{
-			int index; ds.rInt(out index);
-			//LogRecordInfo("PLY: Removing vertex " + index);
-			Vertex v = General.Map.Map.GetVertexByIndex(index);
+			Vertex v = ReadVertex(ds);
 			foreach(Linedef l in v.Linedefs) l.Marked = true;
 			v.Dispose();
 			geometrychanged = true;
@@ -1490,7 +1611,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRemVertex(Vertex v)
 		{
 			if(!BeginRecordData(StreamCodes.RemVertex)) return;
-			ss.wInt(v.Index);
+			WriteRef(v);
 			ss.wVector2D(v.Position);
 			v.ReadWrite(ss);
 			EndRecordData();
@@ -1501,10 +1622,11 @@ namespace CodeImp.DoomBuilder.Editing
 
 		private void PlayRemVertex(DeserializerStream ds)
 		{
-			int index; ds.rInt(out index);
+			int index; long id; ReadPlace(ds, out index, out id);
 			Vector2D pos; ds.rVector2D(out pos);
-			//LogRecordInfo("PLY: Adding vertex " + index + " at " + pos);
-			Vertex v = General.Map.Map.CreateVertex(index, pos);
+			Vertex v;
+			if(session == null) v = General.Map.Map.CreateVertex(index, pos);
+			else { session.Reviving(RecordType.Vertex, id); v = session.Revived(General.Map.Map.CreateVertex(pos), id); }
 			v.ReadWrite(ds);
 			v.Marked = true;
 			geometrychanged = true;
@@ -1516,7 +1638,7 @@ namespace CodeImp.DoomBuilder.Editing
 			if(!ignorepropchanges && !isrecordingcommand && !object.ReferenceEquals(v, propsrecorded))
 			{
 				if(!BeginRecordData(StreamCodes.PrpVertex)) return;
-				ss.wInt(v.Index);
+				WriteRef(v);
 				v.ReadWrite(ss);
 				EndRecordData();
 				propsrecorded = v;
@@ -1525,8 +1647,7 @@ namespace CodeImp.DoomBuilder.Editing
 
 		private void PlayPrpVertex(DeserializerStream ds)
 		{
-			int index; ds.rInt(out index);
-			Vertex v = General.Map.Map.GetVertexByIndex(index);
+			Vertex v = ReadVertex(ds);
 			v.ReadWrite(ds);
 			v.Marked = true;
 			geometrychanged = true;
@@ -1535,7 +1656,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecAddLinedef(Linedef l)
 		{
 			if(!BeginRecordData(StreamCodes.AddLinedef)) return;
-			ss.wInt(l.Index);
+			WriteRef(l);
 			EndRecordData();
 
 			//LogRecordInfo("REC: Adding linedef " + l.Index + " from " + ((l.Start != null) ? l.Start.Index : -1) + " to " + ((l.End != null) ? l.End.Index : -1));
@@ -1544,9 +1665,7 @@ namespace CodeImp.DoomBuilder.Editing
 
 		private void PlayAddLinedef(DeserializerStream ds)
 		{
-			int index; ds.rInt(out index);
-			//LogRecordInfo("PLY: Removing linedef " + index);
-			Linedef l = General.Map.Map.GetLinedefByIndex(index);
+			Linedef l = ReadLinedef(ds);
 			if(l.Front != null) l.Front.Marked = true;
 			if(l.Back != null) l.Back.Marked = true;
 			l.Dispose();
@@ -1556,9 +1675,9 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRemLinedef(Linedef l)
 		{
 			if(!BeginRecordData(StreamCodes.RemLinedef)) return;
-			ss.wInt(l.Index);
-			ss.wInt(l.Start.Index);
-			ss.wInt(l.End.Index);
+			WriteRef(l);
+			WriteRef(l.Start);
+			WriteRef(l.End);
 			l.ReadWrite(ss);
 			EndRecordData();
 
@@ -1568,13 +1687,12 @@ namespace CodeImp.DoomBuilder.Editing
 
 		private void PlayRemLinedef(DeserializerStream ds)
 		{
-			int index; ds.rInt(out index);
-			int sindex; ds.rInt(out sindex);
-			int eindex; ds.rInt(out eindex);
-			//LogRecordInfo("PLY: Adding linedef " + index + " from " + sindex + " to " + eindex);
-			Vertex vs = General.Map.Map.GetVertexByIndex(sindex);
-			Vertex ve = General.Map.Map.GetVertexByIndex(eindex);
-			Linedef l = General.Map.Map.CreateLinedef(index, vs, ve);
+			int index; long id; ReadPlace(ds, out index, out id);
+			Vertex vs = ReadVertex(ds);
+			Vertex ve = ReadVertex(ds);
+			Linedef l;
+			if(session == null) l = General.Map.Map.CreateLinedef(index, vs, ve);
+			else { session.Reviving(RecordType.Linedef, id); l = session.Revived(General.Map.Map.CreateLinedef(vs, ve), id); }
 			l.ReadWrite(ds);
 			l.Marked = true;
 			geometrychanged = true;
@@ -1586,17 +1704,16 @@ namespace CodeImp.DoomBuilder.Editing
 			if(!ignorepropchanges && !isrecordingcommand && !object.ReferenceEquals(l, propsrecorded))
 			{
 				if(!BeginRecordData(StreamCodes.PrpLinedef)) return;
-				ss.wInt(l.Index);
+				WriteRef(l);
 				l.ReadWrite(ss);
 				EndRecordData();
 				propsrecorded = l;
 			}
 		}
 
-		private static void PlayPrpLinedef(DeserializerStream ds)
+		private void PlayPrpLinedef(DeserializerStream ds)
 		{
-			int index; ds.rInt(out index);
-			Linedef l = General.Map.Map.GetLinedefByIndex(index);
+			Linedef l = ReadLinedef(ds);
 			l.ReadWrite(ds);
 			l.Marked = true;
 		}
@@ -1604,8 +1721,8 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRefLinedefStart(Linedef l)
 		{
 			if(!BeginRecordData(StreamCodes.RefLinedefStart)) return;
-			ss.wInt(l.Index);
-			if(l.Start != null) ss.wInt(l.Start.Index); else ss.wInt(-1);
+			WriteRef(l);
+			WriteRefOrNone(l.Start);
 			EndRecordData();
 
 			//LogRecordInfo("REC: Setting linedef " + l.Index + " start vertex " + ((l.Start != null) ? l.Start.Index : -1));
@@ -1614,11 +1731,8 @@ namespace CodeImp.DoomBuilder.Editing
 
 		private void PlayRefLinedefStart(DeserializerStream ds)
 		{
-			int index; ds.rInt(out index);
-			Linedef l = General.Map.Map.GetLinedefByIndex(index);
-			int vindex; ds.rInt(out vindex);
-			//LogRecordInfo("PLY: Setting linedef " + index + " start vertex " + vindex);
-			Vertex v = (vindex >= 0) ? General.Map.Map.GetVertexByIndex(vindex) : null;
+			Linedef l = ReadLinedef(ds);
+			Vertex v = ReadVertexOrNone(ds);
 			l.SetStartVertex(v);
 			l.Marked = true;
 			if(v != null) v.Marked = true;
@@ -1628,8 +1742,8 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRefLinedefEnd(Linedef l)
 		{
 			if(!BeginRecordData(StreamCodes.RefLinedefEnd)) return;
-			ss.wInt(l.Index);
-			if(l.End != null) ss.wInt(l.End.Index); else ss.wInt(-1);
+			WriteRef(l);
+			WriteRefOrNone(l.End);
 			EndRecordData();
 
 			//LogRecordInfo("REC: Setting linedef " + l.Index + " end vertex " + ((l.End != null) ? l.End.Index : -1));
@@ -1638,11 +1752,8 @@ namespace CodeImp.DoomBuilder.Editing
 
 		private void PlayRefLinedefEnd(DeserializerStream ds)
 		{
-			int index; ds.rInt(out index);
-			Linedef l = General.Map.Map.GetLinedefByIndex(index);
-			int vindex; ds.rInt(out vindex);
-			//LogRecordInfo("PLY: Setting linedef " + index + " end vertex " + vindex);
-			Vertex v = (vindex >= 0) ? General.Map.Map.GetVertexByIndex(vindex) : null;
+			Linedef l = ReadLinedef(ds);
+			Vertex v = ReadVertexOrNone(ds);
 			l.SetEndVertex(v);
 			l.Marked = true;
 			if(v != null) v.Marked = true;
@@ -1652,8 +1763,8 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRefLinedefFront(Linedef l)
 		{
 			if(!BeginRecordData(StreamCodes.RefLinedefFront)) return;
-			ss.wInt(l.Index);
-			if(l.Front != null) ss.wInt(l.Front.Index); else ss.wInt(-1);
+			WriteRef(l);
+			WriteRefOrNone(l.Front);
 			EndRecordData();
 
 			//LogRecordInfo("REC: Setting linedef " + l.Index + " front sidedef " + ((l.Front != null) ? l.Front.Index : -1));
@@ -1662,11 +1773,8 @@ namespace CodeImp.DoomBuilder.Editing
 
 		private void PlayRefLinedefFront(DeserializerStream ds)
 		{
-			int index; ds.rInt(out index);
-			Linedef l = General.Map.Map.GetLinedefByIndex(index);
-			int sindex; ds.rInt(out sindex);
-			//LogRecordInfo("PLY: Setting linedef " + index + " front sidedef " + sindex);
-			Sidedef sd = (sindex >= 0) ? General.Map.Map.GetSidedefByIndex(sindex) : null;
+			Linedef l = ReadLinedef(ds);
+			Sidedef sd = ReadSidedefOrNone(ds);
 			l.AttachFront(sd);
 			l.Marked = true;
 			if(sd != null)
@@ -1680,8 +1788,8 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRefLinedefBack(Linedef l)
 		{
 			if(!BeginRecordData(StreamCodes.RefLinedefBack)) return;
-			ss.wInt(l.Index);
-			if(l.Back != null) ss.wInt(l.Back.Index); else ss.wInt(-1);
+			WriteRef(l);
+			WriteRefOrNone(l.Back);
 			EndRecordData();
 
 			//LogRecordInfo("REC: Setting linedef " + l.Index + " back sidedef " + ((l.Back != null) ? l.Back.Index : -1));
@@ -1690,11 +1798,8 @@ namespace CodeImp.DoomBuilder.Editing
 
 		private void PlayRefLinedefBack(DeserializerStream ds)
 		{
-			int index; ds.rInt(out index);
-			Linedef l = General.Map.Map.GetLinedefByIndex(index);
-			int sindex; ds.rInt(out sindex);
-			//LogRecordInfo("PLY: Setting linedef " + index + " back sidedef " + sindex);
-			Sidedef sd = (sindex >= 0) ? General.Map.Map.GetSidedefByIndex(sindex) : null;
+			Linedef l = ReadLinedef(ds);
+			Sidedef sd = ReadSidedefOrNone(ds);
 			l.AttachBack(sd);
 			l.Marked = true;
 			if(sd != null)
@@ -1708,7 +1813,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecAddSidedef(Sidedef s)
 		{
 			if(!BeginRecordData(StreamCodes.AddSidedef)) return;
-			ss.wInt(s.Index);
+			WriteRef(s);
 			EndRecordData();
 
 			//LogRecordInfo("REC: Adding sidedef " + s.Index + " to linedef " + s.Line.Index + (s.IsFront ? " front" : " back") + " and sector " + s.Sector.Index);
@@ -1717,9 +1822,7 @@ namespace CodeImp.DoomBuilder.Editing
 
 		private void PlayAddSidedef(DeserializerStream ds)
 		{
-			int index; ds.rInt(out index);
-			//LogRecordInfo("PLY: Removing sidedef " + index);
-			Sidedef s = General.Map.Map.GetSidedefByIndex(index);
+			Sidedef s = ReadSidedef(ds);
 			if(s.Sector != null) s.Sector.Marked = true;
 			s.Dispose();
 			geometrychanged = true;
@@ -1728,10 +1831,10 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRemSidedef(Sidedef s)
 		{
 			if(!BeginRecordData(StreamCodes.RemSidedef)) return;
-			ss.wInt(s.Index);
-			ss.wInt(s.Line.Index);
+			WriteRef(s);
+			WriteRef(s.Line);
 			ss.wBool(s.IsFront);
-			ss.wInt(s.Sector.Index);
+			WriteRef(s.Sector);
 			s.ReadWrite(ss);
 			EndRecordData();
 
@@ -1741,14 +1844,13 @@ namespace CodeImp.DoomBuilder.Editing
 
 		private void PlayRemSidedef(DeserializerStream ds)
 		{
-			int index; ds.rInt(out index);
-			int dindex; ds.rInt(out dindex);
+			int index; long id; ReadPlace(ds, out index, out id);
+			Linedef l = ReadLinedef(ds);
 			bool front; ds.rBool(out front);
-			int sindex; ds.rInt(out sindex);
-			//LogRecordInfo("PLY: Adding sidedef " + index + " to linedef " + dindex + (front ? " front" : " back") + " and sector " + sindex);
-			Linedef l = General.Map.Map.GetLinedefByIndex(dindex);
-			Sector s = General.Map.Map.GetSectorByIndex(sindex);
-			Sidedef sd = General.Map.Map.CreateSidedef(index, l, front, s);
+			Sector s = ReadSector(ds);
+			Sidedef sd;
+			if(session == null) sd = General.Map.Map.CreateSidedef(index, l, front, s);
+			else { session.Reviving(RecordType.Sidedef, id); sd = session.Revived(General.Map.Map.CreateSidedef(l, front, s), id); }
 			sd.ReadWrite(ds);
 			sd.Marked = true;
 			geometrychanged = true;
@@ -1760,17 +1862,16 @@ namespace CodeImp.DoomBuilder.Editing
 			if(!ignorepropchanges && !isrecordingcommand && !object.ReferenceEquals(s, propsrecorded))
 			{
 				if(!BeginRecordData(StreamCodes.PrpSidedef)) return;
-				ss.wInt(s.Index);
+				WriteRef(s);
 				s.ReadWrite(ss);
 				EndRecordData();
 				propsrecorded = s;
 			}
 		}
 
-		private static void PlayPrpSidedef(DeserializerStream ds)
+		private void PlayPrpSidedef(DeserializerStream ds)
 		{
-			int index; ds.rInt(out index);
-			Sidedef s = General.Map.Map.GetSidedefByIndex(index);
+			Sidedef s = ReadSidedef(ds);
 			s.ReadWrite(ds);
 			s.Marked = true;
 		}
@@ -1778,8 +1879,8 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRefSidedefSector(Sidedef s)
 		{
 			if(!BeginRecordData(StreamCodes.RefSidedefSector)) return;
-			ss.wInt(s.Index);
-			if(s.Sector != null) ss.wInt(s.Sector.Index); else ss.wInt(-1);
+			WriteRef(s);
+			WriteRefOrNone(s.Sector);
 			EndRecordData();
 
 			//LogRecordInfo("REC: Setting sidedef " + s.Index + " sector " + ((s.Sector != null) ? s.Sector.Index : -1));
@@ -1788,11 +1889,8 @@ namespace CodeImp.DoomBuilder.Editing
 
 		private void PlayRefSidedefSector(DeserializerStream ds)
 		{
-			int index; ds.rInt(out index);
-			Sidedef sd = General.Map.Map.GetSidedefByIndex(index);
-			int sindex; ds.rInt(out sindex);
-			//LogRecordInfo("PLY: Setting sidedef " + index + " sector " + sindex);
-			Sector sc = (sindex >= 0) ? General.Map.Map.GetSectorByIndex(sindex) : null;
+			Sidedef sd = ReadSidedef(ds);
+			Sector sc = ReadSectorOrNone(ds);
 			sd.SetSector(sc);
 			sd.Marked = true;
 			if(sc != null) sc.Marked = true;
@@ -1802,7 +1900,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecAddSector(Sector s)
 		{
 			if(!BeginRecordData(StreamCodes.AddSector)) return;
-			ss.wInt(s.Index);
+			WriteRef(s);
 			EndRecordData();
 
 			//LogRecordInfo("REC: Adding sector " + s.Index);
@@ -1811,9 +1909,7 @@ namespace CodeImp.DoomBuilder.Editing
 
 		private void PlayAddSector(DeserializerStream ds)
 		{
-			int index; ds.rInt(out index);
-			//LogRecordInfo("PLY: Removing sector " + index);
-			Sector s = General.Map.Map.GetSectorByIndex(index);
+			Sector s = ReadSector(ds);
 			s.Dispose();
 			geometrychanged = true;
 		}
@@ -1821,7 +1917,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRemSector(Sector s)
 		{
 			if(!BeginRecordData(StreamCodes.RemSector)) return;
-			ss.wInt(s.Index);
+			WriteRef(s);
 			s.ReadWrite(ss);
 			EndRecordData();
 
@@ -1831,9 +1927,10 @@ namespace CodeImp.DoomBuilder.Editing
 
 		private void PlayRemSector(DeserializerStream ds)
 		{
-			int index; ds.rInt(out index);
-			//LogRecordInfo("PLY: Adding sector " + index);
-			Sector s = General.Map.Map.CreateSector(index);
+			int index; long id; ReadPlace(ds, out index, out id);
+			Sector s;
+			if(session == null) s = General.Map.Map.CreateSector(index);
+			else { session.Reviving(RecordType.Sector, id); s = session.Revived(General.Map.Map.CreateSector(), id); }
 			s.ReadWrite(ds);
 			s.Marked = true;
 			geometrychanged = true;
@@ -1845,17 +1942,16 @@ namespace CodeImp.DoomBuilder.Editing
 			if(!ignorepropchanges && !isrecordingcommand && !object.ReferenceEquals(s, propsrecorded))
 			{
 				if(!BeginRecordData(StreamCodes.PrpSector)) return;
-				ss.wInt(s.Index);
+				WriteRef(s);
 				s.ReadWrite(ss);
 				EndRecordData();
 				propsrecorded = s;
 			}
 		}
 
-		private static void PlayPrpSector(DeserializerStream ds)
+		private void PlayPrpSector(DeserializerStream ds)
 		{
-			int index; ds.rInt(out index);
-			Sector s = General.Map.Map.GetSectorByIndex(index);
+			Sector s = ReadSector(ds);
 			s.ReadWrite(ds);
 			s.Marked = true;
 		}
@@ -1863,7 +1959,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecAddThing(Thing t)
 		{
 			if(!BeginRecordData(StreamCodes.AddThing)) return;
-			ss.wInt(t.Index);
+			WriteRef(t);
 			EndRecordData();
 
 			//LogRecordInfo("REC: Adding thing " + t.Index);
@@ -1872,9 +1968,7 @@ namespace CodeImp.DoomBuilder.Editing
 
 		private void PlayAddThing(DeserializerStream ds)
 		{
-			int index; ds.rInt(out index);
-			//LogRecordInfo("PLY: Removing thing " + index);
-			Thing t = General.Map.Map.GetThingByIndex(index);
+			Thing t = ReadThing(ds);
 			t.Dispose();
 			populationchanged = true;
 		}
@@ -1882,7 +1976,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRemThing(Thing t)
 		{
 			if(!BeginRecordData(StreamCodes.RemThing)) return;
-			ss.wInt(t.Index);
+			WriteRef(t);
 			t.ReadWrite(ss);
 			EndRecordData();
 
@@ -1892,9 +1986,10 @@ namespace CodeImp.DoomBuilder.Editing
 
 		private void PlayRemThing(DeserializerStream ds)
 		{
-			int index; ds.rInt(out index);
-			//LogRecordInfo("PLY: Adding thing " + index);
-			Thing t = General.Map.Map.CreateThing(index);
+			int index; long id; ReadPlace(ds, out index, out id);
+			Thing t;
+			if(session == null) t = General.Map.Map.CreateThing(index);
+			else { session.Reviving(RecordType.Thing, id); t = session.Revived(General.Map.Map.CreateThing(), id); }
 			t.ReadWrite(ds);
 			t.Marked = true;
 			populationchanged = true;
@@ -1906,24 +2001,31 @@ namespace CodeImp.DoomBuilder.Editing
 			if(!ignorepropchanges && !isrecordingcommand && !object.ReferenceEquals(t, propsrecorded))
 			{
 				if(!BeginRecordData(StreamCodes.PrpThing)) return;
-				ss.wInt(t.Index);
+				WriteRef(t);
 				t.ReadWrite(ss);
 				EndRecordData();
 				propsrecorded = t;
 			}
 		}
 
-		private static void PlayPrpThing(DeserializerStream ds)
+		private void PlayPrpThing(DeserializerStream ds)
 		{
-			int index; ds.rInt(out index);
-			Thing t = General.Map.Map.GetThingByIndex(index);
+			Thing t = ReadThing(ds);
 			t.ReadWrite(ds);
 			t.Marked = true;
 		}
 
+		// In a shared session the session's own sort decides element order, so an index change is not recorded
+		private bool SkipIndexRecord()
+		{
+			if(session == null) return false;
+			changeversion++;
+			return true;
+		}
+
 		internal void RecIndexLinedef(int oldindex, int newindex)
 		{
-			if (!BeginRecordData(StreamCodes.IndexLinedef)) return;
+			if (SkipIndexRecord() || !BeginRecordData(StreamCodes.IndexLinedef)) return;
 			ss.wInt(oldindex);
 			ss.wInt(newindex);
 			EndRecordData();
@@ -1942,7 +2044,7 @@ namespace CodeImp.DoomBuilder.Editing
 
 		internal void RecIndexThing(int oldindex, int newindex)
 		{
-			if (!BeginRecordData(StreamCodes.IndexThing)) return;
+			if (SkipIndexRecord() || !BeginRecordData(StreamCodes.IndexThing)) return;
 			ss.wInt(oldindex);
 			ss.wInt(newindex);
 			EndRecordData();
@@ -1961,7 +2063,7 @@ namespace CodeImp.DoomBuilder.Editing
 
 		internal void RecIndexSector(int oldindex, int newindex)
 		{
-			if (!BeginRecordData(StreamCodes.IndexSector)) return;
+			if (SkipIndexRecord() || !BeginRecordData(StreamCodes.IndexSector)) return;
 			ss.wInt(oldindex);
 			ss.wInt(newindex);
 			EndRecordData();
@@ -1980,7 +2082,7 @@ namespace CodeImp.DoomBuilder.Editing
 
 		internal void RecIndexVertex(int oldindex, int newindex)
 		{
-			if (!BeginRecordData(StreamCodes.IndexVertex)) return;
+			if (SkipIndexRecord() || !BeginRecordData(StreamCodes.IndexVertex)) return;
 			ss.wInt(oldindex);
 			ss.wInt(newindex);
 			EndRecordData();
