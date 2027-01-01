@@ -26,7 +26,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private readonly LightmapLightingEdit lighting = new LightmapLightingEdit(LightmapBakePurpose.Lightmap);
 		private readonly LightmapFeatureProbe probe;
 		private readonly LightmapBakerPicker picker;
-		private readonly TextBox output = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
+		private readonly CodeImp.DoomBuilder.Controls.MenuSafeTextBox output = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 		private readonly Label stats = new Label();
 		private readonly Button copylog = new Button();
 		private readonly Button savelog = new Button();
@@ -231,8 +231,7 @@ namespace CodeImp.DoomBuilder.Windows
 			string text = string.Join(Environment.NewLine, lines);
 			if(output.Text == text) return;
 			output.Text = text;
-			output.SelectionStart = output.TextLength;
-			output.ScrollToCaret();
+			output.ScrollToLastLine();
 		}
 
 		#endregion
@@ -359,6 +358,7 @@ namespace CodeImp.DoomBuilder.Windows
 			foreach(KeyValuePair<LightmapOptionTab, TabPage> p in pages)
 				if(p.Key != LightmapOptionTab.Output) p.Value.Enabled = !running;
 			picker.Busy = running;
+			rows.Busy = running;
 			close.Text = (running ? "Cancel" : "Close");
 			// Not tied to a pending edit: a number still being typed isn't one until Apply commits it
 			lighting.ApplyButton.Enabled = !running && lighting.CanApply;

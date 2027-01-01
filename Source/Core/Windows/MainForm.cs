@@ -257,6 +257,13 @@ namespace CodeImp.DoomBuilder.Windows
 				linedefcolorpresets.Size = new Size((int)(120 * DPIScaler.Width), (int)(22 * DPIScaler.Height));
 				configlabel.Size = new Size((int)(280 * DPIScaler.Width), (int)(18 * DPIScaler.Height));
 			}
+#if MONO_WINFORMS
+			// Mono puts right-aligned label text flush with the edge, ignoring padding, and cut the last glyph off. Sized to
+			// its text, the padding holds the overhang; the spring status label keeps it on the right.
+			configlabel.AutoSize = true;
+			configlabel.TextAlign = ContentAlignment.MiddleLeft;
+			configlabel.Padding = new Padding(0, 0, (int)Math.Round(4 * DPIScaler.Width), 0);
+#endif
 
 			SetupMacroInterface();
 			SetupActionMenus();

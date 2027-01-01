@@ -34,7 +34,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private readonly Button packbutton, bake, apply, close;
 		private readonly LightmapBakerPicker picker;
 		private readonly ProgressBar progress;
-		private readonly TextBox output;
+		private readonly CodeImp.DoomBuilder.Controls.MenuSafeTextBox output;
 		private readonly LightmapBakeRunner runner = new LightmapBakeRunner();
 		private readonly ToolTip tips = new ToolTip();
 		private readonly TabPage lightingpage;
@@ -187,6 +187,7 @@ namespace CodeImp.DoomBuilder.Windows
 			{
 				if(replace) output.Text = string.Join(Environment.NewLine, lines);
 				else foreach(string line in lines) output.AppendText((output.TextLength > 0 ? Environment.NewLine : "") + line);
+				output.ScrollToLastLine();
 			};
 			runner.Finished += BakerFinished;
 
@@ -358,6 +359,7 @@ namespace CodeImp.DoomBuilder.Windows
 				c.Enabled = !value;
 			curve.Enabled = !value && !glonly;
 			lightingpage.Enabled = !value;
+			lightingrows.Busy = value;
 			lighting.ApplyButton.Enabled = !value && lighting.CanApply;
 			selection.Enabled = !value && selectedsectors.Count + selectedlines.Count > 0;
 			UpdateUnlitOption();
@@ -481,6 +483,7 @@ namespace CodeImp.DoomBuilder.Windows
 			}
 			if(IsDisposed || Disposing) return;
 			output.AppendText(Environment.NewLine + message);
+			output.ScrollToLastLine();
 
 			status.Text = "Planning the surfaces...";
 			Cursor.Current = Cursors.WaitCursor;
@@ -567,6 +570,7 @@ namespace CodeImp.DoomBuilder.Windows
 			if(glonly && General.Map.Map.Things.Any(t => t.Type == 9881))
 				summary += Environment.NewLine + "Hexen-format spotlights carry a one-byte colour: only blue reaches the bake.";
 			output.AppendText(Environment.NewLine + Environment.NewLine + summary);
+			output.ScrollToLastLine();
 			SetBusy(false);
 			SetProgress(1);
 			if(refusal != null)

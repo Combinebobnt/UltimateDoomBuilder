@@ -28,6 +28,7 @@ namespace CodeImp.DoomBuilder.Windows
 			public Label Note;
 			public Button Extra;
 			public string Tip; // The control's own tooltip, shown when no availability reason replaces it
+			public bool Available = true; // What UpdateAvailability last decided, restored when Busy clears
 		}
 
 		#endregion
@@ -40,6 +41,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private readonly Action<LightmapBakeOption, object> changed;
 		private readonly List<Row> rows = new List<Row>();
 		private bool loading;
+		private bool busy;
 
 		#endregion
 
@@ -47,6 +49,19 @@ namespace CodeImp.DoomBuilder.Windows
 
 		// The Run tab's estimate label, once that tab is built
 		public Label Estimate { get; private set; }
+
+		// Locks the rows while a bake runs. Each control is disabled itself: on Mono a check box or a combo's drop arrow
+		// kept painting as enabled when only its tab page was disabled.
+		public bool Busy
+		{
+			get { return busy; }
+			set
+			{
+				if(busy == value) return;
+				busy = value;
+				foreach(Row r in rows) ApplyEnabled(r);
+			}
+		}
 
 		#endregion
 
@@ -307,7 +322,8 @@ namespace CodeImp.DoomBuilder.Windows
 				}
 				else if(o.Id == "sunintensity" && available && !(bool)lighting["sun"])
 				{
-					r.Control.Enabled = false;
+					r.Available = false;
+					ApplyEnabled(r);
 					r.Note.Visible = false;
 					tips.SetToolTip(r.Control, null);
 					if(r.Label != null) tips.SetToolTip(r.Label, null);
@@ -325,14 +341,20 @@ namespace CodeImp.DoomBuilder.Windows
 					if(tip == null) tip = NeedsFork(feature);
 				}
 
-				r.Control.Enabled = available;
-				if(r.Extra != null) r.Extra.Enabled = available;
+				r.Available = available;
+				ApplyEnabled(r);
 				r.Note.Text = note ?? string.Empty;
 				r.Note.Visible = (note != null);
 				tips.SetToolTip(r.Note, tip);
 				tips.SetToolTip(r.Control, tip ?? r.Tip);
 				if(r.Label != null) tips.SetToolTip(r.Label, tip ?? r.Tip);
 			}
+		}
+
+		private void ApplyEnabled(Row r)
+		{
+			r.Control.Enabled = r.Available && !busy;
+			if(r.Extra != null) r.Extra.Enabled = r.Available && !busy;
 		}
 
 		private static string NeedsFork(string feature, string lead = "Needs")

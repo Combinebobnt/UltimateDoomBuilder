@@ -39,6 +39,14 @@ namespace CodeImp.DoomBuilder.Controls
 
 		#region ================== Methods
 
+		// Shows the last line from its first column: with WordWrap off, a caret left at the end of a long line scrolls sideways
+		public void ScrollToLastLine()
+		{
+			SelectionLength = 0;
+			SelectionStart = Text.LastIndexOf('\n') + 1;
+			ScrollToCaret();
+		}
+
 		protected override void OnLostFocus(EventArgs e)
 		{
 			base.OnLostFocus(e);
