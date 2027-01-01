@@ -12,9 +12,8 @@ using CodeImp.DoomBuilder.Windows;
 
 namespace CodeImp.DoomBuilder.BuilderModes
 {
-	// Moving geometry in the map plane in Visual mode: Select grabs the vertex, wall or sector aimed at (or the selection),
-	// the aim on a level plane through the grab point carries it, and the next Select or Edit drops it as a 2D drag would.
-	// Only the preview moves until the drop.
+	// Moving geometry in the map plane in Visual mode: Select grabs what is aimed at (or the selection), the aim on a level
+	// plane through the grab point carries its preview, and the next Select or Edit drops it as a 2D drag would.
 	internal sealed class VisualMoveSession : IVisualToolSession
 	{
 		#region ================== Constants
@@ -38,6 +37,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private DrawSnapTarget target;          // what the snap item would join
 		private bool hasoffset;
 		private double unitsperpixel;
+		private object undoatgrab;              // the undo level on top at the grab: another one means the map was edited
 
 		#endregion
 
@@ -141,9 +141,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			else mode.FinishVisualMove();
 		}
 
-		// Grabs the selected walls and sectors, else what the aim is on: a wall's end vertex when the aim is near it, else
-		// its linedef; a floor or ceiling's sector, or the sector a thing stands in. False (with a warning when asked)
-		// when there is nothing to grab.
+		// Grabs the selected walls and sectors, else what the aim is on: a wall's end vertex near the aim, else its linedef;
+		// a floor or ceiling's sector; the sector a thing stands in. False (warning when asked) with nothing to grab.
 		public bool Grab(bool warn)
 		{
 			mode.PickTargetForTool();
@@ -153,13 +152,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			BaseVisualThing thing = mode.PickResult.picked as BaseVisualThing;
 			Sector aimed = (picked is BaseVisualGeometrySector) ? SectorOf(picked)
 				: (thing != null && thing.Thing != null) ? mode.SectorAtForTool(thing.Thing.Position) : null;
-			if(wall == null && aimed == null)
+			Vector3D hit = mode.PickHit;
+			if((wall == null && aimed == null) || !hit.IsFinite())
 			{
 				if(warn) General.Interface.DisplayStatus(StatusType.Warning, "Nothing to grab there. " + AIM_HINT);
 				return false;
 			}
 
-			Vector3D hit = mode.PickHit;
 			unitsperpixel = mode.UnitsPerPixelForTool((hit - General.Map.VisualCamera.Position).GetLength());
 			HashSet<Vertex> verts = new HashSet<Vertex>();
 			string what;
@@ -204,6 +203,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			foreach(Vertex v in verts) v.Marked = true;
 			set = new GeometryMoveSet(hit, true);
 			General.Map.Map.ClearAllMarks(false);
+			undoatgrab = General.Map.UndoRedo.NextUndo;
 
 			moving = verts;
 			HashSet<Linedef> lines = new HashSet<Linedef>();
@@ -255,10 +255,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		#region ================== Aim
 
-		// False when the map changed under the grab: a moving vertex is gone
+		// False when the map changed under the grab: an edit made an undo level (a split, say), or a moving vertex is gone
 		public bool StillValid()
 		{
 			if(set == null) return true;
+			if(!ReferenceEquals(General.Map.UndoRedo.NextUndo, undoatgrab)) return false;
 			foreach(Vertex v in set.Moving) if(v.IsDisposed) return false;
 			return true;
 		}

@@ -1926,6 +1926,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			if(activetool != null) activetool.Process(deltatime);
 
+			// An edit made while geometry is held (a linedef split, say) leaves the grab out of date
+			VisualMoveSession held = activetool as VisualMoveSession;
+			if(held != null && !held.StillValid()) EndActiveTool("Move geometry cancelled: the map changed.");
+
 			// The mouse is always in motion
 			if(!cursorunlocked)
 			{
@@ -4420,7 +4424,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 
 			SetActiveTool(null, null);
-			ReloadChangedGeometry(newsectors, false);
+			ReloadChangedGeometry(newsectors);
 
 			// After the refresh, since Visual mode goes on drawing under the dialog
 			if(BuilderPlug.Me.EditNewSector && newsectors.Count > 0) EditDrawnSectors(newsectors);
@@ -4453,8 +4457,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		}
 
 		// Refreshes Visual mode after an edit that added or reshaped geometry and left what it made marked.
-		// changedsectors are rebuilt as well; reshaped says existing sectors changed shape, so their slope handles moved.
-		private void ReloadChangedGeometry(ICollection<Sector> changedsectors, bool reshaped)
+		// changedsectors are rebuilt as well.
+		private void ReloadChangedGeometry(ICollection<Sector> changedsectors)
 		{
 			// Sector splits can leave pieces of the new sectors unmarked
 			foreach(Sector s in changedsectors)
@@ -4467,7 +4471,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			// The core's reload, not the override here, which branches on what the last undo or redo changed
 			base.ResourcesReloadedPartial();
 			RemoveDisposedSlopeHandles();
-			if(reshaped) BuildSlopeHandles(General.Map.Map.GetMarkedSectors(true));
 			RebuildElementData();
 			RebuildVisibleSectorsAndThings();
 			RebuildSelectedObjectsList();
@@ -4502,7 +4505,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(!move.StillValid())
 			{
 				SetActiveTool(null, null);
-				General.Interface.DisplayStatus(StatusType.Warning, "Move geometry cancelled: the grabbed geometry is gone.");
+				General.Interface.DisplayStatus(StatusType.Warning, "Move geometry cancelled: the map changed.");
 				return;
 			}
 
@@ -4541,7 +4544,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			SetActiveTool(null, null);
 			AddSectorsAround(set.Moving, changed);
-			ReloadChangedGeometry(changed, true);
+			ReloadChangedGeometry(changed);
 
 			General.Map.IsChanged = true;
 			lastundogroup = UndoGroup.None;

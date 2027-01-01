@@ -130,6 +130,19 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void VertexInRangeStillTakesTheGridIncrementStep()
+		{
+			// As the 2D drag always did: the increment's step from the aim is added to the offset onto the vertex
+			Vector2D off = new Vector2D(250, 250);
+			FakeSource source = new FakeSource { Vertex = new Vector2D(312, 285) };
+			MoveSnapResult r = Snap(new Vector2D(60, 30), off, 8, false, true, true, source);
+			Assert.True(r.SnappedToVertex);
+			Assert.True(r.OnGrid);
+			AssertVector(66, 37, r.Offset);
+			AssertVector(314, 282, r.ItemPosition);
+		}
+
+		[Fact]
 		public void LineWithoutGridTakesTheNearestPointOnIt()
 		{
 			FakeSource source = new FakeSource { Line = new Line2D(0, 0, 0, 300) };
