@@ -258,6 +258,8 @@ namespace Builder.Tests
 			Result safe = Run("safemulti", "enter", "check", "esc");
 			Assert.Equal(plain.Checks, safe.Checks);
 			Assert.Equal(plain.Closed, safe.Closed);
+			Assert.DoesNotContain("timeout", safe.Checks);
+			Assert.Equal(1, safe.Accepts + safe.Cancels);
 			Assert.Equal(plain.Accepts, safe.Accepts);
 			Assert.Equal(plain.Cancels, safe.Cancels);
 		}
