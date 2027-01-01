@@ -1,5 +1,6 @@
 using CodeImp.DoomBuilder;
 using CodeImp.DoomBuilder.Data;
+using CodeImp.DoomBuilder.Geometry;
 using CodeImp.DoomBuilder.Map;
 using CodeImp.DoomBuilder.Rendering;
 
@@ -201,6 +202,104 @@ namespace Builder.Tests
 			Assert.Equal(160, r.A.Brightness);
 		}
 
+		// A polyobject drawn in its own sector C, number 1, a 32-unit square (radius about 22.6) anchored at its centre
+		private static void Polyobject(Rooms r, double spotx, double spoty, int type = 9301)
+		{
+			Sector c = r.Sector(0, 128, 160);
+			Vertex[] v = { r.Map.CreateVertex(new Vector2D(512, 0)), r.Map.CreateVertex(new Vector2D(544, 0)),
+				r.Map.CreateVertex(new Vector2D(544, 32)), r.Map.CreateVertex(new Vector2D(512, 32)) };
+			Linedef start = r.Line(v[1], v[0], c, null);
+			r.Line(v[2], v[1], c, null);
+			r.Line(v[3], v[2], c, null);
+			r.Line(v[0], v[3], c, null);
+			Set(start, "action", 1);
+			Set(start, "args", new[] { 1, 0, 0, 0, 0 });
+			Thing anchor = r.Map.CreateThing();
+			Set(anchor, "type", type == 9301 ? 9300 : 3000);
+			Set(anchor, "angledoom", 1);
+			Set(anchor, "pos", new Vector3D(528, 16, 0));
+			Thing spot = r.Map.CreateThing();
+			Set(spot, "type", type);
+			Set(spot, "angledoom", 1);
+			Set(spot, "pos", new Vector3D(spotx, spoty, 0));
+		}
+
+		[Fact]
+		public void SectorsAPolyobjectCanOverlapKeepTheirLevel()
+		{
+			CloneableMap();
+			// B spans x 128-256; A's level is kept when the polyobject can reach it
+			var cases = new List<(string name, Action<Rooms> setup, bool raised)>
+			{
+				("spot in B, clear of A", r => Polyobject(r, 200, 64), true),
+				("spot in A", r => Polyobject(r, 64, 64), false),
+				("Hexen spawn spot in A", r => Polyobject(r, 64, 64, 3001), false),
+				("spot in B, within its radius of A", r => Polyobject(r, 140, 64), false),
+				("Polyobj_Move west into A", r =>
+				{
+					Polyobject(r, 200, 64);
+					Thing trigger = r.Map.CreateThing();
+					Set(trigger, "action", 4);
+					Set(trigger, "args", new[] { 1, 8, 128, 64, 0 });
+				}, false),
+				("Polyobj_Move east, away from A", r =>
+				{
+					Polyobject(r, 200, 64);
+					Thing trigger = r.Map.CreateThing();
+					Set(trigger, "action", 4);
+					Set(trigger, "args", new[] { 1, 8, 0, 64, 0 });
+				}, true),
+			};
+			var failures = new List<string>();
+			foreach(var c in cases)
+			{
+				Rooms r = SectorLevelRooms();
+				c.setup(r);
+				LightTextureBakePlan plan;
+				try { plan = SectorLevelBake(r, TempPack("polyraise"), new GeneratedManifest(), new GeneratedUser("/maps/m.wad", "MAP01"), new LightBakeScope(), false); }
+				catch(Exception e) { failures.Add(c.name + ": " + e.GetType().Name + ": " + e.Message); continue; }
+				if(plan.Levels[r.A.Index].Raised != c.raised) failures.Add(c.name + ": raised " + plan.Levels[r.A.Index].Raised);
+			}
+			Assert.True(failures.Count == 0, string.Join("\n", failures));
+		}
+
+		[Fact]
+		public void ADroppedFillInARaisedSectorRefusesTheWrite()
+		{
+			CloneableMap();
+			Rooms r = SectorLevelRooms();
+			GeneratedPack pack = TempPack("raisedfill");
+			GeneratedManifest manifest = new GeneratedManifest();
+			GeneratedUser user = new GeneratedUser("/maps/m.wad", "MAP01");
+			LightTextureBakePlan plan = SectorLevelBake(r, pack, manifest, user, new LightBakeScope(), false);
+			Assert.True(plan.Levels[r.A.Index].Raised);
+			Func<GeneratedManifest, LightBakeWrite> prepare = m => LightBakeWriter.Prepare(pack, m, r.Map, plan.Planned, plan.Baked, user, "bake", "zandronum-gl",
+				r.Rules, n => m.Find(n) != null, "", plan.Levels);
+			// Only fills use WALL: in raised A they can't drop back to the base, which would show the raised level
+			Func<GeneratedManifest, string, ICollection<string>, string> check = (m, name, patches) => m.Find(name).Light.Base == "WALL" ? "needs WALL" : null;
+			string? refusal;
+			LightTextureBakeSession.PrepareChecked(manifest.ToText(), plan.Baked, prepare, check, out refusal, plan.Levels);
+			Assert.Equal("needs WALL", refusal);
+			Assert.Contains(plan.Baked, kv => kv.Value.Fill && kv.Key.Sidedef != null && kv.Value.Level >= 0);
+			// Without the levels the fills drop and the write goes ahead
+			LightTextureBakeSession.PrepareChecked(manifest.ToText(), plan.Baked, prepare, check, out refusal);
+			Assert.Null(refusal);
+		}
+
+		[Fact]
+		public void ASectorLevelRecordNeedsItsManifestVersion()
+		{
+			CloneableMap();
+			Rooms r = SectorLevelRooms();
+			GeneratedManifest manifest = new GeneratedManifest();
+			SectorLevelBake(r, TempPack("levelversion"), manifest, new GeneratedUser("/maps/m.wad", "MAP01"), new LightBakeScope());
+			string text = manifest.ToText();
+			Assert.Equal(GeneratedManifest.SECTOR_LEVEL_VERSION, GeneratedManifest.Parse(text).Version);
+			string older = text.Replace("version = " + GeneratedManifest.SECTOR_LEVEL_VERSION + ";", "version = " + (GeneratedManifest.SECTOR_LEVEL_VERSION - 1) + ";");
+			Assert.NotEqual(text, older);
+			Assert.Contains("needs version " + GeneratedManifest.SECTOR_LEVEL_VERSION, Assert.Throws<FormatException>(() => GeneratedManifest.Parse(older)).Message);
+		}
+
 		[Fact]
 		public void AUdmfRecordWritesNoSectorLevel()
 		{
@@ -213,6 +312,7 @@ namespace Builder.Tests
 			Assert.Null(plan.Levels);
 			Assert.True(r.A.Fields.GetValue("lightfloorabsolute", false));
 			Assert.DoesNotContain("sectorlevel", manifest.ToText());
+			Assert.True(GeneratedManifest.Parse(manifest.ToText()).Version < GeneratedManifest.SECTOR_LEVEL_VERSION);
 			Assert.Equal(-1, GeneratedManifest.Parse(manifest.ToText()).Find(r.A.FloorTexture).Light.Records.Single().RaisedLevel);
 		}
 	}

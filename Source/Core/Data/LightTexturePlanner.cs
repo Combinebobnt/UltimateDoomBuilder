@@ -579,6 +579,28 @@ namespace CodeImp.DoomBuilder.Data
 			}
 		}
 
+		// A Polyobj_StartLine's polyobject: every sidedef reachable from its first vertex, as IterFindPolySides searches
+		internal static List<Sidedef> PolyobjectSides(Linedef start)
+		{
+			List<Sidedef> result = new List<Sidedef>();
+			Queue<Vertex> queue = new Queue<Vertex>();
+			HashSet<Vertex> seen = new HashSet<Vertex> { start.Start };
+			queue.Enqueue(start.Start);
+			while(queue.Count > 0)
+			{
+				Vertex v = queue.Dequeue();
+				foreach(Linedef x in v.Linedefs)
+				{
+					Sidedef sd = x.Start == v ? x.Front : x.End == v ? x.Back : null; // sides whose first vertex is v
+					if(sd == null) continue;
+					result.Add(sd);
+					Vertex next = sd.IsFront ? x.End : x.Start;
+					if(seen.Add(next)) queue.Enqueue(next);
+				}
+			}
+			return result;
+		}
+
 		// Sidedefs whose light, mapping, position or texture a special changes: Transfer_WallLight, wall scrollers, offset or scale
 		// setters by line ID, polyobject lines (UZDoom's maploader/specials.cpp, polyobj.cpp) and switches that can flip.
 		internal static Dictionary<Sidedef, string> SidedefRefusals(MapSet map, LightBakeMapRules rules)
@@ -622,22 +644,8 @@ namespace CodeImp.DoomBuilder.Data
 					case 222: if(a[0] == 0) sides(l, false, Scrolled); else ids(a[0], l, false, Scrolled); break; // Scroll_Texture_Model
 					case 225: sides(l, false, Scrolled); ids(a[1], null, false, Scrolled); break; // Scroll_Texture_Offsets: Zandronum ignores arg1
 					case 5: sides(l, true, Polyobject); break; // Polyobj_ExplicitLine
-					case 1: // Polyobj_StartLine: every sidedef reachable from its first vertex, as IterFindPolySides searches
-						Queue<Vertex> queue = new Queue<Vertex>();
-						HashSet<Vertex> seen = new HashSet<Vertex> { l.Start };
-						queue.Enqueue(l.Start);
-						while(queue.Count > 0)
-						{
-							Vertex v = queue.Dequeue();
-							foreach(Linedef x in v.Linedefs)
-							{
-								Sidedef sd = x.Start == v ? x.Front : x.End == v ? x.Back : null; // sides whose first vertex is v
-								if(sd == null) continue;
-								if(!result.ContainsKey(sd)) result.Add(sd, Polyobject);
-								Vertex next = sd.IsFront ? x.End : x.Start;
-								if(seen.Add(next)) queue.Enqueue(next);
-							}
-						}
+					case 1: // Polyobj_StartLine
+						foreach(Sidedef sd in PolyobjectSides(l)) if(!result.ContainsKey(sd)) result.Add(sd, Polyobject);
 						break;
 					default: runtime(action, a); break;
 				}

@@ -80,7 +80,7 @@ namespace Builder.Tests
 				Line(v[5], v[4], B, null);
 			}
 
-			private Sector Sector(int floor, int ceil, int light)
+			public Sector Sector(int floor, int ceil, int light)
 			{
 				Sector s = Map.CreateSector();
 				Set(s, "floorheight", floor);

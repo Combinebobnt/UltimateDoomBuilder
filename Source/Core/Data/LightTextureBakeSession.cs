@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using CodeImp.DoomBuilder.Config;
+using CodeImp.DoomBuilder.Geometry;
 using CodeImp.DoomBuilder.Map;
 using CodeImp.DoomBuilder.Rendering;
 
@@ -282,6 +283,7 @@ namespace CodeImp.DoomBuilder.Data
 				if(neighbourlightspecials.Contains(l.Front.Sector.Effect & 0xff)) result.Add(l.Back.Sector);
 				if(neighbourlightspecials.Contains(l.Back.Sector.Effect & 0xff)) result.Add(l.Front.Sector);
 			}
+			result.UnionWith(PolyobjectSectors(plan.Planned, plan.Rules));
 			foreach(Sector s in plan.Planned.Sectors)
 			{
 				if(LightTexturePlanner.IsLightSpecial(s.Effect) || !Covered(s, false, plan) || !Covered(s, true, plan)) { result.Add(s); continue; }
@@ -289,6 +291,135 @@ namespace CodeImp.DoomBuilder.Data
 					if(!plan.Scope.Side(sd) || (sd.Other != null && !string.IsNullOrEmpty(sd.MiddleTexture) && sd.MiddleTexture != "-")) { result.Add(s); break; }
 			}
 			return result;
+		}
+
+		// Polyobject walls show the level of each sector they overlap (Zandronum's gl_bsp.cpp draws a polyobject seg with its
+		// subsector's sector): the sectors within the polyobject's radius of its spawn spot, and of the path one move special
+		// takes it, mirrors moved both ways. ACS moves and repeated moves aren't seen.
+		internal static HashSet<Sector> PolyobjectSectors(MapSet map, LightBakeMapRules rules)
+		{
+			HashSet<Sector> result = new HashSet<Sector>();
+			bool hexen = map.Things.Any(t => t.Type == 3000);
+			Dictionary<int, Vector2D> anchors = new Dictionary<int, Vector2D>();
+			Dictionary<int, List<Vector2D>> spots = new Dictionary<int, List<Vector2D>>();
+			foreach(Thing t in map.Things)
+			{
+				Vector2D p = new Vector2D(t.Position.x, t.Position.y);
+				if(t.Type == 9300 || (hexen && t.Type == 3000)) anchors[t.AngleDoom] = p;
+				else if((t.Type >= 9301 && t.Type <= 9303) || (hexen && (t.Type == 3001 || t.Type == 3002)))
+				{
+					List<Vector2D> list;
+					if(!spots.TryGetValue(t.AngleDoom, out list)) spots.Add(t.AngleDoom, list = new List<Vector2D>());
+					list.Add(p);
+				}
+			}
+			if(spots.Count == 0) return result;
+
+			// Each polyobject's vertices and the polyobject its moves mirror to
+			Dictionary<int, List<Vector2D>> vertices = new Dictionary<int, List<Vector2D>>();
+			Dictionary<int, int> mirror = new Dictionary<int, int>();
+			Action<int, Vertex> add = (po, v) =>
+			{
+				List<Vector2D> list;
+				if(!vertices.TryGetValue(po, out list)) vertices.Add(po, list = new List<Vector2D>());
+				list.Add(v.Position);
+			};
+			foreach(Linedef l in map.Linedefs)
+			{
+				int action = rules.Action(l);
+				int[] a = rules.Args(l);
+				if(action == 1)
+				{
+					foreach(Sidedef sd in LightTexturePlanner.PolyobjectSides(l)) { add(a[0], sd.Line.Start); add(a[0], sd.Line.End); }
+					if(a[1] != 0) mirror[a[0]] = a[1];
+				}
+				else if(action == 5)
+				{
+					add(a[0], l.Start); add(a[0], l.End);
+					if(a[2] != 0) mirror[a[0]] = a[2];
+				}
+			}
+
+			// Displacements by polyobject: one per move special, absolute targets taken from the first spawn spot
+			Dictionary<int, List<Vector2D>> moves = new Dictionary<int, List<Vector2D>>();
+			Action<int, int[]> special = (action, a) =>
+			{
+				List<Vector2D> delta = new List<Vector2D>();
+				List<Vector2D> from;
+				double angle = a[2] * Math.PI / 128.0;
+				switch(action)
+				{
+					case 4: case 8: case 92: delta.Add(new Vector2D(Math.Cos(angle), Math.Sin(angle)) * a[3]); break; // Polyobj_Move, DoorSlide, OR_Move
+					case 6: case 93: delta.Add(new Vector2D(Math.Cos(angle), Math.Sin(angle)) * (a[3] * 8.0)); break; // Polyobj_MoveTimes8, OR_
+					case 88: case 89: // Polyobj_MoveTo, OR_
+						if(spots.TryGetValue(a[0], out from)) delta.Add(new Vector2D(a[2], a[3]) - from[0]);
+						break;
+					case 86: case 59: // Polyobj_MoveToSpot, OR_
+						if(a[2] != 0 && spots.TryGetValue(a[0], out from))
+							foreach(Thing t in map.Things) if(t.Tag == a[2]) delta.Add(new Vector2D(t.Position.x, t.Position.y) - from[0]);
+						break;
+				}
+				if(delta.Count == 0) return;
+				// A mirror moves the opposite way, and its own mirror the same way again: both ways covers the chain
+				HashSet<int> chain = new HashSet<int>();
+				int next = a[0];
+				while(chain.Add(next) && mirror.TryGetValue(next, out next)) { }
+				foreach(int po in chain)
+				{
+					List<Vector2D> list;
+					if(!moves.TryGetValue(po, out list)) moves.Add(po, list = new List<Vector2D>());
+					foreach(Vector2D d in delta) { list.Add(d); if(po != a[0]) list.Add(-d); }
+				}
+			};
+			foreach(Linedef l in map.Linedefs) special(rules.Action(l), rules.Args(l));
+			foreach(Thing t in map.Things) special(t.Action, t.Args);
+
+			foreach(var kv in spots)
+			{
+				Vector2D anchor;
+				List<Vector2D> points;
+				if(!anchors.TryGetValue(kv.Key, out anchor) || !vertices.TryGetValue(kv.Key, out points)) continue;
+				double radius = points.Max(v => Vector2D.Distance(v, anchor));
+				List<Vector2D> deltas;
+				if(!moves.TryGetValue(kv.Key, out deltas)) deltas = new List<Vector2D>();
+				foreach(Vector2D spot in kv.Value)
+				{
+					Overlapped(map, spot, spot, radius, result);
+					foreach(Vector2D d in deltas) Overlapped(map, spot, spot + d, radius, result);
+				}
+			}
+			return result;
+		}
+
+		// Adds every sector a disc of radius swept from a to b overlaps: one holding a, or with a boundary line within radius
+		private static void Overlapped(MapSet map, Vector2D a, Vector2D b, double radius, HashSet<Sector> result)
+		{
+			Dictionary<Sector, int> crossings = new Dictionary<Sector, int>();
+			foreach(Linedef l in map.Linedefs)
+			{
+				Vector2D v1 = l.Start.Position, v2 = l.End.Position;
+				Sector front = l.Front != null ? l.Front.Sector : null, back = l.Back != null ? l.Back.Sector : null;
+				if(front == back) continue;
+				if(SegmentDistance(a, b, v1, v2) <= radius)
+				{
+					if(front != null) result.Add(front);
+					if(back != null) result.Add(back);
+				}
+				// A ray from a towards +x crosses the boundary of each sector holding a an odd number of times
+				if((v1.y > a.y) != (v2.y > a.y) && v1.x + (a.y - v1.y) * (v2.x - v1.x) / (v2.y - v1.y) > a.x)
+				{
+					if(front != null) crossings[front] = (crossings.TryGetValue(front, out int n) ? n : 0) + 1;
+					if(back != null) crossings[back] = (crossings.TryGetValue(back, out int m) ? m : 0) + 1;
+				}
+			}
+			foreach(var kv in crossings) if(kv.Value % 2 == 1) result.Add(kv.Key);
+		}
+
+		private static double SegmentDistance(Vector2D a0, Vector2D a1, Vector2D b0, Vector2D b1)
+		{
+			Func<Vector2D, Vector2D, Vector2D, double> point = (p, v1, v2) => v1 == v2 ? Vector2D.Distance(p, v1) : Line2D.GetDistanceToLine(v1, v2, p, true);
+			if(a0 != a1 && b0 != b1 && Line2D.GetIntersection(a0, a1, b0.x, b0.y, b1.x, b1.y)) return 0;
+			return Math.Min(Math.Min(point(a0, b0, b1), point(a1, b0, b1)), Math.Min(point(b0, a0, a1), point(b1, a0, a1)));
 		}
 
 		private static bool Covered(Sector s, bool ceiling, LightTextureBakePlan plan)
@@ -343,10 +474,14 @@ namespace CodeImp.DoomBuilder.Data
 		}
 
 		// Prepares from a fresh parse of manifesttext and checks dependencies (check gets the write's manifest). A failing
-		// base only fills use sets those groups to level -1 in baked and prepares again; one a lit group uses fails the write.
+		// base only fills use sets those groups to level -1 in baked and prepares again; one a lit group uses fails the write,
+		// and so does a fill in a sector levels raises, which on its base would show the raised level.
 		internal static LightBakeWrite PrepareChecked(string manifesttext, IList<KeyValuePair<LightBakeGroup, LightBakeOutcome>> baked,
-			Func<GeneratedManifest, LightBakeWrite> prepare, Func<GeneratedManifest, string, ICollection<string>, string> check, out string refusal)
+			Func<GeneratedManifest, LightBakeWrite> prepare, Func<GeneratedManifest, string, ICollection<string>, string> check, out string refusal,
+			IDictionary<int, LightBakeSectorLevel> levels = null)
 		{
+			LightBakeSectorLevel level;
+			Func<LightBakeGroup, bool> raised = g => levels != null && levels.TryGetValue(g.Sector.Index, out level) && level.Raised;
 			while(true)
 			{
 				LightBakeWrite write = prepare(GeneratedManifest.Parse(manifesttext));
@@ -355,7 +490,7 @@ namespace CodeImp.DoomBuilder.Data
 				if(refusal == null) return write;
 				Func<KeyValuePair<LightBakeGroup, LightBakeOutcome>, bool> uses = kv => kv.Value != null && kv.Value.Level >= 0
 					&& kv.Key.Parts.Any(p => string.Equals(p.Base.Name, failed, StringComparison.OrdinalIgnoreCase));
-				if(failed == null || baked.Any(kv => uses(kv) && !kv.Value.Fill) || !baked.Any(uses)) return write;
+				if(failed == null || baked.Any(kv => uses(kv) && (!kv.Value.Fill || raised(kv.Key))) || !baked.Any(uses)) return write;
 				for(int i = 0; i < baked.Count; i++)
 					if(uses(baked[i])) baked[i] = new KeyValuePair<LightBakeGroup, LightBakeOutcome>(baked[i].Key, new LightBakeOutcome(-1, null, 0));
 			}
@@ -369,7 +504,7 @@ namespace CodeImp.DoomBuilder.Data
 			StringBuilder sb = new StringBuilder();
 			sb.AppendLine("Baked: " + planes + " plane(s), " + sidedefs + " sidedef(s), " + lit.Sum(e => e.Names.Count) + " surface(s).");
 			if(write.FilledPlanes + write.FilledSidedefs > 0)
-				sb.AppendLine("Unlit surfaces baked at their own level: " + write.FilledPlanes + " plane(s), " + write.FilledSidedefs + " sidedef(s).");
+				sb.AppendLine((write.SectorLevels ? "Unlit surfaces baked at their sector's level: " : "Unlit surfaces baked at their own level: ") + write.FilledPlanes + " plane(s), " + write.FilledSidedefs + " sidedef(s).");
 			sb.AppendLine("New textures: " + write.NewTextures.Count + ", light patches " + Windows.LightmapBakeForm.FormatBytes(write.LumpBytes)
 				+ ", estimated texture memory " + Windows.LightmapBakeForm.FormatBytes(write.TextureBytes) + ".");
 			if(write.Unlit > 0) sb.AppendLine("Left as they are, no baked light: " + write.Unlit + ".");

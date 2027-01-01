@@ -406,7 +406,7 @@ namespace CodeImp.DoomBuilder.Data
 		#region ================== Constants
 
 		internal const string LUMP_NAME = "UDBGEN";
-		internal const int VERSION = 8;
+		internal const int VERSION = 9;
 		internal const int LIGHT_VERSION = 4;
 		internal const int SHADER_VERSION = 5;
 		internal const int TERRAIN_VERSION = 6;
@@ -414,6 +414,8 @@ namespace CodeImp.DoomBuilder.Data
 		internal const int FLAT_TERRAIN_VERSION = 7;
 		// A composite definition with a TEXTURES Graphic layer
 		internal const int GRAPHIC_VERSION = 8;
+		// A light record holding the sector level a Doom- or Hexen-format bake raised
+		internal const int SECTOR_LEVEL_VERSION = 9;
 		internal const string TEXTURES = "TEXTURES";
 		internal const string GLDEFS = "GLDEFS";
 		internal const string TERRAIN = "TERRAIN";
@@ -736,9 +738,10 @@ namespace CodeImp.DoomBuilder.Data
 					if(record.Fields.ContainsKey(field) || !record.Absent.Add(field)) throw new FormatException("Light-baked texture " + name + " lists field " + field + " twice.");
 				if(r.Contains("sectorlevel") || r.Contains("raisedlevel"))
 				{
-					if(!(r["sectorlevel"] is int) || !(r["raisedlevel"] is int) || (int)r["sectorlevel"] < 0 || (int)r["sectorlevel"] > 255
+					if(version < SECTOR_LEVEL_VERSION || !(r["sectorlevel"] is int) || !(r["raisedlevel"] is int) || (int)r["sectorlevel"] < 0 || (int)r["sectorlevel"] > 255
 						|| (int)r["raisedlevel"] < 0 || (int)r["raisedlevel"] > 255)
-						throw new FormatException("Light-baked texture " + name + " has an invalid sector level.");
+						throw new FormatException("Light-baked texture " + name + " has an invalid sector level"
+							+ (version < SECTOR_LEVEL_VERSION ? ", which needs version " + SECTOR_LEVEL_VERSION : "") + ".");
 					record.SectorLevel = (int)r["sectorlevel"];
 					record.RaisedLevel = (int)r["raisedlevel"];
 				}
@@ -859,7 +862,8 @@ namespace CodeImp.DoomBuilder.Data
 		{
 			Configuration cfg = new Configuration(true);
 			string shared = string.Join(" ", SharedLumps);
-			cfg.WriteSetting("version", Entries.Any(e => e.Definition != null && e.HasGraphicLayer) ? GRAPHIC_VERSION : TerrainEntries.Any(e => e.Light == null) ? FLAT_TERRAIN_VERSION : TerrainEntries.Any() ? TERRAIN_VERSION : ShaderEntries.Any() ? SHADER_VERSION : HasLight ? LIGHT_VERSION : Entries.Any(e => e.IsClassicComposite) || ClassicTables.Count > 0 ? 3 : shared.Length > 0 ? 2 : 1);
+			cfg.WriteSetting("version", Entries.Any(e => e.Light != null && e.Light.Records.Any(r => r.RaisedLevel >= 0)) ? SECTOR_LEVEL_VERSION
+				: Entries.Any(e => e.Definition != null && e.HasGraphicLayer) ? GRAPHIC_VERSION : TerrainEntries.Any(e => e.Light == null) ? FLAT_TERRAIN_VERSION : TerrainEntries.Any() ? TERRAIN_VERSION : ShaderEntries.Any() ? SHADER_VERSION : HasLight ? LIGHT_VERSION : Entries.Any(e => e.IsClassicComposite) || ClassicTables.Count > 0 ? 3 : shared.Length > 0 ? 2 : 1);
 			if(shared.Length > 0) cfg.WriteSetting("ownedlumps", shared);
 			if(ClassicTables.Count > 0)
 			{

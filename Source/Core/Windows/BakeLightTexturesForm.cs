@@ -467,7 +467,7 @@ namespace CodeImp.DoomBuilder.Windows
 				write = LightTextureBakeSession.PrepareChecked(manifest.ToText(), plan.Baked,
 					m => LightBakeWriter.Prepare(pack, m, General.Map.Map, plan.Planned, plan.Baked, AlignedFlatBaker.OpenMapUser, bakeid,
 						options.CurveName, rules, n => taken.Contains(n) || data.GetTextureExists(n) || data.GetFlatExists(n), sourcehash, plan.Levels),
-					(m, name, patches) => ZDoom.CompositeTexture.DependencyRefusal(m, name, pack.Path, patches, definitions), out refusal);
+					(m, name, patches) => ZDoom.CompositeTexture.DependencyRefusal(m, name, pack.Path, patches, definitions), out refusal, plan.Levels);
 			}
 			catch(InvalidOperationException e)
 			{
