@@ -69,7 +69,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 - **Key bindings:** a primary and an alternate shortcut per action, Reset and Reset All to defaults, Undo for key edits, changed bindings shown in bold, and scroll bindings set by turning the mouse wheel over the key box.
 - **Help panel modifier reminders:** holding Ctrl, Alt or Shift shows what that chord does in the current mode (`hintsmodifieroverlay = false;` in `UDBuilder.cfg` turns it off).
 - **More settings in Preferences:** a Compilers tab, a 2D View tab (line thickness, vertex scale, label fonts and colours) and controls for options that were config-file only.
-- **Add script compilers without editing files:** Preferences > Compilers adds, edits and removes compilers, stored in your settings folder.
+- **Add script compilers without editing files:** Preferences > Compilers adds, edits and removes compilers, stored in your settings folder, including GDCC's ACS compiler (gdcc-acc).
 - **Dark interface theme:** Dark, Graphite and Slate themes, or System to follow the desktop (Preferences > Interface), on Linux and Windows 10 1809 or later.
 - **Settings export and import:** copy settings, macros included, between installs, by group and game configuration.
 
