@@ -211,7 +211,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			foreach(int index in target.IslandSectors)
 			{
 				Sector s = General.Map.Map.GetSectorByIndex(index);
-				if(s != null) DragGeometryMode.ShiftSectorPlanes(s, offset, lockoffsets, true);
+				if(s != null) GeometryMoveCommit.ShiftSectorPlanes(s, offset, lockoffsets, true);
 			}
 		}
 

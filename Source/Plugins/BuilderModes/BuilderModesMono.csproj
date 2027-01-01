@@ -480,6 +480,7 @@
     <Compile Include="General\LinedefSplit.cs" />
     <Compile Include="General\DrawPointRules.cs" />
     <Compile Include="General\DrawSnap.cs" />
+    <Compile Include="General\GeometryMoveCommit.cs" />
     <Compile Include="General\VisualDrawing.cs" />
     <Compile Include="General\CameraFall.cs" />
     <Compile Include="General\TerrainSculpt.cs" />
