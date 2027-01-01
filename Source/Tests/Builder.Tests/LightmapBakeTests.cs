@@ -44,6 +44,201 @@ namespace Builder.Tests
 			Assert.Null(settings.BakerProblem());
 		}
 
+		#region Baker list
+
+		private static Configuration Cfg(string text)
+		{
+			Configuration cfg = new Configuration(true);
+			Assert.True(cfg.InputConfiguration(text, true), cfg.ErrorDescription + " line " + cfg.ErrorLine);
+			return cfg;
+		}
+
+		private static LightmapBakeSettings ListSettings(string bundled = null)
+		{
+			return new LightmapBakeSettings { BundledBaker = () => bundled };
+		}
+
+		private static LightmapBakeSettings ReadList(Configuration cfg, string bundled = null)
+		{
+			LightmapBakeSettings s = ListSettings(bundled);
+			s.ReadBakers(cfg);
+			return s;
+		}
+
+		private string BakerFile(string name)
+		{
+			string path = Path.Combine(directory, name);
+			Directory.CreateDirectory(Path.GetDirectoryName(path));
+			File.WriteAllText(path, "");
+			return path;
+		}
+
+		private static List<string> Names(LightmapBakeSettings s) { return s.Bakers.ConvertAll(b => b.Name); }
+
+		[Fact]
+		public void BakerListRoundTripsAndKeepsThePathForOlderBuilds()
+		{
+			LightmapBakeSettings s = ListSettings();
+			s.AddBaker("/opt/stock/zdray");
+			s.Active = s.AddBaker("/opt/fork/zdray").Name;
+			Configuration cfg = Cfg("");
+			s.WriteBakers(cfg);
+			Assert.Equal("/opt/fork/zdray", cfg.ReadSetting("lightmapbaker.path", ""));
+
+			LightmapBakeSettings back = ReadList(Cfg(cfg.OutputConfiguration()));
+			Assert.Equal(new List<string> { "zdray", "zdray 2" }, Names(back));
+			Assert.Equal(new List<string> { "/opt/stock/zdray", "/opt/fork/zdray" }, back.Bakers.ConvertAll(b => b.Path));
+			Assert.Equal("zdray 2", back.Active);
+			Assert.Equal("/opt/fork/zdray", back.BakerPath);
+		}
+
+		[Fact]
+		public void BundledBakerIsNeverWrittenAsAPath()
+		{
+			string bundled = BakerFile("Baker/zdray");
+			LightmapBakeSettings s = ListSettings(bundled);
+			s.AddBaker("/opt/stock/zdray");
+			Assert.Equal(bundled, s.BakerPath);
+			// The configuration an older build left behind still names its baker
+			Configuration cfg = Cfg("lightmapbaker { path = \"/opt/stock/zdray\"; }");
+			s.WriteBakers(cfg);
+			Assert.False(cfg.SettingExists("lightmapbaker.path"));
+			Assert.Equal(LightmapBakeSettings.BUNDLED, cfg.ReadSetting("lightmapbaker.active", ""));
+
+			LightmapBakeSettings back = ReadList(Cfg(cfg.OutputConfiguration()), bundled);
+			Assert.Equal(new List<string> { "zdray" }, Names(back));
+			Assert.Equal(LightmapBakeSettings.BUNDLED, back.Active);
+			Assert.Equal(bundled, back.BakerPath);
+			Assert.Equal(LightmapBakeSettings.BUNDLED_LABEL, back.ActiveLabel);
+		}
+
+		[Fact]
+		public void RemovedBakersStayRemovedAfterARestart()
+		{
+			LightmapBakeSettings s = ListSettings();
+			s.Active = s.AddBaker("/opt/a/zdray").Name;
+			s.AddBaker("/opt/b/zdray");
+			Configuration cfg = Cfg("");
+			s.WriteBakers(cfg);
+
+			// The same live configuration is written again at shutdown
+			s.RemoveBaker("zdray");
+			s.RemoveBaker("zdray 2");
+			Assert.Equal(LightmapBakeSettings.BUNDLED, s.Active);
+			s.WriteBakers(cfg);
+
+			LightmapBakeSettings back = ReadList(Cfg(cfg.OutputConfiguration()));
+			Assert.Equal(0, back.Bakers.Count);
+			Assert.Equal(LightmapBakeSettings.BUNDLED, back.Active);
+			Assert.Equal("No ZDRay executable is set.", back.BakerProblem());
+		}
+
+		[Fact]
+		public void OlderConfigurationsMigrate()
+		{
+			LightmapBakeSettings one = ReadList(Cfg("lightmapbaker { path = \"C:\\\\Tools\\\\ZDRay.exe\"; samples = 8; }"));
+			Assert.Equal(new List<string> { "ZDRay" }, Names(one));
+			Assert.Equal("ZDRay", one.Active);
+			Assert.Equal("C:\\Tools\\ZDRay.exe", one.BakerPath);
+
+			foreach(string text in new[] { "", "lightmapbaker { path = \"\"; }", "lightmapbaker { samples = 8; }" })
+			{
+				LightmapBakeSettings none = ReadList(Cfg(text));
+				Assert.Equal(0, none.Bakers.Count);
+				Assert.Equal(LightmapBakeSettings.BUNDLED, none.Active);
+			}
+		}
+
+		[Fact]
+		public void APathSetOutsideTheListBecomesTheActiveEntry()
+		{
+			const string LIST = "active = \"fork\"; bakers { baker0 { name = \"fork\"; path = \"/opt/fork/zdray\"; } baker1 { name = \"stock\"; path = \"/opt/stock/zdray\"; } }";
+
+			// An older build repointed its one path, or an older settings export was imported
+			LightmapBakeSettings added = ReadList(Cfg("lightmapbaker { path = \"/opt/test/zdray-test\"; " + LIST + " }"));
+			Assert.Equal(new List<string> { "fork", "stock", "zdray-test" }, Names(added));
+			Assert.Equal("zdray-test", added.Active);
+
+			LightmapBakeSettings known = ReadList(Cfg("lightmapbaker { path = \"/opt/stock/zdray\"; " + LIST + " }"));
+			Assert.Equal(new List<string> { "fork", "stock" }, Names(known));
+			Assert.Equal("stock", known.Active);
+
+			LightmapBakeSettings same = ReadList(Cfg("lightmapbaker { path = \"/opt/fork/zdray\"; " + LIST + " }"));
+			Assert.Equal("fork", same.Active);
+		}
+
+		[Fact]
+		public void DamagedListEntriesAreSkipped()
+		{
+			LightmapBakeSettings s = ReadList(Cfg("lightmapbaker { active = \"gone\"; bakers { baker1 { name = \"b\"; path = \"/b\"; } baker0 { name = \"a\"; path = \"/a\"; } "
+				+ "baker2 { name = \"a\"; path = \"/dup\"; } baker3 { name = \"bundled\"; path = \"/x\"; } baker4 { name = \"\"; path = \"/y\"; } baker5 { name = \"nopath\"; } other = 3; } }"));
+			Assert.Equal(new List<string> { "a", "b" }, Names(s));
+			Assert.Equal(LightmapBakeSettings.BUNDLED, s.Active);
+		}
+
+		[Fact]
+		public void WithoutABundledBakerTheFirstExistingEntryRuns()
+		{
+			string real = BakerFile("real/zdray");
+			LightmapBakeSettings s = ListSettings();
+			Assert.Null(s.ResolvedName);
+			Assert.Equal("none", s.ActiveLabel);
+			s.AddBaker(Path.Combine(directory, "missing", "zdray"));
+			Assert.Equal("", s.BakerPath);
+			Assert.Equal("No ZDRay executable is set.", s.BakerProblem());
+
+			s.AddBaker(real);
+			Assert.Equal("zdray 2", s.ResolvedName);
+			Assert.Equal(real, s.BakerPath);
+			Assert.Null(s.BakerProblem());
+
+			// A chosen entry is never swapped for another, even when its file is gone
+			s.Active = "zdray";
+			Assert.StartsWith("The ZDRay executable was not found", s.BakerProblem());
+
+			// A bundled baker takes the bundled slot back
+			string bundled = BakerFile("Baker/zdray");
+			s.Active = LightmapBakeSettings.BUNDLED;
+			s.BundledBaker = () => bundled;
+			Assert.Equal(bundled, s.BakerPath);
+		}
+
+		[Fact]
+		public void BakerNamesComeFromTheFileAndStayUnique()
+		{
+			LightmapBakeSettings s = ListSettings();
+			Assert.Equal("zdray", s.AddBaker("C:\\Tools\\zdray.EXE").Name);
+			Assert.Equal("zdray 2", s.AddBaker("/opt/zdray").Name);
+			Assert.Equal("zdray", s.AddBaker("C:\\Tools\\zdray.EXE").Name);
+			Assert.Equal("bundled 2", s.AddBaker("/opt/bundled").Name);
+			Assert.Equal(3, s.Bakers.Count);
+		}
+
+		[Fact]
+		public void ABakeCopyKeepsItsBakerWhenTheListChanges()
+		{
+			LightmapBakeSettings s = ListSettings();
+			s.Active = s.AddBaker("/opt/fork/zdray").Name;
+			LightmapBakeSettings job = s.With(LightmapBakeQuality.Quick(1024));
+			s.Active = s.AddBaker("/opt/stock/zdray").Name;
+			Assert.Equal("/opt/stock/zdray", s.BakerPath);
+			Assert.Equal("/opt/fork/zdray", job.BakerPath);
+		}
+
+		[Fact]
+		public void SettingThePathRepointsTheActiveEntryOrAddsOne()
+		{
+			string bundled = BakerFile("Baker/zdray");
+			LightmapBakeSettings s = ListSettings(bundled);
+			s.BakerPath = "/opt/fork/zdray";
+			Assert.Equal("zdray", s.Active);
+			s.BakerPath = "/opt/fork/zdray-new";
+			Assert.Equal(new List<string> { "zdray" }, Names(s));
+			Assert.Equal("/opt/fork/zdray-new", s.BakerPath);
+		}
+
+		#endregion
+
 		// ZDRay's stdout and stderr for a two-room bake, progress segments ending in '\r'
 		private const string STDOUT =
 			"----MAP01----\n   Removed 1 line with 0 length.\nThing lights: 3\n\n" +

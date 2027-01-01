@@ -19,7 +19,7 @@ blackbrowsers = true;
 nativefiledialogs = true;
 screenshotspath = ""C:\\UDB\\Screenshots"";
 dockerswidth = 300;
-lightmapbaker { path = ""C:\\Tools\\zdray.exe""; cost = 1.5; samples = 8; }
+lightmapbaker { path = ""C:\\Tools\\zdray.exe""; active = ""zdray""; bakers { baker0 { name = ""zdray""; path = ""C:\\Tools\\zdray.exe""; } } cost = 1.5; samples = 8; }
 colors { background = -16777216; vertices = -1; }
 shortcuts { builder_preferences = 123; builder_newmap = 131150; }
 shortcutsalt { builder_newmap = 78; }
@@ -256,7 +256,7 @@ plugins { mine { x = 1; } }
 			List<SettingsPathEntry> missing = SettingsTransfer.FindMissingPaths(Parse(FIXTURE), p => false);
 			List<string> keys = missing.ConvertAll(m => m.Key);
 			Assert.Equal(new List<string> {
-				"screenshotspath", "lightmapbaker.path",
+				"screenshotspath", "lightmapbaker.bakers.baker0.path",
 				"configurations.gzdoom_doomudmf.resources.resource0.location",
 				"configurations.gzdoom_doomudmf.resources.resource1.location",
 				"configurations.gzdoom_doomudmf.engines.engine0.testprogram",

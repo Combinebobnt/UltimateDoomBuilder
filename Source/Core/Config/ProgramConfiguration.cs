@@ -568,7 +568,7 @@ namespace CodeImp.DoomBuilder.Config
 				nativefiledialogs = cfg.ReadSetting("nativefiledialogs", true);
 				visualframechain = cfg.ReadSetting("visualframechain", true);
 				visualminframetime = General.Clamp(cfg.ReadSetting("visualminframetime", FrameChain.DEFAULT_MIN_FRAME_MS), 1, FrameChain.MAX_MIN_FRAME_MS);
-				lightmapbake.BakerPath = cfg.ReadSetting("lightmapbaker.path", "");
+				lightmapbake.ReadBakers(cfg);
 				lightmapbake.TextureSize = cfg.ReadSetting("lightmapbaker.texturesize", LightmapBakeSettings.DEFAULT_TEXTURE_SIZE);
 				if(Array.IndexOf(LightmapBakeSettings.TEXTURE_SIZES, lightmapbake.TextureSize) < 0) lightmapbake.TextureSize = LightmapBakeSettings.DEFAULT_TEXTURE_SIZE;
 				lightmapbake.Threads = Math.Max(0, cfg.ReadSetting("lightmapbaker.threads", 0));
@@ -946,7 +946,7 @@ namespace CodeImp.DoomBuilder.Config
 			cfg.WriteSetting("nativefiledialogs", nativefiledialogs);
 			cfg.WriteSetting("visualframechain", visualframechain);
 			cfg.WriteSetting("visualminframetime", visualminframetime);
-			cfg.WriteSetting("lightmapbaker.path", lightmapbake.BakerPath);
+			lightmapbake.WriteBakers(cfg);
 			cfg.WriteSetting("lightmapbaker.texturesize", lightmapbake.TextureSize);
 			cfg.WriteSetting("lightmapbaker.threads", lightmapbake.Threads);
 			cfg.WriteSetting("lightmapbaker.cpuonly", lightmapbake.CpuOnly);

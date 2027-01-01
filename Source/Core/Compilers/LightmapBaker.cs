@@ -13,12 +13,50 @@ using System.Threading;
 
 namespace CodeImp.DoomBuilder.Compilers
 {
+	// One ZDRay build on the baker list
+	internal sealed class LightmapBakerEntry
+	{
+		public readonly string Name;
+		public string Path;
+
+		public LightmapBakerEntry(string name, string path)
+		{
+			Name = name;
+			Path = path ?? string.Empty;
+		}
+	}
+
+	// The baker shipped beside the editor, when this build has one
+	internal static class LightmapBakerLocator
+	{
+		public const string OVERRIDE_VARIABLE = "UDB_BUNDLED_BAKER"; // a path, for tests
+		public const string FOLDER = "Baker";
+
+		// Null when this build ships no baker
+		public static string Bundled()
+		{
+			string forced = Environment.GetEnvironmentVariable(OVERRIDE_VARIABLE);
+			if(!string.IsNullOrEmpty(forced)) return (File.Exists(forced) ? forced : null);
+			if(General.AppPath == null) return null;
+			string name = (Environment.OSVersion.Platform == PlatformID.Win32NT ? "zdray.exe" : "zdray");
+			string path = Path.Combine(General.AppPath, FOLDER, name);
+			return (File.Exists(path) ? path : null);
+		}
+	}
+
 	internal sealed class LightmapBakeSettings
 	{
 		public const int DEFAULT_TEXTURE_SIZE = 1024;
 		public static readonly int[] TEXTURE_SIZES = { 128, 256, 512, 1024, 2048, 4096 };
+		public const string BUNDLED = "bundled"; // Active's value for the bundled baker, never an entry's name
+		private const string SETTING = "lightmapbaker.";
 
-		public string BakerPath = string.Empty;
+		// The user's ZDRay builds; one of them or the bundled baker is active
+		public readonly List<LightmapBakerEntry> Bakers = new List<LightmapBakerEntry>();
+		public string Active = BUNDLED;
+		public Func<string> BundledBaker = LightmapBakerLocator.Bundled;
+		private string pinnedpath; // a With() copy keeps the baker it was made with
+
 		public LightmapBakeQuality Quality = new LightmapBakeQuality(); // requested; Effective() is what runs
 		public int Threads; // 0 = automatic
 		public bool CpuOnly;
@@ -39,13 +77,153 @@ namespace CodeImp.DoomBuilder.Compilers
 		// The quality this baker will actually bake at
 		public LightmapBakeQuality EffectiveQuality() { return Quality.Effective(Features); }
 
-		// A copy whose quality can be changed without touching these settings (Quick bake)
+		// A copy whose quality can be changed without touching these settings (Quick bake). It keeps
+		// today's baker, so a job's features and executable stay one baker's if the list changes.
 		public LightmapBakeSettings With(LightmapBakeQuality quality)
 		{
 			LightmapBakeSettings s = (LightmapBakeSettings)MemberwiseClone();
 			s.Quality = quality.Clone();
+			s.pinnedpath = BakerPath;
 			return s;
 		}
+
+		#region ================== Baker list
+
+		// The active list entry, null while the bundled baker is active
+		public LightmapBakerEntry ActiveEntry
+		{
+			get { return (Active == BUNDLED ? null : Bakers.Find(b => b.Name == Active)); }
+		}
+
+		// The name of the baker a bake would run: an entry's, BUNDLED, or null when there is none.
+		// With no bundled baker in this build, the first entry whose file exists stands in for it.
+		public string ResolvedName
+		{
+			get
+			{
+				LightmapBakerEntry entry = ActiveEntry;
+				if(entry != null) return entry.Name;
+				if(BundledBaker() != null) return BUNDLED;
+				entry = Bakers.Find(b => File.Exists(b.Path));
+				return (entry != null ? entry.Name : null);
+			}
+		}
+
+		// The executable a bake would run, empty when there is none
+		public string BakerPath
+		{
+			get
+			{
+				if(pinnedpath != null) return pinnedpath;
+				string name = ResolvedName;
+				if(name == null) return string.Empty;
+				return (name == BUNDLED ? BundledBaker() : Bakers.Find(b => b.Name == name).Path) ?? string.Empty;
+			}
+			// Repoints the active entry; with the bundled baker active, adds an entry and makes it active
+			set
+			{
+				string path = value ?? string.Empty;
+				LightmapBakerEntry entry = ActiveEntry;
+				if(entry != null) entry.Path = path;
+				else if(path.Length > 0) Active = AddBaker(path).Name;
+			}
+		}
+
+		// What the picker shows for the active baker
+		public string ActiveLabel
+		{
+			get
+			{
+				string name = ResolvedName;
+				return (name == null ? "none" : (name == BUNDLED ? BUNDLED_LABEL : name));
+			}
+		}
+
+		public const string BUNDLED_LABEL = "Bundled ZDRay fork";
+
+		// The entry for this executable, added under its file's name when the list doesn't hold it
+		public LightmapBakerEntry AddBaker(string path)
+		{
+			LightmapBakerEntry entry = Bakers.Find(b => b.Path == path);
+			if(entry != null) return entry;
+			entry = new LightmapBakerEntry(UniqueName(NameOf(path)), path);
+			Bakers.Add(entry);
+			return entry;
+		}
+
+		// Removing the active entry leaves the bundled baker active
+		public void RemoveBaker(string name)
+		{
+			Bakers.RemoveAll(b => b.Name == name);
+			if(Active == name) Active = BUNDLED;
+		}
+
+		private static string NameOf(string path)
+		{
+			// Either separator: a Windows path in settings imported on Linux still names its file
+			string file = path.Substring(path.LastIndexOfAny(new[] { '/', '\\' }) + 1);
+			if(file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) file = file.Substring(0, file.Length - 4);
+			return (file.Trim().Length > 0 ? file.Trim() : "zdray");
+		}
+
+		private string UniqueName(string wanted)
+		{
+			string name = wanted;
+			for(int n = 2; name == BUNDLED || Bakers.Exists(b => b.Name == name); n++) name = wanted + " " + n;
+			return name;
+		}
+
+		// Reads lightmapbaker.bakers, .active and .path (the one baker of builds from before the list)
+		public void ReadBakers(IO.Configuration cfg)
+		{
+			Bakers.Clear();
+			System.Collections.IDictionary stored = cfg.ReadSetting(SETTING + "bakers", new System.Collections.Hashtable());
+			SortedDictionary<int, System.Collections.IDictionary> ordered = new SortedDictionary<int, System.Collections.IDictionary>();
+			foreach(System.Collections.DictionaryEntry e in stored)
+			{
+				int index;
+				string key = e.Key.ToString();
+				if(key.StartsWith("baker", StringComparison.Ordinal) && e.Value is System.Collections.IDictionary
+					&& int.TryParse(key.Substring(5), NumberStyles.None, CultureInfo.InvariantCulture, out index))
+					ordered[index] = (System.Collections.IDictionary)e.Value;
+			}
+			foreach(System.Collections.IDictionary b in ordered.Values)
+			{
+				string name = Convert.ToString(b["name"], CultureInfo.InvariantCulture) ?? string.Empty;
+				string path = Convert.ToString(b["path"], CultureInfo.InvariantCulture) ?? string.Empty;
+				if(name.Length == 0 || path.Length == 0 || name == BUNDLED || Bakers.Exists(x => x.Name == name)) continue;
+				Bakers.Add(new LightmapBakerEntry(name, path));
+			}
+
+			string active = cfg.ReadSetting(SETTING + "active", "");
+			Active = (Bakers.Exists(b => b.Name == active) ? active : BUNDLED);
+
+			// This build writes path only as the active entry's. Anything else in it was set by a build
+			// from before the list or came in with an older settings export, and is the baker asked for.
+			string oldpath = cfg.ReadSetting(SETTING + "path", "");
+			if(oldpath.Length > 0) Active = AddBaker(oldpath).Name;
+		}
+
+		public void WriteBakers(IO.Configuration cfg)
+		{
+			// The configuration is the one loaded at startup, so removed entries would come back
+			cfg.DeleteSetting(SETTING + "bakers");
+			for(int i = 0; i < Bakers.Count; i++)
+			{
+				string prefix = SETTING + "bakers.baker" + i.ToString(CultureInfo.InvariantCulture);
+				cfg.WriteSetting(prefix + ".name", Bakers[i].Name);
+				cfg.WriteSetting(prefix + ".path", Bakers[i].Path);
+			}
+			LightmapBakerEntry entry = ActiveEntry;
+			cfg.WriteSetting(SETTING + "active", entry != null ? entry.Name : BUNDLED);
+
+			// path keeps builds from before the list baking with the same executable. The bundled
+			// baker is not written to it: it would come back as an entry tied to this install's folder.
+			if(entry != null && entry.Path.Length > 0) cfg.WriteSetting(SETTING + "path", entry.Path);
+			else cfg.DeleteSetting(SETTING + "path");
+		}
+
+		#endregion
 
 		// The baker's own default is 64 threads, too many for most machines
 		public int EffectiveThreads(int processorcount)

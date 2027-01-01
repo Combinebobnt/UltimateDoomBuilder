@@ -129,7 +129,7 @@ namespace CodeImp.DoomBuilder.Config
 		// Settings holding file or folder paths, "*" matching one key
 		internal static readonly string[] PATH_PATTERNS = {
 			"configurations.*.resources.*.location", "configurations.*.engines.*.testprogram",
-			"configurations.*.testprogram", "lightmapbaker.path", "screenshotspath", "compileroverrides.*.program"
+			"configurations.*.testprogram", "lightmapbaker.bakers.*.path", "screenshotspath", "compileroverrides.*.program"
 		};
 
 		internal const string SCREENSHOTS_KEY = "screenshotspath";
