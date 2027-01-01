@@ -98,6 +98,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			//mxd. Create hint font
 			hintfont = new Font(this.Font, FontStyle.Underline);
+			Disposed += (sender, e) => hintfont.Dispose();
 
 			// Find all find/replace types
 			Type[] findtypes = BuilderPlug.Me.FindClasses(typeof(FindReplaceType));
@@ -517,9 +518,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				General.Interface.Focus();
 				General.Editing.CancelMode();
 			}
-
-			//mxd
-			hintfont.Dispose();
 		}
 
 		// Close button clicked
