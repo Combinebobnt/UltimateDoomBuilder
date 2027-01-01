@@ -4862,11 +4862,8 @@ namespace CodeImp.DoomBuilder
 			finally { InteractionLog.EndSuppressTex(); }
 
 			// A binary format stores whole coordinates; snap now so the .dbs comment fingerprints match the saved map
-			if(oldiotype != io.GetType() && !(io is UniversalMapSetIO))
-			{
-				map.SnapAllToAccuracy();
-				map.Update();
-			}
+			bool snapped = oldiotype != io.GetType() && !(io is UniversalMapSetIO);
+			if(snapped) map.SnapAllToAccuracy();
 			MoveBakeLighting(map, options.LightmapBake, oldlighting, oldiotype == typeof(UniversalMapSetIO), io is UniversalMapSetIO,
 				t => General.Settings.ApplyCleanThingSettings(t, LightmapLighting.INFO_THING_TYPE));
 
@@ -4874,6 +4871,9 @@ namespace CodeImp.DoomBuilder
 
 			// Reload resources
 			ReloadResources(false, false);
+
+			// Sector surfaces read the data manager's light mode, so the snapped geometry updates only after the reload
+			if(snapped) map.Update();
 
 			// Undo levels hold the old format's data, so history ends here (after the reload: clearing refreshes the window, which reads the data manager)
 			if(oldiotype != io.GetType())
