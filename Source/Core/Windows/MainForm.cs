@@ -137,6 +137,9 @@ namespace CodeImp.DoomBuilder.Windows
 		// Toolbar
 		private List<PluginToolbarButton> pluginbuttons;
 		private EventHandler buttonvisiblechangedhandler;
+		private enum ToolbarRefresh { None, Separators, Full }
+		private ToolbarRefresh pendingtoolbarrefresh;
+		private int toolbarupdatedepth;
 		private bool preventupdateseperators;
 		private bool updatingfilters;
 		private bool toolbarContextMenuShiftPressed; //mxd
@@ -2561,6 +2564,7 @@ namespace CodeImp.DoomBuilder.Windows
 		//mxd
 		public void BeginToolbarUpdate()
 		{
+			if(toolbarupdatedepth++ > 0) return;
 			toolbardock.BeginUpdate();
 			foreach(ToolStrip strip in toolbardock.Strips) strip.SuspendLayout();
 			modecontrolsloolbar.SuspendLayout();
@@ -2569,6 +2573,12 @@ namespace CodeImp.DoomBuilder.Windows
 		//mxd
 		public void EndToolbarUpdate()
 		{
+			if(toolbarupdatedepth == 0 || --toolbarupdatedepth > 0) return;
+			ToolbarRefresh refresh = pendingtoolbarrefresh;
+			pendingtoolbarrefresh = ToolbarRefresh.None;
+			if(refresh == ToolbarRefresh.Full) UpdateToolbar();
+			else if(refresh == ToolbarRefresh.Separators) UpdateSeparators();
+
 			foreach(ToolStrip strip in toolbardock.Strips)
 			{
 				strip.ResumeLayout(true);
@@ -2614,7 +2624,8 @@ namespace CodeImp.DoomBuilder.Windows
 					break;
 			}
 			
-			UpdateToolbar();
+			if(toolbarupdatedepth > 0) pendingtoolbarrefresh = ToolbarRefresh.Full;
+			else UpdateToolbar();
 		}
 
 		//mxd
@@ -2646,7 +2657,8 @@ namespace CodeImp.DoomBuilder.Windows
 				}
 			}
 
-			UpdateToolbar();
+			if(toolbarupdatedepth > 0) pendingtoolbarrefresh = ToolbarRefresh.Full;
+			else UpdateToolbar();
 		}
 
 		// Removes a button
@@ -2687,7 +2699,8 @@ namespace CodeImp.DoomBuilder.Windows
 				}
 				toolbardock.RestoreItemStyle(button);
 
-				UpdateSeparators();
+				if(toolbarupdatedepth == 0) UpdateSeparators();
+				else if(pendingtoolbarrefresh == ToolbarRefresh.None) pendingtoolbarrefresh = ToolbarRefresh.Separators;
 			}
 		}
 
