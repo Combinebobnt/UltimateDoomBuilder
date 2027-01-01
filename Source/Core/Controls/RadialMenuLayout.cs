@@ -101,8 +101,10 @@ namespace CodeImp.DoomBuilder.Controls
 			return path;
 		}
 
-		// Draws the ring centred in bounds; hover is a slice index or -1; numbers: draw the slice number keys
-		public static void Draw(Graphics g, Rectangle bounds, IList<string> labels, int hover, string centretext, Font font, bool numbers = true)
+		// Draws the ring centred in bounds; hover is a slice index or -1; numbers: draw the slice number keys.
+		// fillalpha fades the wedges but the hovered one, centrealpha the hole (0..255); text on a faint fill gets a halo
+		public static void Draw(Graphics g, Rectangle bounds, IList<string> labels, int hover, string centretext, Font font, bool numbers = true,
+			int fillalpha = 255, int centrealpha = 255)
 		{
 			int count = labels.Count;
 			int outerradius = Math.Max(10, Math.Min(bounds.Width, bounds.Height) / 2 - MARGIN);
@@ -121,7 +123,8 @@ namespace CodeImp.DoomBuilder.Controls
 			g.SmoothingMode = SmoothingMode.AntiAlias;
 			try
 			{
-				using(SolidBrush fillbrush = new SolidBrush(fill))
+				using(SolidBrush fillbrush = new SolidBrush(Color.FromArgb(fillalpha, fill)))
+				using(SolidBrush centrebrush = new SolidBrush(Color.FromArgb(centrealpha, fill)))
 				using(SolidBrush hoverbrush = new SolidBrush(hoverfill))
 				using(Pen pen = new Pen(border, 1.5f))
 				{
@@ -137,7 +140,7 @@ namespace CodeImp.DoomBuilder.Controls
 							g.DrawPath(pen, path);
 						}
 					}
-					g.FillEllipse(fillbrush, inner);
+					if(centrealpha > 0) g.FillEllipse(centrebrush, inner);
 					g.DrawEllipse(pen, inner);
 				}
 
@@ -145,20 +148,22 @@ namespace CodeImp.DoomBuilder.Controls
 				using(Font numberfont = new Font(font.FontFamily, MIN_FONT_SIZE, FontStyle.Regular))
 				{
 					float numberheight = numberfont.GetHeight(g);
+					bool wedgehalo = PopupBackdrop.NeedsHalo(fillalpha);
 					for(int i = 0; i < count; i++)
 					{
 						using(SolidBrush brush = new SolidBrush(i == hover ? hovertext : text))
 						{
+							bool halo = wedgehalo && i != hover;
 							if(numbers && i < 10)
 							{
 								PointF at = NumberAnchor(centre, i, count, innerradius, numberheight);
 								RectangleF numberbox = new RectangleF(at.X - numberheight, at.Y - numberheight / 2, numberheight * 2, numberheight);
-								g.DrawString(((i + 1) % 10).ToString(), numberfont, brush, numberbox, format);
+								DrawText(g, ((i + 1) % 10).ToString(), numberfont, brush, numberbox, format, halo, fill);
 							}
 							RectangleF labelbox = LabelBox(centre, i, count, innerradius, outerradius, numberheight);
 							string label = labels[i] ?? string.Empty;
 							using(Font labelfont = FitFont(g, label, font, labelbox.Size))
-								g.DrawString(label, labelfont, brush, labelbox, format);
+								DrawText(g, label, labelfont, brush, labelbox, format, halo, fill);
 						}
 					}
 
@@ -168,11 +173,17 @@ namespace CodeImp.DoomBuilder.Controls
 						RectangleF box = new RectangleF(centre.X - side / 2, centre.Y - side / 2, side, side);
 						using(SolidBrush brush = new SolidBrush(text))
 						using(Font centrefont = FitFont(g, centretext, font, box.Size))
-							g.DrawString(centretext, centrefont, brush, box, format);
+							DrawText(g, centretext, centrefont, brush, box, format, PopupBackdrop.NeedsHalo(centrealpha), fill);
 					}
 				}
 			}
 			finally { g.SmoothingMode = oldsmoothing; }
+		}
+
+		private static void DrawText(Graphics g, string s, Font font, Brush brush, RectangleF box, StringFormat format, bool halo, Color halocolor)
+		{
+			if(halo) PopupBackdrop.DrawHaloString(g, s, font, brush, halocolor, box, format);
+			else g.DrawString(s, font, brush, box, format);
 		}
 
 		// The base font, shrunk in 0.5 pt steps down to 7 pt until the wrapped text and its widest word fit

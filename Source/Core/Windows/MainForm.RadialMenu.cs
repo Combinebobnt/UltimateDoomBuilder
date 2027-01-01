@@ -163,6 +163,14 @@ namespace CodeImp.DoomBuilder.Windows
 		private bool InRadialPick { get; set; }
 		private bool RadialPickMouseLook { get; set; }
 
+		// Before a popup's screen snapshot: a posted pick runs before the window repainted where the ring was
+		internal void PrepareBackdrop()
+		{
+			if(!InRadialPick) return;
+			RedrawDisplay();
+			Update();
+		}
+
 		public void ShowChoiceRing(string centretext, IList<string> labels, Action<int> picked)
 		{
 			if(labels != null && labels.Count > RadialMenuSettings.MAX_SLICES)
@@ -184,12 +192,6 @@ namespace CodeImp.DoomBuilder.Windows
 			bool inpick = InRadialPick;
 			// The radial menu's break already dropped the mouse input object, so the field can't tell mouse look here
 			bool mouselook = inpick ? RadialPickMouseLook : (mouseinput != null);
-			// A posted pick runs before the window repainted where the first ring was, and the backdrop is a screen snapshot
-			if(inpick)
-			{
-				RedrawDisplay();
-				Update();
-			}
 
 			Point pointer = Cursor.Position;
 			Rectangle displayrect = display.RectangleToScreen(display.ClientRectangle);

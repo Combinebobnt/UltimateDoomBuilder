@@ -85,7 +85,6 @@ namespace CodeImp.DoomBuilder.Windows
 		private readonly ReleaseState release = new ReleaseState();
 		private readonly Stopwatch shown = new Stopwatch();
 		private Timer buttonpoll;
-		private Bitmap backdrop;
 		private int hover = -1;
 
 		#endregion
@@ -118,19 +117,6 @@ namespace CodeImp.DoomBuilder.Windows
 			innerradius = RadialMenuLayout.InnerRadius(outerradius);
 			ClientSize = RadialMenuLayout.WindowSize(outerradius);
 			Location = ClampToScreen(new Point(centre.X - Width / 2, centre.Y - Height / 2), Size, Screen.FromPoint(centre).WorkingArea);
-
-			// Stands in for a round window: the display is frozen while the popup is up, so the snapshot stays true
-			try
-			{
-				backdrop = new Bitmap(Width, Height);
-				using(Graphics g = Graphics.FromImage(backdrop)) g.CopyFromScreen(Location, Point.Empty, Size);
-			}
-			catch(Exception e)
-			{
-				General.WriteLogLine("Radial menu: no screen snapshot for the backdrop (" + e.GetType().Name + ": " + e.Message + ")");
-				if(backdrop != null) backdrop.Dispose();
-				backdrop = null;
-			}
 		}
 
 		protected override void Dispose(bool disposing)
@@ -140,17 +126,15 @@ namespace CodeImp.DoomBuilder.Windows
 				buttonpoll.Dispose();
 				buttonpoll = null;
 			}
-			if(disposing && backdrop != null)
-			{
-				backdrop.Dispose();
-				backdrop = null;
-			}
 			base.Dispose(disposing);
 		}
 
 		#endregion
 
 		#region ================== Methods
+
+		// Stands in for a round window, so the ring always takes the snapshot
+		protected override bool WantsBackdrop { get { return true; } }
 
 		// The slice's label, else its action's title, else the action name
 		internal static string SliceLabel(RadialSlice slice)
@@ -294,18 +278,19 @@ namespace CodeImp.DoomBuilder.Windows
 
 		protected override void OnPaintBackground(PaintEventArgs e)
 		{
-			if(backdrop != null) e.Graphics.DrawImageUnscaled(backdrop, 0, 0);
+			Color control = UITheme.Semantic(SystemColors.Control, p => p.Colors[KnownColor.Control]);
+			if(Backdrop != null) Backdrop.Paint(e.Graphics, this, ClientRectangle, control, 0);
 			else
 			{
-				using(SolidBrush brush = new SolidBrush(UITheme.Semantic(SystemColors.Control, p => p.Colors[KnownColor.Control])))
-					e.Graphics.FillRectangle(brush, ClientRectangle);
+				using(SolidBrush brush = new SolidBrush(control)) e.Graphics.FillRectangle(brush, ClientRectangle);
 			}
 		}
 
 		protected override void OnPaint(PaintEventArgs e)
 		{
 			base.OnPaint(e);
-			RadialMenuLayout.Draw(e.Graphics, ClientRectangle, labels, hover, centretext, Font);
+			RadialMenuLayout.Draw(e.Graphics, ClientRectangle, labels, hover, centretext, Font, true,
+				PopupBackdrop.Alpha(General.Settings.GadgetOpacity), PopupBackdrop.Alpha(General.Settings.RadialCentreOpacity));
 		}
 
 		protected override void OnMouseMove(MouseEventArgs e)

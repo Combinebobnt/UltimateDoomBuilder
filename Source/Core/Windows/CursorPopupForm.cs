@@ -3,6 +3,7 @@
 using System;
 using System.Drawing;
 using System.Windows.Forms;
+using CodeImp.DoomBuilder.Config;
 
 #endregion
 
@@ -35,6 +36,14 @@ namespace CodeImp.DoomBuilder.Windows
 
 		protected bool Ready { get { return ready; } }
 
+		// The screen under the popup, captured in ShowPopup when WantsBackdrop; null otherwise or when the copy failed
+		protected PopupBackdrop Backdrop { get; private set; }
+
+		protected virtual bool WantsBackdrop { get { return General.Settings != null && General.Settings.GadgetOpacity < ProgramConfiguration.MAX_OPACITY; } }
+
+		// Screen area to capture: every place the popup can be while it is shown
+		protected virtual Rectangle BackdropArea { get { return Bounds; } }
+
 		#endregion
 
 		#region ================== Constructor / Disposer
@@ -50,7 +59,12 @@ namespace CodeImp.DoomBuilder.Windows
 
 		protected override void Dispose(bool disposing)
 		{
-			if(disposing) Application.RemoveMessageFilter(this);
+			if(disposing)
+			{
+				Application.RemoveMessageFilter(this);
+				if(Backdrop != null) Backdrop.Dispose();
+				Backdrop = null;
+			}
 			base.Dispose(disposing);
 		}
 
@@ -87,6 +101,11 @@ namespace CodeImp.DoomBuilder.Windows
 
 		public DialogResult ShowPopup()
 		{
+			if(WantsBackdrop)
+			{
+				if(General.MainWindow != null) General.MainWindow.PrepareBackdrop();
+				Backdrop = PopupBackdrop.Capture(BackdropArea, Text);
+			}
 			return General.Interface.ShowPopupDialog(this);
 		}
 

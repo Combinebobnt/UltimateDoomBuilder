@@ -89,6 +89,25 @@ namespace CodeImp.DoomBuilder.Controls
 		// The list fills the view, so its tooltip is the one that shows
 		public string HintText { get { return tooltip.GetToolTip(list); } set { tooltip.SetToolTip(list, value); } }
 
+		// The list's background colour, for a host painting around it
+		public Color ListBackColor { get { return list.BackColor; } }
+
+		// A popup's backdrop under the list's background and cells at alpha (0..255); null restores the opaque look
+		public void SetBackdrop(PopupBackdrop backdrop, int alpha)
+		{
+			if(backdrop == null)
+			{
+				list.BackgroundPainter = null;
+				list.CellAlpha = 255;
+			}
+			else
+			{
+				list.BackgroundPainter = (c, e) => backdrop.Paint(e.Graphics, c, c.ClientRectangle, c.BackColor, alpha);
+				list.CellAlpha = alpha;
+			}
+			list.Invalidate();
+		}
+
 		public TextureHistoryView()
 		{
 			list = new ImageSelectorPanel() { Dock = DockStyle.Fill, HideSelection = true, TakeFocusOnClick = false, Title = null };

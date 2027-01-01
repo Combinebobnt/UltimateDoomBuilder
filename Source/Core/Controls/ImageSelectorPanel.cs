@@ -113,6 +113,12 @@ namespace CodeImp.DoomBuilder.Controls
 
 		#region ================== Properties
 
+		// Paints the background instead of the base Panel (a popup's backdrop); null is the default
+		internal Action<Control, PaintEventArgs> BackgroundPainter { get; set; }
+
+		// Cell fill alpha passed to each item; 255 is opaque
+		internal int CellAlpha { get; set; } = 255;
+
 		public bool HideSelection
 		{
 			get { return !allowselection; }
@@ -806,6 +812,12 @@ namespace CodeImp.DoomBuilder.Controls
 
 		#region ================== Rendering
 
+		protected override void OnPaintBackground(PaintEventArgs e)
+		{
+			if(BackgroundPainter != null) BackgroundPainter(this, e);
+			else base.OnPaintBackground(e);
+		}
+
 		protected override void OnPaint(PaintEventArgs e)
 		{
 			base.OnPaint(e);
@@ -933,7 +945,7 @@ namespace CodeImp.DoomBuilder.Controls
 
 						Image bmp = GetPreview(items[i], imagesize);
 						items[i].Draw(g, bmp, rec.X, rec.Y - y, rec.Width, rec.Height, selection.Contains(items[i]), items[i].Icon.UsedInMap, classicview,
-							IsFavorite != null && IsFavorite(items[i]));
+							IsFavorite != null && IsFavorite(items[i]), CellAlpha);
 					}
 				}
 			}

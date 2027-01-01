@@ -45,6 +45,8 @@ namespace CodeImp.DoomBuilder.Config
 		private static readonly string[] TEXT_LABEL_KIND_KEYS = { null, "sectorlabels", "selectionnumbers", "measurements", "eventlabels" };
 		public const int MAX_LINEDEF_THICKNESS = 5;
 		public const int MAX_TEXT_LABEL_KIND_SIZE = 72;
+		public const int GADGET_OPACITY_MIN = 20;
+		public const int MAX_OPACITY = 100;
 
 		#endregion
 
@@ -108,6 +110,8 @@ namespace CodeImp.DoomBuilder.Config
 		private bool radialmenureleasepick = true;
 		private bool radialmenuonunlock;
 		private bool radialmenupinned;
+		private int gadgetopacity = MAX_OPACITY;
+		private int radialcentreopacity = MAX_OPACITY;
 		private bool hintsmodifieroverlay;
         private bool texturesizesbelow; // [ZZ]
 		private bool locatetexturegroup; //mxd
@@ -276,6 +280,8 @@ namespace CodeImp.DoomBuilder.Config
 		public bool RadialMenuReleasePick { get { return radialmenureleasepick; } internal set { radialmenureleasepick = value; } }
 		public bool RadialMenuOnUnlock { get { return radialmenuonunlock; } internal set { radialmenuonunlock = value; } }
 		public bool RadialMenuPinned { get { return radialmenupinned; } internal set { radialmenupinned = value; } }
+		public int GadgetOpacity { get { return gadgetopacity; } internal set { gadgetopacity = ClampOpacity(value, GADGET_OPACITY_MIN); } }
+		public int RadialCentreOpacity { get { return radialcentreopacity; } internal set { radialcentreopacity = ClampOpacity(value, 0); } }
 		public bool HintsModifierOverlay { get { return hintsmodifieroverlay; } internal set { hintsmodifieroverlay = value; } }
         public bool TextureSizesBelow { get { return texturesizesbelow; } internal set { texturesizesbelow = value; } }
 		public bool LocateTextureGroup { get { return locatetexturegroup; } internal set { locatetexturegroup = value; } } //mxd
@@ -426,6 +432,8 @@ namespace CodeImp.DoomBuilder.Config
 				radialmenureleasepick = ReadRadialMenuReleasePick(cfg);
 				radialmenuonunlock = ReadRadialMenuOnUnlock(cfg);
 				radialmenupinned = ReadRadialMenuPinned(cfg);
+				gadgetopacity = ReadGadgetOpacity(cfg);
+				radialcentreopacity = ReadRadialCentreOpacity(cfg);
 				recentprefabs.Read(cfg);
 				visualfov = cfg.ReadSetting("visualfov", 80);
 				visualmousesensx = cfg.ReadSetting("visualmousesensx", 40f);
@@ -680,6 +688,18 @@ namespace CodeImp.DoomBuilder.Config
 
 		internal static void WriteRadialMenuPinned(Configuration config, bool value) { config.WriteSetting("radialmenupinned", value); }
 
+		// Percent opacity of gadgets floating over the map (the ring's wedges, the texture palette's background)
+		internal static int ReadGadgetOpacity(Configuration config) { return ClampOpacity(config.ReadSetting("gadgetopacity", MAX_OPACITY), GADGET_OPACITY_MIN); }
+
+		internal static void WriteGadgetOpacity(Configuration config, int value) { config.WriteSetting("gadgetopacity", ClampOpacity(value, GADGET_OPACITY_MIN)); }
+
+		// Percent opacity of the ring's centre hole; 0 is see-through
+		internal static int ReadRadialCentreOpacity(Configuration config) { return ClampOpacity(config.ReadSetting("radialcentreopacity", MAX_OPACITY), 0); }
+
+		internal static void WriteRadialCentreOpacity(Configuration config, int value) { config.WriteSetting("radialcentreopacity", ClampOpacity(value, 0)); }
+
+		private static int ClampOpacity(int value, int min) { return Math.Max(min, Math.Min(MAX_OPACITY, value)); }
+
 		// The stored ring, else a copy of the shipped defaults
 		public List<RadialSlice> EffectiveRing(RadialTargetKind kind)
 		{
@@ -731,6 +751,8 @@ namespace CodeImp.DoomBuilder.Config
 			WriteRadialMenuReleasePick(cfg, radialmenureleasepick);
 			WriteRadialMenuOnUnlock(cfg, radialmenuonunlock);
 			WriteRadialMenuPinned(cfg, radialmenupinned);
+			WriteGadgetOpacity(cfg, gadgetopacity);
+			WriteRadialCentreOpacity(cfg, radialcentreopacity);
 			recentprefabs.Write(cfg);
 			cfg.WriteSetting("visualfov", visualfov);
 			cfg.WriteSetting("visualmousesensx", visualmousesensx);

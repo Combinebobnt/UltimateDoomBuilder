@@ -5,6 +5,7 @@ using System.Drawing;
 using CodeImp.DoomBuilder.Data;
 using System.Drawing.Drawing2D;
 using System.Text;
+using CodeImp.DoomBuilder.Windows;
 #endregion
 
 namespace CodeImp.DoomBuilder.Controls
@@ -148,7 +149,8 @@ namespace CodeImp.DoomBuilder.Controls
             }
         }
 
-		internal void Draw(Graphics g, Image bmp, int x, int y, int w, int h, bool selected, bool used, bool classicview, bool favorite = false)
+		// bgalpha below 255 fades the cell fill over what is already drawn (a popup's backdrop); the name then gets a halo
+		internal void Draw(Graphics g, Image bmp, int x, int y, int w, int h, bool selected, bool used, bool classicview, bool favorite = false, int bgalpha = 255)
 		{
 			if(bmp == null) return;
 
@@ -175,7 +177,12 @@ namespace CodeImp.DoomBuilder.Controls
 			int iy = (ih < h2 ? y + (h2 - ih) / 2 : y);
 
 			// Item bg
-			g.FillRectangle(bgbrush, x - 2, y - 2, w + 3, h + 8 + messageBoxFontHeight);
+			if(bgalpha >= 255) g.FillRectangle(bgbrush, x - 2, y - 2, w + 3, h + 8 + messageBoxFontHeight);
+			else
+			{
+				using(SolidBrush faded = new SolidBrush(Color.FromArgb(Math.Max(0, bgalpha), bgcolor)))
+					g.FillRectangle(faded, x - 2, y - 2, w + 3, h + 8 + messageBoxFontHeight);
+			}
 
             // Selected image bg
             if (selected)
@@ -215,7 +222,9 @@ namespace CodeImp.DoomBuilder.Controls
 
             // Image name
             float textureNameX = classicview ? (x + (float)w / 2 - TextureNameWidth / 2) : (x - 2);
-            g.DrawString(TextureName, messageBoxFont, (selected ? selectiontextbrush : (used ? fgbrush_used : fgbrush_unused)), textureNameX, y + h2 + 1);
+            Brush namebrush = selected ? selectiontextbrush : (used ? fgbrush_used : fgbrush_unused);
+            if(PopupBackdrop.NeedsHalo(bgalpha)) PopupBackdrop.DrawHaloString(g, TextureName, messageBoxFont, namebrush, bgcolor, textureNameX, y + h2 + 1);
+            else g.DrawString(TextureName, messageBoxFont, namebrush, textureNameX, y + h2 + 1);
 
 			// Image size
 			if(General.Settings.ShowTextureSizes && icon.IsPreviewLoaded && itemtype == ImageBrowserItemType.IMAGE)

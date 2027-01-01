@@ -36,6 +36,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private Label radialfull;
 		private CheckBox radialreleasepick;
 		private CheckBox radialonunlock, radialpinned;
+		private NumericUpDown gadgetopacity, radialcentreopacity;
 		private bool radialfilling;
 
 		private RadialTargetKind SelectedRadialKind { get { return RadialMenuSettings.Kinds[Math.Max(0, radialring.SelectedIndex)]; } }
@@ -70,10 +71,22 @@ namespace CodeImp.DoomBuilder.Windows
 			radiallabel = new TextBox { Location = new Point(48, 270), Size = new Size(290, 20) };
 			toolTip1.SetToolTip(radiallabel, "Short text shown on the slice; blank shows the action's title");
 
-			radialpreview = new RadialPreview { Location = new Point(8, 298), Size = new Size(330, 200) };
-			radialreleasepick = new CheckBox { AutoSize = true, Location = new Point(8, 504), UseVisualStyleBackColor = true,
+			radialpreview = new RadialPreview { Location = new Point(8, 298), Size = new Size(330, 140) };
+			radialreleasepick = new CheckBox { AutoSize = true, Location = new Point(8, 444), UseVisualStyleBackColor = true,
 				Text = "Releasing the held menu key or button picks a slice", Checked = General.Settings.RadialMenuReleasePick };
 			toolTip1.SetToolTip(radialreleasepick, "Hold the menu's key or mouse button, move onto a slice and let go; a quick tap keeps the menu open");
+
+			// Translucency of the ring and the texture palette, shown live in the preview
+			Label gadgetopacitylabel = MakeLabel("Gadget opacity (ring and palette):", 8, 474, false);
+			gadgetopacity = MakeNumber(230, 470, ProgramConfiguration.GADGET_OPACITY_MIN, ProgramConfiguration.MAX_OPACITY, General.Settings.GadgetOpacity);
+			gadgetopacity.Increment = 5;
+			toolTip1.SetToolTip(gadgetopacity, "100 is solid. The map shows through lower values; labels and thumbnails stay solid.");
+			Label centreopacitylabel = MakeLabel("Ring centre opacity:", 8, 500, false);
+			radialcentreopacity = MakeNumber(230, 496, 0, ProgramConfiguration.MAX_OPACITY, General.Settings.RadialCentreOpacity);
+			radialcentreopacity.Increment = 5;
+			toolTip1.SetToolTip(radialcentreopacity, "0 makes the ring's middle see-through, so the surface under the pointer stays visible");
+			gadgetopacity.ValueChanged += (s, e) => radialpreview.Invalidate();
+			radialcentreopacity.ValueChanged += (s, e) => radialpreview.Invalidate();
 
 			// Right: the action pool
 			Label searchlabel = MakeLabel("Search:", 346, 12, false);
@@ -98,7 +111,8 @@ namespace CodeImp.DoomBuilder.Windows
 			unlockgroup.Controls.AddRange(new Control[] { radialonunlock, radialpinned });
 
 			tabradialmenu.Controls.AddRange(new Control[] { ringlabel, radialring, radialslices, radialup, radialdown, radialremove, radialreset,
-				labellabel, radiallabel, radialpreview, radialreleasepick, searchlabel, radialsearch, radialpool, radialadd, radialfull, unlockgroup });
+				labellabel, radiallabel, radialpreview, radialreleasepick, gadgetopacitylabel, gadgetopacity, MakeLabel("%", 294, 474, false),
+				centreopacitylabel, radialcentreopacity, MakeLabel("%", 294, 500, false), searchlabel, radialsearch, radialpool, radialadd, radialfull, unlockgroup });
 			tabs.TabPages.Insert(tabs.TabPages.IndexOf(tabkeys) + 1, tabradialmenu);
 
 			radialring.SelectedIndexChanged += (s, e) => FillRadialSlices(0);
@@ -122,7 +136,14 @@ namespace CodeImp.DoomBuilder.Windows
 			radialpreview.Paint += (s, e) =>
 			{
 				List<string> labels = radialmodel.Ring(SelectedRadialKind).Select(RadialMenuForm.SliceLabel).ToList();
-				RadialMenuLayout.Draw(e.Graphics, radialpreview.ClientRectangle, labels, SelectedRadialSlice, RadialMenuSettings.DisplayName(SelectedRadialKind), radialpreview.Font);
+				// A checkerboard stands in for the map, so the opacity settings show
+				const int cell = 8;
+				Rectangle area = radialpreview.ClientRectangle;
+				for(int y = 0; y < area.Height; y += cell)
+					for(int x = 0; x < area.Width; x += cell)
+						e.Graphics.FillRectangle(((x + y) / cell) % 2 == 0 ? Brushes.LightGray : Brushes.DimGray, x, y, cell, cell);
+				RadialMenuLayout.Draw(e.Graphics, area, labels, SelectedRadialSlice, RadialMenuSettings.DisplayName(SelectedRadialKind), radialpreview.Font, true,
+					PopupBackdrop.Alpha((int)gadgetopacity.Value), PopupBackdrop.Alpha((int)radialcentreopacity.Value));
 			};
 
 			radialsearch.TextChanged += (s, e) => FillRadialPool();
@@ -259,6 +280,8 @@ namespace CodeImp.DoomBuilder.Windows
 			General.Settings.RadialMenuReleasePick = radialreleasepick.Checked;
 			General.Settings.RadialMenuOnUnlock = radialonunlock.Checked;
 			General.Settings.RadialMenuPinned = radialpinned.Checked;
+			General.Settings.GadgetOpacity = (int)gadgetopacity.Value;
+			General.Settings.RadialCentreOpacity = (int)radialcentreopacity.Value;
 		}
 
 		#endregion
