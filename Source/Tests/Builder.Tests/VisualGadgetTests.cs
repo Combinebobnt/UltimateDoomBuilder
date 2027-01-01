@@ -436,6 +436,10 @@ namespace Builder.Tests
 			probe.Ring.MoveTo(new Point(500, 750), new Rectangle(0, 0, 1000, 700));
 			Assert.True(probe.Ring.AwaitingMove);
 			Assert.Null(probe.Ring.TakeReleaseSlice());
+			// The unlock's warp and the resize refresh send a move to the point the pointer already is on
+			probe.Ring.OnMouseMove(new Point(500, 750));
+			Assert.True(probe.Ring.AwaitingMove);
+			Assert.Null(probe.Ring.TakeReleaseSlice());
 			probe.Ring.OnMouseMove(RadialMenuTests.At(probe.Ring.Centre, 120, 90.0));
 			Assert.False(probe.Ring.AwaitingMove);
 			Assert.Equal("None_1", probe.Ring.TakeReleaseSlice());

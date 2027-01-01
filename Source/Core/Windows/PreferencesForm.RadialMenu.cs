@@ -107,7 +107,8 @@ namespace CodeImp.DoomBuilder.Windows
 			GroupBox unlockgroup = new GroupBox { Text = "Visual mode, cursor unlocked", Location = new Point(346, 414), Size = new Size(326, 100) };
 			Label unlockshowslabel = MakeLabel("Unlock Cursor shows:", 10, 20, false);
 			// One checkbox per gadget Unlock Cursor can show
-			FlowLayoutPanel unlockshows = new FlowLayoutPanel { Location = new Point(10, 38), Size = new Size(306, 26), WrapContents = true, Margin = Padding.Empty };
+			FlowLayoutPanel unlockshows = new FlowLayoutPanel { Location = new Point(10, 38), Size = new Size(306, 26), WrapContents = true, Margin = Padding.Empty,
+				AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MaximumSize = new Size(306, 0) };
 			unlockchecks.Clear();
 			IList<MainForm.UnlockGadget> rows = General.MainWindow != null ? General.MainWindow.UnlockGadgets : new List<MainForm.UnlockGadget>();
 			foreach(MainForm.UnlockGadget row in rows)
@@ -117,7 +118,10 @@ namespace CodeImp.DoomBuilder.Windows
 				unlockchecks[row.Id] = check;
 				unlockshows.Controls.Add(check);
 			}
-			radialpinned = new CheckBox { AutoSize = true, Location = new Point(10, 70), UseVisualStyleBackColor = true,
+			// A wrapped row of gadgets pushes the rest down and grows the group
+			int pinnedtop = Math.Max(70, unlockshows.Top + unlockshows.GetPreferredSize(new Size(306, 0)).Height + 6);
+			unlockgroup.Height += pinnedtop - 70;
+			radialpinned = new CheckBox { AutoSize = true, Location = new Point(10, pinnedtop), UseVisualStyleBackColor = true,
 				Text = "Keep the ring open while the cursor is unlocked", Checked = General.Settings.RadialMenuPinned };
 			toolTip1.SetToolTip(radialpinned, "The ring stays on the view while you click; Z or Escape closes it");
 			unlockgroup.Controls.AddRange(new Control[] { unlockshowslabel, unlockshows, radialpinned });

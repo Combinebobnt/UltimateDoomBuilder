@@ -17,7 +17,8 @@ namespace Builder.Tests
 			foreach(bool visual in new[] { false, true })
 				foreach(bool pinned in new[] { false, true })
 					foreach(int count in new[] { 0, 1, 2 })
-						Assert.Equal(visual && pinned && count > 0, QuickMenuHost.ShouldShow(visual, pinned, count));
+						Assert.Equal(visual && pinned && count > 0, QuickMenuHost.OverlayWanted(visual, pinned, false, true, true, true, count, count)
+							!= QuickMenuHost.Placement.None);
 		}
 
 		[Fact]

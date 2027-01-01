@@ -34,6 +34,9 @@ namespace CodeImp.DoomBuilder.Controls
 		private object highlighted;
 		private int hover = -1;
 		private bool awaitmove;
+		private Point? awaitpoint;
+		// The pointer's last point on the ring, while it is there
+		private Point? lastpoint;
 
 		// The left press in progress: its slice's action and the object it was aimed at
 		private bool pressed;
@@ -87,20 +90,22 @@ namespace CodeImp.DoomBuilder.Controls
 			Size size = Bounds.Size;
 			Bounds = ClampInside(new Rectangle(centre.X - size.Width / 2, centre.Y - size.Height / 2, size.Width, size.Height), free);
 			awaitmove = false;
-			if(Centre != centre) AwaitMove();
+			if(Centre != centre) AwaitMove(centre);
 		}
 
 		internal override void OnPlace(Rectangle free)
 		{
 			Rectangle before = Bounds;
 			base.OnPlace(free);
-			if(Bounds != before) AwaitMove();
+			if(Bounds != before) AwaitMove(lastpoint);
 		}
 
-		// The ring moved under a still pointer, which now sits on some slice: no hover or release pick until it moves
-		private void AwaitMove()
+		// The ring moved under a still pointer, which now sits on some slice: no hover or release pick until it moves.
+		// pointer: where it is, if known; a move event to that same point (an unlock's warp, a resize's refresh) isn't a move
+		private void AwaitMove(Point? pointer)
 		{
 			awaitmove = true;
+			awaitpoint = pointer;
 			SetHover(-1);
 		}
 
@@ -188,11 +193,17 @@ namespace CodeImp.DoomBuilder.Controls
 
 		internal override void OnMouseMove(Point p)
 		{
+			lastpoint = p;
+			if(awaitmove && awaitpoint == p) return;
 			awaitmove = false;
 			SetHover(SliceAt(p));
 		}
 
-		internal override void OnMouseLeave() { SetHover(-1); }
+		internal override void OnMouseLeave()
+		{
+			lastpoint = null;
+			SetHover(-1);
+		}
 
 		internal override void OnMouseDown(MouseButtons button, Point p)
 		{
@@ -227,6 +238,7 @@ namespace CodeImp.DoomBuilder.Controls
 			pressed = false;
 			hover = -1;
 			awaitmove = false;
+			lastpoint = null;
 		}
 
 		#endregion

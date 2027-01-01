@@ -14,7 +14,8 @@ namespace CodeImp.DoomBuilder.Controls
 {
 	// The quick menu strip drawn over the bottom of the Visual mode view instead of docked below it, so the view keeps
 	// its size and the strip's fills fade with Gadget opacity. The section controls stay in the hidden QuickMenuHost;
-	// this lays them out and has them paint themselves (IQuickMenuOverlay).
+	// this lays them out and has them paint themselves (IQuickMenuOverlay). Unlock Cursor can also show it unpinned,
+	// always over the view, until the relock.
 	internal sealed class QuickMenuOverlay : VisualGadget
 	{
 		#region ================== Constants

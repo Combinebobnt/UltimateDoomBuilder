@@ -113,11 +113,6 @@ namespace CodeImp.DoomBuilder.Controls
 			return mode != null && s.AppliesTo != null && s.AppliesTo(mode);
 		}
 
-		internal static bool ShouldShow(bool visualmode, bool pinned, int applicablesections)
-		{
-			return visualmode && pinned && applicablesections > 0;
-		}
-
 		// Centered row inside client, clamped to its width; every section gets the tallest height, capped
 		internal static Rectangle[] Layout(Size[] preferred, Rectangle client, int maxheight)
 		{

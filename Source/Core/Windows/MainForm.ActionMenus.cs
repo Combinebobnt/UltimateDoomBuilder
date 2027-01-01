@@ -157,11 +157,12 @@ namespace CodeImp.DoomBuilder.Windows
 			List<Control> applicable = quickmenu.ApplicableControls(mode);
 			bool pinned = General.Settings != null && General.Settings.VisualQuickMenu;
 			bool overlaysetting = General.Settings != null && General.Settings.QuickMenuOverlay;
-			bool unlockwanted = stripunlockshown && VisualCursorFree;
+			int capable = QuickMenuHost.OverlayCapable(applicable).Count;
 			QuickMenuHost.Placement placement = QuickMenuHost.OverlayWanted(mode is VisualMode, pinned, stripunlockshown, VisualCursorFree,
-				overlaysetting, QuickMenuHost.CanOverlay(applicable), applicable.Count, QuickMenuHost.OverlayCapable(applicable).Count);
+				overlaysetting, QuickMenuHost.CanOverlay(applicable), applicable.Count, capable);
 			LogQuickMenuDocked(placement == QuickMenuHost.Placement.Docked && overlaysetting, mode);
-			LogQuickMenuNotOnUnlock(mode is VisualMode && unlockwanted && placement == QuickMenuHost.Placement.None);
+			// The cause, not the unlock: logged once while it lasts, not at every Z
+			LogQuickMenuNotOnUnlock(mode is VisualMode && General.Settings != null && General.Settings.UnlockShows("strip") && capable == 0);
 
 			bool docked = placement == QuickMenuHost.Placement.Docked;
 			if(quickmenu.Visible != docked) quickmenu.Visible = docked;
