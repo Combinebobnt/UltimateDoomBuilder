@@ -288,17 +288,8 @@ namespace CodeImp.DoomBuilder.Windows
 		// Returns null when cancelled.
 		public static string Browse(IWin32Window parent, string select)
 		{
-			FlatBrowserForm browser = new FlatBrowserForm(select);
-			if(browser.ShowDialog(parent) == DialogResult.OK)
-			{
-				// Return result
-				return browser.SelectedName;
-			}
-			else
-			{
-				// Cancelled
-				return select;
-			}
+			using(FlatBrowserForm browser = new FlatBrowserForm(select))
+				return browser.ShowDialog(parent) == DialogResult.OK ? browser.SelectedName : select;
 		}
 		
 		// Texture set selected

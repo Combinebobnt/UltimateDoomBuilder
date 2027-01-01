@@ -3977,10 +3977,9 @@ namespace CodeImp.DoomBuilder
 			// Load the window?
 			if(scriptwindow == null) scriptwindow = new ScriptEditorForm();
 
-			// Window not yet visible?
+			scriptwindow.ApplyStayOnTop();
 			if(!scriptwindow.Visible) scriptwindow.Show();
 
-			scriptwindow.TopMost = General.Settings.ScriptOnTop; //mxd
 			if(scriptwindow.WindowState == FormWindowState.Minimized)
 				scriptwindow.WindowState = FormWindowState.Normal; //mxd
 

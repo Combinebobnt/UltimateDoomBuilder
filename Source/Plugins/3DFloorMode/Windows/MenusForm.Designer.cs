@@ -36,7 +36,8 @@
 			this.floorandceilingslope = new System.Windows.Forms.ToolStripButton();
 			this.updateslopes = new System.Windows.Forms.ToolStripButton();
 			this.relocatecontrolsectors = new CodeImp.DoomBuilder.Controls.ToolStripActionButton();
-			this.addsectorscontextmenu = new System.Windows.Forms.ContextMenuStrip(this.components);
+			this.addsectorscontextmenu = new System.Windows.Forms.ContextMenuStrip();
+			this.components.Add(this.addsectorscontextmenu);
 			this.addslopeceiling = new System.Windows.Forms.ToolStripMenuItem();
 			this.addslopefloor = new System.Windows.Forms.ToolStripMenuItem();
 			this.toolStripSeparator1 = new System.Windows.Forms.ToolStripSeparator();

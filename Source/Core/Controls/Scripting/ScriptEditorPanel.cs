@@ -104,6 +104,15 @@ namespace CodeImp.DoomBuilder.Controls
 		{
 			parentform = form; //mxd
 			InitializeMaterialEditing();
+#if MONO_WINFORMS
+			// Mono needs the children to unregister shortcuts during item disposal, but leaves the drop-down window alive.
+			foreach(ToolStripDropDownItem item in new ToolStripDropDownItem[] { filemenuitem, editmenuitem,
+				viewmenuitem, searchmenuitem, toolsmenu, materialsmenu, menusnippets, buttonsnippets, buttonscriptconfig })
+			{
+				ToolStripDropDown dropdown = item.DropDown;
+				item.Disposed += delegate { dropdown.Dispose(); };
+			}
+#endif
 
 			// Make list of script configs
 			scriptconfigs = new List<ScriptConfiguration>(General.ScriptConfigs.Values);
@@ -1414,7 +1423,7 @@ namespace CodeImp.DoomBuilder.Controls
 		private void menustayontop_Click(object sender, EventArgs e)
 		{
 			General.Settings.ScriptOnTop = menustayontop.Checked;
-			parentform.TopMost = General.Settings.ScriptOnTop;
+			parentform.ApplyStayOnTop();
 		}
 
 		//mxd

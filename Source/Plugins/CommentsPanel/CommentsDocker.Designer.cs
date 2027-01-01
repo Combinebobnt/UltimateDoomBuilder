@@ -24,7 +24,8 @@ namespace CodeImp.DoomBuilder.CommentsPanel
 			this.iconcolumn = new System.Windows.Forms.DataGridViewImageColumn();
 			this.textcolumn = new System.Windows.Forms.DataGridViewTextBoxColumn();
 			this.updatetimer = new GuardedTimer(this.components);
-			this.contextmenu = new System.Windows.Forms.ContextMenuStrip(this.components);
+			this.contextmenu = new System.Windows.Forms.ContextMenuStrip();
+			this.components.Add(this.contextmenu);
 			this.editobjectitem = new System.Windows.Forms.ToolStripMenuItem();
 			this.toolStripMenuItem1 = new System.Windows.Forms.ToolStripSeparator();
 			this.selectitem = new System.Windows.Forms.ToolStripMenuItem();

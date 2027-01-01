@@ -29,7 +29,8 @@ namespace CodeImp.DoomBuilder.BuilderModes.Editing
 		private void InitializeComponent()
 		{
 			this.components = new System.ComponentModel.Container();
-			this.linedefpopup = new System.Windows.Forms.ContextMenuStrip(this.components);
+			this.linedefpopup = new System.Windows.Forms.ContextMenuStrip();
+			this.components.Add(this.linedefpopup);
 			this.propertiesToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
 			this.toolStripMenuItem1 = new System.Windows.Forms.ToolStripSeparator();
 			this.deleteToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();

@@ -38,7 +38,8 @@ namespace CodeImp.DoomBuilder.Controls
             this.editresource = new System.Windows.Forms.Button();
             this.deleteresources = new System.Windows.Forms.Button();
             this.addresource = new System.Windows.Forms.Button();
-            this.copypastemenu = new System.Windows.Forms.ContextMenuStrip(this.components);
+            this.copypastemenu = new System.Windows.Forms.ContextMenuStrip();
+            this.components.Add(this.copypastemenu);
             this.copyresources = new System.Windows.Forms.ToolStripMenuItem();
             this.cutresources = new System.Windows.Forms.ToolStripMenuItem();
             this.toolStripSeparator1 = new System.Windows.Forms.ToolStripSeparator();

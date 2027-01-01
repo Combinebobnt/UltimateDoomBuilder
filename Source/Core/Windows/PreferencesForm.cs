@@ -569,15 +569,16 @@ namespace CodeImp.DoomBuilder.Windows
 			this.Close();
 		}
 
-		// Cancel clicked
+		protected override void OnFormClosing(FormClosingEventArgs e)
+		{
+			base.OnFormClosing(e);
+			if(e.Cancel || DialogResult == DialogResult.OK) return;
+			controller.RaiseCancel();
+			General.Plugins.OnClosePreferences(controller);
+		}
+
 		private void cancel_Click(object sender, EventArgs e)
 		{
-			// Let the plugins know
-			controller.RaiseCancel();
-
-			// Let the plugins know we're closing
-			General.Plugins.OnClosePreferences(controller);
-
 			// Close
 			this.DialogResult = DialogResult.Cancel;
 			this.Close();

@@ -32,7 +32,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.checks = new CodeImp.DoomBuilder.Controls.CheckboxArrayControl();
 			this.buttoncheck = new System.Windows.Forms.Button();
 			this.results = new System.Windows.Forms.ListBox();
-			this.resultcontextmenustrip = new System.Windows.Forms.ContextMenuStrip(this.components);
+			this.resultcontextmenustrip = new System.Windows.Forms.ContextMenuStrip();
+			this.components.Add(this.resultcontextmenustrip);
 			this.resultselectcurrenttype = new System.Windows.Forms.ToolStripMenuItem();
 			this.toolStripSeparator2 = new System.Windows.Forms.ToolStripSeparator();
 			this.resultshowall = new System.Windows.Forms.ToolStripMenuItem();

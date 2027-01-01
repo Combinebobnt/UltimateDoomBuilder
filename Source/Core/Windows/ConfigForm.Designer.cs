@@ -85,7 +85,8 @@ namespace CodeImp.DoomBuilder.Windows
             this.colmodeplugin = ((System.Windows.Forms.ColumnHeader)(new System.Windows.Forms.ColumnHeader()));
             this.listconfigs = new System.Windows.Forms.ListView();
             this.columnname = ((System.Windows.Forms.ColumnHeader)(new System.Windows.Forms.ColumnHeader()));
-            this.copypastemenu = new System.Windows.Forms.ContextMenuStrip(this.components);
+            this.copypastemenu = new System.Windows.Forms.ContextMenuStrip();
+            this.components.Add(this.copypastemenu);
             this.copyall = new System.Windows.Forms.ToolStripMenuItem();
             this.toolStripSeparator1 = new System.Windows.Forms.ToolStripSeparator();
             this.pasteall = new System.Windows.Forms.ToolStripMenuItem();

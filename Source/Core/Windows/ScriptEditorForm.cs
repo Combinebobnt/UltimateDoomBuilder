@@ -128,13 +128,32 @@ namespace CodeImp.DoomBuilder.Windows
 			editor.ForceFocus();
 		}
 		
+		internal void ApplyStayOnTop()
+		{
+			if(TopMost) TopMost = false;
+			Form main = General.MainWindow;
+			Form owner = General.Settings.ScriptOnTop && main != null && !main.IsDisposed ? main : null;
+			if(Owner == owner) return;
+#if MONO_WINFORMS
+			// Changing the owner of a mapped window can leave it without a window manager frame.
+			bool reshow = Visible;
+			if(reshow) Hide();
+#endif
+			Owner = owner;
+#if MONO_WINFORMS
+			if(reshow) Show();
+#endif
+		}
+
 		// Window is closing
 		private void ScriptEditorForm_FormClosing(object sender, FormClosingEventArgs e)
 		{
+			// The owner asks about scripts and closes the editor itself unless exit is cancelled.
+			if(e.CloseReason == CloseReason.FormOwnerClosing) return;
 			editor.SaveSettings();
 			
 			// Only when closed by the user
-			if(!appclose && (e.CloseReason == CloseReason.UserClosing || e.CloseReason == CloseReason.FormOwnerClosing))
+			if(!appclose && e.CloseReason == CloseReason.UserClosing)
 			{
 				// Remember if scipts are changed
 				General.Map.ApplyScriptChanged();

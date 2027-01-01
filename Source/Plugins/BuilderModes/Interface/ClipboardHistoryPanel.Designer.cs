@@ -37,7 +37,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.colcopied = new System.Windows.Forms.ColumnHeader();
 			this.clear = new System.Windows.Forms.Button();
 			this.tooltip = new System.Windows.Forms.ToolTip(this.components);
-			this.menu = new System.Windows.Forms.ContextMenuStrip(this.components);
+			this.menu = new System.Windows.Forms.ContextMenuStrip();
+			this.components.Add(this.menu);
 			this.paste = new System.Windows.Forms.ToolStripMenuItem("Paste", null, this.paste_Click);
 			this.pastespecial = new System.Windows.Forms.ToolStripMenuItem("Paste Special...", null, this.pastespecial_Click);
 			this.copy = new System.Windows.Forms.ToolStripMenuItem("Copy to Clipboard", null, this.copy_Click);

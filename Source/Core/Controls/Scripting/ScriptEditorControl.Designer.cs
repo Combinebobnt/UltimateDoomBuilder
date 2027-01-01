@@ -30,7 +30,8 @@ namespace CodeImp.DoomBuilder.Controls
 		{
 			this.components = new System.ComponentModel.Container();
 			this.scriptedit = new ScintillaNET.Scintilla();
-			this.contextmenu = new System.Windows.Forms.ContextMenuStrip(this.components);
+			this.contextmenu = new System.Windows.Forms.ContextMenuStrip();
+			this.components.Add(this.contextmenu);
 			this.menuundo = new System.Windows.Forms.ToolStripMenuItem();
 			this.menuredo = new System.Windows.Forms.ToolStripMenuItem();
 			this.toolStripSeparator1 = new System.Windows.Forms.ToolStripSeparator();

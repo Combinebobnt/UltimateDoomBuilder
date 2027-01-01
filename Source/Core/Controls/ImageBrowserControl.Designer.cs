@@ -59,7 +59,9 @@ namespace CodeImp.DoomBuilder.Controls
 			this.colortolerance = new System.Windows.Forms.ComboBox();
 			this.transparency = new System.Windows.Forms.CheckBox();
 			this.favoritesonly = new System.Windows.Forms.CheckBox();
-			this.colormenu = new System.Windows.Forms.ContextMenuStrip(this.components);
+			// Mono's ContextMenuStrip(IContainer) doesn't register the menu for disposal.
+			this.colormenu = new System.Windows.Forms.ContextMenuStrip();
+			this.components.Add(this.colormenu);
 			((System.ComponentModel.ISupportInitialize)(this.splitter)).BeginInit();
 			this.splitter.Panel1.SuspendLayout();
 			this.splitter.Panel2.SuspendLayout();

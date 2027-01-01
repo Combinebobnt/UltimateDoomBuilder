@@ -171,7 +171,8 @@ namespace CodeImp.DoomBuilder.Windows
 			this.itemhelpissues = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemhelpabout = new System.Windows.Forms.ToolStripMenuItem();
 			this.toolbar = new System.Windows.Forms.ToolStrip();
-			this.toolbarContextMenu = new System.Windows.Forms.ContextMenuStrip(this.components);
+			this.toolbarContextMenu = new System.Windows.Forms.ContextMenuStrip();
+			this.components.Add(this.toolbarContextMenu);
 			this.toggleFile = new System.Windows.Forms.ToolStripMenuItem();
 			this.toggleScript = new System.Windows.Forms.ToolStripMenuItem();
 			this.toggleUndo = new System.Windows.Forms.ToolStripMenuItem();

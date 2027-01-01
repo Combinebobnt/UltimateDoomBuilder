@@ -428,6 +428,8 @@ namespace CodeImp.DoomBuilder.Windows
 
 		protected override void Dispose(bool disposing)
 		{
+			if(disposing && !IsDisposed && configname != null && General.Actions != null)
+				General.Actions.UnbindMethods(this);
 			if(disposing && UITiming.Enabled)
 			{
 				StopUITimingIdle();
