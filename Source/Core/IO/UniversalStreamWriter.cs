@@ -117,6 +117,12 @@ namespace CodeImp.DoomBuilder.IO
 			Write(map.Vertices, map.Linedefs, map.Sidedefs, map.Sectors, map.Things, map.UnknownUDMFData, stream, writenamespace);
 		}
 
+		// The set as the view orders and clears it
+		internal void Write(MapSet map, MapOutputView view, Stream stream, string writenamespace)
+		{
+			Write(map.Vertices, map.Linedefs, view.Sidedefs, map.Sectors, map.Things, map.UnknownUDMFData, stream, writenamespace, view);
+		}
+
 		// This writes the structures to a stream
 		// NOTE: writenamespace may be null to omit writing the namespace to the stream.
 		// NOTE: The given structures must be complete, with the exception of the sidedefs.
@@ -124,6 +130,13 @@ namespace CodeImp.DoomBuilder.IO
 		public void Write(ICollection<Vertex> vertices, ICollection<Linedef> linedefs,
 						  ICollection<Sidedef> sidedefs, ICollection<Sector> sectors,
 						  ICollection<Thing> things, ICollection<UniversalEntry> unknowndata, Stream stream, string writenamespace)
+		{
+			Write(vertices, linedefs, sidedefs, sectors, things, unknowndata, stream, writenamespace, null);
+		}
+
+		private void Write(ICollection<Vertex> vertices, ICollection<Linedef> linedefs,
+						  ICollection<Sidedef> sidedefs, ICollection<Sector> sectors,
+						  ICollection<Thing> things, ICollection<UniversalEntry> unknowndata, Stream stream, string writenamespace, MapOutputView view)
 		{
 			UniversalParser textmap = new UniversalParser();
 
@@ -152,9 +165,9 @@ namespace CodeImp.DoomBuilder.IO
 			// Write the data structures to textmap
 			WriteVertices(vertices, textmap);
 			WriteLinedefs(linedefs, textmap, sidedefids, vertexids);
-			WriteSidedefs(sidedefs, textmap, sectorids);
+			WriteSidedefs(sidedefs, textmap, sectorids, view != null ? sidedefids : null);
 			WriteSectors(sectors, textmap);
-			WriteThings(things, textmap);
+			WriteThings(things, textmap, view);
 
 			// Get the textmap as string
 			string textmapstr = textmap.OutputConfiguration();
@@ -290,7 +303,8 @@ namespace CodeImp.DoomBuilder.IO
 		}
 
 		// This adds sidedefs
-		private void WriteSidedefs(ICollection<Sidedef> sidedefs, UniversalParser textmap, IDictionary<Sector, int> sectorids)
+		// writtenids (view writes only) numbers the comments as written; otherwise they hold each sidedef's index
+		private void WriteSidedefs(ICollection<Sidedef> sidedefs, UniversalParser textmap, IDictionary<Sector, int> sectorids, IDictionary<Sidedef, int> writtenids)
 		{
 			// Go for all sidedefs
 			foreach(Sidedef s in sidedefs)
@@ -303,7 +317,7 @@ namespace CodeImp.DoomBuilder.IO
 				if(s.LongLowTexture != MapSet.EmptyLongName) coll.Add("texturebottom", s.LowTexture);
 				if(s.LongMiddleTexture != MapSet.EmptyLongName) coll.Add("texturemiddle", s.MiddleTexture);
 				coll.Add("sector", sectorids[s.Sector]);
-				coll.Comment = s.Index.ToString();
+				coll.Comment = (writtenids != null ? writtenids[s] : s.Index).ToString();
 
 				//mxd. Flags
 				foreach(KeyValuePair<string, bool> flag in s.Flags)
@@ -375,7 +389,7 @@ namespace CodeImp.DoomBuilder.IO
 		}
 
 		// This adds things
-		private void WriteThings(ICollection<Thing> things, UniversalParser textmap)
+		private void WriteThings(ICollection<Thing> things, UniversalParser textmap, MapOutputView view)
 		{
 			// Go for all things
 			foreach(Thing t in things)
@@ -401,8 +415,11 @@ namespace CodeImp.DoomBuilder.IO
 				coll.Comment = t.Index.ToString();
 
 				// Flags
-				foreach(KeyValuePair<string, bool> flag in t.Flags)
-					if(flag.Value) coll.Add(flag.Key, flag.Value);
+				if(view == null || !view.IsCleared(t))
+				{
+					foreach(KeyValuePair<string, bool> flag in t.Flags)
+						if(flag.Value) coll.Add(flag.Key, flag.Value);
+				}
 
 				// Add custom fields
 				AddCustomFields(t, "thing", coll);

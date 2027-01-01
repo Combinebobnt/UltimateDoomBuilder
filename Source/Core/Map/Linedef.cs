@@ -325,16 +325,23 @@ namespace CodeImp.DoomBuilder.Map
 		/// </summary>
 		internal void UpdateRawFlagsFromFlags()
 		{
+			rawflags = ComputeRawFlags();
+		}
+
+		// The raw flags UpdateRawFlagsFromFlags would store, leaving the stored value alone
+		internal ushort ComputeRawFlags()
+		{
+			ushort result = rawflags;
 			foreach (KeyValuePair<string, bool> f in flags)
 			{
 				if (ushort.TryParse(f.Key, out ushort fnum))
 				{
 					// Set bit to 0
-					rawflags &= (ushort)~fnum;
+					result &= (ushort)~fnum;
 
 					// Set bit if necessary
 					if (f.Value)
-						rawflags |= fnum;
+						result |= fnum;
 				}
 			}
 
@@ -346,14 +353,15 @@ namespace CodeImp.DoomBuilder.Map
 					if (lai.Index > 0)
 					{
 						// Set bit to 0
-						rawflags &= (ushort)~lai.Index;
+						result &= (ushort)~lai.Index;
 					}
 				}
 
 				// Set bit if necessary
 				if (activate > 0)
-					rawflags |= (ushort)activate;
+					result |= (ushort)activate;
 			}
+			return result;
 		}
 
 		/// <summary>

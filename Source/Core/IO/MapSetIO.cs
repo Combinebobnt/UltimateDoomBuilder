@@ -158,7 +158,8 @@ namespace CodeImp.DoomBuilder.IO
 
 		// Required implementations
 		public abstract MapSet Read(MapSet map, string mapname);
-		public abstract void Write(MapSet map, string mapname, int position);
+		public void Write(MapSet map, string mapname, int position) { Write(map, mapname, position, MapOutputView.Plain(map)); }
+		internal abstract void Write(MapSet map, string mapname, int position, MapOutputView view);
 
 		//mxd.
 		public string GetElementName(MapElementType elementtype)

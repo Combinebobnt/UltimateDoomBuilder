@@ -127,7 +127,7 @@ namespace CodeImp.DoomBuilder.IO
 		#region ================== Writing
 
 		// This writes a MapSet to the file
-		public override void Write(MapSet map, string mapname, int position)
+		internal override void Write(MapSet map, string mapname, int position, MapOutputView view)
 		{
 			UniversalStreamWriter udmfwriter = new UniversalStreamWriter();
 			
@@ -135,7 +135,7 @@ namespace CodeImp.DoomBuilder.IO
 			MemoryStream memstream = new MemoryStream();
 			memstream.Seek(0, SeekOrigin.Begin);
 			udmfwriter.RememberCustomTypes = true;
-			udmfwriter.Write(map, memstream, manager.Config.EngineName);
+			udmfwriter.Write(map, view, memstream, manager.Config.EngineName);
 
 			// Find insert position and remove old lump
 			int insertpos = MapManager.RemoveSpecificLump(wad, "TEXTMAP", position, MapManager.TEMP_MAP_HEADER, manager.Config.MapLumps);

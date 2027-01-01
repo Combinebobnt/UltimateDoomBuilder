@@ -445,6 +445,19 @@ namespace CodeImp.DoomBuilder.Map
 			return newset;
 		}
 
+		// Sidedefs in the order Clone creates them: per linedef in array order, front then back
+		internal List<Sidedef> SidedefsInWriteOrder()
+		{
+			List<Sidedef> result = new List<Sidedef>(numsidedefs);
+			for(int i = 0; i < numlinedefs; i++)
+			{
+				Linedef l = linedefs[i];
+				if(l.Front != null) result.Add(l.Front);
+				if(l.Back != null) result.Add(l.Back);
+			}
+			return result;
+		}
+
 		// This makes a deep copy of the marked geometry and binds missing sectors to a virtual sector
 		internal MapSet CloneMarked()
 		{

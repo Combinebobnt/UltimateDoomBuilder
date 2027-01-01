@@ -409,7 +409,7 @@ namespace CodeImp.DoomBuilder.IO
 		#region ================== Writing
 
 		// This writes a MapSet to the file
-		public override void Write(MapSet map, string mapname, int position)
+		internal override void Write(MapSet map, string mapname, int position, MapOutputView view)
 		{
 			Dictionary<Vertex, int> vertexids = new Dictionary<Vertex,int>();
 			Dictionary<Sidedef, int> sidedefids = new Dictionary<Sidedef,int>();
@@ -417,20 +417,20 @@ namespace CodeImp.DoomBuilder.IO
 			
 			// First index everything
 			foreach(Vertex v in map.Vertices) vertexids.Add(v, vertexids.Count);
-			foreach(Sidedef sd in map.Sidedefs) sidedefids.Add(sd, sidedefids.Count);
+			foreach(Sidedef sd in view.Sidedefs) sidedefids.Add(sd, sidedefids.Count);
 			foreach(Sector s in map.Sectors) sectorids.Add(s, sectorids.Count);
 			
 			// Write lumps to wad (note the backwards order because they
 			// are all inserted at position+1 when not found)
 			WriteSectors(map, position, manager.Config.MapLumps);
 			WriteVertices(map, position, manager.Config.MapLumps);
-			WriteSidedefs(map, position, manager.Config.MapLumps, sectorids);
+			WriteSidedefs(view.Sidedefs, position, manager.Config.MapLumps, sectorids);
 			WriteLinedefs(map, position, manager.Config.MapLumps, sidedefids, vertexids);
-			WriteThings(map, position, manager.Config.MapLumps);
+			WriteThings(map, position, manager.Config.MapLumps, view);
 		}
 
 		// This writes the THINGS to WAD file
-		private void WriteThings(MapSet map, int position, Dictionary<string, MapLumpInfo> maplumps)
+		private void WriteThings(MapSet map, int position, Dictionary<string, MapLumpInfo> maplumps, MapOutputView view)
 		{
 			// Create memory to write to
 			MemoryStream mem = new MemoryStream();
@@ -439,14 +439,14 @@ namespace CodeImp.DoomBuilder.IO
 			// Go for all things
 			foreach(Thing t in map.Things)
 			{
-				t.UpdateRawFlagsFromFlags();
+				ushort rawflags = t.ComputeRawFlags(view.IsCleared(t));
 
 				// Write properties to stream
 				writer.Write((Int16)t.Position.x);
 				writer.Write((Int16)t.Position.y);
 				writer.Write((Int16)t.AngleDoom);
 				writer.Write((Int16)t.Type);
-				writer.Write(t.RawFlags);
+				writer.Write(rawflags);
 			}
 			
 			// Find insert position and remove old lump
@@ -498,12 +498,10 @@ namespace CodeImp.DoomBuilder.IO
 			// Go for all lines
 			foreach(Linedef l in map.Linedefs)
 			{
-				l.UpdateRawFlagsFromFlags();
-
 				// Write properties to stream
 				writer.Write((UInt16)vertexids[l.Start]);
 				writer.Write((UInt16)vertexids[l.End]);
-				writer.Write(l.RawFlags);
+				writer.Write(l.ComputeRawFlags());
 				writer.Write((UInt16)l.Action);
 				writer.Write((UInt16)l.Tag);
 
@@ -529,14 +527,14 @@ namespace CodeImp.DoomBuilder.IO
 		}
 
 		// This writes the SIDEDEFS to WAD file
-		private void WriteSidedefs(MapSet map, int position, Dictionary<string, MapLumpInfo> maplumps, IDictionary<Sector, int> sectorids)
+		private void WriteSidedefs(IList<Sidedef> sidedefs, int position, Dictionary<string, MapLumpInfo> maplumps, IDictionary<Sector, int> sectorids)
 		{
 			// Create memory to write to
 			MemoryStream mem = new MemoryStream();
 			BinaryWriter writer = new BinaryWriter(mem, WAD.ENCODING);
 
 			// Go for all sidedefs
-			foreach(Sidedef sd in map.Sidedefs)
+			foreach(Sidedef sd in sidedefs)
 			{
 				// Write properties to stream
 				writer.Write((Int16)sd.OffsetX);

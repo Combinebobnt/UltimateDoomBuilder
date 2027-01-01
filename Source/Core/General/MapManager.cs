@@ -1113,11 +1113,13 @@ namespace CodeImp.DoomBuilder
 		{
 			StatusInfo oldstatus = General.MainWindow.Status;
 
-			MapSet outputset = CloneForOutput();
+			// The live map is written as a copy would be; only sidedef compression needs a real copy
+			bool compress = map.Sidedefs.Count > io.MaxSidedefs;
+			MapSet outputset = compress ? CloneForOutput() : map;
 			StageTimer.Mark(timing, "", "clone");
 
 			// Do we need sidedefs compression?
-			if(map.Sidedefs.Count > io.MaxSidedefs)
+			if(compress)
 			{
 				// Compress sidedefs
 				int initialsidescount = outputset.Sidedefs.Count; //mxd
@@ -1174,8 +1176,23 @@ namespace CodeImp.DoomBuilder
 			// Write to temporary file
 			General.WriteLogLine("Writing map data structures to file...");
 			int index = Math.Max(0, tempwadreader.WadFile.FindLumpIndex(TEMP_MAP_HEADER));
-			io.Write(outputset, TEMP_MAP_HEADER, index);
-			outputset.Dispose();
+			if(compress)
+			{
+				// The compressed copy is written in its own array order, its 3D start flags already cleared
+				io.Write(outputset, TEMP_MAP_HEADER, index, new MapOutputView(new List<Sidedef>(outputset.Sidedefs), null));
+				outputset.Dispose();
+			}
+			else
+			{
+				List<Thing> startthings = new List<Thing>();
+				foreach(Thing t in map.Things)
+					if(t.Type == config.Start3DModeThingType) startthings.Add(t);
+				List<Sidedef> sides = map.SidedefsInWriteOrder();
+				io.Write(map, TEMP_MAP_HEADER, index, new MapOutputView(sides, startthings));
+
+				// Creating a copy's sidedefs marked the map changed, which decides whether the next save rebuilds nodes
+				if(sides.Count > 0) General.Map.IsChanged = true;
+			}
 
 			// A baked lightmap indexes the nodes of the TEXTMAP it was baked from
 			string droppedlightmap = RemoveStaleLightmap(tempwadreader.WadFile, TEMP_MAP_HEADER);

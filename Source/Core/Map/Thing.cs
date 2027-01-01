@@ -278,18 +278,26 @@ namespace CodeImp.DoomBuilder.Map
 		/// </summary>
 		internal void UpdateRawFlagsFromFlags()
 		{
+			rawflags = ComputeRawFlags(false);
+		}
+
+		// The raw flags UpdateRawFlagsFromFlags would store; clearall reads every flag as false
+		internal ushort ComputeRawFlags(bool clearall)
+		{
+			ushort result = rawflags;
 			foreach (KeyValuePair<string, bool> f in flags)
 			{
 				if (ushort.TryParse(f.Key, out ushort fnum))
 				{
 					// Set bit to 0
-					rawflags &= (ushort)~fnum;
+					result &= (ushort)~fnum;
 
 					// Set bit if necessary
-					if (f.Value)
-						rawflags |= fnum;
+					if (f.Value && !clearall)
+						result |= fnum;
 				}
 			}
+			return result;
 		}
 
 		/// <summary>
