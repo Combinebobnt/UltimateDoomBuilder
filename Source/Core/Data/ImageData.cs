@@ -19,6 +19,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -246,9 +247,12 @@ namespace CodeImp.DoomBuilder.Data
 		// like when showing the texture browser of huge texture sets like OTEX
 		internal void ComputeNamesWidth()
 		{
+			TexturesStageTiming timing = TexturesStageTiming.Active;
+			long start = timing != null ? Stopwatch.GetTimestamp() : 0;
 			//mxd. Calculate names width
 			namewidth = (int)Math.Ceiling(General.Interface.MeasureString(name, SystemFonts.MessageBoxFont, 10000, StringFormat.GenericTypographic).Width) + 6;
 			shortnamewidth = (int)Math.Ceiling(General.Interface.MeasureString(shortname, SystemFonts.MessageBoxFont, 10000, StringFormat.GenericTypographic).Width) + 6;
+			timing?.AddNameWidths(start);
 		}
 
         public int GetAlphaTestWidth()

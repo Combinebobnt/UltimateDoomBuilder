@@ -139,6 +139,8 @@ namespace CodeImp.DoomBuilder.Data
 		private int waitingloaders;
 		private long backgroundloadstart;
 		private bool backgrounddrainpending;
+		private BackgroundDrainTiming drainparts;
+		private long lastenqueue;
 		private bool stoploaders; // Under syncobject
 		private ResourceFingerprint configurationfingerprint;
 		
@@ -514,12 +516,24 @@ namespace CodeImp.DoomBuilder.Data
 			LoadMainColorMap();
 			timing.Mark("palette colormap and X11R6RGB");
 			Dictionary<string, TexturesParser> cachedparsers = new Dictionary<string, TexturesParser>(); //mxd
-			int texcount = LoadTextures(texturesonly, texturenamesshorttofull, cachedparsers);
-			int flatcount = LoadFlats(flatsonly, flatnamesshorttofull, cachedparsers);
-			int colormapcount = LoadColormaps(colormapsonly);
-			LoadSprites(cachedparsers);
+			StageTimer texturetiming = new StageTimer("Textures");
+			TexturesStageTiming textureparts = TexturesStageTiming.Begin();
+			int texcount, flatcount, colormapcount;
+			try
+			{
+				texcount = LoadTextures(texturesonly, texturenamesshorttofull, cachedparsers);
+				texturetiming.Mark("textures");
+				flatcount = LoadFlats(flatsonly, flatnamesshorttofull, cachedparsers);
+				texturetiming.Mark("flats");
+				colormapcount = LoadColormaps(colormapsonly);
+				texturetiming.Mark("colormaps");
+				LoadSprites(cachedparsers);
+				texturetiming.Mark("sprites");
+			}
+			finally { TexturesStageTiming.End(); }
 			cachedparsers = null; //mxd
 			timing.Mark("textures flats colormaps and sprites");
+			textureparts.Log();
 
 			//mxd. Load MAPINFO and CVARINFO. Should happen before parisng DECORATE
 			LoadMapInfo(out Dictionary<int, string> spawnnums, out Dictionary<int, string> doomednums);
@@ -938,6 +952,7 @@ namespace CodeImp.DoomBuilder.Data
 			stoploaders = false;
 			backgroundloadstart = Stopwatch.GetTimestamp();
 			backgrounddrainpending = measuredrain;
+			drainparts = measuredrain ? new BackgroundDrainTiming() : null;
 
 			// Start a low priority thread to load images in background
 			General.WriteLogLine("Starting background resource loading...");
@@ -1008,6 +1023,7 @@ namespace CodeImp.DoomBuilder.Data
 				{
 					// Get next item
 					ImageData image = null;
+					BackgroundDrainTiming drain;
 					lock(syncobject)
 					{
 						// Fetch next image to process
@@ -1022,6 +1038,7 @@ namespace CodeImp.DoomBuilder.Data
 									backgrounddrainpending = false;
 									General.WriteLogLine(StageTimer.FormatLine("Load", "background images drained",
 										(Stopwatch.GetTimestamp() - backgroundloadstart) * 1000.0 / Stopwatch.Frequency) + " since loader start");
+									drainparts?.Log(backgroundloadstart, lastenqueue, layersources);
 								}
 								Monitor.Wait(syncobject);
 							}
@@ -1029,11 +1046,14 @@ namespace CodeImp.DoomBuilder.Data
 						}
 						if(stoploaders) return;
 						image = imageque.Dequeue();
+						drain = backgrounddrainpending ? drainparts : null;
                     }
 
 					try
 					{
+						long decodestart = drain != null ? Stopwatch.GetTimestamp() : 0;
 						image?.BackgroundLoadImage();
+						if(drain != null && image != null) drain.Add(image.GetType(), Stopwatch.GetTimestamp() - decodestart);
 					}
 					catch(ThreadInterruptedException)
 					{
@@ -1056,6 +1076,7 @@ namespace CodeImp.DoomBuilder.Data
                 lock (syncobject)
                 {
                     imageque.Enqueue(img);
+                    lastenqueue = Stopwatch.GetTimestamp();
                     Monitor.Pulse(syncobject);
                 }
 			}
@@ -1069,6 +1090,7 @@ namespace CodeImp.DoomBuilder.Data
                 lock (syncobject)
                 {
                     imageque.Enqueue(img);
+                    lastenqueue = Stopwatch.GetTimestamp();
                     Monitor.Pulse(syncobject);
                 }
             }
@@ -1197,7 +1219,10 @@ namespace CodeImp.DoomBuilder.Data
 		{
 			PatchNames pnames = new PatchNames();
 			int counter = 0;
+			TexturesStageTiming parts = TexturesStageTiming.Active;
+			long clearstart = parts != null ? parts.Enter(TexturesStageTiming.Part.Registration) : 0;
 			ClearLayerDefinitions();
+			parts?.Leave(TexturesStageTiming.Part.Registration, clearstart, 0);
 			graphicdefinitions = new Dictionary<string, ImageData>(StringComparer.OrdinalIgnoreCase);
 			spritedefinitions = new Dictionary<string, ImageData>(StringComparer.OrdinalIgnoreCase);
 			layersources = new LayerSourceCache();
@@ -1216,6 +1241,8 @@ namespace CodeImp.DoomBuilder.Data
 				IEnumerable<ImageData> images = dr.LoadTextures(pnames, cachedparsers);
 				RecordAnimationImages(dr.AnimationTextures, dr, images);
 				if(dr.GraphicDefinitions != null)
+				{
+					long registerstart = parts != null ? parts.Enter(TexturesStageTiming.Part.Registration) : 0;
 					foreach(ImageData definition in dr.GraphicDefinitions)
 					{
 						// Later containers and lumps win; a replaced definition is never used again
@@ -1225,6 +1252,8 @@ namespace CodeImp.DoomBuilder.Data
 						if(registry.TryGetValue(key, out replaced)) replaced.Dispose();
 						registry[key] = definition;
 					}
+					parts?.Leave(TexturesStageTiming.Part.Registration, registerstart, dr.GraphicDefinitions.Count);
+				}
 				if(images != null)
 				{
 					// Go for all textures

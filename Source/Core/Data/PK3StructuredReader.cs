@@ -262,11 +262,8 @@ namespace CodeImp.DoomBuilder.Data
 				if(cachedparsers.ContainsKey(fullpath))
 				{
 					// Make the textures
-					foreach(TextureStructure t in cachedparsers[fullpath].Textures)
-						imgset.Add(t.MakeImage());
-
-					foreach (TextureStructure t in cachedparsers[fullpath].WallTextures)
-						imgset.Add(t.MakeImage());
+					WADReader.AddTexturesImages(cachedparsers[fullpath].Textures, imgset, TexturesStageTiming.Part.WallImages);
+					WADReader.AddTexturesImages(cachedparsers[fullpath].WallTextures, imgset, TexturesStageTiming.Part.WallImages);
 
 					WADReader.AddGraphicDefinitions(cachedparsers[fullpath], owngraphics);
 				}
@@ -400,8 +397,7 @@ namespace CodeImp.DoomBuilder.Data
 				if(cachedparsers.ContainsKey(fullpath))
 				{
 					// Make the textures
-					foreach(TextureStructure t in cachedparsers[fullpath].Flats)
-						imgset.Add(t.MakeImage());
+					WADReader.AddTexturesImages(cachedparsers[fullpath].Flats, imgset, TexturesStageTiming.Part.FlatImages);
 				}
 				else
 				{
@@ -481,8 +477,7 @@ namespace CodeImp.DoomBuilder.Data
 				if(cachedparsers.ContainsKey(fullpath))
 				{
 					// Make the textures
-					foreach(TextureStructure t in cachedparsers[fullpath].Sprites)
-						imgset.Add(t.MakeImage());
+					WADReader.AddTexturesImages(cachedparsers[fullpath].Sprites, imgset, TexturesStageTiming.Part.SpriteImages);
 				}
 				else
 				{

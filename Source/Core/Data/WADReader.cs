@@ -482,11 +482,8 @@ namespace CodeImp.DoomBuilder.Data
 				if(cachedparsers.ContainsKey(fullpath))
 				{
 					// Make the textures
-					foreach(TextureStructure t in cachedparsers[fullpath].Textures)
-						images.Add(t.MakeImage());
-
-					foreach (TextureStructure t in cachedparsers[fullpath].WallTextures)
-						images.Add(t.MakeImage());
+					AddTexturesImages(cachedparsers[fullpath].Textures, images, TexturesStageTiming.Part.WallImages);
+					AddTexturesImages(cachedparsers[fullpath].WallTextures, images, TexturesStageTiming.Part.WallImages);
 
 					AddGraphicDefinitions(cachedparsers[fullpath], graphics);
 				}
@@ -547,17 +544,12 @@ namespace CodeImp.DoomBuilder.Data
 		public static TexturesParser LoadTEXTURESTextures(TextResourceData data, ref List<ImageData> images, List<ImageData> graphics)
 		{
 			// Parse the data
-			TexturesParser parser = new TexturesParser();
-			parser.Parse(data, false);
+			TexturesParser parser = ParseTEXTURES(data);
 			if(parser.HasError) parser.LogError(); //mxd
 
-			// Make and add the textures
-			foreach (TextureStructure t in parser.Textures)
-				images.Add(t.MakeImage());
-
-			// Make and add the wall textures
-			foreach (TextureStructure t in parser.WallTextures)
-				images.Add(t.MakeImage());
+			// Make and add the textures and wall textures
+			AddTexturesImages(parser.Textures, images, TexturesStageTiming.Part.WallImages);
+			AddTexturesImages(parser.WallTextures, images, TexturesStageTiming.Part.WallImages);
 
 			AddGraphicDefinitions(parser, graphics);
 
@@ -574,8 +566,29 @@ namespace CodeImp.DoomBuilder.Data
 		// Layer-source definitions: top-level graphics, and sprites for Sprite layers
 		internal static void AddGraphicDefinitions(TexturesParser parser, List<ImageData> graphics)
 		{
-			foreach(TextureStructure t in parser.Graphics) graphics.Add(t.MakeImage());
-			foreach(TextureStructure t in parser.Sprites) graphics.Add(t.MakeImage());
+			AddTexturesImages(parser.Graphics, graphics, TexturesStageTiming.Part.GraphicDefinitions);
+			AddTexturesImages(parser.Sprites, graphics, TexturesStageTiming.Part.SpriteDefinitions);
+		}
+
+		// TEXTURES images of one kind, timed while the textures load stage runs
+		internal static void AddTexturesImages(IEnumerable<TextureStructure> structures, List<ImageData> images, TexturesStageTiming.Part part)
+		{
+			TexturesStageTiming timing = TexturesStageTiming.Active;
+			long start = timing != null ? timing.Enter(part) : 0;
+			int before = images.Count;
+			foreach(TextureStructure t in structures) images.Add(t.MakeImage());
+			timing?.Leave(part, start, images.Count - before);
+		}
+
+		// A TEXTURES parse, timed while the textures load stage runs
+		private static TexturesParser ParseTEXTURES(TextResourceData data)
+		{
+			TexturesStageTiming timing = TexturesStageTiming.Active;
+			long start = timing != null ? timing.Enter(TexturesStageTiming.Part.Parse) : 0;
+			TexturesParser parser = new TexturesParser();
+			parser.Parse(data, false);
+			if(timing != null) { timing.Leave(TexturesStageTiming.Part.Parse, start, 1); timing.AddParsed(parser); }
+			return parser;
 		}
 		
 		// This loads a set of textures
@@ -822,8 +835,7 @@ namespace CodeImp.DoomBuilder.Data
 				if(cachedparsers.ContainsKey(fullpath))
 				{
 					// Make the textures
-					foreach(TextureStructure t in cachedparsers[fullpath].Flats)
-						images.Add(t.MakeImage());
+					AddTexturesImages(cachedparsers[fullpath].Flats, images, TexturesStageTiming.Part.FlatImages);
 				}
 				else
 				{
@@ -853,16 +865,11 @@ namespace CodeImp.DoomBuilder.Data
 		public static TexturesParser LoadTEXTURESFlats(TextResourceData data, ref List<ImageData> images)
 		{
 			// Parse the data
-			TexturesParser parser = new TexturesParser();
-			parser.Parse(data, false);
+			TexturesParser parser = ParseTEXTURES(data);
 			if(parser.HasError) parser.LogError(); //mxd
 
-			// Make the flat
-			foreach(TextureStructure t in parser.Flats)
-			{
-				// Add the flat
-				images.Add(t.MakeImage());
-			}
+			// Make the flats
+			AddTexturesImages(parser.Flats, images, TexturesStageTiming.Part.FlatImages);
 
 			//mxd. Add to text resources collection
 			if(!General.Map.Data.ScriptResources.ContainsKey(parser.ScriptType))
@@ -916,8 +923,7 @@ namespace CodeImp.DoomBuilder.Data
 				if(cachedparsers.ContainsKey(fullpath))
 				{
 					// Make the textures
-					foreach(TextureStructure t in cachedparsers[fullpath].Sprites)
-						images.Add(t.MakeImage());
+					AddTexturesImages(cachedparsers[fullpath].Sprites, images, TexturesStageTiming.Part.SpriteImages);
 				}
 				else
 				{
@@ -938,16 +944,11 @@ namespace CodeImp.DoomBuilder.Data
 		public static TexturesParser LoadTEXTURESSprites(TextResourceData data, ref List<ImageData> images)
 		{
 			// Parse the data
-			TexturesParser parser = new TexturesParser();
-			parser.Parse(data, false);
+			TexturesParser parser = ParseTEXTURES(data);
 			if(parser.HasError) parser.LogError(); //mxd
 			
 			// Make the sprites
-			foreach(TextureStructure t in parser.Sprites)
-			{
-				// Add the sprite
-				images.Add(t.MakeImage());
-			}
+			AddTexturesImages(parser.Sprites, images, TexturesStageTiming.Part.SpriteImages);
 
 			//mxd. Add to text resources collection
 			if(!General.Map.Data.ScriptResources.ContainsKey(parser.ScriptType))
