@@ -17,6 +17,9 @@ namespace Builder.Tests
 		// What is wrong with the map by itself: an element with no ID, a side its line does not hold
 		public readonly List<string> Faults = new List<string>();
 
+		// What a tool can leave behind on a degenerate map: a side whose sector is gone
+		public readonly List<string> Broken = new List<string>();
+
 		public static PublicState Read(MapSet map, ElementRegistry registry)
 		{
 			PublicState state = new PublicState();
@@ -27,6 +30,7 @@ namespace Builder.Tests
 			{
 				state.Add(sd, registry, sb);
 				if(sd.Line == null || sd.Line.IsDisposed || (sd.Line.Front == sd) == (sd.Line.Back == sd)) state.Faults.Add("sidedef " + sd.Index + " is not one side of its line");
+				if(sd.Sector == null || sd.Sector.IsDisposed) state.Broken.Add("sidedef " + sd.Index + " names " + (sd.Sector == null ? "no sector" : "a sector that is not in the map"));
 			}
 			foreach(Sector s in map.Sectors) state.Add(s, registry, sb);
 			foreach(Thing t in map.Things) state.Add(t, registry, sb);

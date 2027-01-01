@@ -24,8 +24,8 @@ namespace Builder.Tests
 
 		public readonly long[] Values = new long[Names.Length];
 
-		// Not judged: how much ran, and tools that threw
-		public long Events, Edits, ToolFaults;
+		// Not judged: how much ran, tools that threw, and tools that left a side on a sector that is gone
+		public long Events, Edits, ToolFaults, BrokenEdits;
 
 		public void Add(SimCounters other)
 		{
@@ -33,6 +33,7 @@ namespace Builder.Tests
 			Events += other.Events;
 			Edits += other.Edits;
 			ToolFaults += other.ToolFaults;
+			BrokenEdits += other.BrokenEdits;
 		}
 
 		public List<string> Zero()
@@ -49,6 +50,7 @@ namespace Builder.Tests
 			parts.Add("events=" + Events);
 			parts.Add("edits=" + Edits);
 			parts.Add("tool_faults=" + ToolFaults);
+			parts.Add("broken_tool_edits=" + BrokenEdits);
 			return string.Join(" ", parts);
 		}
 	}
@@ -120,6 +122,9 @@ namespace Builder.Tests
 
 		public readonly SimCounters Counters = new SimCounters();
 		public readonly List<string> Log = new List<string>();
+
+		// Tools that threw or left the map broken, for whoever reads the run
+		public readonly List<string> ToolNotes = new List<string>();
 		private readonly ulong seed;
 		private readonly long maxevents;
 		private readonly bool trace;
@@ -131,7 +136,7 @@ namespace Builder.Tests
 		private List<TableEntry> start = null!;
 		private bool udmf;
 		private long time, events;
-		private int editsleft, editnumber;
+		private int editsleft, editnumber, hot;
 		private double minx, miny, maxx, maxy;
 
 		public long EventNumber { get { return events; } }
@@ -182,6 +187,7 @@ namespace Builder.Tests
 			int count = 3 + rng.Below(6);
 			udmf = textmap != null || seed % 4 != 0;
 			editsleft = 20 + rng.Below(41);
+			hot = rng.Below(3);
 			Type io = udmf ? typeof(UniversalMapSetIO) : typeof(DoomMapSetIO);
 
 			Peer host = new Peer { Number = 1, Stand = new SimStandIn(io), Sim = this };
@@ -218,8 +224,9 @@ namespace Builder.Tests
 					p.Registry = new ElementRegistry(n);
 				}
 
-				// One mapper in three has a slow way up, so its deltas arrive after others' edits to the same elements
-				p.UpDelay = rng.Below(3) == 0 ? 80 : 12;
+				// One mapper in three has a slow way up, so its deltas arrive after others' edits to the same elements,
+				// and sometimes after those edits were undone again
+				p.UpDelay = rng.Below(3) != 0 ? 12 : rng.Below(2) == 0 ? 80 : 250;
 				p.DownDelay = 12;
 				using(p.Stand.Enter())
 				{
@@ -234,10 +241,14 @@ namespace Builder.Tests
 			Note("session of " + count + " peers, " + (udmf ? "UDMF" : "Doom format") + ", " + editsleft + " edits");
 		}
 
-		private PublicState Read(Peer p)
+		private PublicState Read(Peer p) { return Read(p, false); }
+
+		// A map a tool broke is only ever met straight after that tool ran
+		private PublicState Read(Peer p, bool allowbroken)
 		{
 			PublicState state = PublicState.Read(p.Map, p.Registry);
 			if(state.Faults.Count > 0) throw new SimFailure("map", "peer " + p.Number + ": " + string.Join("; ", state.Faults.Take(5)));
+			if(!allowbroken && state.Broken.Count > 0) throw new SimFailure("map", "peer " + p.Number + ": " + string.Join("; ", state.Broken.Take(5)));
 			return state;
 		}
 
@@ -369,11 +380,12 @@ namespace Builder.Tests
 
 		#region ================== The ledgers' hooks
 
-		// After a mapper's edit: every element whose properties changed is an open intent
-		private void AfterEdit(Peer p, string name)
+		// After a mapper's edit: every element whose properties changed is an open intent. True when the tool left the map broken.
+		private bool AfterEdit(Peer p, string name, bool allowbroken)
 		{
 			p.Stand.Refresh();
-			Dictionary<ElementKey, ulong> now = Read(p).Prints;
+			PublicState state = Read(p, allowbroken);
+			Dictionary<ElementKey, ulong> now = state.Prints;
 			int changed = 0;
 			foreach(KeyValuePair<ElementKey, ulong> e in now)
 			{
@@ -385,6 +397,20 @@ namespace Builder.Tests
 				if(!now.ContainsKey(e.Key)) { Open(p, e.Key, e.Value, 0, name); changed++; }
 			p.Prints = now;
 			Note("peer " + p.Number + " " + name + " (" + changed + " elements)");
+			return state.Broken.Count > 0;
+		}
+
+		// After an edit that was refused where it was made: every element is back where it was, or back at the session's
+		// state when it held an unsent write of its own, which the report then names
+		private static void PutBack(Peer p, Dictionary<ElementKey, ulong> before, HashSet<ElementKey> unsent)
+		{
+			foreach(KeyValuePair<ElementKey, ulong> e in p.Prints)
+			{
+				ulong was;
+				if((!before.TryGetValue(e.Key, out was) || was != e.Value) && !unsent.Contains(e.Key)) throw new SimFailure("expected refusal", "peer " + p.Number + ": " + e.Key + " was not put back");
+			}
+			foreach(ElementKey key in before.Keys)
+				if(!p.Prints.ContainsKey(key) && !unsent.Contains(key)) throw new SimFailure("expected refusal", "peer " + p.Number + ": " + key + " did not come back");
 		}
 
 		private static void Open(Peer p, ElementKey key, ulong before, ulong after, string name)
@@ -415,7 +441,7 @@ namespace Builder.Tests
 				if(r.Cause != RefusalCause.LocalCheck) throw new SimFailure("delta ledger", "peer " + p.Number + " heard of a rejection during a flush");
 				refusals++;
 				foreach(ElementKey key in r.Elements) refused.Add(key);
-				Note("peer " + p.Number + " edit refused here: " + r.Reason);
+				Note("peer " + p.Number + " edit refused here: " + r.Reason + (r.Clashes.Length > 0 ? ": " + string.Join("; ", r.Clashes.Take(6).Select(c => c.ToString())) : ""));
 			}
 			p.Reports.Clear();
 			if(refusals > 0 && !expectrefusal) throw new SimFailure("unexpected refusal", "peer " + p.Number + ": a sound edit was refused at the flush");
@@ -538,6 +564,8 @@ namespace Builder.Tests
 
 		private void Edit(Peer p, string name, Action edit)
 		{
+			Dictionary<ElementKey, ulong> before = p.Prints;
+			HashSet<ElementKey> unsent = new HashSet<ElementKey>(p.Open.Keys);
 			try
 			{
 				edit();
@@ -550,9 +578,18 @@ namespace Builder.Tests
 			{
 				// A tool that throws half way has still edited the map; the session must cope with what is there
 				Counters.ToolFaults++;
+				ToolNotes.Add(name + " [" + editnumber + "] threw " + ex.GetType().Name + ": " + ex.Message);
 				Note("peer " + p.Number + " " + name + " threw " + ex.GetType().Name + ": " + ex.Message);
 			}
-			AfterEdit(p, name + " [" + editnumber + "]");
+			if(!AfterEdit(p, name + " [" + editnumber + "]", true)) return;
+
+			// The tool left a side on a sector that is gone. Such a map must not travel: the edit is refused here, reported and taken back.
+			Counters.BrokenEdits++;
+			ToolNotes.Add(name + " [" + editnumber + "] left a side on a sector that is gone; refused and taken back");
+			Note("peer " + p.Number + " " + name + " left the map broken [" + editnumber + "]");
+			p.Session.EditBoundary();
+			AfterFlush(p, true);
+			PutBack(p, before, unsent);
 		}
 
 		private double Snap(double v) { return Math.Round(v / 8) * 8; }
@@ -706,7 +743,8 @@ namespace Builder.Tests
 		// One property of a much-edited element between two fixed values, so an earlier state comes back byte for byte
 		private void Toggle(MapSet map)
 		{
-			int kind = rng.Below(3);
+			// Mostly the seed's own element, so several mappers meet on it
+			int kind = rng.Below(4) == 0 ? rng.Below(3) : hot;
 			if(kind == 0 && map.Sectors.Count > 0)
 			{
 				Sector s = map.GetSectorByIndex(0);
@@ -775,12 +813,7 @@ namespace Builder.Tests
 			Note("peer " + p.Number + " makes an edit that must be refused [" + editnumber + "]");
 			p.Session.EditBoundary();
 			AfterFlush(p, true);
-			foreach(KeyValuePair<ElementKey, ulong> e in p.Prints)
-			{
-				ulong was;
-				if((!before.TryGetValue(e.Key, out was) || was != e.Value) && !unsent.Contains(e.Key)) throw new SimFailure("expected refusal", "peer " + p.Number + ": " + e.Key + " was not put back");
-			}
-			if(p.Prints.Count != before.Count) throw new SimFailure("expected refusal", "peer " + p.Number + ": the refused edit left the map with other elements");
+			PutBack(p, before, unsent);
 		}
 
 		private void StartDrag(Peer p)
@@ -826,7 +859,7 @@ namespace Builder.Tests
 			{
 				d.Frame++;
 				Place(d, d.Offset * ((double)d.Frame / d.Frames));
-				AfterEdit(p, "drag preview");
+				AfterEdit(p, "drag preview", false);
 				return;
 			}
 			EndDrag(p, d.Commit);
@@ -837,7 +870,7 @@ namespace Builder.Tests
 			Drag d = p.Drag!;
 			p.Drag = null;
 			Place(d, new Vector2D());
-			AfterEdit(p, "drag back home");
+			AfterEdit(p, "drag back home", false);
 			if(!commit)
 			{
 				Counters.Values[SimCounters.CancelledDrags]++;
@@ -954,7 +987,7 @@ namespace Builder.Tests
 		}
 
 		// Seeds 1 to 50 in the suite; UDB_COLLAB_SIM_FIRST and _COUNT pick another range, _SEED replays one seed with its event log,
-		// _EVENTS caps a seed's events, _TEXTMAP starts every seed from a real map
+		// _EVENTS caps a seed's events, _TEXTMAP starts every seed from a real map, _JUDGE=0 prints the counters without judging them
 		[Fact]
 		public void RandomSessionsConvergeWithNoLostEdit()
 		{
@@ -984,6 +1017,7 @@ namespace Builder.Tests
 					failure = "seed " + seed + " event " + sim.EventNumber + " oracle exception: " + ex.GetType().Name + ": " + ex.Message + " at " + (ex.StackTrace ?? "").Split('\n').FirstOrDefault();
 				}
 				if(single > 0) foreach(string line in sim.Log) Console.WriteLine("collab sim log: " + line);
+				foreach(string line in sim.ToolNotes) Console.WriteLine("collab sim tool note: seed " + seed + ": " + line);
 				if(failure != null)
 				{
 					failures.Add(failure);
@@ -997,7 +1031,7 @@ namespace Builder.Tests
 			Assert.True(failures.Count == 0, failures.Count + " seeds failed:\n" + string.Join("\n", failures.Take(20)));
 
 			// A run that never clashed proves nothing
-			if(count >= 50 && maxevents == 0)
+			if(count >= 50 && maxevents == 0 && Env("UDB_COLLAB_SIM_JUDGE", 1) != 0)
 			{
 				List<string> zero = total.Zero();
 				Assert.True(zero.Count == 0, "the run never exercised: " + string.Join(", ", zero));
