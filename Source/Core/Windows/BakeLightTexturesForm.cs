@@ -542,8 +542,9 @@ namespace CodeImp.DoomBuilder.Windows
 				Fail(e.Message);
 				return;
 			}
+			if(refusal == null) refusal = plan.Refusal;
 			List<Thing> sources = LightTextureBakeSession.SpawningSources(General.Map.Map, General.Map.Config);
-			string summary = LightTextureBakeSession.Summary(write, sources.Count, refusal);
+			string summary = LightTextureBakeSession.Summary(write, sources.Count, refusal, plan.HeldSides);
 			if(glonly && General.Map.Map.Things.Any(t => t.Type == 9881))
 				summary += Environment.NewLine + "Hexen-format spotlights carry a one-byte colour: only blue reaches the bake.";
 			output.AppendText(Environment.NewLine + Environment.NewLine + summary);

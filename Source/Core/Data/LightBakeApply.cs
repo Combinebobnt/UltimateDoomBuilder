@@ -281,6 +281,8 @@ namespace CodeImp.DoomBuilder.Data
 		// Groups the bake didn't light and didn't fill, and groups whose light clipped at the brightest level
 		internal int Unlit, Clipped;
 		internal int FilledPlanes, FilledSidedefs;
+		// 3D floor control middles darkened for the raised sectors their sides are seen from
+		internal int DarkenedSides;
 		internal long LumpBytes, TextureBytes;
 		// Planes and sidedefs left as they are because their group was refused
 		internal readonly HashSet<KeyValuePair<Sector, bool>> KeptPlanes = new HashSet<KeyValuePair<Sector, bool>>();
@@ -345,7 +347,8 @@ namespace CodeImp.DoomBuilder.Data
 				LightBakeOutcome outcome = item.Value;
 				if(outcome == null || outcome.Level < 0) { write.Unlit++; continue; }
 				if(outcome.Clipped > 0) write.Clipped++;
-				if(outcome.Fill && realside != null) write.FilledSidedefs++;
+				if(outcome.ThreeDFloorSide) write.DarkenedSides++;
+				else if(outcome.Fill && realside != null) write.FilledSidedefs++;
 				else if(outcome.Fill) write.FilledPlanes++;
 
 				LightBakeEdit edit = new LightBakeEdit { Sector = realsector, Ceiling = group.Ceiling, Sidedef = realside, Level = outcome.Level, Fill = outcome.Fill };

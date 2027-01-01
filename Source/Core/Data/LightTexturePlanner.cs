@@ -85,7 +85,29 @@ namespace CodeImp.DoomBuilder.Data
 		internal readonly int Level, Clipped;
 		internal readonly int[][] Patches;
 		internal readonly bool Fill;
-		internal LightBakeOutcome(int level, int[][] patches, int clipped, bool fill = false) { Level = level; Patches = patches; Clipped = clipped; Fill = fill; }
+		// A fill on a 3D floor's control middle, darkened for the raised sectors its sides are seen from
+		internal readonly bool ThreeDFloorSide;
+		internal LightBakeOutcome(int level, int[][] patches, int clipped, bool fill = false, bool threedfloorside = false)
+		{
+			Level = level; Patches = patches; Clipped = clipped; Fill = fill || threedfloorside; ThreeDFloorSide = threedfloorside;
+		}
+	}
+
+	// NoConstraint: the sides draw nothing a level changes (fog, thin, no texture, alpha 0). Darkenable: one darkened copy of
+	// the control middle can follow its viewers. Fixed: every bordering sector keeps its level. Untouched: the control side
+	// is out of scope, so the bake doesn't change it.
+	internal enum ThreeDFloorKind { NoConstraint, Darkenable, Fixed, Untouched }
+
+	internal sealed class ThreeDFloorSide
+	{
+		internal Linedef Control;
+		internal ThreeDFloorKind Kind;
+		internal bool InScope;
+		// The control middle's base, Darkenable only
+		internal LightBakeBase Base;
+		internal readonly List<Sector> Targets = new List<Sector>();
+		// Sidedefs of non-target sectors across a line from a target; Darkenable ones only where the heights overlap the opening
+		internal readonly List<Sidedef> Viewers = new List<Sidedef>();
 	}
 
 	internal sealed class LightBakeMapRules
@@ -342,6 +364,66 @@ namespace CodeImp.DoomBuilder.Data
 			if((rules.SmoothLighting || sd.IsFlagSet("smoothlighting")) && delta.x != 0)
 				return (int)Math.Floor(rules.HorizWallShade + Math.Abs(Math.Atan(delta.y / delta.x) / 1.57079) * (rules.VertWallShade - rules.HorizWallShade) + 0.5);
 			return delta.x == 0 ? rules.VertWallShade : delta.y == 0 ? rules.HorizWallShade : 0;
+		}
+
+		// Each Sector_Set3DFloor with a tag: how its sides constrain the sectors they're seen from (gl_walls.cpp BuildFFBlock
+		// draws them at the viewer's wall light). inscope: the control sidedef's scope; resolve: its middle texture's base.
+		internal static List<ThreeDFloorSide> ThreeDFloorSides(MapSet map, LightBakeMapRules rules, Func<Sidedef, bool> inscope, LightBakeBaseResolver resolve)
+		{
+			List<ThreeDFloorSide> result = new List<ThreeDFloorSide>();
+			foreach(Linedef l in map.Linedefs)
+			{
+				int[] a = rules.Args(l);
+				if(rules.Action(l) != 160 || a[0] == 0) continue;
+				ThreeDFloorSide f = new ThreeDFloorSide { Control = l, InScope = l.Front != null && inscope(l.Front) };
+				f.Targets.AddRange(map.Sectors.Where(s => s.Tags.Contains(a[0])));
+				f.Kind = ThreeDFloorKindOf(l, a, f.InScope, resolve, out f.Base);
+				foreach(Sector t in f.Targets)
+					foreach(Sidedef sd in t.Sidedefs)
+					{
+						if(sd.Other == null || f.Targets.Contains(sd.Other.Sector)) continue;
+						// Darkenable sides are seen only through an opening their heights overlap
+						if(f.Kind == ThreeDFloorKind.Darkenable && !OverlapsOpening(l.Front.Sector, sd)) continue;
+						f.Viewers.Add(sd.Other);
+					}
+				result.Add(f);
+			}
+			return result;
+		}
+
+		private static ThreeDFloorKind ThreeDFloorKindOf(Linedef l, int[] a, bool inscope, LightBakeBaseResolver resolve, out LightBakeBase basetex)
+		{
+			basetex = null;
+			if(l.Front == null) return ThreeDFloorKind.Fixed;
+			string mid = l.Front.MiddleTexture, upper = l.Front.HighTexture;
+			// p_3dfloors.cpp: below 255, a control upper that isn't a texture sets the alpha ("#N" stores N, "-" none); 0 draws no sides
+			int alpha = a[3];
+			if(alpha < 255 && (string.IsNullOrEmpty(upper) || upper == "-")) alpha = 0;
+			else if(alpha < 255 && upper.StartsWith("#")) alpha = LeadingNumber(upper.Substring(1));
+			if((a[2] & (4 | 8)) != 0 || string.IsNullOrEmpty(mid) || mid == "-" || Math.Max(0, Math.Min(255, alpha)) == 0) return ThreeDFloorKind.NoConstraint;
+			int type = a[1] & 3;
+			bool shape = (type == 1 || type == 3) && (a[1] & 4) == 0 && (a[2] & (16 | 32 | 512)) == 0
+				&& l.Front.Sector.Sidedefs.All(sd => sd.Other == null);
+			if(!shape) return ThreeDFloorKind.Fixed;
+			if(!inscope) return ThreeDFloorKind.Untouched;
+			string why;
+			basetex = resolve(mid, false, out why);
+			return basetex != null ? ThreeDFloorKind.Darkenable : ThreeDFloorKind.Fixed;
+		}
+
+		// strtol's leading decimal digits, 0 when there are none
+		private static int LeadingNumber(string s)
+		{
+			int n = 0, i = 0;
+			while(i < s.Length && char.IsDigit(s[i]) && n < 100000) n = n * 10 + (s[i++] - '0');
+			return n;
+		}
+
+		// The control sector's height range overlaps the opening of the line sd is on (highest floor to lowest ceiling)
+		private static bool OverlapsOpening(Sector control, Sidedef sd)
+		{
+			double lo = Math.Max(sd.Sector.FloorHeight, sd.Other.Sector.FloorHeight), hi = Math.Min(sd.Sector.CeilHeight, sd.Other.Sector.CeilHeight);
+			return control.FloorHeight < hi && control.CeilHeight > lo;
 		}
 
 		internal static bool IsLightSpecial(int effect) { return lightspecials.Contains(effect & 0xff); }
