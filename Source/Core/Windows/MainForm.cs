@@ -1617,7 +1617,9 @@ namespace CodeImp.DoomBuilder.Windows
 				// A hidden tool window (Find and Replace, Map Analysis) stays in OpenForms
 				if(!hoverfocus) hoverfocus = OtherFormsHidden() && DisplayFocusLost();
 #endif
-				if(hoverfocus && (commandpalette == null ? true : !commandpalette.Visible)) display.Focus(); //mxd
+				// Leave docker typing alone until the user clicks the map.
+				if(hoverfocus && (commandpalette == null || !commandpalette.Visible) && !dockerspanel.IsFocused)
+					display.Focus();
 			}
 		}
 

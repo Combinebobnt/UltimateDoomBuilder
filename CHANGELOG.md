@@ -68,6 +68,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 
 ### Interface
 
+- **Docker focus:** Moving the pointer across the map while typing in a docker keeps the field focused. Click the map to use map shortcuts again.
 - **Menu bar coverage:** toolbar-only and key-only actions have menu entries, Visual mode has a Visual menu, and Unlock Cursor (Z) frees the mouse in Visual mode.
 - **Menus that fit the screen:** long menus are grouped into submenus, and on Linux a menu taller than the screen folds its tail into More.
 - **Movable toolbars:** the toolbar splits into strips that dock along any window edge, with lock and reset.
