@@ -85,6 +85,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 - **Maps inside PK3 and ZIP archives:** open and save a map directly inside an archive, with a backup of the entry.
 - **Map file path:** File > Copy Map File Path and Open Containing Folder.
 - **Map save safety:** saves go to a sibling file and are swapped in, with atomic backups.
+- **UDMF saves:** large maps save faster by writing elements directly into the TEXTMAP text buffer.
 - **Script compilation:** ACS recompiles on Save Map after a script edit, a failed compile keeps the map unsaved, and BCS compiles with zt-bcc.
 - **External BEHAVIOR lock:** a map whose BEHAVIOR was compiled outside the editor (its SCRIPTS declares no scripts: absent, blank, or only includes and comments) opens with its SCRIPTS tab read-only, and nothing compiles over that BEHAVIOR until you click "Write SCRIPTS here..." and confirm.
 - **Script names from compiled BEHAVIOR:** a map with no SCRIPTS source (its BEHAVIOR compiled outside the editor) takes its script names and numbers from BEHAVIOR, so the Arguments script lists, the info panels and Map Analysis' unknown-script check know them. Argument names still need SCRIPTS.

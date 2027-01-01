@@ -219,6 +219,35 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void OutputPreservesLiteralSyntaxAcrossCultures()
+		{
+			var parser = new UniversalParser();
+			Assert.True(parser.InputConfiguration(new[] { "big = 4294967296;" }));
+			Assert.True(parser.Root[0].Value is long);
+			var block = new UniversalCollection { Comment = "3" };
+			block.Add("sideback", -1);
+			block.Add("f", -1.25f);
+			block.Add("f", -1.25);
+			block.Add("flag", false);
+			block.Add("text", "a\"b\\c");
+			block.Add("empty", new UniversalCollection());
+			parser.Root.Add("extra", block);
+			var previous = CultureInfo.CurrentCulture;
+			try
+			{
+				var culture = new CultureInfo("fr-FR");
+				culture.NumberFormat.NegativeSign = "~";
+				CultureInfo.CurrentCulture = culture;
+				Assert.Equal("big = 4294967296;\r\n\r\nextra\t// 3\r\n{\r\n\tsideback = -1;\r\n" +
+					"\tf = -1.250;\r\n\tf = -1.25;\r\n\tflag = false;\r\n\ttext = \"a\\\"b\\\\c\";\r\n" +
+					"\t\r\n\tempty\r\n\t{\r\n\t}\r\n}\r\n", parser.OutputConfiguration());
+				Assert.Equal("big=4294967296;|extra// 3|{|sideback=-1;|f=-1.250;|f=-1.25;|flag=false;|" +
+					"text=\"a\\\"b\\\\c\";|empty|{|}|}|", parser.OutputConfiguration("|", false));
+			}
+			finally { CultureInfo.CurrentCulture = previous; }
+		}
+
+		[Fact]
 		public void OutputConfigurationEqualsTheOldPerCollectionBuilder()
 		{
 			var parser = new UniversalParser();

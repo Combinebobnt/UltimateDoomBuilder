@@ -162,18 +162,13 @@ namespace CodeImp.DoomBuilder.IO
 			// all previous field types (this gets rid of unused field types)
 			if(remembercustomtypes) General.Map.Options.ForgetUniversalFieldTypes();
 
-			// Write the data structures to textmap
-			WriteVertices(vertices, textmap);
-			WriteLinedefs(linedefs, textmap, sidedefids, vertexids);
-			WriteSidedefs(sidedefs, textmap, sectorids, view != null ? sidedefids : null);
-			WriteSectors(sectors, textmap);
-			WriteThings(things, textmap, view);
-
-			// Get the textmap as string
-			string textmapstr = textmap.OutputConfiguration();
-
-			// Write to stream
-			WriteText(stream, textmapstr);
+			var output = new UniversalParser.Output(textmap.Root);
+			WriteVertices(vertices, output);
+			WriteLinedefs(linedefs, output, sidedefids, vertexids);
+			WriteSidedefs(sidedefs, output, sectorids, view != null ? sidedefids : null);
+			WriteSectors(sectors, output);
+			WriteThings(things, output, view);
+			WriteText(stream, output.ToString());
 		}
 
 		internal static void WriteText(Stream stream, string text)
@@ -226,39 +221,33 @@ namespace CodeImp.DoomBuilder.IO
 		}
 
 		// This adds vertices
-		private void WriteVertices(ICollection<Vertex> vertices, UniversalParser textmap)
+		private void WriteVertices(ICollection<Vertex> vertices, UniversalParser.Output coll)
 		{
 			// Go for all vertices
 			foreach(Vertex v in vertices)
 			{
-				// Make collection
-				UniversalCollection coll = new UniversalCollection();
+				coll.BeginBlock("vertex", v.Index.ToString());
 				coll.Add("x", v.Position.x);
 				coll.Add("y", v.Position.y);
 				if(!double.IsNaN(v.ZCeiling)) coll.Add("zceiling", v.ZCeiling); //mxd
 				if(!double.IsNaN(v.ZFloor)) coll.Add("zfloor", v.ZFloor); //mxd
-				coll.Comment = v.Index.ToString();
 
 				// Add custom fields
 				AddCustomFields(v, "vertex", coll);
-
-				// Store
-				textmap.Root.Add("vertex", coll);
+				coll.EndBlock();
 			}
 		}
 
 		// This adds linedefs
-		private void WriteLinedefs(ICollection<Linedef> linedefs, UniversalParser textmap, IDictionary<Sidedef, int> sidedefids, IDictionary<Vertex, int> vertexids)
+		private void WriteLinedefs(ICollection<Linedef> linedefs, UniversalParser.Output coll, IDictionary<Sidedef, int> sidedefids, IDictionary<Vertex, int> vertexids)
 		{
 			// Go for all linedefs
 			foreach(Linedef l in linedefs)
 			{
-				// Make collection
-				UniversalCollection coll = new UniversalCollection();
+				coll.BeginBlock("linedef", l.Index.ToString());
 				if(l.Tag != 0) coll.Add("id", l.Tag);
 				coll.Add("v1", vertexids[l.Start]);
 				coll.Add("v2", vertexids[l.End]);
-				coll.Comment = l.Index.ToString();
 
 				//mxd. MoreIDs
 				if(l.Tags.Count > 1) //first entry is saved as "id"
@@ -296,28 +285,24 @@ namespace CodeImp.DoomBuilder.IO
 
 				// Add custom fields
 				AddCustomFields(l, "linedef", coll);
-
-				// Store
-				textmap.Root.Add("linedef", coll);
+				coll.EndBlock();
 			}
 		}
 
 		// This adds sidedefs
 		// writtenids (view writes only) numbers the comments as written; otherwise they hold each sidedef's index
-		private void WriteSidedefs(ICollection<Sidedef> sidedefs, UniversalParser textmap, IDictionary<Sector, int> sectorids, IDictionary<Sidedef, int> writtenids)
+		private void WriteSidedefs(ICollection<Sidedef> sidedefs, UniversalParser.Output coll, IDictionary<Sector, int> sectorids, IDictionary<Sidedef, int> writtenids)
 		{
 			// Go for all sidedefs
 			foreach(Sidedef s in sidedefs)
 			{
-				// Make collection
-				UniversalCollection coll = new UniversalCollection();
+				coll.BeginBlock("sidedef", (writtenids != null ? writtenids[s] : s.Index).ToString());
 				if(s.OffsetX != 0) coll.Add("offsetx", s.OffsetX);
 				if(s.OffsetY != 0) coll.Add("offsety", s.OffsetY);
 				if(s.LongHighTexture != MapSet.EmptyLongName) coll.Add("texturetop", s.HighTexture);
 				if(s.LongLowTexture != MapSet.EmptyLongName) coll.Add("texturebottom", s.LowTexture);
 				if(s.LongMiddleTexture != MapSet.EmptyLongName) coll.Add("texturemiddle", s.MiddleTexture);
 				coll.Add("sector", sectorids[s.Sector]);
-				coll.Comment = (writtenids != null ? writtenids[s] : s.Index).ToString();
 
 				//mxd. Flags
 				foreach(KeyValuePair<string, bool> flag in s.Flags)
@@ -325,20 +310,17 @@ namespace CodeImp.DoomBuilder.IO
 				
 				// Add custom fields
 				AddCustomFields(s, "sidedef", coll);
-
-				// Store
-				textmap.Root.Add("sidedef", coll);
+				coll.EndBlock();
 			}
 		}
 
 		// This adds sectors
-		private void WriteSectors(ICollection<Sector> sectors, UniversalParser textmap)
+		private void WriteSectors(ICollection<Sector> sectors, UniversalParser.Output coll)
 		{
 			// Go for all sectors
 			foreach(Sector s in sectors)
 			{
-				// Make collection
-				UniversalCollection coll = new UniversalCollection();
+				coll.BeginBlock("sector", s.Index.ToString());
 				coll.Add("heightfloor", s.FloorHeight);
 				coll.Add("heightceiling", s.CeilHeight);
 				coll.Add("texturefloor", s.FloorTexture);
@@ -346,7 +328,6 @@ namespace CodeImp.DoomBuilder.IO
 				coll.Add("lightlevel", s.Brightness);
 				if(s.Effect != 0) coll.Add("special", s.Effect);
 				if(s.Tag != 0) coll.Add("id", s.Tag);
-				coll.Comment = s.Index.ToString();
 
 				//mxd. MoreIDs
 				if(s.Tags.Count > 1) //first entry is saved as "id"
@@ -382,20 +363,17 @@ namespace CodeImp.DoomBuilder.IO
 
 				// Add custom fields
 				AddCustomFields(s, "sector", coll);
-
-				// Store
-				textmap.Root.Add("sector", coll);
+				coll.EndBlock();
 			}
 		}
 
 		// This adds things
-		private void WriteThings(ICollection<Thing> things, UniversalParser textmap, MapOutputView view)
+		private void WriteThings(ICollection<Thing> things, UniversalParser.Output coll, MapOutputView view)
 		{
 			// Go for all things
 			foreach(Thing t in things)
 			{
-				// Make collection
-				UniversalCollection coll = new UniversalCollection();
+				coll.BeginBlock("thing", t.Index.ToString());
 				if(t.Tag != 0) coll.Add("id", t.Tag);
 				coll.Add("x", t.Position.x);
 				coll.Add("y", t.Position.y);
@@ -412,7 +390,6 @@ namespace CodeImp.DoomBuilder.IO
 				if(t.Args[2] != 0) coll.Add("arg2", t.Args[2]);
 				if(t.Args[3] != 0) coll.Add("arg3", t.Args[3]);
 				if(t.Args[4] != 0) coll.Add("arg4", t.Args[4]);
-				coll.Comment = t.Index.ToString();
 
 				// Flags
 				if(view == null || !view.IsCleared(t))
@@ -423,9 +400,7 @@ namespace CodeImp.DoomBuilder.IO
 
 				// Add custom fields
 				AddCustomFields(t, "thing", coll);
-
-				// Store
-				textmap.Root.Add("thing", coll);
+				coll.EndBlock();
 			}
 		}
 
@@ -454,8 +429,8 @@ namespace CodeImp.DoomBuilder.IO
 			}
 		}
 
-		// This adds custom fields from a map element to a collection
-		private void AddCustomFields(MapElement element, string elementname, UniversalCollection collection)
+		// This adds custom fields from a map element
+		private void AddCustomFields(MapElement element, string elementname, UniversalParser.Output collection)
 		{
 			// Add custom fields
 			foreach(KeyValuePair<string, UniValue> f in element.Fields)

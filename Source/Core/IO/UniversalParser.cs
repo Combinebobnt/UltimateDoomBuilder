@@ -657,83 +657,75 @@ namespace CodeImp.DoomBuilder.IO
 		}
 		
 		
-		// This will create a data structure from the given object, appending to one builder for the whole tree
-		private void OutputStructure(UniversalCollection cs, int level, string newline, bool whitespace, StringBuilder db)
+		// Map elements can emit fields directly; unknown data still comes from a tree.
+		internal sealed class Output
 		{
-			string leveltabs = "";
-			string spacing = "";
-			
-			// Check if this ConfigStruct is not empty
-			if(cs.Count > 0)
+			private readonly StringBuilder text = new StringBuilder();
+			private readonly string newline;
+			private readonly string assignment;
+			private readonly bool whitespace;
+			private string indent = "";
+
+			internal Output(UniversalCollection root, string newline = "\r\n", bool whitespace = true)
 			{
-				// Create whitespace
-				if(whitespace)
-				{
-					leveltabs = new string('\t', level);
-					spacing = " ";
-				}
-				
-				// Go for each item
-				for(int i = 0; i < cs.Count; i++)
-				{
-					// Check if the value if of collection type
-					if(cs[i].Value is UniversalCollection)
-					{
-						UniversalCollection c = (UniversalCollection)cs[i].Value;
-						
-						// Output recursive structure
-						if(whitespace) { db.Append(leveltabs); db.Append(newline); }
-						db.Append(leveltabs); db.Append(cs[i].Key);
-						if(!string.IsNullOrEmpty(c.Comment))
-						{
-							if(whitespace) db.Append("\t");
-							db.Append("// "); db.Append(c.Comment);
-						}
-						db.Append(newline);
-						db.Append(leveltabs); db.Append("{"); db.Append(newline);
-						OutputStructure(c, level + 1, newline, whitespace, db);
-						db.Append(leveltabs); db.Append("}"); db.Append(newline);
-						//if(whitespace) { db.Append(leveltabs); db.Append(newline); } //mxd. Let's save a few Kbs by using single line breaks...
-					}
-					// Check if the value is of boolean type
-					else if(cs[i].Value is bool)
-					{
-						db.Append(leveltabs); db.Append(cs[i].Key); db.Append(spacing); db.Append("="); db.Append(spacing);
-						db.Append((bool)cs[i].Value ? "true;" : "false;"); db.Append(newline);
-					}
-					// Check if value is of float type
-					else if(cs[i].Value is float)
-					{
-						// Output the value as float (3 decimals)
-						float f = (float)cs[i].Value;
-						db.Append(leveltabs); db.Append(cs[i].Key); db.Append(spacing); db.Append("=");
-						db.Append(spacing); db.Append(f.ToString("0.000", CultureInfo.InvariantCulture)); db.Append(";"); db.Append(newline);
-					}
-					//mxd. Check if value is of double type
-					else if(cs[i].Value is double)
-					{
-						// Output the value as double (7 decimals)
-						double d = (double)cs[i].Value;
-						db.Append(leveltabs); db.Append(cs[i].Key); db.Append(spacing); db.Append("=");
-						db.Append(spacing); db.Append(d.ToString("0.0##############", CultureInfo.InvariantCulture)); /* db.Append(d.ToString("0.0000000", CultureInfo.InvariantCulture)); */ db.Append(";"); db.Append(newline);
-					}
-					// Check if value is of other numeric type
-					else if(cs[i].Value.GetType().IsPrimitive)
-					{
-						// Output the value unquoted
-						db.Append(leveltabs); db.Append(cs[i].Key); db.Append(spacing); db.Append("=");
-						db.Append(spacing); db.Append(String.Format(CultureInfo.InvariantCulture, "{0}", cs[i].Value)); db.Append(";"); db.Append(newline);
-					}
-					else
-					{
-						// Output the value with quotes and escape characters
-						db.Append(leveltabs); db.Append(cs[i].Key); db.Append(spacing); db.Append("=");
-						db.Append(spacing); db.Append("\""); db.Append(EscapedString(cs[i].Value.ToString())); db.Append("\";"); db.Append(newline);
-					}
-				}
+				this.newline = newline;
+				this.whitespace = whitespace;
+				assignment = whitespace ? " = " : "=";
+				foreach(UniversalEntry entry in root) Add(entry.Key, entry.Value);
 			}
+
+			internal void BeginBlock(string key, string comment)
+			{
+				if(whitespace) text.Append(indent).Append(newline);
+				text.Append(indent).Append(key);
+				if(!string.IsNullOrEmpty(comment))
+				{
+					if(whitespace) text.Append('\t');
+					text.Append("// ").Append(comment);
+				}
+				text.Append(newline).Append(indent).Append('{').Append(newline);
+				if(whitespace) indent = indent.Length == 0 ? "\t" : indent + "\t";
+			}
+
+			internal void EndBlock()
+			{
+				if(whitespace) indent = indent.Length == 1 ? "" : indent.Substring(1);
+				text.Append(indent).Append('}').Append(newline);
+			}
+
+			private void Field(string key, string value, bool quoted = false)
+			{
+				text.Append(indent).Append(key).Append(assignment);
+				if(quoted) text.Append('"').Append(EscapedString(value)).Append('"');
+				else text.Append(value);
+				text.Append(';').Append(newline);
+			}
+
+			internal void Add(string key, int value) { Field(key, value.ToString(CultureInfo.InvariantCulture)); }
+			internal void Add(string key, bool value) { Field(key, value ? "true" : "false"); }
+			internal void Add(string key, float value) { Field(key, value.ToString("0.000", CultureInfo.InvariantCulture)); }
+			internal void Add(string key, double value) { Field(key, value.ToString("0.0##############", CultureInfo.InvariantCulture)); }
+			internal void Add(string key, string value) { Field(key, value, true); }
+
+			internal void Add(string key, object value)
+			{
+				if(value is UniversalCollection block)
+				{
+					BeginBlock(key, block.Comment);
+					foreach(UniversalEntry entry in block) Add(entry.Key, entry.Value);
+					EndBlock();
+				}
+				else if(value is int) Add(key, (int)value);
+				else if(value is bool) Add(key, (bool)value);
+				else if(value is float) Add(key, (float)value);
+				else if(value is double) Add(key, (double)value);
+				else if(value.GetType().IsPrimitive) Field(key, string.Format(CultureInfo.InvariantCulture, "{0}", value));
+				else Add(key, value.ToString());
+			}
+
+			public override string ToString() { return text.ToString(); }
 		}
-		
+
 		#endregion
 		
 		#region ================== Public Methods
@@ -784,10 +776,7 @@ namespace CodeImp.DoomBuilder.IO
 		public string OutputConfiguration(string newline) { return OutputConfiguration(newline, true); }
 		public string OutputConfiguration(string newline, bool whitespace)
 		{
-			// Simply return the configuration structure as string
-			StringBuilder db = new StringBuilder();
-			OutputStructure(root, 0, newline, whitespace, db);
-			return db.ToString();
+			return new Output(root, newline, whitespace).ToString();
 		}
 		
 		
