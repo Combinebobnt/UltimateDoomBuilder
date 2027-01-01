@@ -500,8 +500,9 @@ namespace Builder.Tests
 				int n = 0;
 
 				// The session stops taking answers at its cap, then the client's queue fills and its reader waits
+				// A slow pump (Windows' 15.6 ms sleeps) also pauses the reader briefly before the cap
 				long until = NetClock.NowMs + 30000;
-				while(!p.Client.Channel.ReaderPaused)
+				while(!p.Client.Channel.ReaderPaused || p.Answers.Count < clientlimits.SessionInboxCap)
 				{
 					Assert.True(NetClock.NowMs < until, "the paused client's reader never waited");
 					a.Send(NetKit.PaddedVertices(a.Peer, n * 20 + 1, 20, 2000, r));

@@ -2,6 +2,7 @@
 
 using System;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Windows.Forms;
 
 #endregion
@@ -25,8 +26,15 @@ namespace CodeImp.DoomBuilder.Controls
 
 		public MenuSafeTextBox()
 		{
+			if(monostockmenu != null) HookMonoStockMenu();
+		}
+
+		// Kept out of the constructor: .NET 8's WinForms has no ContextMenu, so compiling this there throws
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		private void HookMonoStockMenu()
+		{
 			// Mono's ContextMenu.Show raises Popup, runs its menu loop until the menu closes, then raises Collapse
-			ContextMenu stock = monostockmenu == null ? null : monostockmenu.GetValue(this) as ContextMenu;
+			ContextMenu stock = monostockmenu.GetValue(this) as ContextMenu;
 			if(stock != null)
 			{
 				// The loop sends keys to the focused control, and a Mono right-click doesn't focus the field
