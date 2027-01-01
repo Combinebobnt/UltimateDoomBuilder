@@ -1,5 +1,6 @@
 using CodeImp.DoomBuilder;
 using CodeImp.DoomBuilder.Collab;
+using CodeImp.DoomBuilder.Editing;
 using CodeImp.DoomBuilder.Geometry;
 using CodeImp.DoomBuilder.IO;
 using CodeImp.DoomBuilder.Map;
@@ -16,8 +17,20 @@ namespace Builder.Tests
 			"accepts", "rejects", "readset_rejects", "reference_rejects", "local_refusals", "suspended_accepted", "suspended_rejected",
 			"audit_finds", "cancelled_drags",
 			"create_vertex", "create_linedef", "create_sidedef", "create_sector", "create_thing",
-			"remove_vertex", "remove_linedef", "remove_sidedef", "remove_sector", "remove_thing"
+			"remove_vertex", "remove_linedef", "remove_sidedef", "remove_sector", "remove_thing",
+			"undos_played", "redos_played", "multi_undos", "refused_blocked", "refused_missing", "refused_unanswered",
+			"undo_rejected_blocked", "undo_rejected_playable", "levels_void", "levels_kept", "levels_order", "skips", "revived",
+			"withdraws_unsent", "withdraws_sent", "open_level_blocks", "u3_checked",
+			"cascades", "branch_restores", "branch_drops", "reverted"
 		};
+
+		// The counters from UndosPlayed on belong to a run with undo; those from Cascades on are judged in runs of 1,000 seeds or more
+		public const int UndosPlayed = 19, RedosPlayed = 20, MultiUndos = 21, RefusedBlocked = 22, RefusedMissing = 23, RefusedUnanswered = 24,
+			UndoRejectedBlocked = 25, UndoRejectedPlayable = 26, LevelsVoid = 27, LevelsKept = 28, LevelsOrder = 29, Skips = 30, Revived = 31,
+			WithdrawsUnsent = 32, WithdrawsSent = 33, OpenLevelBlocks = 34, U3Checked = 35,
+			Cascades = 36, BranchRestores = 37, BranchDrops = 38, Reverted = 39;
+		public bool Undo;
+		public long RefusedKept, RefusedExact;
 
 		public const int Accepts = 0, Rejects = 1, ReadSetRejects = 2, ReferenceRejects = 3, LocalRefusals = 4, SuspendedAccepted = 5, SuspendedRejected = 6,
 			AuditFinds = 7, CancelledDrags = 8;
@@ -37,19 +50,28 @@ namespace Builder.Tests
 			Edits += other.Edits;
 			ToolFaults += other.ToolFaults;
 			BrokenEdits += other.BrokenEdits;
+			RefusedKept += other.RefusedKept;
+			RefusedExact += other.RefusedExact;
 		}
 
-		public List<string> Zero()
+		private int Judged(long seeds) { return !Undo ? UndosPlayed : seeds >= 1000 ? Values.Length : Cascades; }
+
+		public List<string> Zero(long seeds)
 		{
 			List<string> zero = new List<string>();
-			for(int i = 0; i < Values.Length; i++) if(Values[i] == 0) zero.Add(Names[i]);
+			for(int i = 0; i < Judged(seeds); i++) if(Values[i] == 0) zero.Add(Names[i]);
 			return zero;
 		}
 
 		public string Line()
 		{
 			List<string> parts = new List<string>();
-			for(int i = 0; i < Values.Length; i++) parts.Add(Names[i] + "=" + Values[i]);
+			for(int i = 0; i < (Undo ? Values.Length : UndosPlayed); i++) parts.Add(Names[i] + "=" + Values[i]);
+			if(Undo)
+			{
+				parts.Add("refused_kept=" + RefusedKept);
+				parts.Add("refused_exact=" + RefusedExact);
+			}
 			parts.Add("events=" + Events);
 			parts.Add("edits=" + Edits);
 			parts.Add("tool_faults=" + ToolFaults);
@@ -65,7 +87,7 @@ namespace Builder.Tests
 	}
 
 	// One simulated session: 3 to 8 mappers making random edits over links that delay and interleave, and the oracles that judge it
-	internal sealed class CollabSim
+	internal sealed partial class CollabSim
 	{
 		// What one edit did to one element, as the test saw it in the element's own properties
 		private sealed class Intent
@@ -90,7 +112,7 @@ namespace Builder.Tests
 			public bool Commit;
 		}
 
-		private sealed class Peer : ISessionSink
+		private sealed partial class Peer : ISessionSink
 		{
 			public int Number;
 			public SimStandIn Stand = null!;
@@ -144,8 +166,13 @@ namespace Builder.Tests
 
 		public long EventNumber { get { return events; } }
 
-		public CollabSim(ulong seed, long maxevents, bool trace, byte[]? textmap)
+		public CollabSim(ulong seed, long maxevents, bool trace, byte[]? textmap) : this(seed, maxevents, trace, textmap, false) { }
+
+		// With undo every mapper keeps a real undo history, and undoes, redoes, withdraws and restores among the edits
+		public CollabSim(ulong seed, long maxevents, bool trace, byte[]? textmap, bool undo)
 		{
+			undoing = undo;
+			Counters.Undo = undo;
 			this.seed = seed;
 			this.maxevents = maxevents;
 			this.trace = trace;
@@ -182,6 +209,7 @@ namespace Builder.Tests
 			Counters.Events = events;
 
 			Quiesce();
+			if(undoing && (maxevents == 0 || events < maxevents)) Sweep();
 			Judge();
 		}
 
@@ -189,11 +217,11 @@ namespace Builder.Tests
 		{
 			int count = 3 + rng.Below(6);
 			udmf = textmap != null || seed % 4 != 0;
-			editsleft = 20 + rng.Below(41);
+			editsleft = undoing ? 25 + rng.Below(51) : 20 + rng.Below(41);
 			hot = rng.Below(3);
 			Type io = udmf ? typeof(UniversalMapSetIO) : typeof(DoomMapSetIO);
 
-			Peer host = new Peer { Number = 1, Stand = new SimStandIn(io), Sim = this };
+			Peer host = new Peer { Number = 1, Stand = new SimStandIn(io, undoing), Sim = this };
 			peers.Add(host);
 			ImageLimits limits;
 			using(host.Stand.Enter())
@@ -220,7 +248,7 @@ namespace Builder.Tests
 			// Everyone but the host joins from the host's snapshot
 			for(int n = 1; n <= count; n++)
 			{
-				Peer p = n == 1 ? host : new Peer { Number = n, Stand = new SimStandIn(io), Sim = this };
+				Peer p = n == 1 ? host : new Peer { Number = n, Stand = new SimStandIn(io, undoing), Sim = this };
 				if(n > 1)
 				{
 					peers.Add(p);
@@ -234,7 +262,8 @@ namespace Builder.Tests
 				using(p.Stand.Enter())
 				{
 					Peer mine = p;
-					p.Session = new PeerSession(p.Map, p.Registry, n, start, limits, p, d => Sent(mine, d), p.Stand.Refresh);
+					if(undoing) JoinWithUndo(p, n, limits);
+					else p.Session = new PeerSession(p.Map, p.Registry, n, start, limits, p, d => Sent(mine, d), p.Stand.Refresh);
 
 					// Small slices, so a pass takes many ticks and edits land between them
 					p.Session.AuditSlice = 3000;
@@ -297,8 +326,11 @@ namespace Builder.Tests
 		private void Sent(Peer p, Delta d)
 		{
 			p.Sent.Add(d.Number);
+			bool playback = undoing && SentInHistory(p, d);
 			foreach(Change c in d.Changes)
 			{
+				if(playback) break;
+
 				// A delta may only carry what this peer's mapper did: anything else would replace an accepted state with a stray one
 				Intent? intent;
 				if(!p.Open.TryGetValue(c.Key, out intent))
@@ -341,6 +373,7 @@ namespace Builder.Tests
 			else
 			{
 				Note("authority accepts peer " + d.Peer + " delta " + d.Number + " as " + ((Ack)r.ToSender).Seq);
+				if(undoing) Accepted(d, ((Ack)r.ToSender).Seq);
 			}
 			if(r.ToOthers != null)
 				foreach(Peer other in peers)
@@ -392,14 +425,25 @@ namespace Builder.Tests
 			PublicState state = Read(p, allowbroken);
 			Dictionary<ElementKey, ulong> now = state.Prints;
 			int changed = 0;
+
+			// A drag's preview and a write past the hooks reach no undo level
+			bool held = !name.StartsWith("drag preview") && !name.StartsWith("drag back") && !(udmf && name.StartsWith("write with no hook"));
 			foreach(KeyValuePair<ElementKey, ulong> e in now)
 			{
 				ulong before;
 				p.Prints.TryGetValue(e.Key, out before);
-				if(before != e.Value) { Open(p, e.Key, before, e.Value, name); changed++; }
+				if(before == e.Value) continue;
+				Open(p, e.Key, before, e.Value, name);
+				if(undoing) Recorded(p, e.Key, before, e.Value, held);
+				changed++;
 			}
 			foreach(KeyValuePair<ElementKey, ulong> e in p.Prints)
-				if(!now.ContainsKey(e.Key)) { Open(p, e.Key, e.Value, 0, name); changed++; }
+			{
+				if(now.ContainsKey(e.Key)) continue;
+				Open(p, e.Key, e.Value, 0, name);
+				if(undoing) Recorded(p, e.Key, e.Value, 0, held);
+				changed++;
+			}
 			p.Prints = now;
 			Note("peer " + p.Number + " " + name + " (" + changed + " elements)");
 			return state.Broken.Count > 0;
@@ -508,6 +552,7 @@ namespace Builder.Tests
 			p.Prints = now;
 			foreach(PendingDelta pending in p.Session.Pending)
 				if(pending.Suspended) p.WasSuspended.Add(pending.Delta.Number);
+			if(undoing) AfterDrainUndo(p);
 		}
 
 		#endregion
@@ -528,11 +573,16 @@ namespace Builder.Tests
 				{
 					p.Session.Tick(PeerActivity.Busy);
 					AfterFlush(p, false);
+					if(undoing) CheckHistory(p, false, 0);
 				}
 				else
 				{
+					// A remote edit that blocks the level being recorded ends its grouping
+					UndoSnapshot? open = undoing ? p.Undo.RecordingLevel : null;
+					bool blocked = open != null && p.Undo.StateOf(open).Blocked;
 					p.Session.Tick(PeerActivity.Idle);
 					AfterDrain(p);
+					if(open != null && !blocked && p.Undo.RecordingLevel == open && p.Undo.StateOf(open).Blocked) Counters.Values[SimCounters.OpenLevelBlocks]++;
 				}
 			}
 		}
@@ -551,31 +601,43 @@ namespace Builder.Tests
 				if(p.Drag != null)
 				{
 					DragStep(p);
+					if(undoing) CheckHistory(p, false, 0);
 					return;
 				}
 				if(editsleft <= 0) return;
 				editsleft--;
 				editnumber++;
 				Counters.Edits++;
+				if(undoing)
+				{
+					ActUndoing(p);
+					CheckHistory(p, false, 0);
+					return;
+				}
 
 				// Most actions open an undo level first; the rest run into the previous one
 				if(rng.Below(4) != 0) Boundary(p, false);
-
-				MapSet map = p.Map;
-				int roll = rng.Below(100);
-				if(roll < 10) Edit(p, "draw room", () => DrawRoom());
-				else if(roll < 16) Edit(p, "draw line", () => DrawLine(map));
-				else if(roll < 26) StartDrag(p);
-				else if(roll < 31) Edit(p, "flip", () => Flip(map));
-				else if(roll < 37) Edit(p, "split line", () => Split(map));
-				else if(roll < 43) Edit(p, "merge", () => Merge(map));
-				else if(roll < 50) Edit(p, "delete", () => Delete(map));
-				else if(roll < 55) Edit(p, "create thing", () => CreateThing(map));
-				else if(roll < 71) Edit(p, "change properties", () => Properties(map));
-				else if(roll < 83) Edit(p, "toggle", () => Toggle(map));
-				else if(roll < 93) Edit(p, "write with no hook", () => Hookless(map));
-				else Refused(p);
+				RandomEdit(p, false);
 			}
+		}
+
+		// One edit by weight. A simple one is over when the call returns and is never one that must be refused.
+		private void RandomEdit(Peer p, bool simple)
+		{
+			MapSet map = p.Map;
+			int roll = rng.Below(100);
+			if(roll < 10) Edit(p, "draw room", () => DrawRoom());
+			else if(roll < 16) Edit(p, "draw line", () => DrawLine(map));
+			else if(roll < 26 && !simple) StartDrag(p);
+			else if(roll < 31) Edit(p, "flip", () => Flip(map));
+			else if(roll < 37) Edit(p, "split line", () => Split(map));
+			else if(roll < 43) Edit(p, "merge", () => Merge(map));
+			else if(roll < 50) Edit(p, "delete", () => Delete(map));
+			else if(roll < 55) Edit(p, "create thing", () => CreateThing(map));
+			else if(roll < 71) Edit(p, "change properties", () => Properties(map));
+			else if(roll < 83) Edit(p, "toggle", () => Toggle(map));
+			else if(roll < 93 || simple) Edit(p, "write with no hook", () => Hookless(map));
+			else Refused(p);
 		}
 
 		private void Edit(Peer p, string name, Action edit)
@@ -857,6 +919,9 @@ namespace Builder.Tests
 				}
 			}
 			else return;
+
+			// As the 2D drag does while it previews
+			if(undoing) p.Undo.IgnorePropChanges = true;
 			p.Drag = d;
 			Note("peer " + p.Number + " starts a drag [" + editnumber + "]");
 		}
@@ -886,6 +951,7 @@ namespace Builder.Tests
 			Drag d = p.Drag!;
 			p.Drag = null;
 			Place(d, new Vector2D());
+			if(undoing) p.Undo.IgnorePropChanges = false;
 			AfterEdit(p, "drag back home", false);
 			if(!commit)
 			{
@@ -893,7 +959,7 @@ namespace Builder.Tests
 				return;
 			}
 
-			Boundary(p, false);
+			if(undoing) NewLevel(p); else Boundary(p, false);
 			Edit(p, "drag commit", delegate
 			{
 				Place(d, d.Offset);
@@ -966,6 +1032,8 @@ namespace Builder.Tests
 				}
 			}
 
+			if(undoing) JudgeLastWriter();
+
 			// 3. Action ledger: nothing a mapper did is still waiting to be carried
 			foreach(Peer p in peers)
 				foreach(KeyValuePair<ElementKey, Intent> open in p.Open)
@@ -1003,7 +1071,8 @@ namespace Builder.Tests
 		}
 
 		// Seeds 1 to 50 in the suite; UDB_COLLAB_SIM_FIRST and _COUNT pick another range, _SEED replays one seed with its event log,
-		// _EVENTS caps a seed's events, _TEXTMAP starts every seed from a real map, _JUDGE=0 prints the counters without judging them
+		// _EVENTS caps a seed's events, _TEXTMAP starts every seed from a real map, _JUDGE=0 prints the counters without judging them,
+		// _UNDO=1 gives every mapper an undo history and mixes undo, redo, withdraw and branch restore into the edits
 		[Fact]
 		public void RandomSessionsConvergeWithNoLostEdit()
 		{
@@ -1014,11 +1083,12 @@ namespace Builder.Tests
 			string? textmappath = Environment.GetEnvironmentVariable("UDB_COLLAB_SIM_TEXTMAP");
 			byte[]? textmap = string.IsNullOrEmpty(textmappath) ? null : File.ReadAllBytes(textmappath);
 
-			SimCounters total = new SimCounters();
+			bool undo = Env("UDB_COLLAB_SIM_UNDO", 0) != 0;
+			SimCounters total = new SimCounters { Undo = undo };
 			List<string> failures = new List<string>();
 			for(long seed = first; seed < first + count; seed++)
 			{
-				CollabSim sim = new CollabSim((ulong)seed, maxevents, single > 0, textmap);
+				CollabSim sim = new CollabSim((ulong)seed, maxevents, single > 0, textmap, undo);
 				string? failure = null;
 				try
 				{
@@ -1049,8 +1119,11 @@ namespace Builder.Tests
 			// A run that never clashed proves nothing
 			if(count >= 50 && maxevents == 0 && Env("UDB_COLLAB_SIM_JUDGE", 1) != 0)
 			{
-				List<string> zero = total.Zero();
+				List<string> zero = total.Zero(count);
 				Assert.True(zero.Count == 0, "the run never exercised: " + string.Join(", ", zero));
+
+				// U3 looked at no fewer elements than undos and redos played
+				if(undo) Assert.True(total.Values[SimCounters.U3Checked] >= total.Values[SimCounters.UndosPlayed] + total.Values[SimCounters.RedosPlayed], "U3 judged too few elements");
 			}
 		}
 	}
