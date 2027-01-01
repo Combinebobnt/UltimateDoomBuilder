@@ -300,8 +300,10 @@ namespace CodeImp.DoomBuilder.UDBScript
 			stopwatch = new Stopwatch();
 			stopwatch.Start();
 
-			// Start running the script
-			RunScript(cancellationtokensource.Token);
+			// Start running the script after Shown returns: a quick script would otherwise finish and close the form
+			// inside Shown, and Mono then skips Shown on the next ShowDialog, so that run never starts
+			CancellationToken token = cancellationtokensource.Token;
+			BeginInvoke((Action)(() => { if(Visible) RunScript(token); }));
 		}
 
 		protected override void OnLoad(EventArgs e)
