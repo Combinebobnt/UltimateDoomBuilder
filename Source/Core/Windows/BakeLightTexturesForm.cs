@@ -112,8 +112,10 @@ namespace CodeImp.DoomBuilder.Windows
 			unlitsurfaces = new CheckBox { Text = "Bake unlit surfaces too (they stop brightening near the player)", Location = new Point(8, 218), AutoSize = true, Checked = true };
 
 			Label packcaption = new Label { Text = "Pack:", Location = new Point(8, 250), AutoSize = true };
-			packlabel = new Label { Location = new Point(126, 250), Size = new Size(388, 18), AutoEllipsis = true, Anchor = across };
+			packlabel = new Label { Location = new Point(126, 250), Size = new Size(388, 18), AutoEllipsis = true };
 			packbutton = new Button { Text = "Change...", Location = new Point(522, 245), Width = 90, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+			// The path ends where the button begins: anchored on both sides it ran under the button on Mono
+			packbutton.LocationChanged += (s, e) => packlabel.Width = Math.Max(0, packbutton.Left - 8 - packlabel.Left);
 
 			Label note = new Label
 			{
@@ -349,7 +351,7 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			busy = value;
 			bake.Enabled = !value;
-			picker.Enabled = !value;
+			picker.Busy = value;
 			packbutton.Enabled = !value && !AlignedFlatBaker.HasPack;
 			close.Text = value ? "Cancel" : "Close";
 			foreach(Control c in new Control[] { wholemap, floors, ceilings, walls, curve, qualitybox, lightspecials, glowingplanes, stretchedshaders })

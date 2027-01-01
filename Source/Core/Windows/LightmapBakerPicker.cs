@@ -49,6 +49,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private readonly Dictionary<string, LightmapBakerFeatures> probed = new Dictionary<string, LightmapBakerFeatures>(StringComparer.Ordinal);
 		private Task<Dictionary<string, LightmapBakerFeatures>> probe;
 		private bool loading;
+		private bool busy;
 
 		#endregion
 
@@ -97,6 +98,23 @@ namespace CodeImp.DoomBuilder.Windows
 		#region ================== Methods
 
 		private static LightmapBakeSettings Settings { get { return General.Settings.LightmapBake; } }
+
+		// Locks the list while a bake runs. Each control is disabled itself, since on Mono a Remove that was already
+		// disabled kept painting as enabled once only its parent was disabled.
+		public bool Busy
+		{
+			get { return busy; }
+			set
+			{
+				if(busy == value) return;
+				busy = value;
+				combo.Enabled = !value;
+				add.Enabled = !value;
+				link.Enabled = !value;
+				UpdateSelection();
+				remove.Invalidate();
+			}
+		}
 
 		// Fills the list from the settings and asks the builds not asked yet which kind they are
 		public void Reload()
@@ -155,7 +173,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private void UpdateSelection()
 		{
 			Item item = combo.SelectedItem as Item;
-			remove.Enabled = (item != null && item.Key != LightmapBakeSettings.BUNDLED);
+			remove.Enabled = (!busy && item != null && item.Key != LightmapBakeSettings.BUNDLED);
 			tips.SetToolTip(combo, item != null ? item.Path : "No ZDRay build is on the list. Add one, or get the fork build.");
 		}
 
@@ -186,7 +204,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private void Remove()
 		{
 			Item item = combo.SelectedItem as Item;
-			if(item == null || item.Key == LightmapBakeSettings.BUNDLED) return;
+			if(busy || item == null || item.Key == LightmapBakeSettings.BUNDLED) return;
 			Settings.RemoveBaker(item.Key);
 			Reload();
 			if(ActiveChanged != null) ActiveChanged();

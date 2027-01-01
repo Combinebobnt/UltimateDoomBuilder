@@ -147,6 +147,9 @@ namespace CodeImp.DoomBuilder.Windows
 		
 		// Statusbar
 		private StatusInfo status;
+		private string statustext; // the whole status text; the label may show it cut to fit
+		private string fittedtext;
+		private int fittedroom;
 		private int statusflashcount;
 		private bool statusflashicon;
 		
@@ -237,6 +240,7 @@ namespace CodeImp.DoomBuilder.Windows
 			SetupMenuGroups();
 			// StatusStrip defaults to the system renderer, which draws a white top edge
 			if(UITheme.IsThemed) statusbar.RenderMode = ToolStripRenderMode.ManagerRenderMode;
+			statusbar.Layout += (s, e) => FitStatusText();
 			processinggate = new ProcessingGate(ApplyProcessing);
 
 			//mxd. Resize status labels
@@ -1237,7 +1241,8 @@ namespace CodeImp.DoomBuilder.Windows
 			// Update status description
 			status = newstatus;
 			status.displayed = true;
-			statuslabel.Text = status.ToString(); //mxd. message -> ToString()
+			statustext = status.ToString() ?? string.Empty; //mxd. message -> ToString()
+			FitStatusText();
 			
 			// Update icon as well
 			UpdateStatusIcon();
@@ -1247,6 +1252,38 @@ namespace CodeImp.DoomBuilder.Windows
 			//this.Update(); // ano - this is unneeded afaict and slow
 		}
 		
+		// A status text wider than its label is cut with "..." and shown whole as the tooltip: Mono doesn't clip
+		// it, so a long one painted over the labels beside it
+		private void FitStatusText()
+		{
+			if(statustext == null) return; // the designer's startup text stays until the first status
+			string full = statustext;
+			// The room is what the other items leave: on Mono the spring label's own width follows its text
+			int room = statusbar.DisplayRectangle.Width - statuslabel.Margin.Horizontal - statuslabel.Padding.Horizontal
+				- (statuslabel.Image != null ? statuslabel.Image.Width + 4 : 0) - 8;
+			foreach(ToolStripItem item in statusbar.Items)
+				if(item != statuslabel && item.Available) room -= item.Width + item.Margin.Horizontal;
+			if(full == fittedtext && room == fittedroom) return;
+			fittedtext = full;
+			fittedroom = room;
+
+			string shown = full;
+			if(room > 0 && TextRenderer.MeasureText(full, statuslabel.Font).Width > room)
+			{
+				int lo = 0, hi = full.Length;
+				while(lo < hi)
+				{
+					int mid = (lo + hi + 1) / 2;
+					if(TextRenderer.MeasureText(full.Substring(0, mid) + "...", statuslabel.Font).Width <= room) lo = mid;
+					else hi = mid - 1;
+				}
+				shown = full.Substring(0, lo).TrimEnd() + "...";
+			}
+			if(statuslabel.Text != shown) statuslabel.Text = shown;
+			string tip = (shown != full ? full : null);
+			if(statuslabel.ToolTipText != tip) statuslabel.ToolTipText = tip;
+		}
+
 		// This changes status text to Ready
 		public void DisplayReady()
 		{

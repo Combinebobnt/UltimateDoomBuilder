@@ -358,6 +358,7 @@ namespace CodeImp.DoomBuilder.Windows
 			bool running = runner.Running;
 			foreach(KeyValuePair<LightmapOptionTab, TabPage> p in pages)
 				if(p.Key != LightmapOptionTab.Output) p.Value.Enabled = !running;
+			picker.Busy = running;
 			close.Text = (running ? "Cancel" : "Close");
 			// Not tied to a pending edit: a number still being typed isn't one until Apply commits it
 			lighting.ApplyButton.Enabled = !running && lighting.CanApply;

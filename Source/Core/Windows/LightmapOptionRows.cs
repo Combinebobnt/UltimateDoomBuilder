@@ -83,12 +83,16 @@ namespace CodeImp.DoomBuilder.Windows
 		// One row per registry entry on the tab, under an optional heading
 		public TableLayoutPanel BuildOptionsTab(TabPage page, LightmapOptionTab tab, Control heading)
 		{
-			TableLayoutPanel table = new TableLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, ColumnCount = 4, RowCount = 0 };
+			// Docked on top of a scrolling panel, the table is always the panel's width and only scrolls down: an
+			// auto-scrolling table itself grew wider than the tab on Mono and hid the "needs ZDRay fork" notes
+			Panel scroller = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+			TableLayoutPanel table = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 4, RowCount = 0 };
 			table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 			table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 			table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 			table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-			page.Controls.Add(table);
+			scroller.Controls.Add(table);
+			page.Controls.Add(scroller);
 
 			if(heading != null)
 			{
