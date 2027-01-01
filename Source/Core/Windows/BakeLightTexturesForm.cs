@@ -74,9 +74,14 @@ namespace CodeImp.DoomBuilder.Windows
 			// Sized as the tab page will be before its controls go in, so their anchors keep these margins
 			Panel bakepanel = new Panel { Size = new Size(620, 344) };
 
-			GeneratedPack mappack = AlignedFlatBaker.OpenMapPack();
+			// The pack opens only when a 3D floor control's middle needs checking; an unreadable one counts nothing as baked
+			Lazy<GeneratedPack> mappack = new Lazy<GeneratedPack>(() =>
+			{
+				try { return AlignedFlatBaker.OpenMapPack(); }
+				catch(Exception e) when(e is System.IO.IOException || e is UnauthorizedAccessException) { return null; }
+			});
 			selectionextended = LightTextureBakeSession.Selection(General.Map.Map, LightBakeMapRules.FromMap(General.Map),
-				n => { GeneratedEntry e = mappack != null ? mappack.Manifest.Find(n) : null; return e != null && e.Light != null; },
+				n => { GeneratedEntry e = mappack.Value != null ? mappack.Value.Manifest.Find(n) : null; return e != null && e.Light != null; },
 				out selectedsectors, out selectedlines);
 			bool hasselection = selectedsectors.Count + selectedlines.Count > 0;
 			GroupBox scope = new GroupBox { Text = "Surfaces", Location = new Point(8, 4), Size = new Size(604, 74), Anchor = across };

@@ -490,6 +490,17 @@ namespace Builder.Tests
 				Assert.Equal("FLOOR", d.FloorTexture);
 			}
 
+			// A selected sector beside a darkenable 3D floor whose heights it doesn't see bakes as in a whole-map bake: raised
+			Rooms h = Bridge();
+			Control(h, 7, floor: 200, ceil: 220);
+			h.A.Selected = true;
+			foreach(Sidedef sd in h.A.Sidedefs) sd.Line.Selected = true;
+			Assert.Equal(0, LightTextureBakeSession.Selection(h.Map, h.Rules, null, out HashSet<int> hs, out HashSet<int> hl));
+			LightBakeScope hscope = LightTextureBakeSession.Scope(new LightTextureBakeOptions { SelectionOnly = true }, hs, hl);
+			LightTextureBakePlan hplan = SectorLevelBake(h, TempPack("ffunitheight"), new GeneratedManifest(), new GeneratedUser("/maps/m.wad", "MAP01"), hscope, false);
+			Assert.Equal(ThreeDFloorKind.Untouched, hplan.ThreeDFloors.Single().Kind);
+			Assert.True(hplan.Levels[h.A.Index].Raised);
+
 			// Without sector levels (a UDMF map) the selection stays as it is
 			Rooms u = Bridge();
 			RoomEast(u, u.B, 128);

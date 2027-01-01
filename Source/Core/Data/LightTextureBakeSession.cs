@@ -405,11 +405,17 @@ namespace CodeImp.DoomBuilder.Data
 			}
 			result.UnionWith(PolyobjectSectors(plan.Planned, plan.Rules));
 			// A 3D floor's sides show the level of the sector they're seen from (gl_walls.cpp BuildFFBlock); darkenable ones
-			// are checked after pass one instead
+			// are checked after pass one instead, and untouched ones hold only the sectors that see their sides
 			foreach(ThreeDFloorSide f in plan.ThreeDFloors)
-				if(f.Kind == ThreeDFloorKind.Fixed || f.Kind == ThreeDFloorKind.Untouched)
+			{
+				if(f.Kind == ThreeDFloorKind.Fixed)
+				{
 					foreach(Sector t in f.Targets)
 						foreach(Sidedef sd in t.Sidedefs) if(sd.Other != null) result.Add(sd.Other.Sector);
+				}
+				else if(f.Kind == ThreeDFloorKind.Untouched)
+					foreach(Sidedef viewer in f.Viewers) result.Add(viewer.Sector);
+			}
 			foreach(Sector s in plan.Planned.Sectors)
 			{
 				if(LightTexturePlanner.IsLightSpecial(s.Effect) || !Covered(s, false, plan) || !Covered(s, true, plan)) { result.Add(s); continue; }

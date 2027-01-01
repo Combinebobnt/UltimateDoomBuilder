@@ -106,7 +106,7 @@ namespace CodeImp.DoomBuilder.Data
 		// The control middle's base, Darkenable only
 		internal LightBakeBase Base;
 		internal readonly List<Sector> Targets = new List<Sector>();
-		// Sidedefs of non-target sectors across a line from a target; Darkenable ones only where the heights overlap the opening
+		// Sidedefs of non-target sectors across a line from a target; darkenable-shaped ones (Darkenable, Untouched) only where the heights overlap the opening
 		internal readonly List<Sidedef> Viewers = new List<Sidedef>();
 		// Viewers whose wall light a Transfer_WallLight sets, so a raise of their sector doesn't change their face
 		internal readonly HashSet<Sidedef> TransferredLight = new HashSet<Sidedef>();
@@ -392,8 +392,8 @@ namespace CodeImp.DoomBuilder.Data
 					foreach(Sidedef sd in t.Sidedefs)
 					{
 						if(sd.Other == null || f.Targets.Contains(sd.Other.Sector)) continue;
-						// Darkenable sides are seen only through an opening their heights overlap
-						if(f.Kind == ThreeDFloorKind.Darkenable && !OverlapsOpening(l.Front.Sector, sd)) continue;
+						// Darkenable-shaped sides are seen only through an opening their heights overlap
+						if((f.Kind == ThreeDFloorKind.Darkenable || f.Kind == ThreeDFloorKind.Untouched) && !OverlapsOpening(l.Front.Sector, sd)) continue;
 						f.Viewers.Add(sd.Other);
 						if(transferred.Contains(sd.Other)) f.TransferredLight.Add(sd.Other);
 					}
