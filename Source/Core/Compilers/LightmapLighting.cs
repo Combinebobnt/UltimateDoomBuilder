@@ -98,6 +98,8 @@ namespace CodeImp.DoomBuilder.Compilers
 				else if(o.Type == LightmapOptionType.Float) v = Math.Max(o.Min, Math.Min(o.Max, (double)v));
 				l.values[o.Id] = v;
 			}
+			// As Read: an intensity of 0 is the sun off
+			if((double)l.values[SUN_INTENSITY] <= 0) { l.values[SUN] = false; l.values[SUN_INTENSITY] = GetDefault(SUN_INTENSITY); }
 			return l;
 		}
 

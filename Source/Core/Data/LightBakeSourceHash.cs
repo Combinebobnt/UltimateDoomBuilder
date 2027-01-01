@@ -19,13 +19,20 @@ namespace CodeImp.DoomBuilder.Data
 		internal static string Compute(MapSet map, string emissivedigest, IDictionary<string, string> stored = null)
 		{
 			List<string> lines = new List<string>();
-			if(stored != null && stored.Count > 0)
-				lines.Add("stored|" + string.Join(";", stored.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + p.Value)));
+			// A binary map hashes the lighting its bake input gets, not the raw store or its ZDRayInfo things
+			if(stored != null)
+			{
+				int count;
+				Thing info = Compilers.LightmapLighting.FindInfoThing(map.Things, t => t.Type, out count);
+				Compilers.LightmapLighting lighting = Compilers.LightmapLighting.FromStore(stored, info != null ? info.AngleDoom : (int?)null);
+				if(lighting.HasThing) lines.Add("lighting|" + string.Join(";", lighting.ToStore().Select(p => p.Key + "=" + p.Value)));
+			}
 			foreach(Thing t in map.Things)
 			{
 				if(!LightBakeSources.IsSourceType(t.Type)) continue;
 				if(t.Type == 9890)
 				{
+					if(stored != null) continue;
 					lines.Add("info|" + t.AngleDoom + "|" + t.Pitch + "|" + Fields(t.Fields, k => k.StartsWith("lm_", StringComparison.Ordinal)));
 					continue;
 				}

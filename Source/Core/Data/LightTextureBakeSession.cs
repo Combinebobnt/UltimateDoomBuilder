@@ -293,9 +293,8 @@ namespace CodeImp.DoomBuilder.Data
 			return result;
 		}
 
-		// Polyobject walls show the level of each sector they overlap (Zandronum's gl_bsp.cpp draws a polyobject seg with its
-		// subsector's sector): the sectors within the polyobject's radius of its spawn spot, and of the path one move special
-		// takes it, mirrors moved both ways. ACS moves and repeated moves aren't seen.
+		// Polyobject walls show the level of each sector they overlap (gl_bsp.cpp): those within its radius of its spawn spot
+		// and of one move special's path, mirrors both ways. ACS and repeated moves aren't seen.
 		internal static HashSet<Sector> PolyobjectSectors(MapSet map, LightBakeMapRules rules)
 		{
 			HashSet<Sector> result = new HashSet<Sector>();
@@ -317,7 +316,7 @@ namespace CodeImp.DoomBuilder.Data
 
 			// Each polyobject's vertices and the polyobject its moves mirror to
 			Dictionary<int, List<Vector2D>> vertices = new Dictionary<int, List<Vector2D>>();
-			Dictionary<int, int> mirror = new Dictionary<int, int>();
+			Dictionary<int, int> mirror = new Dictionary<int, int>(), explicitorder = new Dictionary<int, int>();
 			Action<int, Vertex> add = (po, v) =>
 			{
 				List<Vector2D> list;
@@ -336,7 +335,9 @@ namespace CodeImp.DoomBuilder.Data
 				else if(action == 5)
 				{
 					add(a[0], l.Start); add(a[0], l.End);
-					if(a[2] != 0) mirror[a[0]] = a[2];
+					// Zandronum takes the mirror from the line first in order (po_man.cpp)
+					int order;
+					if(a[2] != 0 && (!explicitorder.TryGetValue(a[0], out order) || a[1] < order)) { mirror[a[0]] = a[2]; explicitorder[a[0]] = a[1]; }
 				}
 			}
 
@@ -473,9 +474,8 @@ namespace CodeImp.DoomBuilder.Data
 			return null;
 		}
 
-		// Prepares from a fresh parse of manifesttext and checks dependencies (check gets the write's manifest). A failing
-		// base only fills use sets those groups to level -1 in baked and prepares again; one a lit group uses fails the write,
-		// and so does a fill in a sector levels raises, which on its base would show the raised level.
+		// Prepares from manifesttext and checks dependencies. A failing base only fills use drops those fills and prepares again;
+		// one a lit group, or a fill in a raised sector (its base would show the raised level), uses fails the write.
 		internal static LightBakeWrite PrepareChecked(string manifesttext, IList<KeyValuePair<LightBakeGroup, LightBakeOutcome>> baked,
 			Func<GeneratedManifest, LightBakeWrite> prepare, Func<GeneratedManifest, string, ICollection<string>, string> check, out string refusal,
 			IDictionary<int, LightBakeSectorLevel> levels = null)

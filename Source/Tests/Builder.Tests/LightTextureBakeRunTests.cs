@@ -445,6 +445,7 @@ namespace Builder.Tests
 			Assert.Equal(8, odd["bounce"]);
 			Assert.Equal(32.0, odd["gridsize"]);
 			Assert.False(LightmapLighting.FromStore(null, null).HasThing);
+			Assert.False((bool)LightmapLighting.FromStore(new Dictionary<string, string> { { "sun", "true" }, { "sunintensity", "0" } }, null)["sun"]);
 		}
 
 		[Fact]
@@ -453,12 +454,22 @@ namespace Builder.Tests
 			UdmfMap();
 			MapSet set = LitRooms(false).set;
 			string none = LightBakeSourceHash.Compute(set, null!);
-			Assert.Equal(none, LightBakeSourceHash.Compute(set, null!, new Dictionary<string, string>()));
+			// An empty store hashes as the lighting the thing's angle gives, which is what the bake input gets
+			int thingangle = set.Things.Last(t => t.Type == 9890).AngleDoom;
+			Assert.Equal(LightBakeSourceHash.Compute(set, null!, LightmapLighting.FromStore(null, thingangle).ToStore()),
+				LightBakeSourceHash.Compute(set, null!, new Dictionary<string, string>()));
 			LightmapLighting l = LightmapLighting.FromStore(null, null);
 			string stored = LightBakeSourceHash.Compute(set, null!, l.ToStore());
 			Assert.NotEqual(none, stored);
 			l["suncolor"] = "ff0000";
 			Assert.NotEqual(stored, LightBakeSourceHash.Compute(set, null!, l.ToStore()));
+			// The stored angle wins over a ZDRayInfo thing's, so turning the thing changes nothing; unknown keys neither
+			string full = LightBakeSourceHash.Compute(set, null!, l.ToStore());
+			Thing zdrayinfo = set.Things.Last(t => t.Type == 9890);
+			zdrayinfo.Rotate((zdrayinfo.AngleDoom + 90) % 360);
+			var extra = l.ToStore();
+			extra["bogus"] = "1";
+			Assert.Equal(full, LightBakeSourceHash.Compute(set, null!, extra));
 		}
 
 		[Theory]
