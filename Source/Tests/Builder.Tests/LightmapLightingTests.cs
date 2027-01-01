@@ -65,6 +65,37 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void ReadTakesAnIntColourAsRgb()
+		{
+			// VkDoom's int form, under an Integer field or under the String-typed declaration the reader keeps it in
+			LightmapLighting l = LightmapLighting.Read(Fields("lm_suncolor", UniversalType.Integer, 16744512,
+				"lm_skycolor", UniversalType.String, 0x8090ff), 0, 0);
+			Assert.Equal("ff8040", l["suncolor"]);
+			Assert.Equal("8090ff", l["skycolor"]);
+
+			// Out of RGB range: ignored, as the baker does
+			l = LightmapLighting.Read(Fields("lm_suncolor", UniversalType.Integer, -1, "lm_skycolor", UniversalType.Integer, 0x1000000), 0, 0);
+			Assert.Equal("ffffff", l["suncolor"]);
+			Assert.Equal("ffffff", l["skycolor"]);
+		}
+
+		[Fact]
+		public void EditingAnIntColourWritesHexText()
+		{
+			var fields = Fields("lm_suncolor", UniversalType.Integer, 16744512, "lm_skycolor", UniversalType.Integer, 0x8090ff);
+			LightmapLighting original = LightmapLighting.Read(fields, 0, 0);
+			LightmapLighting edited = original.Clone();
+			edited["suncolor"] = "80a0ff";
+			edited.WriteFields(fields, original);
+
+			Assert.Equal("80a0ff", fields["lm_suncolor"].Value);
+			Assert.Equal((int)UniversalType.String, fields["lm_suncolor"].Type);
+			// Not edited: the int stays as written
+			Assert.Equal(0x8090ff, fields["lm_skycolor"].Value);
+			Assert.Equal((int)UniversalType.Integer, fields["lm_skycolor"].Type);
+		}
+
+		[Fact]
 		public void WriteTouchesOnlyChangedKeysAndDropsDefaults()
 		{
 			var fields = Fields("lm_gridsize", UniversalType.Float, 64.0, "lm_sampledistance", UniversalType.Integer, 4, "user_note", UniversalType.String, "x");

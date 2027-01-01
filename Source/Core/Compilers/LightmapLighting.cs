@@ -186,7 +186,11 @@ namespace CodeImp.DoomBuilder.Compilers
 				{
 					case LightmapOptionType.Int: UniFields.SetInteger(fields, o.Key, (int)v, (int)o.Default); break;
 					case LightmapOptionType.Float: UniFields.SetFloat(fields, o.Key, (double)v, (double)o.Default); break;
-					case LightmapOptionType.Colour: UniFields.SetString(fields, o.Key, (string)v, (string)o.Default); break;
+					case LightmapOptionType.Colour:
+						// An int-typed key (VkDoom's form) is replaced, so the edit is written as hex text
+						if(fields.ContainsKey(o.Key) && fields[o.Key].Type != (int)UniversalType.String) fields.Remove(o.Key);
+						UniFields.SetString(fields, o.Key, (string)v, (string)o.Default);
+						break;
 					case LightmapOptionType.Bool:
 						if((bool)v == (bool)o.Default) fields.Remove(o.Key);
 						else fields[o.Key] = new UniValue(UniversalType.Boolean, v);
@@ -212,7 +216,7 @@ namespace CodeImp.DoomBuilder.Compilers
 			return LightmapBakeOptions.Get(id).Default;
 		}
 
-		// A key's value as the option's type, null when it can't be read as one
+		// A key's value as the option's type, null when it can't be read as one; a colour is hex text or an RGB int
 		private static object Convert(LightmapBakeOption o, object raw)
 		{
 			try
@@ -222,7 +226,9 @@ namespace CodeImp.DoomBuilder.Compilers
 					case LightmapOptionType.Int: return System.Convert.ToInt32(raw, CultureInfo.InvariantCulture);
 					case LightmapOptionType.Float: return System.Convert.ToDouble(raw, CultureInfo.InvariantCulture);
 					case LightmapOptionType.Bool: return System.Convert.ToBoolean(raw, CultureInfo.InvariantCulture);
-					case LightmapOptionType.Colour: return NormalizeColour(raw as string);
+					case LightmapOptionType.Colour:
+						if(raw is int) return ((int)raw >= 0 && (int)raw <= 0xFFFFFF) ? ((int)raw).ToString("x6", CultureInfo.InvariantCulture) : null;
+						return NormalizeColour(raw as string);
 					default: return null;
 				}
 			}
