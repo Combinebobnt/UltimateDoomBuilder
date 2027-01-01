@@ -42,6 +42,11 @@ namespace Builder.Tests
 				GC.SuppressFinalize(info);
 				info.LinedefColorPresets = new CodeImp.DoomBuilder.GZBuilder.Data.LinedefColorPreset[0];
 				typeof(MapManager).GetField("configinfo", PRIVATE)!.SetValue(manager, info);
+				// StitchGeometry refreshes each line's cached impassable flag.
+				var config = RuntimeHelpers.GetUninitializedObject(typeof(GameConfiguration));
+				GC.SuppressFinalize(config);
+				typeof(GameConfiguration).GetField("impassableflag", PRIVATE)!.SetValue(config, "blocking");
+				typeof(MapManager).GetField("config", PRIVATE)!.SetValue(manager, config);
 				mapfield.SetValue(null, manager);
 				settingsfield.SetValue(null, new ProgramConfiguration());
 			}
@@ -56,10 +61,76 @@ namespace Builder.Tests
 				return Map.Vertices.Any(v => v.Position == new Vector2D(x, y));
 			}
 
+			public int DegreeAt(int x)
+			{
+				return Map.Vertices.Single(v => v.Position == new Vector2D(x, 32)).Linedefs.Count;
+			}
+
 			public void Dispose()
 			{
 				typeof(General).GetField("map", STATIC)!.SetValue(null, previousmap);
 				typeof(General).GetField("settings", STATIC)!.SetValue(null, previoussettings);
+			}
+		}
+
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void SplittingFixedLineDoesNotActivateItsFarCrossing(bool reverse)
+		{
+			using(var f = new FakeMap())
+			{
+				Linedef a = reverse ? f.Line(352, 32, 0, 32) : f.Line(0, 32, 352, 32);
+				Linedef b = f.Line(288, 0, 288, 64);
+				Linedef mover = f.Line(32, 0, 32, 64);
+				var changed = new HashSet<Linedef> { mover };
+
+				Assert.True(MapSet.SplitLinesByLines(new[] { a, b }, changed, MergeGeometryMode.MERGE));
+				Assert.Equal(4, f.DegreeAt(32));
+				Assert.False(f.HasVertexAt(288, 32));
+				Assert.Equal(new Vector2D(288, 64), b.End.Position);
+				Assert.Equal(5, f.Map.Linedefs.Count);
+				Assert.True(changed.SetEquals(f.Map.Linedefs.Where(l => l != a && l != b)));
+			}
+		}
+
+		[Theory]
+		[InlineData(false, MergeGeometryMode.MERGE)]
+		[InlineData(true, MergeGeometryMode.MERGE)]
+		[InlineData(false, MergeGeometryMode.REPLACE)]
+		[InlineData(true, MergeGeometryMode.REPLACE)]
+		public void MovingEndpointJoinsFixedLineWithoutSplittingFarCrossing(bool reverse, MergeGeometryMode mode)
+		{
+			using(var f = new FakeMap())
+			{
+				f.Line(reverse ? 352 : 0, 32, reverse ? 0 : 352, 32);
+				f.Line(288, 0, 288, 64);
+				Linedef mover = f.Line(32, 0, 32, 32);
+				mover.Start.Marked = mover.End.Marked = true;
+
+				Assert.True(f.Map.StitchGeometry(mode));
+				Assert.Equal(3, f.DegreeAt(32));
+				Assert.False(f.HasVertexAt(288, 32));
+				Assert.Equal(4, f.Map.Linedefs.Count);
+			}
+		}
+
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void NewMovingHalfStillSplitsAtFarCrossing(bool vertexFirst)
+		{
+			using(var f = new FakeMap())
+			{
+				Linedef mover = f.Line(0, 32, 352, 32);
+				mover.Start.Marked = mover.End.Marked = true;
+				f.Line(32, 0, 32, vertexFirst ? 32 : 64);
+				f.Line(288, 0, 288, 64);
+
+				Assert.True(f.Map.StitchGeometry(MergeGeometryMode.MERGE));
+				Assert.Equal(vertexFirst ? 3 : 4, f.DegreeAt(32));
+				Assert.Equal(4, f.DegreeAt(288));
+				Assert.Equal(vertexFirst ? 6 : 7, f.Map.Linedefs.Count);
 			}
 		}
 

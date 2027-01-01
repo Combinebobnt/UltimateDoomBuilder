@@ -2375,6 +2375,9 @@ namespace CodeImp.DoomBuilder.Map
 			}
 			StitchPhase("splitmoving");
 
+			// The next pass adds split fixed lines to movinglines for cleanup, not for intersection tests.
+			HashSet<Linedef> moving = mergemode == MergeGeometryMode.CLASSIC ? null : new HashSet<Linedef>(movinglines);
+
             // Split non-moving lines with selected vertices
             fixedlines = new HashSet<Linedef>(fixedlines.Where(fixedline => !fixedline.IsDisposed));
 			if(mergemode == MergeGeometryMode.REPLACE)
@@ -2401,7 +2404,7 @@ namespace CodeImp.DoomBuilder.Map
 			StitchPhase("splitfixed");
 
 			//mxd. Split moving lines with fixed lines
-			if (!SplitLinesByLines(fixedlines, movinglines, mergemode))
+			if (!SplitLinesByLines(fixedlines, movinglines, mergemode, moving))
 			{
 				EndAddRemove(); // Unfreeze arrays before returning
 				return false;
@@ -3477,7 +3480,13 @@ namespace CodeImp.DoomBuilder.Map
 		/// <summary>Splits lines by lines. Adds new lines to the second collection. Returns false when the operation failed.</summary>
 		public static bool SplitLinesByLines(ICollection<Linedef> lines, HashSet<Linedef> changedlines, MergeGeometryMode mergemode) //mxd
 		{
+			return SplitLinesByLines(lines, changedlines, mergemode, null);
+		}
+
+		private static bool SplitLinesByLines(ICollection<Linedef> lines, HashSet<Linedef> changedlines, MergeGeometryMode mergemode, HashSet<Linedef> moving)
+		{
 			if(lines.Count == 0 || changedlines.Count == 0 || mergemode == MergeGeometryMode.CLASSIC) return true;
+			if(moving == null) moving = new HashSet<Linedef>(changedlines);
 			long setupstart = Stopwatch.GetTimestamp();
 			int pairs = 0;
 
@@ -3519,7 +3528,7 @@ namespace CodeImp.DoomBuilder.Map
 
 					// A block holding no moving line has no pair to split (and so gains none while it is walked)
 					bool hasmoving = false;
-					foreach(Linedef l in block.Lines) if(changedlines.Contains(l)) { hasmoving = true; break; }
+					foreach(Linedef l in block.Lines) if(moving.Contains(l)) { hasmoving = true; break; }
 					if(!hasmoving) continue;
 
 					for(int i = 0; i < block.Lines.Count; i++)
@@ -3541,8 +3550,8 @@ namespace CodeImp.DoomBuilder.Map
 							if(Math.Max(s1.x, e1.x) + 1.0 < Math.Min(s2.x, e2.x) || Math.Max(s2.x, e2.x) + 1.0 < Math.Min(s1.x, e1.x)
 								|| Math.Max(s1.y, e1.y) + 1.0 < Math.Min(s2.y, e2.y) || Math.Max(s2.y, e2.y) + 1.0 < Math.Min(s1.y, e1.y)) continue;
 
-							// Only split pairs with a line in changedlines: moving lines, and the halves of lines split this stitch
-							if(!changedlines.Contains(l1) && !changedlines.Contains(l2)) continue;
+							// A fixed line stays fixed even if it was split elsewhere during this stitch.
+							if(!moving.Contains(l1) && !moving.Contains(l2)) continue;
 
 							// Check for intersection
 							pairs++;
@@ -3589,7 +3598,8 @@ namespace CodeImp.DoomBuilder.Map
 									splitverts.Add(splitvertex); //mxd
 								}
 
-								// Add to the second collection
+								if(moving.Contains(l1)) moving.Add(nl1);
+								if(moving.Contains(l2)) moving.Add(nl2);
 								changedlines.Add(nl1);
 								changedlines.Add(nl2);
 
