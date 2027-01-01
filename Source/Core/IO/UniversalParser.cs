@@ -657,12 +657,11 @@ namespace CodeImp.DoomBuilder.IO
 		}
 		
 		
-		// This will create a data structure from the given object
-		private string OutputStructure(UniversalCollection cs, int level, string newline, bool whitespace)
+		// This will create a data structure from the given object, appending to one builder for the whole tree
+		private void OutputStructure(UniversalCollection cs, int level, string newline, bool whitespace, StringBuilder db)
 		{
 			string leveltabs = "";
 			string spacing = "";
-			StringBuilder db = new StringBuilder("");
 			
 			// Check if this ConfigStruct is not empty
 			if(cs.Count > 0)
@@ -670,7 +669,7 @@ namespace CodeImp.DoomBuilder.IO
 				// Create whitespace
 				if(whitespace)
 				{
-					for(int i = 0; i < level; i++) leveltabs += "\t";
+					leveltabs = new string('\t', level);
 					spacing = " ";
 				}
 				
@@ -688,11 +687,11 @@ namespace CodeImp.DoomBuilder.IO
 						if(!string.IsNullOrEmpty(c.Comment))
 						{
 							if(whitespace) db.Append("\t");
-							db.Append("// " + c.Comment);
+							db.Append("// "); db.Append(c.Comment);
 						}
 						db.Append(newline);
 						db.Append(leveltabs); db.Append("{"); db.Append(newline);
-						db.Append(OutputStructure(c, level + 1, newline, whitespace));
+						OutputStructure(c, level + 1, newline, whitespace, db);
 						db.Append(leveltabs); db.Append("}"); db.Append(newline);
 						//if(whitespace) { db.Append(leveltabs); db.Append(newline); } //mxd. Let's save a few Kbs by using single line breaks...
 					}
@@ -733,9 +732,6 @@ namespace CodeImp.DoomBuilder.IO
 					}
 				}
 			}
-			
-			// Return the structure
-			return db.ToString();
 		}
 		
 		#endregion
@@ -789,7 +785,9 @@ namespace CodeImp.DoomBuilder.IO
 		public string OutputConfiguration(string newline, bool whitespace)
 		{
 			// Simply return the configuration structure as string
-			return OutputStructure(root, 0, newline, whitespace);
+			StringBuilder db = new StringBuilder();
+			OutputStructure(root, 0, newline, whitespace, db);
+			return db.ToString();
 		}
 		
 		
