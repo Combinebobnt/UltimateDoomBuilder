@@ -9,7 +9,9 @@ using CodeImp.DoomBuilder.Rendering;
 
 namespace CodeImp.DoomBuilder.BuilderModes
 {
-	// Maths for drawing lines in Visual mode: the aim on the drawing plane and the preview on it
+	public enum WallGrabKind { Start, End, Line }
+
+	// Maths for drawing lines and moving geometry in Visual mode: the aim on the tool's plane and the preview on it
 	public static class VisualDrawing
 	{
 		private const double PARALLEL = 1e-9;
@@ -85,6 +87,15 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			double ds = Vector2D.DistanceSq(aim, start), de = Vector2D.DistanceSq(aim, end);
 			if(ds <= r2 || de <= r2) return (ds <= de) ? start : end;
 			return LinedefSplit.CursorPoint(start, end, aim, gridpoints);
+		}
+
+		// What a grab aimed at a wall takes: the line's end within range of the aim (the nearer one), else the whole line
+		public static WallGrabKind WallGrab(Vector2D start, Vector2D end, Vector2D aim, double range)
+		{
+			double r2 = range * range;
+			double ds = Vector2D.DistanceSq(aim, start), de = Vector2D.DistanceSq(aim, end);
+			if(ds <= r2 || de <= r2) return (ds <= de) ? WallGrabKind.Start : WallGrabKind.End;
+			return WallGrabKind.Line;
 		}
 
 		public static Vector3D OnPlane(Vector2D pos, Plane plane)

@@ -57,6 +57,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 - **Terrain sculpting:** Visual > Sculpt Terrain raises, lowers, smooths or flattens triangle terrain with a brush, writing UDMF vertex heights or Hexen vertex height things, one undo step per stroke.
 - **Drawing lines:** Visual > Draw > Draw Lines draws lines and sectors on the floor or ceiling aimed at, slopes and 3D floor tops included, with the grid and geometry snapping, sector splitting and single undo step of 2D Draw Lines.
 - **Drawing on walls:** a vertex aimed at a wall in Visual mode drawing lands on its linedef and splits it, the joined vertex or linedef is marked, and a grid patch shows around the cursor.
+- **Moving geometry:** Visual > Move Geometry grabs the vertex, wall or sector aimed at (or the selected walls and sectors) and moves it in the map plane with a preview, dropping it with the snapping, merging, thing movement and single undo step of a 2D drag.
 
 ### Lightmaps
 

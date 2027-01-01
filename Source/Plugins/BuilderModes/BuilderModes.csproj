@@ -492,6 +492,7 @@
     <Compile Include="VisualModes\VertexHeightSource.cs" />
     <Compile Include="VisualModes\VisualSculptSession.cs" />
     <Compile Include="VisualModes\VisualDrawSession.cs" />
+    <Compile Include="VisualModes\VisualMoveSession.cs" />
     <Compile Include="VisualModes\IVisualToolSession.cs" />
     <Compile Include="General\SelectionLabel.cs" />
     <Compile Include="General\UndoGroup.cs" />

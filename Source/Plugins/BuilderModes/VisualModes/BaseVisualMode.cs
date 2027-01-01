@@ -765,6 +765,19 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		internal void InvalidateLowestSurfaceForTool() { InvalidateLowestSurface(); }
 		internal void AddThingToBlockmapForTool(Thing t) { blockmap.AddThing(t); }
 		internal Sector SectorAtForTool(Vector2D p) { return General.Map.Map.GetSectorByCoordinates(p, blockmap); }
+		internal List<IVisualEventReceiver> SelectedObjectsForTool { get { return selectedobjects; } }
+
+		// The size in map units of a screen pixel at a distance, from the view's real vertical angle (the rays through
+		// the top and bottom of the display)
+		internal double UnitsPerPixelForTool(double distance)
+		{
+			System.Drawing.Size view = General.Interface.Display.ClientSize;
+			if(view.Height <= 0) return 0.0;
+			Vector3D top = renderer.DisplayToWorld(new Vector2D(view.Width / 2.0, 0.0));
+			Vector3D bottom = renderer.DisplayToWorld(new Vector2D(view.Width / 2.0, view.Height));
+			double cos = Math.Max(-1.0, Math.Min(1.0, Vector3D.DotProduct(top, bottom)));
+			return VisualDrawing.WorldUnitsPerPixel(distance, Math.Acos(cos), view.Height);
+		}
 
 		// Turns a tool on, ending the one before; null turns tools off
 		private void SetActiveTool(IVisualToolSession tool, string reason)
@@ -3915,10 +3928,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			else base.OnCancel();
 		}
 
-		// Enter finishes a line drawing
+		// Enter finishes a line drawing or drops the geometry being moved
 		public override void OnAccept()
 		{
 			if(activetool is VisualDrawSession) FinishVisualDraw();
+			else if(activetool is VisualMoveSession) FinishVisualMove();
 			else base.OnAccept();
 		}
 
@@ -4332,16 +4346,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		[BeginAction("visualcanceledit")]
 		public void CancelVisualEdit()
 		{
-			if(activetool is VisualDrawSession) EndActiveTool(activetool.Name + " is off.");
+			if(activetool is VisualDrawSession || activetool is VisualMoveSession) EndActiveTool(activetool.Name + " is off.");
 		}
 
 		// The draw keys act here only when their press doesn't also reach the tool as Select or Edit
 		[BeginAction("drawpoint")]
 		public void VisualDrawPoint()
 		{
+			if(General.Actions.CheckActionActive(null, "visualselect")) return;
 			VisualDrawSession draw = activetool as VisualDrawSession;
-			if(draw == null || General.Actions.CheckActionActive(null, "visualselect")) return;
-			if(draw.AddPoint()) FinishVisualDraw();
+			VisualMoveSession move = activetool as VisualMoveSession;
+			if(draw != null && draw.AddPoint()) FinishVisualDraw();
+			else if(move != null) move.GrabOrDrop();
 		}
 
 		[BeginAction("removepoint")]
@@ -4354,7 +4370,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		[BeginAction("finishdraw")]
 		public void VisualFinishDraw()
 		{
-			if(activetool is VisualDrawSession && !General.Actions.CheckActionActive(null, "visualedit")) FinishVisualDraw();
+			if(General.Actions.CheckActionActive(null, "visualedit")) return;
+			if(activetool is VisualDrawSession) FinishVisualDraw();
+			else if(activetool is VisualMoveSession) FinishVisualMove();
 		}
 
 		// Commits the active line drawing as 2D Draw Lines would, as one undo level, and turns the tool off
@@ -4402,7 +4420,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 
 			SetActiveTool(null, null);
-			ReloadChangedGeometry(newsectors);
+			ReloadChangedGeometry(newsectors, false);
 
 			// After the refresh, since Visual mode goes on drawing under the dialog
 			if(BuilderPlug.Me.EditNewSector && newsectors.Count > 0) EditDrawnSectors(newsectors);
@@ -4434,11 +4452,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			RebuildVisibleSectorsAndThings();
 		}
 
-		// Refreshes Visual mode after an edit that added or reshaped geometry and left what it made marked
-		private void ReloadChangedGeometry(ICollection<Sector> newsectors)
+		// Refreshes Visual mode after an edit that added or reshaped geometry and left what it made marked.
+		// changedsectors are rebuilt as well; reshaped says existing sectors changed shape, so their slope handles moved.
+		private void ReloadChangedGeometry(ICollection<Sector> changedsectors, bool reshaped)
 		{
 			// Sector splits can leave pieces of the new sectors unmarked
-			foreach(Sector s in newsectors)
+			foreach(Sector s in changedsectors)
 			{
 				if(s.IsDisposed) continue;
 				s.Marked = true;
@@ -4448,10 +4467,102 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			// The core's reload, not the override here, which branches on what the last undo or redo changed
 			base.ResourcesReloadedPartial();
 			RemoveDisposedSlopeHandles();
+			if(reshaped) BuildSlopeHandles(General.Map.Map.GetMarkedSectors(true));
 			RebuildElementData();
 			RebuildVisibleSectorsAndThings();
 			RebuildSelectedObjectsList();
 			PickTarget();
+		}
+
+		#endregion
+
+		#region ================== Moving geometry
+
+		// Turns the move tool on. With the mouse locked the crosshair is on something, which is grabbed at once;
+		// a free cursor is over the menu that started this, so the first Select grabs.
+		[BeginAction("visualmovegeometry")]
+		public void StartVisualMove()
+		{
+			VisualMoveSession move = new VisualMoveSession(this);
+			SetActiveTool(move, null);
+			if(!cursorunlocked && move.Grab(false)) return;
+			General.Interface.DisplayStatus(StatusType.Action, "Move geometry: aim at a wall, floor or ceiling and press Select to grab it. Escape cancels.");
+		}
+
+		// Drops the grabbed geometry where the preview shows it, as a 2D drag would, as one undo level, and turns the tool off
+		internal void FinishVisualMove()
+		{
+			VisualMoveSession move = activetool as VisualMoveSession;
+			if(move == null) return;
+			if(!move.Grabbed)
+			{
+				EndActiveTool("Move geometry is off: nothing was grabbed.");
+				return;
+			}
+			if(!move.StillValid())
+			{
+				SetActiveTool(null, null);
+				General.Interface.DisplayStatus(StatusType.Warning, "Move geometry cancelled: the grabbed geometry is gone.");
+				return;
+			}
+
+			Vector2D offset;
+			if(!move.CurrentOffset(out offset))
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "Can't drop there: aim at the height you grabbed at, within picking range.");
+				return;
+			}
+			if(offset.x == 0.0 && offset.y == 0.0)
+			{
+				EndActiveTool("Move geometry: nothing moved.");
+				return;
+			}
+
+			// A stitch can re-point sides away from the sectors that are around the moving vertices now
+			GeometryMoveSet set = move.Set;
+			HashSet<Sector> changed = new HashSet<Sector>();
+			AddSectorsAround(set.Moving, changed);
+
+			PreActionNoChange();
+			General.Map.UndoRedo.ClearAllRedos();
+			General.Map.UndoRedo.CreateUndo("Move geometry (visual mode)");
+			toolcommitting = true;
+			try
+			{
+				GeometryMoveCommit.Apply(set, move.Things, offset, General.Interface.AutoMerge);
+			}
+			catch
+			{
+				// Take back whatever the move wrote before it threw, so the map and the view agree again
+				General.Map.UndoRedo.WithdrawUndo();
+				throw;
+			}
+			finally { toolcommitting = false; }
+
+			SetActiveTool(null, null);
+			AddSectorsAround(set.Moving, changed);
+			ReloadChangedGeometry(changed, true);
+
+			General.Map.IsChanged = true;
+			lastundogroup = UndoGroup.None;
+			System.Globalization.CultureInfo ic = System.Globalization.CultureInfo.InvariantCulture;
+			int decimals = General.Map.FormatInterface.VertexDecimals;
+			SetActionResult("Moved " + set.Moving.Count + (set.Moving.Count == 1 ? " vertex by " : " vertices by ")
+				+ Math.Round(offset.x, decimals).ToString(ic) + ", " + Math.Round(offset.y, decimals).ToString(ic) + ".");
+			PostAction();
+		}
+
+		private static void AddSectorsAround(ICollection<Vertex> verts, HashSet<Sector> sectors)
+		{
+			foreach(Vertex v in verts)
+			{
+				if(v.IsDisposed) continue;
+				foreach(Linedef l in v.Linedefs)
+				{
+					if(l.Front != null && l.Front.Sector != null) sectors.Add(l.Front.Sector);
+					if(l.Back != null && l.Back.Sector != null) sectors.Add(l.Back.Sector);
+				}
+			}
 		}
 
 		#endregion

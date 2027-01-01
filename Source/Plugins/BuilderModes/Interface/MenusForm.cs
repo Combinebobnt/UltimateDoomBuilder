@@ -495,7 +495,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			ToolStripMenuItem alphahighlight = ActionItem("Alpha-based Texture Highlighting", "alphabasedtexturehighlighting");
 
 			ToolStripMenuItem menu = Submenu("V&isual", freecursor, new ToolStripSeparator(),
-				offsets, scale, align, textures, heights, properties, slopes, sculpt, things, linedefs, draw, groups,
+				offsets, scale, align, textures, heights, properties, slopes, sculpt, things, linedefs, draw,
+				ActionItem("&Move Geometry", "visualmovegeometry"), groups,
 				new ToolStripSeparator(),
 				ActionItem("Select Opposite Side", "selectoppositeside"),
 				ActionItem("Cycle Thing Display", "showvisualthings"),

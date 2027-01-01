@@ -2,7 +2,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Drawing;
 using CodeImp.DoomBuilder.Editing;
 using CodeImp.DoomBuilder.Geometry;
 using CodeImp.DoomBuilder.Map;
@@ -18,9 +17,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 	{
 		#region ================== Constants
 
-		private const double CROSS_PIXELS = 6.0;
-		private const double TARGET_PIXELS = 9.0;
-		private const int GRID_PATCH_CELLS = 8;
+		internal const double CROSS_PIXELS = 6.0;
+		internal const double TARGET_PIXELS = 9.0;
+		internal const int GRID_PATCH_CELLS = 8;
 		internal const string HOW_TO = "Select adds a point, Edit or Enter finishes, Escape cancels.";
 
 		#endregion
@@ -204,7 +203,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				return;
 			}
 
-			unitsperpixel = UnitsPerPixel((hit - from).GetLength());
+			unitsperpixel = mode.UnitsPerPixelForTool((hit - from).GetLength());
 			double range = BuilderPlug.Me.StitchRange * unitsperpixel;
 			cursor = DrawSnap.Position(hit, range, General.Interface.AutoMerge, General.Interface.SnapToGrid,
 				false, false, points, new MapDrawSnapSource(null), out target);
@@ -269,17 +268,6 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			nocursor = "Aim at a floor, ceiling or wall to start drawing.";
 			return false;
-		}
-
-		// The view's real vertical angle, from the rays through the top and bottom of the display
-		private double UnitsPerPixel(double distance)
-		{
-			Size view = General.Interface.Display.ClientSize;
-			if(view.Height <= 0) return 0.0;
-			Vector3D top = mode.Renderer.DisplayToWorld(new Vector2D(view.Width / 2.0, 0.0));
-			Vector3D bottom = mode.Renderer.DisplayToWorld(new Vector2D(view.Width / 2.0, view.Height));
-			double cos = Math.Max(-1.0, Math.Min(1.0, Vector3D.DotProduct(top, bottom)));
-			return VisualDrawing.WorldUnitsPerPixel(distance, Math.Acos(cos), view.Height);
 		}
 
 		#endregion
