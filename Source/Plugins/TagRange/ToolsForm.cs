@@ -32,14 +32,6 @@ namespace CodeImp.DoomBuilder.TagRange
 		// This adds or removes the button from the DB toolbar
 		public void UpdateButton()
 		{
-			if(!buttonontoolbar && General.Editing.Mode == null) return;
-			General.Interface.BeginToolbarUpdate();
-			try { UpdateButtonCore(); }
-			finally { General.Interface.EndToolbarUpdate(); }
-		}
-
-		private void UpdateButtonCore()
-		{
 			if(buttonontoolbar)
 			{
 				General.Interface.RemoveButton(seperator1);

@@ -771,10 +771,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				General.Interface.AddButton(BuilderPlug.Me.MenusForm.TextureOffset3DFloorLock, ToolbarSection.Geometry);
 			}
 
-			General.Interface.EndToolbarUpdate(); //mxd
-
-			// Apply the mode-specific tooltip after the toolbar refresh.
+			//mxd. Update the tooltip
 			BuilderPlug.Me.MenusForm.SyncronizeThingEditButton.ToolTipText = "Synchronized Things Editing" + Environment.NewLine + BuilderPlug.Me.MenusForm.SyncronizeThingEditLinedefsItem.ToolTipText;
+			General.Interface.EndToolbarUpdate(); //mxd
 
 			// Create the blockmap
 			CreateBlockmap();
