@@ -34,6 +34,8 @@ namespace CodeImp.DoomBuilder
 		private const double SUSPECT_STALL_MS = 30000.0;
 		private const double MODE_STAMP_MAX_MS = 60000.0;
 		private const long LOCK_OFFSET = 1L << 40; // far past any real size, so readers are never blocked
+		private const int HANG_QUEUE_MAX = 16;
+		private const int HANG_WAIT_MS = 500;
 
 		#endregion
 
@@ -65,6 +67,10 @@ namespace CodeImp.DoomBuilder
 		private static int visibledialogs;
 		private static string glinfo;
 		private static readonly InteractionTexBatch texbatch = new InteractionTexBatch();
+		private static readonly object hanglock = new object();
+		private static readonly List<HangLine> hangqueue = new List<HangLine>();
+		private static int hangdropped;
+		[ThreadStatic] private static bool hangdryrun;
 		[ThreadStatic] private static int suppresstex; // per thread: a script's MakeSector mustn't hide the UI thread's edits
 
 		// The map whose texture changes count; tests point it at their own MapSet
@@ -78,6 +84,7 @@ namespace CodeImp.DoomBuilder
 		#region ================== Properties
 
 		internal static bool Enabled { get { return enabled; } }
+		internal static int Generation { get { return generation; } }
 		internal static InteractionActionTracker Tracker { get { return tracker; } }
 		internal static double Now { get { return (Stopwatch.GetTimestamp() - mainentry) * 1000.0 / Stopwatch.Frequency; } }
 
@@ -649,6 +656,7 @@ namespace CodeImp.DoomBuilder
 				heartbeat = new GuardedTimer { Interval = HEARTBEAT_MS };
 				heartbeat.Tick += OnHeartbeat;
 				heartbeat.Start();
+				HangWatchdog.Arm();
 			}
 			catch(Exception) { }
 		}
@@ -665,10 +673,12 @@ namespace CodeImp.DoomBuilder
 			}
 			catch(Exception) { }
 			heartbeat = null;
+			HangWatchdog.Disarm();
 		}
 
 		private static void OnHeartbeat(object sender, EventArgs e)
 		{
+			int hangs = HangWatchdog.Ping();
 			if(!enabled) { StopHeartbeat(); return; }
 			try
 			{
@@ -676,8 +686,10 @@ namespace CodeImp.DoomBuilder
 				double gap = now - lasttick;
 				if(gap > STALL_MS)
 				{
-					if(gap > SUSPECT_STALL_MS) WriteAt(lasttick, "stall", "gap_ms", Ms(gap), "suspect", "1");
-					else WriteAt(lasttick, "stall", "gap_ms", Ms(gap));
+					List<string> f = new List<string> { "gap_ms", Ms(gap) };
+					if(gap > SUSPECT_STALL_MS) { f.Add("suspect"); f.Add("1"); }
+					if(hangs > 0) { f.Add("hangs"); f.Add(Num(hangs)); }
+					WriteAt(lasttick, "stall", f.ToArray());
 				}
 				lasttick = now;
 
@@ -781,6 +793,106 @@ namespace CodeImp.DoomBuilder
 			}
 			lock(writelock) if(visibledialogs > 0) visibledialogs--;
 			Write("dialog-close", f.ToArray());
+		}
+
+		#endregion
+
+		#region ================== Hang watchdog
+
+		private sealed class HangLine
+		{
+			internal double T;
+			internal string Ev;
+			internal int Generation;
+			internal int Epoch;
+			internal string[] Fields;
+		}
+
+		// The warm-up formats and checks its lines like real ones, writing nothing
+		internal static void BeginHangDryRun() { hangdryrun = true; }
+		internal static void EndHangDryRun() { hangdryrun = false; }
+
+		internal static void HangReady(double t, int generation, int epoch, string stack, double ms)
+		{
+			TryWriteAt(t, "hang-ready", HANG_WAIT_MS, generation, epoch, "stack", stack, "ms", Ms(ms));
+		}
+
+		internal static void Hang(double t, int generation, int epoch, string[] fields)
+		{
+			TryWriteAt(t, "hang", HANG_WAIT_MS, generation, epoch, fields);
+		}
+
+		internal static void HangThread(double t, int generation, int epoch, string name, int frames, string stack)
+		{
+			TryWriteAt(t, "hang-thread", HANG_WAIT_MS, generation, epoch, "n", "2", "name", name, "frames", Num(frames), "stack", stack);
+		}
+
+		internal static void HangTasks(double t, int generation, int epoch, string tasks)
+		{
+			TryWriteAt(t, "hang-tasks", HANG_WAIT_MS, generation, epoch, "n", "1", "tasks", tasks);
+		}
+
+		// The watchdog thread's way in: the hung UI thread may hold writelock, so this waits at most waitms and keeps
+		// the line queued. A line from an earlier log session or watchdog arm is dropped
+		internal static bool TryWriteAt(double t, string ev, int waitms, int generation, int epoch, params string[] fields)
+		{
+			HangLine line = new HangLine { T = t, Ev = ev, Generation = generation, Epoch = epoch, Fields = fields };
+			if(hangdryrun) return FlushHang(waitms, line);
+			lock(hanglock)
+			{
+				if(hangqueue.Count >= HANG_QUEUE_MAX) hangdropped++;
+				else hangqueue.Add(line);
+			}
+			return FlushHang(waitms, null);
+		}
+
+		// False while writelock stayed busy and lines remain queued
+		internal static bool FlushHang(int waitms)
+		{
+			return FlushHang(waitms, null);
+		}
+
+		private static bool FlushHang(int waitms, HangLine dry)
+		{
+			if(dry == null) lock(hanglock) if(hangqueue.Count == 0) return true;
+			if(!System.Threading.Monitor.TryEnter(writelock, waitms)) return false;
+			try
+			{
+				while(true)
+				{
+					HangLine l = dry;
+					int dropped = 0;
+					if(l == null)
+					{
+						lock(hanglock)
+						{
+							if(hangqueue.Count == 0) return true;
+							l = hangqueue[0];
+							hangqueue.RemoveAt(0);
+							dropped = hangdropped;
+						}
+					}
+					bool live = enabled && writer != null && l.Generation == generation && HangWatchdog.IsCurrent(l.Epoch);
+					string[] f = l.Fields ?? new string[0];
+					if(dropped > 0)
+					{
+						Array.Resize(ref f, f.Length + 2);
+						f[f.Length - 2] = "dropped";
+						f[f.Length - 1] = Num(dropped);
+					}
+					string text = FormatLine(l.T, l.Ev, f); // also in a dry run, which writes nothing
+					if(dry != null) return true;
+					if(!live) continue;
+					WriteLineLocked(text);
+					if(dropped > 0) lock(hanglock) hangdropped -= dropped;
+				}
+			}
+			catch(Exception)
+			{
+				DisableLocked();
+				return true;
+			}
+			finally { System.Threading.Monitor.Exit(writelock); }
 		}
 
 		#endregion
