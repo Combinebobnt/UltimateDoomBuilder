@@ -2406,11 +2406,10 @@ namespace CodeImp.DoomBuilder
 
 		// Why a bake that exited with an error or wrote no output failed. ZDRay prints its reason as the
 		// last line: the page limit exits 20, an unknown option ("Try `zdray --help'") exits 0 with no output.
-		internal static string BakeFailure(int exitcode, string lastline, bool emissivepassed, bool emissivesupported)
+		internal static string BakeFailure(int exitcode, string lastline)
 		{
 			string error = (exitcode != 0 ? "the baker exited with code " + exitcode : "the baker wrote no output file");
 			if(!string.IsNullOrEmpty(lastline)) error += ": " + lastline.TrimEnd('.');
-			if(emissivepassed && !emissivesupported) error += " (the emissive texture table needs the forked ZDRay build described in its README)";
 			return error;
 		}
 
@@ -3009,16 +3008,18 @@ namespace CodeImp.DoomBuilder
 				wad.WriteHeaders();
 			}
 
-			// The emissive file goes to the baker only when some map texture emits
+			// The emissive file goes to the baker only when some map texture emits and the baker reads one
 			string emissivepath = null, emissivesummary = null;
 			EmissiveTable table = this.data.EmissiveTable;
+			int used = 0;
 			if(table.EntryCount > 0)
 			{
-				int used;
 				string text = table.BuildBakeFile(EmissiveMapNames(basenames), w => General.ErrorLogger.Add(ErrorType.Warning, w), out used);
-				emissivesummary = "Emissive textures: " + table.EntryCount + (table.EntryCount == 1 ? " entry, " : " entries, ") + used + " used by this map";
+				bool passed = LightmapBakeCompat.PassesEmissive(settings.Features, text);
+				emissivesummary = "Emissive textures: " + table.EntryCount + (table.EntryCount == 1 ? " entry, " : " entries, ") + used + " used by this map" +
+					(text != null && !passed ? ", which this baker ignores" : "");
 				General.WriteLogLine(emissivesummary + ".");
-				if(text != null)
+				if(passed)
 				{
 					emissivepath = General.MakeTempFilename(temppath, "txt");
 					try { File.WriteAllText(emissivepath, text, UniversalStreamReader.ENCODING); }
@@ -3035,8 +3036,13 @@ namespace CodeImp.DoomBuilder
 
 			LightmapBakeJob job = new LightmapBakeJob(purpose, input, output, fingerprint, emissivepath, emissivesummary, settings.EffectiveQuality());
 			job.Features = settings.Features;
+			job.BakerLabel = LightmapBakeSettings.ChoiceLabel(settings.ActiveLabel, true, settings.Features);
 			job.Threads = settings.EffectiveThreads(Environment.ProcessorCount);
 			job.EstimatedTexels = EstimateLightmapTexels(job.Quality);
+			int infocount;
+			string ignored = LightmapBakeCompat.Line(LightmapBakeCompat.Ignored(settings.Features, ReadLightmapLighting(out infocount), map, used));
+			General.WriteLogLine("Lightmap baker: " + job.BakerLabel + (ignored != null ? ". " + ignored : ""));
+			if(ignored != null) job.Baker.Note(ignored);
 			try { job.Baker.Start(settings, input, output, emissivepath); }
 			catch(Exception e)
 			{
@@ -3054,7 +3060,7 @@ namespace CodeImp.DoomBuilder
 			lumpsha = null;
 			if(job.Baker.Cancelled) return "cancelled";
 			if(exitcode != 0 || !File.Exists(job.OutputPath))
-				return BakeFailure(exitcode, job.Baker.LastLine, job.EmissivePath != null, job.Features.Has(LightmapBakeOptions.FEATURE_EMISSIVE));
+				return BakeFailure(exitcode, job.Baker.LastLine);
 			try
 			{
 				using(WAD wad = new WAD(job.OutputPath, true))
@@ -3117,7 +3123,7 @@ namespace CodeImp.DoomBuilder
 			// The next save writes the bake; a matching map makes it a cache hit
 			IsChanged = true;
 			undoredo.InvalidateChangedBaseline();
-			message = "Baked in " + seconds.ToString("0.0") + " s: " + lightmapbake.Summary + (quality != null ? ", quality " + quality.Describe() : "") + "." +
+			message = "Baked in " + seconds.ToString("0.0") + " s with " + job.BakerLabel + ": " + lightmapbake.Summary + (quality != null ? ", quality " + quality.Describe() : "") + "." +
 				(job.EmissiveSummary != null ? " " + job.EmissiveSummary + "." : "") + " Save or Test to use it.";
 			General.WriteLogLine("Lightmap bake done: " + lightmapbake.Summary + (quality != null ? ", quality " + quality.Describe() : ""));
 			return true;
@@ -3148,7 +3154,7 @@ namespace CodeImp.DoomBuilder
 			LightmapBakeQuality quality = RecordBakeTiming(job);
 			double seconds = job.Baker.Elapsed.TotalSeconds;
 			job.Dispose();
-			message = "Baked in " + seconds.ToString("0.0") + " s: " + lightmap + (quality != null ? ", quality " + quality.Describe() : "") + "." +
+			message = "Baked in " + seconds.ToString("0.0") + " s with " + job.BakerLabel + ": " + lightmap + (quality != null ? ", quality " + quality.Describe() : "") + "." +
 				(job.EmissiveSummary != null ? " " + job.EmissiveSummary + "." : "");
 			General.WriteLogLine("Light texture bake done: " + lightmap + (quality != null ? ", quality " + quality.Describe() : ""));
 			return true;

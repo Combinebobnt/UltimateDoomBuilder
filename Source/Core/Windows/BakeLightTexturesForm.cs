@@ -29,8 +29,10 @@ namespace CodeImp.DoomBuilder.Windows
 
 		// The quality list's entries; null is Quick. Bake Lightmaps can't run on the maps this form serves, so its settings can't be edited here
 		private static readonly LightmapQualityPreset?[] QUALITY_PRESETS = { null, LightmapQualityPreset.Draft, LightmapQualityPreset.Normal, LightmapQualityPreset.Final };
+		private const int PICKER_HEIGHT = 62; // the baker list and two lines of its notice
 		private readonly Label packlabel, status;
-		private readonly Button packbutton, bake, apply, bakerbutton, close;
+		private readonly Button packbutton, bake, apply, close;
+		private readonly LightmapBakerPicker picker;
 		private readonly ProgressBar progress;
 		private readonly TextBox output;
 		private readonly LightmapBakeRunner runner = new LightmapBakeRunner();
@@ -54,6 +56,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private GeneratedPack pack;
 		private string bakeid;
 		private string sourcehash;
+		private int emissiveused = -1; // the EMITDEFS entries the map's textures use, counted once
 		internal string Result { get; private set; }
 
 		#endregion
@@ -68,8 +71,8 @@ namespace CodeImp.DoomBuilder.Windows
 			MinimizeBox = false;
 			MaximizeBox = false;
 			StartPosition = FormStartPosition.CenterParent;
-			ClientSize = new Size(640, 688);
-			MinimumSize = new Size(560, 608);
+			ClientSize = new Size(640, 688 + PICKER_HEIGHT);
+			MinimumSize = new Size(560, 608 + PICKER_HEIGHT);
 			AnchorStyles across = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
 			// Sized as the tab page will be before its controls go in, so their anchors keep these margins
 			Panel bakepanel = new Panel { Size = new Size(620, 344) };
@@ -120,18 +123,20 @@ namespace CodeImp.DoomBuilder.Windows
 					+ "of the selection. Restore Baked Textures puts the original textures and light back.",
 			};
 
-			status = new Label { Location = new Point(12, 388), Size = new Size(616, 18), AutoEllipsis = true, Anchor = across };
-			progress = new ProgressBar { Location = new Point(12, 410), Size = new Size(616, 16), Anchor = across };
+			// The same baker list Bake Lightmaps has, which Zandronum configurations don't show
+			picker = new LightmapBakerPicker(tips) { AutoSize = false, Location = new Point(9, 386), Size = new Size(622, PICKER_HEIGHT), Anchor = across };
+			int below = PICKER_HEIGHT;
+			status = new Label { Location = new Point(12, 388 + below), Size = new Size(616, 18), AutoEllipsis = true, Anchor = across };
+			progress = new ProgressBar { Location = new Point(12, 410 + below), Size = new Size(616, 16), Anchor = across };
 			output = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox
 			{
-				Location = new Point(12, 434), Size = new Size(616, 206), Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
+				Location = new Point(12, 434 + below), Size = new Size(616, 206), Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
 				WordWrap = false, Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
 			};
 
-			bake = new Button { Text = "Bake", Location = new Point(12, 650), Width = 90, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
-			apply = new Button { Text = "Apply", Location = new Point(108, 650), Width = 90, Enabled = false, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
-			bakerbutton = new Button { Text = "ZDRay...", Location = new Point(204, 650), Width = 90, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
-			close = new Button { Text = "Close", Location = new Point(538, 650), Width = 90, Anchor = AnchorStyles.Bottom | AnchorStyles.Right };
+			bake = new Button { Text = "Bake", Location = new Point(12, 650 + below), Width = 90, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+			apply = new Button { Text = "Apply", Location = new Point(108, 650 + below), Width = 90, Enabled = false, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+			close = new Button { Text = "Close", Location = new Point(538, 650 + below), Width = 90, Anchor = AnchorStyles.Bottom | AnchorStyles.Right };
 			CancelButton = close;
 
 			bakepanel.Controls.AddRange(new Control[] { scope, curvelabel, curve, qualitylabel, qualitybox, lightspecials, glowingplanes, stretchedshaders, unlitsurfaces,
@@ -152,7 +157,7 @@ namespace CodeImp.DoomBuilder.Windows
 			probe.Done += UpdateLightingRows;
 			lightingrows.Load();
 
-			Controls.AddRange(new Control[] { tabs, status, progress, output, bake, apply, bakerbutton, close });
+			Controls.AddRange(new Control[] { tabs, picker, status, progress, output, bake, apply, close });
 
 			packpath = AlignedFlatBaker.PackPath;
 			packchosen = AlignedFlatBaker.HasPack;
@@ -183,10 +188,9 @@ namespace CodeImp.DoomBuilder.Windows
 			};
 			runner.Finished += BakerFinished;
 
-			bakerbutton.Click += (s, e) => BrowseBaker();
+			picker.ActiveChanged += () => { UpdateAvailability(); UpdateLightingRows(); };
 			tips.SetToolTip(bake, "Runs the baker on the chosen surfaces and lists what would change. The map is untouched until Apply.");
 			tips.SetToolTip(apply, "Writes the light patches to the pack and retextures the baked surfaces, as one undo step");
-			tips.SetToolTip(bakerbutton, "Choose the ZDRay executable, the same one Bake Lightmaps uses");
 			string curvetip = glonly ? "A Doom- or Hexen-format map bakes for Zandronum's OpenGL renderer only: the bake raises sector light levels, "
 				+ "and software light still dims those with distance"
 				: "Which renderer's sector light the baked textures reproduce: Zandronum's OpenGL renderer or its software renderer";
@@ -234,12 +238,29 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			lightingrows.UpdateAvailability(probe.Get(General.Settings.LightmapBake.BakerPath, false), probe.Probing, lighting.Edited);
 			lighting.ApplyButton.Enabled = !busy && lighting.CanApply;
+			UpdateNotice();
+		}
+
+		// The line under the baker list: what the active baker leaves out of this map's bake
+		private void UpdateNotice()
+		{
+			LightmapBakeSettings settings = General.Settings.LightmapBake;
+			bool nobaker = (settings.BakerProblem() != null);
+			LightmapBakerFeatures features = probe.Get(settings.BakerPath, false);
+			string ignored = null;
+			if(!nobaker && !probe.Probing)
+			{
+				if(emissiveused < 0) emissiveused = General.Map.EmissiveEntriesUsed().Count;
+				ignored = LightmapBakeCompat.Line(LightmapBakeCompat.Ignored(features, lighting.Edited, General.Map.Map, emissiveused));
+			}
+			picker.SetNotice(ignored, nobaker || ignored != null);
 		}
 
 		private void LightingChanged(LightmapBakeOption o, object value)
 		{
 			lighting.Edited[o.Id] = value;
 			if(o.Id == "sun") UpdateLightingRows();
+			else UpdateNotice();
 			OptionsChanged();
 		}
 
@@ -280,22 +301,6 @@ namespace CodeImp.DoomBuilder.Windows
 			Dictionary<string, List<LightBakeShown>> shown = LightBakeGeometry.Shown(General.Map.Map, lit, General.Map.Config.SkyFlatName);
 			return LightBakeSourceHash.StaleCount(mappack.Manifest, shown, AlignedFlatBaker.OpenMapUser,
 				LightBakeSourceHash.Compute(General.Map.Map, General.Map.EmissiveDigest, General.Map.LightBakeStore));
-		}
-
-		// The same ZDRay setting Bake Lightmaps uses, which Zandronum configurations don't show
-		private void BrowseBaker()
-		{
-			string path = NativeFileDialogs.Open(dialog =>
-			{
-				string current = General.Settings.LightmapBake.BakerPath;
-				dialog.Title = "Select the ZDRay executable";
-				dialog.Filter = (Environment.OSVersion.Platform == PlatformID.Win32NT ? "Programs (*.exe)|*.exe|All files|*.*" : "All files|*");
-				if(System.IO.File.Exists(current)) dialog.InitialDirectory = System.IO.Path.GetDirectoryName(current);
-			});
-			if(path == null) return;
-			General.Settings.LightmapBake.BakerPath = path;
-			UpdateAvailability();
-			UpdateLightingRows();
 		}
 
 		private void ShowPack()
@@ -344,7 +349,7 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			busy = value;
 			bake.Enabled = !value;
-			bakerbutton.Enabled = !value;
+			picker.Enabled = !value;
 			packbutton.Enabled = !value && !AlignedFlatBaker.HasPack;
 			close.Text = value ? "Cancel" : "Close";
 			foreach(Control c in new Control[] { wholemap, floors, ceilings, walls, curve, qualitybox, lightspecials, glowingplanes, stretchedshaders })

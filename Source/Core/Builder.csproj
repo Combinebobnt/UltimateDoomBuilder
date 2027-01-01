@@ -1453,6 +1453,7 @@
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Windows\LightmapLightingEdit.cs" />
+    <Compile Include="Windows\LightmapBakerPicker.cs" />
     <Compile Include="Windows\LightmapOptionRows.cs" />
     <Compile Include="Windows\ConvertMapFormatForm.cs">
       <SubType>Form</SubType>

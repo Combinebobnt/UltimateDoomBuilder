@@ -223,6 +223,8 @@ namespace Builder.Tests
 			s.Active = s.AddBaker("/opt/stock/zdray").Name;
 			Assert.Equal("/opt/stock/zdray", s.BakerPath);
 			Assert.Equal("/opt/fork/zdray", job.BakerPath);
+			Assert.Equal("zdray 2", s.ActiveLabel);
+			Assert.Equal("zdray", job.ActiveLabel);
 		}
 
 		[Fact]
@@ -340,15 +342,71 @@ namespace Builder.Tests
 		}
 
 		[Fact]
-		public void BakeFailureGivesTheBakersReasonAndTheEmissiveHintOnlyWithoutTheFeature()
+		public void BakeFailureGivesTheBakersReason()
 		{
 			const string LIMIT = "The LIGHTMAP lump would reach 2 GB, the most UZDoom can read.";
 			Assert.Equal("the baker exited with code 20: The LIGHTMAP lump would reach 2 GB, the most UZDoom can read",
-				MapManager.BakeFailure(20, LIMIT, true, true));
-			Assert.Equal("the baker wrote no output file: Try `zdray --help' for more information (the emissive texture table needs the forked ZDRay build described in its README)",
-				MapManager.BakeFailure(0, "Try `zdray --help' for more information.", true, false));
-			Assert.Equal("the baker exited with code 3", MapManager.BakeFailure(3, null, false, false));
-			Assert.Equal("the baker wrote no output file", MapManager.BakeFailure(0, "", false, true));
+				MapManager.BakeFailure(20, LIMIT));
+			Assert.Equal("the baker wrote no output file: Try `zdray --help' for more information",
+				MapManager.BakeFailure(0, "Try `zdray --help' for more information."));
+			Assert.Equal("the baker exited with code 3", MapManager.BakeFailure(3, null));
+			Assert.Equal("the baker wrote no output file", MapManager.BakeFailure(0, ""));
+		}
+
+		[Fact]
+		public void TheEmissiveTableGoesOnlyToABakerThatReadsIt()
+		{
+			LightmapBakerFeatures fork = LightmapBakerFeatures.Parse("zdray-features 1\nemissive-table\n");
+			Assert.True(LightmapBakeCompat.PassesEmissive(fork, "flat NUKAGE1 ..."));
+			Assert.False(LightmapBakeCompat.PassesEmissive(fork, null));
+			// Stock ZDRay stops on the unknown option and writes no output
+			Assert.False(LightmapBakeCompat.PassesEmissive(LightmapBakerFeatures.None, "flat NUKAGE1 ..."));
+			Assert.False(LightmapBakeCompat.PassesEmissive(LightmapBakerFeatures.Parse("zdray-features 1\nbounce\n"), "flat NUKAGE1 ..."));
+		}
+
+		[Fact]
+		public void AnEditorNoteInTheLogIsNeverTheBakersFailureReason()
+		{
+			var p = new LightmapBakeProgress();
+			p.Note("This baker ignores on this map: sky light.");
+			Assert.Null(p.LastLine);
+			Assert.Equal(new[] { "This baker ignores on this map: sky light." }, p.Lines);
+			Assert.Equal(1, p.LineCount);
+			p.Feed("Try `zdray --help' for more information.\n", false);
+			Assert.Equal("Try `zdray --help' for more information.", p.LastLine);
+			Assert.Equal(2, p.Lines.Length);
+		}
+
+		[Fact]
+		public void ListLinesNameTheBuildOnceItHasAnswered()
+		{
+			const string FORK = "zdray-features 1\nbounce\nao\nskylight\n";
+			LightmapBakerFeatures dev = LightmapBakerFeatures.Parse(FORK + "version dev\n"), release = LightmapBakerFeatures.Parse(FORK + "version fork.57\n");
+			Assert.Null(LightmapBakerFeatures.Parse(FORK).Version);
+			Assert.Equal("fork.57", release.Version);
+			Assert.True(release.Has("skylight") && !release.Has("version") && !release.Has("fork.57"));
+
+			Assert.Equal("my build", LightmapBakeSettings.ChoiceLabel("my build", true, null));
+			Assert.Equal("my build (not found)", LightmapBakeSettings.ChoiceLabel("my build", false, release));
+			Assert.Equal("zdray-upstream (stock ZDRay)", LightmapBakeSettings.ChoiceLabel("zdray-upstream", true, LightmapBakerFeatures.None));
+			Assert.Equal("my build (fork, 3 features)", LightmapBakeSettings.ChoiceLabel("my build", true, LightmapBakerFeatures.Parse(FORK)));
+			Assert.Equal("my build (fork, 3 features)", LightmapBakeSettings.ChoiceLabel("my build", true, dev));
+			Assert.Equal("one (fork, 1 feature)", LightmapBakeSettings.ChoiceLabel("one", true, LightmapBakerFeatures.Parse("zdray-features 1\nao\n")));
+			Assert.Equal(LightmapBakeSettings.BUNDLED_LABEL + " (fork.57)", LightmapBakeSettings.ChoiceLabel(LightmapBakeSettings.BUNDLED, true, release));
+		}
+
+		[Fact]
+		public void TheListStartsWithTheBundledBakerWhenThisBuildHasOne()
+		{
+			LightmapBakeSettings s = ListSettings();
+			s.AddBaker("/opt/stock/zdray");
+			Assert.Equal(new List<string> { "zdray" }, s.Choices().ConvertAll(c => c.Name));
+
+			string bundled = BakerFile("Baker/zdray");
+			s.BundledBaker = () => bundled;
+			Assert.Equal(new List<string> { LightmapBakeSettings.BUNDLED, "zdray" }, s.Choices().ConvertAll(c => c.Name));
+			Assert.Equal(bundled, s.Choices()[0].Path);
+			Assert.Equal(1, s.Bakers.Count);
 		}
 
 		[Fact]

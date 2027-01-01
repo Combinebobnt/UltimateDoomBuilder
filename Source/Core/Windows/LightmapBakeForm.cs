@@ -25,6 +25,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private readonly LightmapOptionRows rows;
 		private readonly LightmapLightingEdit lighting = new LightmapLightingEdit(LightmapBakePurpose.Lightmap);
 		private readonly LightmapFeatureProbe probe;
+		private readonly LightmapBakerPicker picker;
 		private readonly TextBox output = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 		private readonly Label stats = new Label();
 		private readonly Button copylog = new Button();
@@ -48,6 +49,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private string texelskey; // the quality and sample distance texels was estimated for
 		private long texels;
 		private bool longbakeconfirmed; // asked once per dialog session
+		private int emissiveused = -1;  // the EMITDEFS entries the map's textures use, counted once
 
 		#endregion
 
@@ -86,6 +88,8 @@ namespace CodeImp.DoomBuilder.Windows
 			rows = new LightmapOptionRows(this, tips, ValueOf, Changed);
 			probe = new LightmapFeatureProbe(this);
 			probe.Done += delegate { UpdateAvailability(); UpdateState(); };
+			picker = new LightmapBakerPicker(tips);
+			picker.ActiveChanged += delegate { UpdateAvailability(); UpdateState(); };
 
 			TableLayoutPanel layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(8), ColumnCount = 1, RowCount = 4 };
 			layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -103,7 +107,7 @@ namespace CodeImp.DoomBuilder.Windows
 			rows.BuildLightingTab(pages[LightmapOptionTab.Lighting], lighting);
 			lighting.ApplyButton.Click += delegate { ApplyLighting(); };
 			rows.BuildOptionsTab(pages[LightmapOptionTab.Quality], LightmapOptionTab.Quality, null);
-			rows.BuildOptionsTab(pages[LightmapOptionTab.Run], LightmapOptionTab.Run, null);
+			rows.BuildOptionsTab(pages[LightmapOptionTab.Run], LightmapOptionTab.Run, picker);
 			BuildOutputTab();
 			layout.Controls.Add(tabs, 0, 0);
 
@@ -250,7 +254,6 @@ namespace CodeImp.DoomBuilder.Windows
 					if(o.Id == "autobake") return LightmapBakeMapSettings.AUTOBAKE_LABELS[(int)General.Map.Options.LightmapBake.AutoBake];
 					return quality.TextureSize;
 				case LightmapOptionKind.ProgramSetting:
-					if(o.Id == "bakerpath") return Settings.BakerPath;
 					if(o.Id == "threads") return Settings.Threads;
 					return Settings.CpuOnly;
 				default:
@@ -299,13 +302,12 @@ namespace CodeImp.DoomBuilder.Windows
 					break;
 
 				case LightmapOptionKind.ProgramSetting:
-					if(o.Id == "bakerpath") Settings.BakerPath = (string)value;
-					else if(o.Id == "threads") Settings.Threads = (int)value;
+					if(o.Id == "threads") Settings.Threads = (int)value;
 					else Settings.CpuOnly = (bool)value;
-					if(o.Id == "bakerpath") UpdateAvailability();
 					break;
 			}
 			if(o.Id == "sun") UpdateAvailability();
+			else if(o.Kind == LightmapOptionKind.MapKey) UpdateNotice();
 			UpdateState();
 		}
 
@@ -333,6 +335,21 @@ namespace CodeImp.DoomBuilder.Windows
 		private void UpdateAvailability()
 		{
 			rows.UpdateAvailability(Features(Settings.BakerPath, false), probe.Probing, lighting.Edited);
+			UpdateNotice();
+		}
+
+		// The line under the baker list: what the active baker leaves out of this map's bake
+		private void UpdateNotice()
+		{
+			bool nobaker = (Settings.BakerProblem() != null);
+			LightmapBakerFeatures features = Features(Settings.BakerPath, false);
+			string ignored = null;
+			if(!nobaker && !probe.Probing)
+			{
+				if(emissiveused < 0) emissiveused = General.Map.EmissiveEntriesUsed().Count;
+				ignored = LightmapBakeCompat.Line(LightmapBakeCompat.Ignored(features, lighting.Edited, General.Map.Map, emissiveused));
+			}
+			picker.SetNotice(ignored, nobaker || ignored != null);
 		}
 
 		private void UpdateState()

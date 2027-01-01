@@ -103,7 +103,6 @@ namespace CodeImp.DoomBuilder.Compilers
 			O("skysamples", Q, "Sky samples:", LightmapOptionKind.MapKey, LightmapOptionType.Int, 256, 16, 1024, "skylight", "lm_skysamples"),
 			O("texturesize", Q, "Lightmap texture size:", LightmapOptionKind.MapSetting, LightmapOptionType.Choice, LightmapBakeSettings.DEFAULT_TEXTURE_SIZE, 128, 4096, null, "texturesize"),
 
-			O("bakerpath", R, "ZDRay executable:", LightmapOptionKind.ProgramSetting, LightmapOptionType.Text, "", 0, 0, null, "lightmapbaker.path"),
 			O("threads", R, "Threads (0 = automatic):", LightmapOptionKind.ProgramSetting, LightmapOptionType.Int, 0, 0, 256, null, "lightmapbaker.threads"),
 			O("cpuonly", R, "CPU ray tracing only (skip the Vulkan GPU tracer)", LightmapOptionKind.ProgramSetting, LightmapOptionType.Bool, false, 0, 1, null, "lightmapbaker.cpuonly"),
 			O("autobake", R, "Rebake automatically when stale:", LightmapOptionKind.MapSetting, LightmapOptionType.Choice, "off", 0, 0, null, "autobake"),
@@ -364,16 +363,23 @@ namespace CodeImp.DoomBuilder.Compilers
 		public const string HEADER = "zdray-features 1";
 		private const int PROBE_TIMEOUT_MS = 3000;
 
-		public static readonly LightmapBakerFeatures None = new LightmapBakerFeatures(new string[0]);
+		private const string VERSION_LINE = "version ";
+		private const string DEV_VERSION = "dev"; // a build made outside the fork's release workflow
+
+		public static readonly LightmapBakerFeatures None = new LightmapBakerFeatures(new string[0], null);
 
 		private static readonly Dictionary<string, LightmapBakerFeatures> cache = new Dictionary<string, LightmapBakerFeatures>();
 		private static readonly object cachelock = new object();
 
 		private readonly HashSet<string> tokens;
 
-		private LightmapBakerFeatures(IEnumerable<string> tokens)
+		// The fork build's label ("fork.57", "dev"), null when the baker prints none
+		public readonly string Version;
+
+		private LightmapBakerFeatures(IEnumerable<string> tokens, string version)
 		{
 			this.tokens = new HashSet<string>(tokens, StringComparer.Ordinal);
+			Version = version;
 		}
 
 		public bool Has(string token) { return tokens.Contains(token); }
@@ -381,17 +387,29 @@ namespace CodeImp.DoomBuilder.Compilers
 
 		public override string ToString()
 		{
-			return tokens.Count == 0 ? "none (stock ZDRay)" : string.Join(" ", tokens.OrderBy(t => t, StringComparer.Ordinal));
+			if(tokens.Count == 0) return "none (stock ZDRay)";
+			return string.Join(" ", tokens.OrderBy(t => t, StringComparer.Ordinal)) + (Version != null ? " (version " + Version + ")" : "");
 		}
 
-		// Keys only on the header line: stock ZDRay answers an unknown option with its usage hint and exit 0
+		// Which build this is, for the baker list: "stock ZDRay", "fork.57", "fork, 19 features"
+		public string Describe()
+		{
+			if(tokens.Count == 0) return "stock ZDRay";
+			if(Version != null && Version != DEV_VERSION) return Version;
+			return "fork, " + tokens.Count + (tokens.Count == 1 ? " feature" : " features");
+		}
+
+		// Keys only on the header line: stock ZDRay answers an unknown option with its usage hint and exit 0.
+		// A feature token is one word; the one line with a space that counts is the build's "version <label>".
 		public static LightmapBakerFeatures Parse(string stdout)
 		{
 			if(string.IsNullOrEmpty(stdout)) return None;
 			string[] lines = stdout.Replace("\r", "").Split('\n');
 			int header = Array.FindIndex(lines, l => l.Trim() == HEADER);
 			if(header < 0) return None;
-			return new LightmapBakerFeatures(lines.Skip(header + 1).Select(l => l.Trim()).Where(l => l.Length > 0 && !l.Contains(' ')));
+			List<string> body = lines.Skip(header + 1).Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+			string version = body.Where(l => l.StartsWith(VERSION_LINE, StringComparison.Ordinal)).Select(l => l.Substring(VERSION_LINE.Length).Trim()).LastOrDefault();
+			return new LightmapBakerFeatures(body.Where(l => !l.Contains(' ')), string.IsNullOrEmpty(version) ? null : version);
 		}
 
 		// Runs path --features, cached by path, size and modification time. Blocks up to 3 s: call it off the UI thread.
@@ -449,6 +467,89 @@ namespace CodeImp.DoomBuilder.Compilers
 			General.WriteLogLine("Lightmap baker features: " + result);
 			lock(cachelock) cache[key] = result;
 			return result;
+		}
+	}
+
+	// What a map asks for that a baker without the feature bakes without, in words. A bake is never
+	// refused for it: stock ZDRay runs, and the dialogs and the bake log say what it leaves out.
+	internal static class LightmapBakeCompat
+	{
+		private const int POINT_LIGHT = 9876, SPOT_LIGHT = 9881; // ZDRay's static lights
+
+		// Empty when the baker bakes everything the map uses. lighting is the map's bake lighting, emissiveused
+		// the number of EMITDEFS entries its textures use.
+		public static List<string> Ignored(LightmapBakerFeatures features, LightmapLighting lighting, Map.MapSet map, int emissiveused)
+		{
+			List<string> ignored = new List<string>();
+			if(!features.Has(LightmapBakeOptions.FEATURE_SUNINTENSITY))
+			{
+				if(!(bool)lighting["sun"]) ignored.Add("the sun turned off");
+				else if(Convert.ToDouble(lighting["sunintensity"], CultureInfo.InvariantCulture) != 1.0) ignored.Add("the sun intensity");
+			}
+			if(!features.Has("bounce") && Convert.ToInt32(lighting["bounce"], CultureInfo.InvariantCulture) > 0) ignored.Add("light bounces");
+			if(!features.Has("ao") && (bool)lighting["ao"]) ignored.Add("ambient occlusion");
+			if(!features.Has("skylight") && Convert.ToDouble(lighting["skyintensity"], CultureInfo.InvariantCulture) > 0) ignored.Add("sky light");
+
+			if(!features.Has("surfacelights"))
+			{
+				int count = map.Sidedefs.Count(sd => Emits(sd.Fields, ""));
+				foreach(Map.Sector s in map.Sectors) count += (Emits(s.Fields, "floor") ? 1 : 0) + (Emits(s.Fields, "ceiling") ? 1 : 0);
+				if(count > 0) ignored.Add(Counted(count, "surface light"));
+			}
+			if(!features.Has("softshadow"))
+			{
+				int count = map.Things.Count(t => IsLight(t) && Number(t.Fields, "light_softshadowradius", 0) > 0);
+				if(count > 0) ignored.Add(Counted(count, "soft-shadow light"));
+			}
+			if(!features.Has("falloff"))
+			{
+				// The baker takes whole numbers only: 1 inverse, 2 inverse-square, 3 none
+				int count = map.Things.Count(t => IsLight(t) && Array.IndexOf(new[] { 1.0, 2.0, 3.0 }, Number(t.Fields, "lm_falloff", 0)) >= 0);
+				if(count > 0) ignored.Add(count == 1 ? "1 light with a falloff mode" : count + " lights with a falloff mode");
+			}
+			if(!features.Has(LightmapBakeOptions.FEATURE_EMISSIVE) && emissiveused > 0)
+				ignored.Add("EMITDEFS (" + (emissiveused == 1 ? "1 entry used" : emissiveused + " entries used") + ")");
+			return ignored;
+		}
+
+		// The dialogs' and the bake log's line, null when nothing is ignored
+		public static string Line(ICollection<string> ignored)
+		{
+			return (ignored.Count == 0 ? null : "This baker ignores on this map: " + string.Join(", ", ignored) + ".");
+		}
+
+		// Stock ZDRay takes --emissive for an unknown option and bakes nothing, so only a baker that reads the table gets it
+		public static bool PassesEmissive(LightmapBakerFeatures features, string tabletext)
+		{
+			return tabletext != null && features.Has(LightmapBakeOptions.FEATURE_EMISSIVE);
+		}
+
+		private static string Counted(int count, string what) { return count + " " + what + (count == 1 ? "" : "s"); }
+
+		private static bool IsLight(Map.Thing t) { return t.Type == POINT_LIGHT || t.Type == SPOT_LIGHT; }
+
+		// A surface light as the baker reads it: a distance above 0, and neither its intensity nor its colour zeroed
+		private static bool Emits(Map.UniFields fields, string suffix)
+		{
+			if(fields.Count == 0 || Number(fields, "lm_lightdistance" + suffix, 0) <= 0 || Number(fields, "lm_lightintensity" + suffix, 1) <= 0) return false;
+			Map.UniValue colour;
+			if(!fields.TryGetValue("lm_lightcolor" + suffix, out colour)) return true;
+			string hex = colour.Value as string;
+			int rgb;
+			if(hex != null) return !int.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out rgb) || (rgb & 0xFFFFFF) != 0;
+			return ((int)Number(fields, "lm_lightcolor" + suffix, 0xFFFFFF) & 0xFFFFFF) != 0;
+		}
+
+		private static double Number(Map.UniFields fields, string key, double missing)
+		{
+			Map.UniValue v;
+			if(!fields.TryGetValue(key, out v) || v.Value == null) return missing;
+			double number;
+			string text = v.Value as string;
+			if(text != null) return (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out number) ? number : 0);
+			try { return Convert.ToDouble(v.Value, CultureInfo.InvariantCulture); }
+			catch(InvalidCastException) { return 0; }
+			catch(FormatException) { return 0; }
 		}
 	}
 

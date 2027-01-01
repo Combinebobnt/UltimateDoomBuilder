@@ -55,7 +55,7 @@ namespace CodeImp.DoomBuilder.Compilers
 		public readonly List<LightmapBakerEntry> Bakers = new List<LightmapBakerEntry>();
 		public string Active = BUNDLED;
 		public Func<string> BundledBaker = LightmapBakerLocator.Bundled;
-		private string pinnedpath; // a With() copy keeps the baker it was made with
+		private string pinnedpath, pinnedlabel; // a With() copy keeps the baker it was made with
 
 		public LightmapBakeQuality Quality = new LightmapBakeQuality(); // requested; Effective() is what runs
 		public int Threads; // 0 = automatic
@@ -84,6 +84,7 @@ namespace CodeImp.DoomBuilder.Compilers
 			LightmapBakeSettings s = (LightmapBakeSettings)MemberwiseClone();
 			s.Quality = quality.Clone();
 			s.pinnedpath = BakerPath;
+			s.pinnedlabel = ActiveLabel;
 			return s;
 		}
 
@@ -139,12 +140,32 @@ namespace CodeImp.DoomBuilder.Compilers
 		{
 			get
 			{
+				if(pinnedlabel != null) return pinnedlabel;
 				string name = ResolvedName;
-				return (name == null ? "none" : (name == BUNDLED ? BUNDLED_LABEL : name));
+				return (name == null ? "none" : DisplayName(name));
 			}
 		}
 
 		public const string BUNDLED_LABEL = "Bundled ZDRay fork";
+
+		public static string DisplayName(string name) { return (name == BUNDLED ? BUNDLED_LABEL : name); }
+
+		// The picker's list: the bundled baker first (named BUNDLED) when this build has one, then the entries
+		public List<LightmapBakerEntry> Choices()
+		{
+			List<LightmapBakerEntry> choices = new List<LightmapBakerEntry>();
+			string bundled = BundledBaker();
+			if(bundled != null) choices.Add(new LightmapBakerEntry(BUNDLED, bundled));
+			choices.AddRange(Bakers);
+			return choices;
+		}
+
+		// A list line: the name and which build it is. features is null until the baker has answered.
+		public static string ChoiceLabel(string name, bool exists, LightmapBakerFeatures features)
+		{
+			if(!exists) return DisplayName(name) + " (not found)";
+			return DisplayName(name) + (features != null ? " (" + features.Describe() + ")" : "");
+		}
 
 		// The entry for this executable, added under its file's name when the list doesn't hold it
 		public LightmapBakerEntry AddBaker(string path)
@@ -286,6 +307,7 @@ namespace CodeImp.DoomBuilder.Compilers
 		public readonly string EmissiveSummary; // null when no EMITDEFS is loaded
 		public readonly LightmapBakeQuality Quality; // what the baker was asked to run at, after its features
 		public LightmapBakerFeatures Features = LightmapBakerFeatures.None; // the baker's, as probed when it started
+		public string BakerLabel;          // the baker's list line, for the result message
 		public int Threads = 1;            // the -j the baker ran with
 		public long EstimatedTexels = -1;  // the estimate's texel count for this bake
 		public readonly LightmapBaker Baker = new LightmapBaker();
@@ -350,6 +372,7 @@ namespace CodeImp.DoomBuilder.Compilers
 		}
 
 		public int DroppedLines { get; private set; } // the oldest lines past MAX_LINES
+		private int bakerlines; // lines the baker printed, the editor's notes not counted
 		public int LineCount { get { return DroppedLines + lines.Count; } } // every line seen, so a change shows
 
 		// The log the baker printed, progress segments excluded, newest MAX_LINES kept
@@ -374,7 +397,10 @@ namespace CodeImp.DoomBuilder.Compilers
 		}
 
 		// The last line, which holds the reason when the baker stops on an error
-		public string LastLine { get { return lines.Count > 0 ? lines.Last() : null; } }
+		public string LastLine { get { return bakerlines > 0 && lines.Count > 0 ? lines.Last() : null; } }
+
+		// A line of the editor's own, written before the baker starts; never the baker's failure reason
+		public void Note(string line) { Add(line); }
 
 		// Feeds a chunk of one stream; text may split anywhere
 		public void Feed(string text, bool stderr)
@@ -429,12 +455,18 @@ namespace CodeImp.DoomBuilder.Compilers
 					Fraction = -1;
 					if(s == "Ray tracing complete") CpuTraced = true;
 				}
-				lines.Enqueue(s);
-				while(lines.Count > MAX_LINES)
-				{
-					lines.Dequeue();
-					DroppedLines++;
-				}
+				bakerlines++;
+				Add(s);
+			}
+		}
+
+		private void Add(string line)
+		{
+			lines.Enqueue(line);
+			while(lines.Count > MAX_LINES)
+			{
+				lines.Dequeue();
+				DroppedLines++;
 			}
 		}
 
@@ -564,6 +596,7 @@ namespace CodeImp.DoomBuilder.Compilers
 		public string[] Lines { get { lock(sync) return progress.Lines; } }
 		public string[] LinesFrom(int index, out int end) { lock(sync) return progress.LinesFrom(index, out end); }
 		public string LastLine { get { lock(sync) return progress.LastLine; } }
+		public void Note(string line) { lock(sync) progress.Note(line); }
 
 		// A bake that already exited keeps its result
 		public void Cancel()

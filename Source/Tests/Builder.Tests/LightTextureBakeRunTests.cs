@@ -243,6 +243,49 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void AStockBakeNamesEachThingTheMapUsesThatItIgnores()
+		{
+			UdmfMap();
+			var (set, west, east, point, spot, info, plain) = LitRooms(false);
+			LightmapBakerFeatures fork = LightmapBakerFeatures.Parse("zdray-features 1\nsunintensity\nbounce\nao\nsurfacelights\nemissive-table\nskylight\nsoftshadow\nfalloff\n");
+			LightmapLighting lighting = LightmapLighting.Read(null, 0, 0);
+			Func<LightmapBakerFeatures, int, string> line = (f, emissive) => LightmapBakeCompat.Line(LightmapBakeCompat.Ignored(f, lighting, set, emissive));
+
+			// Defaults: ambient occlusion is on, and LitRooms' falloff of 1.5 is no mode the baker takes
+			Assert.Equal("This baker ignores on this map: ambient occlusion.", line(LightmapBakerFeatures.None, 0));
+			Assert.Null(line(fork, 4));
+
+			lighting["ao"] = false;
+			Assert.Null(line(LightmapBakerFeatures.None, 0));
+
+			lighting["sunintensity"] = 2.0;
+			lighting["bounce"] = 2;
+			lighting["skyintensity"] = 0.5;
+			Sidedef wall = west.Sidedefs.First();
+			Field(wall, "lm_lightdistance", UniversalType.Float, 128.0);
+			Field(west, "lm_lightdistancefloor", UniversalType.Float, 64.0);
+			Field(west, "lm_lightcolorfloor", UniversalType.Integer, 0xff0000);
+			// Dark, zeroed or without a distance: the baker makes no emitter of these
+			Field(east, "lm_lightdistanceceiling", UniversalType.Float, 64.0);
+			Field(east, "lm_lightintensityceiling", UniversalType.Float, 0.0);
+			Field(east, "lm_lightcolorfloor", UniversalType.Integer, 0xffffff);
+			Field(point, "lm_falloff", UniversalType.Integer, 2);
+			Field(point, "light_softshadowradius", UniversalType.Float, 4.0);
+			Field(spot, "light_softshadowradius", UniversalType.Float, 0.0);
+			Field(plain, "lm_falloff", UniversalType.Integer, 2);
+			Assert.Equal("This baker ignores on this map: the sun intensity, light bounces, sky light, 2 surface lights, 1 soft-shadow light, "
+				+ "1 light with a falloff mode, EMITDEFS (4 entries used).", line(LightmapBakerFeatures.None, 4));
+			Assert.Null(line(fork, 4));
+
+			// Each feature a build has takes its own phrase off the line
+			Assert.Equal("This baker ignores on this map: the sun intensity, light bounces, 2 surface lights, 1 soft-shadow light, EMITDEFS (1 entry used).",
+				line(LightmapBakerFeatures.Parse("zdray-features 1\nskylight\nfalloff\n"), 1));
+
+			lighting["sun"] = false;
+			Assert.StartsWith("This baker ignores on this map: the sun turned off, light bounces", line(LightmapBakerFeatures.None, 0));
+		}
+
+		[Fact]
 		public void TheLightSourceHashFollowsWhatTheBakerReads()
 		{
 			UdmfMap();

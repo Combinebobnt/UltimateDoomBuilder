@@ -202,14 +202,7 @@ namespace CodeImp.DoomBuilder.Windows
 				}
 
 				default:
-				{
-					// The baker path
-					TextBox text = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox { Dock = DockStyle.Fill };
-					text.TextChanged += delegate { Changed(o, text.Text.Trim()); };
-					r.Extra = new Button { Text = "Browse...", AutoSize = true };
-					r.Extra.Click += delegate { BrowseBaker(text); };
-					return text;
-				}
+					throw new ArgumentException("No control for option " + o.Id);
 			}
 		}
 
@@ -306,7 +299,7 @@ namespace CodeImp.DoomBuilder.Windows
 				{
 					feature = LightmapBakeOptions.FEATURE_SUNINTENSITY;
 					available = features.Has(feature);
-					if(!available && (bool)lighting[o.Id]) tip = "Stock ZDRay always bakes a sun. Turning it off needs a ZDRay build with " + feature + " (the fork's README).";
+					if(!available && (bool)lighting[o.Id]) tip = NeedsFork(feature, "Stock ZDRay always bakes a sun. Turning it off needs");
 				}
 				else if(o.Id == "sunintensity" && available && !(bool)lighting["sun"])
 				{
@@ -325,7 +318,7 @@ namespace CodeImp.DoomBuilder.Windows
 				if(!available)
 				{
 					note = (probing ? "checking baker..." : "needs ZDRay fork");
-					if(tip == null) tip = "Needs a ZDRay build with " + feature + " (the fork's README).";
+					if(tip == null) tip = NeedsFork(feature);
 				}
 
 				r.Control.Enabled = available;
@@ -338,20 +331,14 @@ namespace CodeImp.DoomBuilder.Windows
 			}
 		}
 
+		private static string NeedsFork(string feature, string lead = "Needs")
+		{
+			return lead + " the ZDRay fork (a build with " + feature + "): pick one in the Baker list, or get it with the link there.";
+		}
+
 		#endregion
 
 		#region ================== Pickers
-
-		private void BrowseBaker(TextBox path)
-		{
-			string chosen = NativeFileDialogs.Open(dialog =>
-			{
-				dialog.Title = "Select the ZDRay executable";
-				dialog.Filter = (Environment.OSVersion.Platform == PlatformID.Win32NT ? "Programs (*.exe)|*.exe|All files|*.*" : "All files|*");
-				if(File.Exists(path.Text)) dialog.InitialDirectory = Path.GetDirectoryName(path.Text);
-			});
-			if(chosen != null) path.Text = chosen;
-		}
 
 		private void PickColour(TextBox text)
 		{
