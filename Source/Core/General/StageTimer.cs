@@ -21,6 +21,12 @@ namespace CodeImp.DoomBuilder
 			previous = stopwatch.Elapsed.TotalMilliseconds;
 		}
 
+		// For helpers whose callers may pass no timer
+		internal static void Mark(StageTimer timer, string prefix, string stage)
+		{
+			if(timer != null) timer.Mark(prefix + stage);
+		}
+
 		internal void Done()
 		{
 			string total = FormatLine(name, "total", stopwatch.Elapsed.TotalMilliseconds);

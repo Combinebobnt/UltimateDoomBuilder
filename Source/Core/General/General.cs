@@ -1750,7 +1750,9 @@ namespace CodeImp.DoomBuilder
 		{
 			if(map == null) return false;
 			bool result = false;
-			
+			Stopwatch savewatch = Stopwatch.StartNew();
+			double beforesave = -1, savecall = 0;
+
 			// Cancel volatile mode, if any
 			editing.DisengageVolatileMode();
 			
@@ -1804,7 +1806,10 @@ namespace CodeImp.DoomBuilder
 				
 				// Save the map
 				plugins.OnMapSaveBegin(SavePurpose.Normal);
-				if(map.SaveMap(map.FilePathName, SavePurpose.Normal))
+				beforesave = savewatch.Elapsed.TotalMilliseconds;
+				bool saved = map.SaveMap(map.FilePathName, SavePurpose.Normal);
+				savecall = savewatch.Elapsed.TotalMilliseconds - beforesave;
+				if(saved)
 				{
 					// Add recent file
 					mainwindow.AddRecentFile(map.SourcePathName);
@@ -1835,6 +1840,14 @@ namespace CodeImp.DoomBuilder
 
 			//mxd. Also reset the clock...
 			MainWindow.ResetClock();
+
+			// Logged after the map save's own lines, which open the save group in the perf tools
+			if(beforesave >= 0)
+			{
+				WriteLogLine(StageTimer.FormatLine("Save", "before map save", beforesave));
+				WriteLogLine(StageTimer.FormatLine("Save", "map save call", savecall));
+				WriteLogLine(StageTimer.FormatLine("Save", "after map save", savewatch.Elapsed.TotalMilliseconds - beforesave - savecall));
+			}
 
 			return result;
 		}

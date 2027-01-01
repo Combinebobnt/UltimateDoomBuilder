@@ -1109,11 +1109,12 @@ namespace CodeImp.DoomBuilder
 		/// <summary>
 		/// This writes the map structures to the temporary file.
 		/// </summary>
-		private bool WriteMapToTempFile()
+		private bool WriteMapToTempFile(StageTimer timing = null)
 		{
 			StatusInfo oldstatus = General.MainWindow.Status;
 
 			MapSet outputset = CloneForOutput();
+			StageTimer.Mark(timing, "", "clone");
 
 			// Do we need sidedefs compression?
 			if(map.Sidedefs.Count > io.MaxSidedefs)
@@ -1236,6 +1237,7 @@ namespace CodeImp.DoomBuilder
 			bool fileexists = File.Exists(newfilepathname); //mxd
 
 			General.WriteLogLine("Saving map to file: " + newfilepathname);
+			StageTimer timing = new StageTimer("Save");
 
 			//mxd. Official IWAD check...
 			if(fileexists)
@@ -1250,6 +1252,7 @@ namespace CodeImp.DoomBuilder
 
 				hashtest.Dispose();
 			}
+			timing.Mark("checks");
 
 			// Do script stuff if not autosaving
 			if (purpose != SavePurpose.Autosave)
@@ -1281,19 +1284,22 @@ namespace CodeImp.DoomBuilder
 				if ((errors.Count > 0) && (scriptwindow == null) && (purpose == SavePurpose.Testing)) ShowScriptEditor();
 				if (scriptwindow != null) scriptwindow.Editor.ShowErrors(errors, false);
 			}
+			timing.Mark("scripts");
 
 			// Only write the map and rebuild nodes when the actual map has changed
 			// (not when only scripts have changed)
 			if(changed || RerouteToLightmapBake(purpose))
 			{
 				// Write the current map structures to the temp file
-				if(!WriteMapToTempFile()) return false;
+				if(!WriteMapToTempFile(timing)) return false;
+				timing.Mark("write temp");
 
 				// Only build nodes when not autosaving
 				if (purpose != SavePurpose.Autosave && ApplyLightmapBake())
 				{
 					// The bake's nodes, lightmap and TEXTMAP stand in for a nodebuilder run
 					includenodes = true;
+					timing.Mark("nodes setup");
 				}
 				else if (purpose != SavePurpose.Autosave)
 				{
@@ -1303,21 +1309,26 @@ namespace CodeImp.DoomBuilder
 					// Build the nodes
 					StatusInfo oldstatus = General.MainWindow.Status;
 					General.MainWindow.DisplayStatus(StatusType.Busy, "Building map nodes...");
-					includenodes = (!string.IsNullOrEmpty(nodebuildername) && BuildNodes(nodebuildername, true));
+					timing.Mark("nodes setup");
+					includenodes = (!string.IsNullOrEmpty(nodebuildername) && BuildNodes(nodebuildername, true, timing));
 					General.MainWindow.DisplayStatus(oldstatus);
 				}
 				else
 				{
 					includenodes = false;
+					timing.Mark("nodes setup");
 				}
+				timing.Mark("nodes");
 
 				//mxd. Compress temp file...
 				tempwadreader.WadFile.Compress();
+				timing.Mark("compress");
 			}
 			else 
 			{
 				// Check if we have nodebuilder lumps
 				includenodes = VerifyNodebuilderLumps(tempwadreader.WadFile, TEMP_MAP_HEADER);
+				timing.Mark("nodes setup");
 			}
 
 			// Nodebuild lumps, LIGHTMAP among them, are only copied out with includenodes
@@ -1353,6 +1364,7 @@ namespace CodeImp.DoomBuilder
 
 			// Suspend data resources
 			data.Suspend();
+			timing.Mark("suspend");
 
 			//mxd. Check if the target file is locked
 			if(fileexists)
@@ -1405,6 +1417,8 @@ namespace CodeImp.DoomBuilder
 				}
 			}
 
+			timing.Mark("lock check");
+
 			// Determine original map name
 			string origmapname = (!string.IsNullOrEmpty(options.PreviousName) && purpose != SavePurpose.IntoFile) ? options.PreviousName : options.CurrentName;
 
@@ -1443,9 +1457,10 @@ namespace CodeImp.DoomBuilder
 				}
 
 				transaction = new WadSaveTransaction(newfilepathname, basefile);
+				timing.Mark("transaction open");
 
 				// Copy map lumps to target file
-				if(!CopyLumpsByType(tempwadreader.WadFile, TEMP_MAP_HEADER, transaction.Wad, origmapname, true, true, includenodes, true, true))
+				if(!CopyLumpsByType(tempwadreader.WadFile, TEMP_MAP_HEADER, transaction.Wad, origmapname, true, true, includenodes, true, true, timing))
 					throw new IOException("the map was not found in the temporary file");
 
 				// mxd. Was the map renamed?
@@ -1468,7 +1483,9 @@ namespace CodeImp.DoomBuilder
 					}
 				}
 
+				timing.Mark("copy lumps");
 				transaction.Seal();
+				timing.Mark("seal");
 
 				// Rotate backups and autosaves only once the new file is complete
 				if(fileexists)
@@ -1510,6 +1527,7 @@ namespace CodeImp.DoomBuilder
 						}
 					}
 				}
+				timing.Mark("backup");
 
 				transaction.Swap();
 			}
@@ -1562,8 +1580,11 @@ namespace CodeImp.DoomBuilder
 				if(!CommitToArchive()) return false;
 			}
 
+			timing.Mark("swap");
+
 			// Resume data resources
 			data.Resume();
+			timing.Mark("resume");
 
 			// Not saved for testing or autosave purpose?
 			if(purpose != SavePurpose.Testing && purpose != SavePurpose.Autosave) 
@@ -1586,6 +1607,7 @@ namespace CodeImp.DoomBuilder
 
 					// Reload resources
 					ReloadResources(true, false);
+					timing.Mark("reload resources");
 				}
 
 				// The saved map now uses exactly the generated textures it shows
@@ -1617,10 +1639,12 @@ namespace CodeImp.DoomBuilder
 			// auto-bake, whose resave writes the lightmap or whose failure reports the drop
 			autobakeaftersave = AutoBakeDueAfterSave(purpose);
 			if(lightmapdropped && ReportsLightmapDrop(purpose) && !autobakeaftersave) ReportLightmapDrop();
+			timing.Mark("after save");
 
 			// Success!
 			General.WriteLogLine("Map saving done");
 			General.MainWindow.UpdateMapChangedStatus(); //mxd
+			timing.Done();
 			return true;
 		}
 
@@ -1749,7 +1773,7 @@ namespace CodeImp.DoomBuilder
 		}
 
 		// This builds the nodes in the temproary file with the given configuration name
-		private bool BuildNodes(string nodebuildername, bool failaswarning) 
+		private bool BuildNodes(string nodebuildername, bool failaswarning, StageTimer timing = null)
 		{
 			bool lumpscomplete = false;
 			WAD buildwad;
@@ -1792,7 +1816,8 @@ namespace CodeImp.DoomBuilder
 
 				// Copy lumps to buildwad
 				General.WriteLogLine("Copying map lumps to temporary build file...");
-				CopyLumpsByType(tempwadreader.WadFile, TEMP_MAP_HEADER, buildwad, BUILD_MAP_HEADER, true, false, false, true);
+				StageTimer.Mark(timing, "", "nodes input");
+				CopyLumpsByType(tempwadreader.WadFile, TEMP_MAP_HEADER, buildwad, BUILD_MAP_HEADER, true, false, false, true, false, timing, "nodes in ");
 
 				// Close buildwad
 				buildwad.Dispose();
@@ -1817,7 +1842,9 @@ namespace CodeImp.DoomBuilder
 				compiler.OutputFile = Path.GetFileName(tempfile2);
 				compiler.SourceFile = sourcefile;
 				compiler.WorkingDirectory = Path.GetDirectoryName(tempfile1);
-				if(compiler.Run()) 
+				bool compiled = compiler.Run();
+				StageTimer.Mark(timing, "", "nodes run");
+				if(compiled)
 				{
 					// Open the output file
 					try { buildwad = new WAD(tempfile2); } 
@@ -1837,7 +1864,7 @@ namespace CodeImp.DoomBuilder
 					{
 						// Copy nodebuilder lumps to temp file
 						General.WriteLogLine("Copying nodebuilder lumps to temporary file...");
-						CopyLumpsByType(buildwad, BUILD_MAP_HEADER, tempwadreader.WadFile, TEMP_MAP_HEADER, false, false, true, false);
+						CopyLumpsByType(buildwad, BUILD_MAP_HEADER, tempwadreader.WadFile, TEMP_MAP_HEADER, false, false, true, false, false, timing, "nodes out ");
 
 						// zdbsp's TEXTMAP replaces ours without the UDMF blocks it doesn't know, so put those back
 						if(io is UniversalMapSetIO) RestoreUnknownUDMFData(tempwadreader.WadFile, TEMP_MAP_HEADER);
@@ -1872,6 +1899,7 @@ namespace CodeImp.DoomBuilder
 
 				// Clean up
 				compiler.Dispose();
+				StageTimer.Mark(timing, "", "nodes output");
 
 				// Let the plugins know
 				if(lumpscomplete) General.Plugins.OnMapNodesRebuilt();
@@ -2178,10 +2206,12 @@ namespace CodeImp.DoomBuilder
 									 WAD target, string targetmapname,
 									 bool copyrequired, bool copyblindcopy,
 									 bool copynodebuild, bool copyscript,
-                                     bool deleteold = false) // [ZZ] deleteold=true means we need to delete the old map in-place. we only call this in SaveMap()
+                                     bool deleteold = false, // [ZZ] deleteold=true means we need to delete the old map in-place. we only call this in SaveMap()
+                                     StageTimer timing = null, string stageprefix = "")
 		{
             int tgtheaderindex = FindAndRemoveMap(target, targetmapname, deleteold); // this is unobvious, but this function also performs search, not just deletion :)
             bool replacetargetmap = !(deleteold && (tgtheaderindex > -1)); // this is unobvious, but we set replacetargetmap to false when we are completely overwriting it
+            StageTimer.Mark(timing, stageprefix, "copy find map target");
 
             if (tgtheaderindex == -1)
             {
@@ -2195,6 +2225,7 @@ namespace CodeImp.DoomBuilder
 
             // Find the map header in source
             int srcheaderindex = FindAndRemoveMap(source, sourcemapname, false);
+            StageTimer.Mark(timing, stageprefix, "copy find map source");
 			if(srcheaderindex > -1) 
 			{
 				// Go for all the map lump names
@@ -2247,7 +2278,9 @@ namespace CodeImp.DoomBuilder
 				}
 
 				target.WriteHeaders(); //mxd
+                StageTimer.Mark(timing, stageprefix, "copy insert");
                 target.Compress(); // [ZZ]
+                StageTimer.Mark(timing, stageprefix, "copy compress");
 
 				return true;
 			}
