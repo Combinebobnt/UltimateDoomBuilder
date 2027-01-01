@@ -6,6 +6,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 
 ### Editing tools
 
+- **Geometry dragging:** Releasing a drag that joins many vertices on a large map is faster.
 - **Selection:** Cancelling an effect, edit or draw in classic modes keeps the selection, as does rolling back a failed edit.
 - **View bookmarks:** View > Bookmarks saves named 2D views and Visual mode cameras per map, with ten bindable slots and a manager. Kept in the map's .dbs, outside undo.
 - **Map format conversion:** Edit > Convert Map Format converts between Doom, Hexen and UDMF in any direction, translating specials, flags and tags the way the engine reads them, with a report of anything the target format can't keep.

@@ -2356,7 +2356,7 @@ namespace CodeImp.DoomBuilder.Map
 			
 			// Join nearby vertices
 			BeginAddRemove();
-			JoinVertices(fixedverts, movingverts, true, STITCH_DISTANCE);
+			JoinVerticesCore(fixedverts, movingverts, true, STITCH_DISTANCE, true);
 			EndAddRemove();
 			StitchPhase("joinverts");
 			
@@ -3122,6 +3122,13 @@ namespace CodeImp.DoomBuilder.Map
 		/// Returns the number of joins made.</summary>
 		public static int JoinVertices(ICollection<Vertex> set1, ICollection<Vertex> set2, bool keepsecond, float joindist)
 		{
+			return JoinVerticesCore(set1, set2, keepsecond, joindist, false);
+		}
+
+		private static int JoinVerticesCore(ICollection<Vertex> set1, ICollection<Vertex> set2, bool keepsecond, float joindist, bool stitching)
+		{
+			BlockMap<BlockEntry> grid = null;
+			var probes = stitching ? new HashSet<BlockEntry>() : null;
 			float joindist2 = joindist * joindist;
 			int joinsdone = 0;
 			bool joined;
@@ -3148,8 +3155,15 @@ namespace CodeImp.DoomBuilder.Map
 				}
 				
 				RectangleF area = CreateArea(biggerset);
-				BlockMap<BlockEntry> blockmap = new BlockMap<BlockEntry>(area);
-				blockmap.AddVerticesSet(biggerset);
+				// Only the disjoint stitch sets guarantee removal-only changes in fixed bucket order.
+				bool reusable = stitching && keepsecond && biggerset == set1;
+				if(!reusable || grid == null || grid.Range != area)
+				{
+					grid = new BlockMap<BlockEntry>(area);
+					grid.AddVerticesSet(biggerset);
+					StitchCount("joinverts.builds", 1);
+				}
+				else StitchCount("joinverts.reuses", 1);
 				StitchSubPhase("joinverts.blockmap", passstart);
 				long scanstart = Stopwatch.GetTimestamp();
 
@@ -3159,18 +3173,18 @@ namespace CodeImp.DoomBuilder.Map
 				// Go for all vertices in the smaller set
 				foreach(Vertex v1 in smallerset)
 				{
-					HashSet<BlockEntry> blocks = new HashSet<BlockEntry>
-					{
-						blockmap.GetBlockAt(v1.Position), 
-						blockmap.GetBlockAt(new Vector2D(v1.Position.x + joindist, v1.Position.y + joindist)), 
-						blockmap.GetBlockAt(new Vector2D(v1.Position.x + joindist, v1.Position.y - joindist)), 
-						blockmap.GetBlockAt(new Vector2D(v1.Position.x - joindist, v1.Position.y + joindist)), 
-						blockmap.GetBlockAt(new Vector2D(v1.Position.x - joindist, v1.Position.y - joindist))
-					};
+					var blocks = reusable ? probes : new HashSet<BlockEntry>();
+					if(reusable) blocks.Clear();
+					blocks.Add(grid.GetBlockAt(v1.Position));
+					blocks.Add(grid.GetBlockAt(new Vector2D(v1.Position.x + joindist, v1.Position.y + joindist)));
+					blocks.Add(grid.GetBlockAt(new Vector2D(v1.Position.x + joindist, v1.Position.y - joindist)));
+					blocks.Add(grid.GetBlockAt(new Vector2D(v1.Position.x - joindist, v1.Position.y + joindist)));
+					blocks.Add(grid.GetBlockAt(new Vector2D(v1.Position.x - joindist, v1.Position.y - joindist)));
 
 					foreach(BlockEntry be in blocks)
 					{
 						if(be == null) continue;
+						Vertex removed = null;
 						foreach(Vertex v2 in be.Vertices)
 						{
 							// Check if vertices are close enough
@@ -3198,6 +3212,7 @@ namespace CodeImp.DoomBuilder.Map
 										v2.Join(v1);
 										biggerset.Remove(v2);
 										smallerset.Remove(v2);
+										removed = v2;
 									}
 
 									// Count the join
@@ -3207,11 +3222,14 @@ namespace CodeImp.DoomBuilder.Map
 								}
 							}
 						}
+						// Move may have crossed a boundary. Remove from the original bucket, then keep probing.
+						if(reusable && removed != null && !be.Vertices.Remove(removed)) reusable = false;
 					}
 
 					// Will have to restart when joined
 					if(joined) break;
 				}
+				if(!reusable) grid = null;
 				StitchSubPhase("joinverts.scan", scanstart);
 			}
 			while(joined);

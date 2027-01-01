@@ -73,6 +73,87 @@ namespace Builder.Tests
 			}
 		}
 
+		// Each original vertex owns a spoke whose start follows the winning vertex through joins.
+		private sealed class RecordingSet : HashSet<Vertex>, ICollection<Vertex>
+		{
+			public Action<Vertex> Record;
+
+			bool ICollection<Vertex>.Remove(Vertex v)
+			{
+				if(!Remove(v)) return false;
+				Record(v);
+				return true;
+			}
+		}
+
+		private static string JoinSnapshot(bool stitch, bool keep, int split, double[] xy, out int reuses)
+		{
+			using(var f = new FakeMap())
+			{
+				var spokes = new List<Linedef>();
+				for(int i = 0; i < xy.Length; i += 2) spokes.Add(f.Line(xy[i], xy[i + 1], i, 600));
+				var vertices = spokes.Select(l => l.Start).ToList();
+				var result = new List<string>();
+				Action<Vertex> record = v => {
+					int id = vertices.IndexOf(v);
+					result.Add(id + ":" + vertices.IndexOf(spokes[id].Start));
+				};
+				var a = new RecordingSet { Record = record };
+				var b = new RecordingSet { Record = record };
+				for(int i = 0; i < vertices.Count; i++)
+				{
+					vertices[i].Marked = i >= split;
+					(i < split ? a : b).Add(vertices[i]);
+				}
+
+				var counts = (Dictionary<string, int>)typeof(MapSet).GetField("StitchCounts", STATIC)!.GetValue(null);
+				counts.Clear();
+				int joins = stitch ? (int)typeof(MapSet).GetMethod("JoinVerticesCore", STATIC)!.Invoke(null,
+					new object[] { a, b, keep, 1f, true }) : MapSet.JoinVertices(a, b, keep, 1f);
+				Assert.Equal(joins, result.Count);
+				counts.TryGetValue("joinverts.reuses", out reuses);
+				Assert.Equal(counts["joinverts.passes"], counts["joinverts.builds"] + reuses);
+				result.Add("passes:" + counts["joinverts.passes"]);
+				foreach(Vertex v in f.Map.Vertices)
+					result.Add($"{vertices.IndexOf(v)}:{v.Position.x:R},{v.Position.y:R}:{v.Marked}:{a.Contains(v)}:{b.Contains(v)}");
+				foreach(Linedef l in spokes) result.Add(l.Start.Index + ":" + l.End.Index);
+				return string.Join(";", result);
+			}
+		}
+
+		private static void CompareJoins(bool reuse, bool keep, int split, params double[] xy)
+		{
+			int buildsOnly, reused;
+			string expected = JoinSnapshot(false, keep, split, xy, out buildsOnly);
+			Assert.Equal(expected, JoinSnapshot(true, keep, split, xy, out reused));
+			Assert.Equal(0, buildsOnly);
+			Assert.Equal(reuse, reused > 0);
+		}
+
+		[Fact]
+		public void RemovingExtremeMovesBoundaryBetweenCompetingVertices()
+		{
+			// After removing x=0 the boundary moves from 128 to 129. At 128 the center now sees 127 first.
+			CompareJoins(true, true, 6, 0,0, 1,80, 127,32, 128,32, 300,0, 300,80, 0,0, 128,32);
+			CompareJoins(true, true, 6, 0,0, 80,1, 32,127, 32,128, 0,300, 80,300, 0,0, 32,128);
+		}
+
+		[Fact]
+		public void StitchMatchesRebuildAcrossBucketsAndRoleChanges()
+		{
+			CompareJoins(true, true, 6, -128,-128, 256,256, -.5,0, 0,.5, .5,0, 0,-.5, -300,0, 0,0);
+			CompareJoins(true, true, 4, 0,0, 0,300, 300,0, 300,300, 0,0);
+			CompareJoins(false, true, 3, 0,0, 10,10, 20,20, 100,100);
+			CompareJoins(false, true, 3, 0,0, 10,10, 20,20, 0,0, 10,10);
+			CompareJoins(false, false, 3, 0,0, 10,10, 20,20, 1,0);
+			using(var f = new FakeMap())
+			{
+				var set = new HashSet<Vertex> { f.Line(0,0,0,40).Start, f.Line(1,0,1,40).Start };
+				Assert.Equal(1, MapSet.JoinVertices(set, set, true, 1f));
+				Assert.Equal(1, set.Count);
+			}
+		}
+
 		[Theory]
 		[InlineData(false)]
 		[InlineData(true)]
