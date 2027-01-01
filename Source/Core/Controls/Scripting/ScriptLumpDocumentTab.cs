@@ -120,8 +120,8 @@ namespace CodeImp.DoomBuilder.Controls
 
 			locknotice = new Label
 			{
-				Text = "This map's BEHAVIOR (" + General.Map.ExternalBehaviorLength.ToString("N0") + " bytes) was compiled outside the editor and the map has no "
-					+ "SCRIPTS source. A compile would replace it, so this tab is read-only.",
+				Text = "This map's BEHAVIOR (" + General.Map.ExternalBehaviorLength.ToString("N0") + " bytes) was compiled outside the editor and its SCRIPTS "
+					+ "declares no scripts. A compile would replace it, so this tab is read-only.",
 				AutoSize = false,
 				TextAlign = ContentAlignment.MiddleLeft,
 				ForeColor = UITheme.Warning(Color.FromArgb(64, 48, 0)),

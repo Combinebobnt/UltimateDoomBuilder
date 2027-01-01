@@ -68,6 +68,7 @@ namespace CodeImp.DoomBuilder
 		private bool scriptschanged;
 		private bool externalbehaviorlocked; // BEHAVIOR came from outside the editor; SCRIPTS isn't compiled over it
 		private int externalbehaviorlength;
+		private bool scriptsdeclarenone; // The last LoadACS parsed SCRIPTS cleanly and found no scripts
 		private bool maploading; //mxd
 		private volatile bool issaving;
 		private bool lightmapdropped; // A rewrite removed the baked LIGHTMAP; the next real save reports it
@@ -774,7 +775,6 @@ namespace CodeImp.DoomBuilder
 
 			// Close the map file
 			mapwad.Dispose();
-			DetectExternalBehavior();
 
 			//mxd. Create MapSet
 			bool maprestored;
@@ -806,6 +806,7 @@ namespace CodeImp.DoomBuilder
 
 			//mxd. Update script names
 			LoadACS();
+			DetectExternalBehavior();
 
 			//mxd. Restore selection groups
 			options.ReadSelectionGroups();
@@ -902,7 +903,6 @@ namespace CodeImp.DoomBuilder
 
 			// Close the map file
 			mapwad.Dispose();
-			DetectExternalBehavior();
 
 			// Create MapSet
 			bool maprestored;
@@ -926,6 +926,7 @@ namespace CodeImp.DoomBuilder
 
 			// Update script names
 			LoadACS();
+			DetectExternalBehavior();
 
 			// Restore selection groups
 			options.ReadSelectionGroups();
@@ -4212,7 +4213,9 @@ namespace CodeImp.DoomBuilder
 			///////////////////////////////////////////
 			
 			General.Map.Data.ScriptResources[ScriptType.ACS] = new HashSet<ScriptResource>();
+			scriptsdeclarenone = false;
 			bool scriptsfailed = false;
+			bool includemissing = false;
 			int scriptscount = 0; // Stays 0 when the SCRIPTS parse doesn't run
 
 			// Find SCRIPTS lump and parse it
@@ -4257,6 +4260,7 @@ namespace CodeImp.DoomBuilder
 								if (includedata == null)
 								{
 									General.ErrorLogger.Add(ErrorType.Error, "Could not find file to include while loading " + maplumpinfo.Name + ": " + includefile);
+									includemissing = true;
 									return false; // Fail
 								}
 								return se.Parse(includedata, true, includetype, false);
@@ -4274,6 +4278,9 @@ namespace CodeImp.DoomBuilder
 							// Counted before the //$Skip filter, so all-skipped scripts don't fall back to BEHAVIOR
 							scriptscount = parser.NamedScripts.Count + parser.NumberedScripts.Count;
 							scriptsfailed = parser.HasError;
+
+							// Only a clean parse can lock: a missing include or a parse error already stops the compile
+							scriptsdeclarenone = !parser.HasError && !includemissing && scriptscount == 0;
 
 							// Update the names
 							UpdateScriptNames(parser);
@@ -4684,8 +4691,9 @@ namespace CodeImp.DoomBuilder
 			return false;
 		}
 
-		// A compiled BEHAVIOR with no SCRIPTS source beside it came from outside the editor
-		internal static bool HasExternalBehavior(IEnumerable<MapLumpInfo> maplumps, WAD wad)
+		// A compiled BEHAVIOR holding scripts beside a SCRIPTS declaring none came from outside the editor
+		// (an #import-only SCRIPTS counts as declaring its library's scripts, so it stays unlocked)
+		internal static bool HasExternalBehavior(IEnumerable<MapLumpInfo> maplumps, WAD wad, bool scriptsdeclarenone)
 		{
 			bool buildsscripts = false;
 			foreach(MapLumpInfo info in maplumps)
@@ -4694,6 +4702,11 @@ namespace CodeImp.DoomBuilder
 
 			Lump behavior = wad.FindLump("BEHAVIOR");
 			if(behavior == null || behavior.Length == 0) return false;
+
+			// An unreadable object may hold scripts; a readable one with none (an emptied SCRIPTS' build) has nothing to lose
+			AcsObjectScripts compiled = ReadBehavior(behavior);
+			if(compiled != null && compiled.Named.Count + compiled.Numbered.Count == 0) return false;
+			if(scriptsdeclarenone) return true;
 
 			Lump scripts = wad.FindLump("SCRIPTS");
 			if(scripts == null) return true;
@@ -4709,12 +4722,25 @@ namespace CodeImp.DoomBuilder
 			return locked && lumpname == "SCRIPTS";
 		}
 
+		private static AcsObjectScripts ReadBehavior(Lump behavior)
+		{
+			behavior.Stream.Seek(0, SeekOrigin.Begin);
+			return AcsObjectReader.Read(behavior.Stream.ReadAllBytes());
+		}
+
+		// Runs after LoadACS (it needs the SCRIPTS parse) at open and switch only, so a reload keeps the lock state
 		private void DetectExternalBehavior()
 		{
 			WAD wad = tempwadreader.WadFile;
-			externalbehaviorlocked = HasExternalBehavior(config.MapLumps.Values, wad);
-			externalbehaviorlength = externalbehaviorlocked ? wad.FindLump("BEHAVIOR").Length : 0;
-			if(externalbehaviorlocked) General.WriteLogLine("SCRIPTS locked: BEHAVIOR (" + externalbehaviorlength + " bytes) was compiled outside the editor");
+			externalbehaviorlocked = HasExternalBehavior(config.MapLumps.Values, wad, scriptsdeclarenone);
+			externalbehaviorlength = 0;
+			if(!externalbehaviorlocked) return;
+
+			Lump behavior = wad.FindLump("BEHAVIOR");
+			externalbehaviorlength = behavior.Length;
+			AcsObjectScripts compiled = ReadBehavior(behavior);
+			string count = compiled == null ? "unreadable" : (compiled.Named.Count + compiled.Numbered.Count) + " scripts";
+			General.WriteLogLine("SCRIPTS locked: BEHAVIOR (" + externalbehaviorlength + " bytes, " + count + ") was compiled outside the editor and SCRIPTS declares none");
 		}
 
 		internal void UnlockExternalBehavior()

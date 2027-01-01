@@ -36,28 +36,55 @@ namespace Builder.Tests
 			}
 		}
 
-		// A non-empty BEHAVIOR with no SCRIPTS text beside it locks the SCRIPTS tab; scripts is null for no SCRIPTS lump
+		// Header-only objects as the compilers write them for a source with no scripts
+		private const string ACC_HEADER = "414353001000000008000000414353650000000000000000";
+		private const string BCC_HEADER = "414353004c0000005354524c1400000000000000010000000000000010000000000000004152415908000000000000000100000041494e4908000000000000000000000008000000414353650000000000000000";
+		private const string HEXEN_HEADER = "414353000800000000000000";
+
+		private static byte[] BehaviorBytes(string kind)
+		{
+			switch(kind)
+			{
+				case "none": return null;
+				case "empty": return new byte[0];
+				case "junk":
+					byte[] junk = new byte[100];
+					for(int i = 0; i < junk.Length; i++) junk[i] = (byte)(i + 1);
+					return junk;
+				case "header": return AcsObjectReaderTests.Bytes(ACC_HEADER);
+				case "bccheader": return AcsObjectReaderTests.Bytes(BCC_HEADER);
+				case "hexenheader": return AcsObjectReaderTests.Bytes(HEXEN_HEADER);
+				case "scripts": return AcsObjectReaderTests.Bytes(AcsObjectReaderTests.ZDOOM_ACC);
+				default: throw new ArgumentException(kind);
+			}
+		}
+
+		// A BEHAVIOR that may hold scripts beside a SCRIPTS declaring none locks the SCRIPTS tab; scripts is null for no SCRIPTS lump
 		[Theory]
-		[InlineData("UZDoom_DoomUDMF.cfg", 100, null, true)]
-		[InlineData("UZDoom_DoomUDMF.cfg", 100, "", true)]
-		[InlineData("UZDoom_DoomUDMF.cfg", 100, " \t\r\n \r\n", true)]
-		[InlineData("UZDoom_DoomUDMF.cfg", 100, "\n#include \"zcommon.acs\"\n", false)]
-		[InlineData("UZDoom_DoomUDMF.cfg", 0, null, false)]
-		[InlineData("UZDoom_DoomUDMF.cfg", -1, null, false)]
-		[InlineData("Doom_Doom2Doom.cfg", 100, null, false)]
-		[InlineData("Hexen_HexenHexen.cfg", 100, null, true)]
-		public void HasExternalBehavior(string configname, int behaviorlength, string scripts, bool expected)
+		[InlineData("UZDoom_DoomUDMF.cfg", "junk", null, false, true)]
+		[InlineData("UZDoom_DoomUDMF.cfg", "junk", "", false, true)]
+		[InlineData("UZDoom_DoomUDMF.cfg", "junk", " \t\r\n \r\n", false, true)]
+		[InlineData("UZDoom_DoomUDMF.cfg", "scripts", "\n#include \"zcommon.acs\"\n", true, true)]
+		[InlineData("UZDoom_DoomUDMF.cfg", "scripts", "// notes\n/* block\n */\n", true, true)]
+		[InlineData("UZDoom_DoomUDMF.cfg", "scripts", "\n#include \"zcommon.acs\"\n", false, false)]
+		[InlineData("UZDoom_DoomUDMF.cfg", "junk", "\n#include \"zcommon.acs\"\n", true, true)]
+		[InlineData("UZDoom_DoomUDMF.cfg", "header", null, false, false)]
+		[InlineData("UZDoom_DoomUDMF.cfg", "header", "", true, false)]
+		[InlineData("UZDoom_DoomUDMF.cfg", "bccheader", null, false, false)]
+		[InlineData("UZDoom_DoomUDMF.cfg", "hexenheader", null, false, false)]
+		[InlineData("UZDoom_DoomUDMF.cfg", "empty", null, true, false)]
+		[InlineData("UZDoom_DoomUDMF.cfg", "none", null, true, false)]
+		[InlineData("Doom_Doom2Doom.cfg", "scripts", null, true, false)]
+		[InlineData("Hexen_HexenHexen.cfg", "junk", null, false, true)]
+		public void HasExternalBehavior(string configname, string behaviorkind, string scripts, bool declarenone, bool expected)
 		{
 			using(var wad = new WAD(Path.Combine(directory, Guid.NewGuid().ToString("N") + ".wad")))
 			{
 				wad.Insert("TEMPMAP", wad.Lumps.Count, 0);
 				wad.Insert("TEXTMAP", wad.Lumps.Count, 0);
-				if(behaviorlength >= 0)
-				{
-					byte[] behavior = new byte[behaviorlength];
-					for(int i = 0; i < behavior.Length; i++) behavior[i] = (byte)(i + 1);
+				byte[] behavior = BehaviorBytes(behaviorkind);
+				if(behavior != null)
 					wad.Insert("BEHAVIOR", wad.Lumps.Count, behavior.Length).Stream.Write(behavior, 0, behavior.Length);
-				}
 				if(scripts != null)
 				{
 					byte[] text = System.Text.Encoding.ASCII.GetBytes(scripts);
@@ -65,7 +92,7 @@ namespace Builder.Tests
 				}
 				wad.Insert("ENDMAP", wad.Lumps.Count, 0);
 				Dictionary<string, MapLumpInfo> lumps = MapLumpsWithScripts(configname);
-				Assert.Equal(expected, MapManager.HasExternalBehavior(lumps.Values, wad));
+				Assert.Equal(expected, MapManager.HasExternalBehavior(lumps.Values, wad, declarenone));
 			}
 		}
 

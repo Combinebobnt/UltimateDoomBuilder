@@ -5,7 +5,7 @@ namespace Builder.Tests
 	public class AcsObjectReaderTests
 	{
 		// ZDoom acc: script 1 (void), script 7 OPEN, script "NamedOne" (int a, int b), script "NamedTwo" ENTER
-		private const string ZDOOM_ACC =
+		internal const string ZDOOM_ACC =
 			"41435300 6c000000 01010101 01000000 01000000 53505452 20000000 01000000" +
 			"08000000 07000100 09000000 ffff0002 0a000000 feff0400 0b000000 534e414d" +
 			"20000000 02000000 0c000000 15000000 4e616d65 644f6e65 004e616d 65645477" +
@@ -28,7 +28,7 @@ namespace Builder.Tests
 		private const int SNAM_SIZE = 0x40;
 		private const int SNAM_COUNT = 0x44;
 
-		private static byte[] Bytes(string hex)
+		internal static byte[] Bytes(string hex)
 		{
 			hex = hex.Replace(" ", "");
 			byte[] data = new byte[hex.Length / 2];
