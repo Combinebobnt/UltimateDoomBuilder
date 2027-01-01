@@ -15,7 +15,7 @@ namespace CodeImp.DoomBuilder.Windows
 		#region ================== Variables
 
 		private bool pointerleft; // A leave arrived with no enter since
-		private readonly DropDownEscRelease escrelease;
+		private readonly DropDownRelease ddrelease;
 
 		#endregion
 
@@ -23,7 +23,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 		public MainToolStrip()
 		{
-			escrelease = new DropDownEscRelease(this, ProcessDialogKey);
+			ddrelease = new DropDownRelease(this, ProcessDialogKey);
 		}
 
 		#endregion
@@ -33,13 +33,13 @@ namespace CodeImp.DoomBuilder.Windows
 		protected override void OnItemAdded(ToolStripItemEventArgs e)
 		{
 			base.OnItemAdded(e);
-			escrelease.ItemAdded(e.Item);
+			ddrelease.ItemAdded(e.Item);
 		}
 
 		protected override void OnItemRemoved(ToolStripItemEventArgs e)
 		{
 			base.OnItemRemoved(e);
-			escrelease.ItemRemoved(e.Item);
+			ddrelease.ItemRemoved(e.Item);
 		}
 
 		protected override void OnMouseEnter(EventArgs e)
@@ -70,23 +70,23 @@ namespace CodeImp.DoomBuilder.Windows
 	internal sealed class MainStatusStrip : StatusStrip
 	{
 #if MONO_WINFORMS
-		private readonly DropDownEscRelease escrelease;
+		private readonly DropDownRelease ddrelease;
 
 		public MainStatusStrip()
 		{
-			escrelease = new DropDownEscRelease(this, ProcessDialogKey);
+			ddrelease = new DropDownRelease(this, ProcessDialogKey);
 		}
 
 		protected override void OnItemAdded(ToolStripItemEventArgs e)
 		{
 			base.OnItemAdded(e);
-			escrelease.ItemAdded(e.Item);
+			ddrelease.ItemAdded(e.Item);
 		}
 
 		protected override void OnItemRemoved(ToolStripItemEventArgs e)
 		{
 			base.OnItemRemoved(e);
-			escrelease.ItemRemoved(e.Item);
+			ddrelease.ItemRemoved(e.Item);
 		}
 #endif
 	}
@@ -95,14 +95,17 @@ namespace CodeImp.DoomBuilder.Windows
 	// Mono gives a strip the keyboard capture when Esc closes one of its drop-downs. The strip then takes every key until
 	// a click, so its keyboard mode is ended right after, through the strip's own Esc handling. An overflowed item's
 	// drop-down hands the capture to the overflow drop-down instead, and Esc there hands it on to the strip.
-	internal sealed class DropDownEscRelease
+	// An item pick or outside click dismisses only the strip's Items, which leave out the overflow button, so the overflow is
+	// closed here too.
+	internal sealed class DropDownRelease
 	{
 		private readonly ToolStrip strip;
 		private readonly Func<Keys, bool> processdialogkey; // The strip's protected ProcessDialogKey
-		private bool pending; // A release is posted
+		private bool pending; // A keyboard release is posted
+		private bool overflowclosepending; // An overflow close is posted
 		private ToolStripDropDown overflow; // The overflow button's drop-down, once opened
 
-		public DropDownEscRelease(ToolStrip strip, Func<Keys, bool> processdialogkey)
+		public DropDownRelease(ToolStrip strip, Func<Keys, bool> processdialogkey)
 		{
 			this.strip = strip;
 			this.processdialogkey = processdialogkey;
@@ -134,11 +137,35 @@ namespace CodeImp.DoomBuilder.Windows
 
 		private void DropDown_Closed(object sender, ToolStripDropDownClosedEventArgs e)
 		{
-			if(e.CloseReason != ToolStripDropDownCloseReason.Keyboard || pending || !strip.IsHandleCreated || strip.IsDisposed) return;
+			if(!strip.IsHandleCreated || strip.IsDisposed) return;
+
+			bool picked = e.CloseReason == ToolStripDropDownCloseReason.ItemClicked;
+			if(picked || e.CloseReason == ToolStripDropDownCloseReason.AppClicked)
+			{
+				// A click inside the overflow only closes the drop-down opened from it
+				if(!picked && overflow != null && overflow.Visible && overflow.Bounds.Contains(Control.MousePosition)) return;
+
+				// Posted, so the picked item's Click handlers run before its chain closes
+				if(sender != overflow && overflow != null && overflow.Visible && !overflowclosepending)
+				{
+					overflowclosepending = true;
+					strip.BeginInvoke(new MethodInvoker(CloseOverflow));
+				}
+				return;
+			}
+
+			if(e.CloseReason != ToolStripDropDownCloseReason.Keyboard || pending) return;
 
 			// Posted, so it runs after Mono's Esc handling has made the strip the capture
 			pending = true;
 			strip.BeginInvoke(new MethodInvoker(Release));
+		}
+
+		private void CloseOverflow()
+		{
+			overflowclosepending = false;
+			if(strip.IsDisposed || overflow == null || !overflow.Visible) return;
+			overflow.Close(ToolStripDropDownCloseReason.ItemClicked);
 		}
 
 		private void Release()
