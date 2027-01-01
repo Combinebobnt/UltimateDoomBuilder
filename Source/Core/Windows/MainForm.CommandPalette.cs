@@ -81,7 +81,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private void RefreshDropDownMenuState()
 		{
 			actionmenus_DropDownOpening(this, EventArgs.Empty);
-			itemeditmaterial.Enabled = General.Map != null && General.Editing.Mode is VisualModes.VisualMode;
+			itemeditmaterial.Enabled = EditMaterialAvailable();
 		}
 
 		#endregion
@@ -96,15 +96,18 @@ namespace CodeImp.DoomBuilder.Windows
 
 			List<MenuRoute> reachable = (routes ?? new List<MenuRoute>()).Where(r => r.Reachable).ToList();
 
+			bool core = action.Name.StartsWith("builder_", StringComparison.Ordinal);
+
 			// Without a map only core commands with a shown menu entry are known to be safe; plugins fail closed
 			if(!maploaded)
 			{
-				if(action.Name.StartsWith("builder_", StringComparison.Ordinal) && reachable.Any(r => r.Runnable)) return null;
-				return REASON_NO_MAP;
+				if(core && reachable.Any(r => r.Runnable)) return null;
+				return (core && reachable.Count > 0) ? REASON_CONTEXT : REASON_NO_MAP;
 			}
 
-			// In a map the menus' own predicates decide; a command with no shown menu entry is not vetoed
-			if(reachable.Count == 0 || reachable.Any(r => r.Runnable)) return null;
+			// In a map core menu state decides (core keeps it current); plugin items may hold state from their last
+			// drop-down, so their handlers validate. A command with no shown menu entry is not vetoed.
+			if(!core || reachable.Count == 0 || reachable.Any(r => r.Runnable)) return null;
 			if(action.Name == "builder_undo") return "Nothing to undo";
 			if(action.Name == "builder_redo") return "Nothing to redo";
 			return REASON_CONTEXT;

@@ -63,6 +63,7 @@ namespace CodeImp.DoomBuilder.Actions
 
 		private const int SCORE_FIRST_WORD = 120;
 		private const int SCORE_LATER_WORD = 100;
+		private const int SCORE_ALIAS_EXACT = 150;
 		private const int SCORE_ALIAS = 80;
 		private const int SCORE_SUBSTRING = 60;
 		private const int SCORE_KEY = 50;
@@ -214,7 +215,8 @@ namespace CodeImp.DoomBuilder.Actions
 			List<int[]> runs = FuzzyRuns(token, title);
 			if(runs == null) return null;
 			int starts = runs.Count(r => r[0] == 0 || title[r[0] - 1] == ' ');
-			return SCORE_FUZZY + 5 * starts - 2 * runs.Count;
+			// Kept inside its tier: above a path prefix, below a whole key
+			return Math.Max(SCORE_PATH + 1, Math.Min(SCORE_KEY - 1, SCORE_FUZZY + 5 * starts - 2 * runs.Count));
 		}
 
 		#endregion
@@ -253,7 +255,9 @@ namespace CodeImp.DoomBuilder.Actions
 			int best = -1;
 			int word = PrefixWord(token, f.Title);
 			if(word >= 0) best = Math.Max(best, word == 0 ? SCORE_FIRST_WORD : SCORE_LATER_WORD);
-			if(f.Aliases.Any(a => PrefixWord(token, a) >= 0)) best = Math.Max(best, SCORE_ALIAS);
+			// A whole curated synonym ("settings" for Preferences) outranks a later title word
+			if(f.Aliases.Any(a => a == token)) best = Math.Max(best, SCORE_ALIAS_EXACT);
+			else if(f.Aliases.Any(a => PrefixWord(token, a) >= 0)) best = Math.Max(best, SCORE_ALIAS);
 			if(f.Title.Contains(token)) best = Math.Max(best, SCORE_SUBSTRING);
 			if(best < 0)
 			{

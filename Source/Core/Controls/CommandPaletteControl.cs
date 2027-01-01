@@ -71,6 +71,8 @@ namespace CodeImp.DoomBuilder.Controls
 		private Control resizesource;
 		private Font boldfont;
 		private Font smallfont;
+		private string messagetext = "";
+		private Rectangle messagebounds;
 
 		#endregion
 
@@ -84,7 +86,7 @@ namespace CodeImp.DoomBuilder.Controls
 		internal IList<CommandMatch> Matches { get { return matches.AsReadOnly(); } }
 		internal int SelectedIndex { get { return commandlist.SelectedIndex; } }
 		internal string Query { get { return commandsearch.Text; } set { commandsearch.Text = value; } }
-		internal string Message { get { return message.Visible ? message.Text : ""; } }
+		internal string Message { get { return messagetext; } }
 		internal CommandHistory History { get { return history; } }
 		internal ListBox List { get { return commandlist; } }
 		internal TextBox SearchBox { get { return commandsearch; } }
@@ -103,6 +105,8 @@ namespace CodeImp.DoomBuilder.Controls
 			Visible = false;
 			Enabled = false;
 			commandlist.LostFocus += AnyLostFocus;
+			commandlist.KeyDown += commandsearch_KeyDown;
+			commandlist.GotFocus += commandlist_GotFocus;
 			commandsearch.LostFocus += AnyLostFocus;
 			Leave += AnyLostFocus;
 			ApplyFonts();
@@ -186,7 +190,7 @@ namespace CodeImp.DoomBuilder.Controls
 				if(returnfocus && ContainsFocus && host != null) host.FocusEditor();
 				Visible = false;
 				Enabled = false;
-				message.Visible = false;
+				messagetext = "";
 				if(resizesource != null) resizesource.Resize -= Reposition;
 				resizesource = null;
 			}
@@ -223,6 +227,12 @@ namespace CodeImp.DoomBuilder.Controls
 			return false;
 		}
 
+		// The closing key's release went elsewhere (a dialog the command opened): don't eat its next press
+		internal void ForgetCloseKey()
+		{
+			closekey = Keys.None;
+		}
+
 		internal bool ConsumeKeyUp(Keys key)
 		{
 			if(OwnsKeys) return true;
@@ -239,6 +249,12 @@ namespace CodeImp.DoomBuilder.Controls
 		#region ================== Layout
 
 		private void Reposition(object sender, EventArgs e)
+		{
+			Relayout();
+		}
+
+		// Also called when the display alone resizes (a docker collapses)
+		internal void Relayout()
 		{
 			if(opened) LayoutPalette();
 		}
@@ -263,7 +279,8 @@ namespace CodeImp.DoomBuilder.Controls
 			commandsearch.SetBounds(pad, pad, inner - pad * 2, commandsearch.Height);
 			int y = commandsearch.Bottom + pad;
 
-			int msgheight = message.Visible ? Font.Height + pad : 0;
+			bool hasmessage = messagetext.Length > 0;
+			int msgheight = hasmessage ? Font.Height + pad : 0;
 			int fixedheight = y + msgheight + pad + border;
 			int maxrows = Math.Max(1, (area.Height - EDGE * 2 - fixedheight - 4) / Math.Max(1, commandlist.ItemHeight));
 			int rows = Math.Min(Math.Min(MAX_VISIBLE_ROWS, maxrows), matches.Count);
@@ -274,10 +291,11 @@ namespace CodeImp.DoomBuilder.Controls
 				commandlist.SetBounds(pad, y, inner - pad * 2, rows * commandlist.ItemHeight + 4);
 				y = commandlist.Bottom + pad;
 			}
-			if(message.Visible)
+			messagebounds = Rectangle.Empty;
+			if(hasmessage)
 			{
-				message.SetBounds(pad * 2, y, inner - pad * 4, Font.Height);
-				y = message.Bottom + pad;
+				messagebounds = new Rectangle(pad * 2, y, inner - pad * 4, Font.Height);
+				y = messagebounds.Bottom + pad;
 			}
 
 			Size = new Size(width, y + border);
@@ -285,6 +303,15 @@ namespace CodeImp.DoomBuilder.Controls
 		}
 
 		internal int VisibleRows { get { return Math.Max(1, commandlist.ClientSize.Height / Math.Max(1, commandlist.ItemHeight)); } }
+
+		// The message line is painted here: a Mono Label showed its strip but no text
+		protected override void OnPaint(PaintEventArgs e)
+		{
+			base.OnPaint(e);
+			if(messagetext.Length == 0 || messagebounds.IsEmpty) return;
+			TextRenderer.DrawText(e.Graphics, messagetext, Font, messagebounds, SystemColors.ControlText,
+				TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter);
+		}
 
 		#endregion
 
@@ -300,9 +327,9 @@ namespace CodeImp.DoomBuilder.Controls
 
 		private void ShowMessage(string text)
 		{
-			message.Text = text ?? "";
-			message.Visible = !string.IsNullOrEmpty(text);
+			messagetext = text ?? "";
 			if(opened) LayoutPalette();
+			Invalidate();
 		}
 
 		private void Refill()
@@ -385,6 +412,13 @@ namespace CodeImp.DoomBuilder.Controls
 				e.Handled = true;
 				e.SuppressKeyPress = true;
 			}
+		}
+
+		// Typing stays in the search box: a press on a row that never became a click leaves no keyboard dead end
+		private void commandlist_GotFocus(object sender, EventArgs e)
+		{
+			int gen = generation;
+			RunLater(delegate { if(opened && gen == generation && commandlist.Focused) commandsearch.Focus(); });
 		}
 
 		private void commandlist_MouseClick(object sender, MouseEventArgs e)

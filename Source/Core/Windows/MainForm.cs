@@ -627,6 +627,7 @@ namespace CodeImp.DoomBuilder.Windows
 				// We have to add the command palette control manually because trying to use the designer will make the form explode
 				commandpalette = new CommandPaletteControl(this);
 				Controls.Add(commandpalette);
+				display.Resize += delegate { if(commandpalette != null) commandpalette.Relayout(); };
 			}
 
 			commandpalette.Open();
@@ -1728,6 +1729,7 @@ namespace CodeImp.DoomBuilder.Windows
 			try
 			{
 				General.Actions.ReleaseAllKeys();
+				if(commandpalette != null) commandpalette.ForgetCloseKey();
 				if(modifierhints != null) { modifierhints.Release(); UpdateModifierHintsPoll(); }
 				mousebuttons = MouseButtons.None;
 				shift = false;
@@ -4335,7 +4337,12 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			MirrorDropDownItems(buttontest, itemtestoptions);
 			if(General.Map == null) itemtestoptions.Visible = false;
-			itemeditmaterial.Enabled = General.Map != null && General.Editing.Mode is VisualModes.VisualMode;
+			itemeditmaterial.Enabled = EditMaterialAvailable();
+		}
+
+		private static bool EditMaterialAvailable()
+		{
+			return General.Map != null && General.Editing.Mode is VisualModes.VisualMode;
 		}
 
 		// This sets up the tools menu

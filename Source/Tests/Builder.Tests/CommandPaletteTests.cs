@@ -103,6 +103,10 @@ namespace Builder.Tests
 			Assert.Single(found);
 			Assert.Equal("settings", found[0].Alias);
 			Assert.Equal("", CommandSearch.Rank("pref", entries, null)[0].Alias);
+
+			// A whole alias beats a later title word, so Preferences comes before Export Settings
+			var both = new[] { E("builder_exportsettings", "Export Settings"), entries[0] };
+			Assert.Equal("builder_preferences", Ids("settings", both)[0]);
 		}
 
 		[Fact]
@@ -123,8 +127,8 @@ namespace Builder.Tests
 		[Fact]
 		public void TiesGoToRecentThenRunnable()
 		{
-			var entries = new[] { E("a", "Same Words"), E("b", "Same Words", enabled: false), E("c", "Same Words") };
-			Assert.Equal(new[] { "c", "a", "b" }, Ids("same", entries, new[] { "c" }));
+			var entries = new[] { E("b", "Same Words"), E("a", "Same Words", enabled: false), E("c", "Same Words") };
+			Assert.Equal(new[] { "c", "b", "a" }, Ids("same", entries, new[] { "c" }));
 		}
 
 		[Fact]
@@ -223,6 +227,10 @@ namespace Builder.Tests
 			Assert.Null(MainForm.CommandUnavailableReason(Act("builder_openmap", true, false), false, Route("builder_openmap", true)));
 			Assert.Equal(MainForm.REASON_NO_MAP, MainForm.CommandUnavailableReason(Act("builder_savemap", true, false), false, null));
 			Assert.Equal(MainForm.REASON_NO_MAP, MainForm.CommandUnavailableReason(Act("someplugin_x", true, false), false, Route("someplugin_x", true)));
+			Assert.Equal(MainForm.REASON_CONTEXT, MainForm.CommandUnavailableReason(Act("builder_x", true, false), false, Route("builder_x", false)));
+
+			// In a map a plugin item's possibly stale menu state doesn't veto; its handler validates
+			Assert.Null(MainForm.CommandUnavailableReason(Act("someplugin_x", true, false), true, Route("someplugin_x", false)));
 
 			// With a map a bound command with no menu entry is not vetoed
 			Assert.Null(MainForm.CommandUnavailableReason(Act("someplugin_x", true, false), true, null));
@@ -389,7 +397,7 @@ namespace Builder.Tests
 		}
 
 		[Fact]
-		public void RowClickRunsOnceAndFocusEventsDontRunAgain()
+		public void RowClickRunsOnceAndCloses()
 		{
 			Run((form, host, palette) =>
 			{
@@ -418,6 +426,23 @@ namespace Builder.Tests
 				Assert.True(host.Editor.Focused);
 				Assert.Empty(host.Dispatched);
 				Assert.Equal(1, host.Resumes);
+			});
+		}
+
+		[Fact]
+		public void FocusedListStillTakesEscapeAndHandsTypingBack()
+		{
+			Run((form, host, palette) =>
+			{
+				palette.List.Focus();
+				Pump();
+				Assert.True(palette.SearchBox.Focused);
+				MethodInfo m = typeof(CommandPaletteControl).GetMethod("commandsearch_KeyDown", BindingFlags.Instance | BindingFlags.NonPublic);
+				m.Invoke(palette, new object[] { palette.List, new KeyEventArgs(Keys.Escape) });
+				Assert.False(palette.IsOpen);
+				Assert.True(palette.SwallowKeyDown(Keys.Escape));
+				palette.ForgetCloseKey();
+				Assert.False(palette.SwallowKeyDown(Keys.Escape));
 			});
 		}
 
