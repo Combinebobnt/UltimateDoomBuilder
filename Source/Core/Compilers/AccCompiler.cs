@@ -86,6 +86,38 @@ namespace CodeImp.DoomBuilder.Compilers
 			return new CompileContext();
 		}
 
+		// Maps a file name from a compiler's error report to the file the script editor can open
+		protected string ResolveErrorFile(string file, HashSet<string> includes, ProcessStartInfo processinfo)
+		{
+			file = file.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
+
+			//mxd. Get rid of temp directory path
+			string temppath = this.tempdir.FullName + Path.DirectorySeparatorChar.ToString(); //mxd. Need trailing slash..
+			if (file.StartsWith(temppath)) file = file.Replace(temppath, string.Empty);
+
+			if (!Path.IsPathRooted(file))
+			{
+				//mxd. If the error is in an include file, try to find it in loaded resources
+				if (includes.Contains(file))
+				{
+					foreach (DataReader dr in General.Map.Data.Containers)
+					{
+						if (dr is DirectoryReader && dr.FileExists(file))
+						{
+							return Path.Combine(dr.Location.location, file);
+						}
+					}
+				}
+				else
+				{
+					// Add working directory to filename, so it could be recognized as map namespace lump in MapManager.CompileLump()
+					return Path.Combine(processinfo.WorkingDirectory, file);
+				}
+			}
+
+			return file;
+		}
+
 		protected virtual void OnCheckError(HashSet<string> includes, ProcessStartInfo processinfo, Process process, CompileContext context)
 		{
 			int line = 0;
@@ -102,7 +134,6 @@ namespace CodeImp.DoomBuilder.Compilers
 					// Read all lines
 					bool erroradded = false; //mxd
 					string[] errlines = File.ReadAllLines(errfile);
-					string temppath = this.tempdir.FullName + Path.DirectorySeparatorChar.ToString(); //mxd. Need trailing slash..
 					while (line < errlines.Length)
 					{
 						// Check line
@@ -120,31 +151,7 @@ namespace CodeImp.DoomBuilder.Compilers
 								err.linenumber--;
 
 							// Everything before the match is the filename
-							err.filename = linestr.Substring(0, match.Index).Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
-
-							//mxd. Get rid of temp directory path
-							if (err.filename.StartsWith(temppath)) err.filename = err.filename.Replace(temppath, string.Empty);
-
-							if (!Path.IsPathRooted(err.filename))
-							{
-								//mxd. If the error is in an include file, try to find it in loaded resources
-								if (includes.Contains(err.filename))
-								{
-									foreach (DataReader dr in General.Map.Data.Containers)
-									{
-										if (dr is DirectoryReader && dr.FileExists(err.filename))
-										{
-											err.filename = Path.Combine(dr.Location.location, err.filename);
-											break;
-										}
-									}
-								}
-								else
-								{
-									// Add working directory to filename, so it could be recognized as map namespace lump in MapManager.CompileLump()
-									err.filename = Path.Combine(processinfo.WorkingDirectory, err.filename);
-								}
-							}
+							err.filename = ResolveErrorFile(linestr.Substring(0, match.Index), includes, processinfo);
 
 							// Everything after the match is the description
 							err.description = linestr.Substring(match.Index + match.Length).Trim();

@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 using CodeImp.DoomBuilder.IO;
 
 #endregion
@@ -35,8 +36,9 @@ namespace CodeImp.DoomBuilder.Config
 		internal const string KEY_INCLUDEDIR = "includedir";
 
 		// Interface class names the form offers, with their labels
-		internal static readonly string[] Interfaces = { "AccCompiler", "BccCompiler", "ZtBccCompiler" };
-		internal static readonly string[] InterfaceLabels = { "ACC-style (acc)", "BCC", "zt-bcc" };
+		internal static readonly string[] Interfaces = { "AccCompiler", "BccCompiler", "ZtBccCompiler", GDCC_INTERFACE };
+		internal static readonly string[] InterfaceLabels = { "ACC-style (acc)", "BCC", "zt-bcc", "GDCC (gdcc-acc)" };
+		internal const string GDCC_INTERFACE = "GdccAccCompiler";
 
 		#endregion
 
@@ -84,7 +86,7 @@ namespace CodeImp.DoomBuilder.Config
 
 		// Returns an error message, or null when the spec can be written
 		internal static string Validate(UserCompilerSpec spec, string slug, ICollection<string> compilernames, ICollection<string> scriptkeys,
-			ICollection<string> compiledkeys, string compilersdir, string scriptsdir, bool editing)
+			ICollection<string> compiledkeys, string compilersdir, string scriptsdir, bool editing, ICollection<string> nonacckeys = null)
 		{
 			if(spec == null || string.IsNullOrEmpty(spec.Name) || spec.Name.Trim().Length == 0) return "Enter a name for the compiler.";
 			if(slug == null) return "The name must contain at least one letter or digit.";
@@ -93,6 +95,8 @@ namespace CodeImp.DoomBuilder.Config
 			if(!Path.IsPathRooted(spec.Program) || !File.Exists(spec.Program)) return "The program must be the absolute path of an existing file: " + spec.Program;
 			if(Array.IndexOf(Interfaces, spec.Interface) < 0) return "Choose the compiler's interface type.";
 			if(string.IsNullOrEmpty(spec.BasedOn) || !compiledkeys.Contains(spec.BasedOn)) return "Choose a script configuration to base this compiler on.";
+			if(spec.Interface == GDCC_INTERFACE && nonacckeys != null && nonacckeys.Contains(spec.BasedOn))
+				return "GDCC compiles ACS, not BCS: base it on an ACS script configuration.";
 			if(!string.IsNullOrEmpty(spec.IncludeDir))
 			{
 				if(spec.IncludeDir.IndexOf('"') >= 0 || spec.IncludeDir.IndexOfAny(Path.GetInvalidPathChars()) >= 0) return "The include directory contains a character that can't be used: " + spec.IncludeDir;
@@ -142,9 +146,26 @@ namespace CodeImp.DoomBuilder.Config
 			cfg.Root[KEY_BASEDON] = spec.BasedOn;
 			cfg.Root["compiler"] = CompilerName(slug);
 			cfg.Root["description"] = spec.Name.Trim();
-			if(!string.IsNullOrEmpty(spec.IncludeDir))
+			if(spec.Interface == GDCC_INTERFACE)
+				cfg.Root["parameters"] = GdccParameters(spec.BasedOn, baseparameters, spec.IncludeDir);
+			else if(!string.IsNullOrEmpty(spec.IncludeDir))
 				cfg.Root["parameters"] = "-I \"" + spec.IncludeDir + "\" " + (baseparameters ?? "");
 			return cfg;
+		}
+
+		// gdcc-acc has no -H: the target engine comes from the base script configuration instead
+		internal static string GdccParameters(string basekey, string baseparameters, string includedir)
+		{
+			string engine = "ZDoom";
+			if(string.Equals(basekey, "hexen_acs.cfg", StringComparison.OrdinalIgnoreCase)) engine = "Hexen";
+			else if(string.Equals(basekey, "zandronum_acs.cfg", StringComparison.OrdinalIgnoreCase)) engine = "Zandronum";
+
+			string rest = Regex.Replace(baseparameters ?? "", @"(^|\s)-H(\s+|$)", "$1").Trim();
+
+			StringBuilder sb = new StringBuilder("--target-engine " + engine);
+			if(!string.IsNullOrEmpty(includedir)) sb.Append(" -I \"" + includedir + "\"");
+			if(rest.Length > 0) sb.Append(" " + rest);
+			return sb.ToString();
 		}
 
 		// Overlays a user script cfg's keys on a fresh parse of its bundled base
@@ -243,8 +264,11 @@ namespace CodeImp.DoomBuilder.Config
 
 		private static string ValidateLoaded(UserCompilerSpec spec, string slug, bool editing)
 		{
+			List<string> nonacc = new List<string>();
+			foreach(KeyValuePair<string, ScriptConfiguration> pair in General.CompiledScriptConfigs)
+				if(pair.Value.Compiler != null && pair.Value.Compiler.ProgramInterface != "AccCompiler") nonacc.Add(pair.Key);
 			return Validate(spec, slug, LoadedCompilers().Keys, General.ScriptConfigs.Keys, BundledBaseKeys(),
-				General.UserCompilersPath, General.UserScriptsPath, editing);
+				General.UserCompilersPath, General.UserScriptsPath, editing, nonacc);
 		}
 
 		// Writes both files; returns the previous contents (null = absent) for a rollback

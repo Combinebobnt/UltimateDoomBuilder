@@ -138,6 +138,7 @@
   -->
   <ItemGroup>
     <Compile Include="Compilers\AccCompiler.cs" />
+    <Compile Include="Compilers\GdccAccCompiler.cs" />
     <Compile Include="Compilers\BccCompiler.cs" />
     <Compile Include="Compilers\ZtBccCompiler.cs" />
     <Compile Include="Compilers\LightmapBaker.cs" />

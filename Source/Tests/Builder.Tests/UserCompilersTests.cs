@@ -141,6 +141,50 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void GdccParametersTakeTheEngineFromTheBase()
+		{
+			string acs = "-I \"%PT\" -I \"%PS\" %FI %FO";
+			Assert.Equal("--target-engine Hexen " + acs, UserCompilers.GdccParameters("hexen_acs.cfg", "-H " + acs, ""));
+			Assert.Equal("--target-engine Zandronum " + acs, UserCompilers.GdccParameters("zandronum_acs.cfg", acs, null));
+			Assert.Equal("--target-engine ZDoom " + acs, UserCompilers.GdccParameters("zdoom_acs.cfg", acs, ""));
+			Assert.Equal("--target-engine ZDoom " + acs, UserCompilers.GdccParameters("zdaemon_acs.cfg", acs, ""));
+			Assert.Equal("--target-engine ZDoom -I \"" + root + "\" " + acs, UserCompilers.GdccParameters("zdoom_acs.cfg", acs, root));
+			Assert.Equal("--target-engine Hexen %FI %FO", UserCompilers.GdccParameters("hexen_acs.cfg", "%FI -H %FO", ""));
+
+			string odd = "-I \"/x/my-Hdir\" -I \"/x/a -Hb\" %FI %FO";
+			Assert.Equal("--target-engine ZDoom " + odd, UserCompilers.GdccParameters("zdoom_acs.cfg", odd, ""));
+		}
+
+		[Fact]
+		public void GdccScriptConfigAlwaysWritesParameters()
+		{
+			UserCompilerSpec spec = Spec("GDCC");
+			spec.Interface = UserCompilers.GDCC_INTERFACE;
+			spec.BasedOn = "hexen_acs.cfg";
+			Configuration script = Parse(UserCompilers.BuildScriptConfig(spec, "gdcc", "-H -I \"%PT\" -I \"%PS\" %FI %FO").OutputConfiguration("\n"));
+			Assert.Equal("--target-engine Hexen -I \"%PT\" -I \"%PS\" %FI %FO", script.ReadSetting("parameters", ""));
+		}
+
+		[Fact]
+		public void ValidateRefusesGdccOnANonAcsBase()
+		{
+			string[] bases = { "zt_bcs.cfg", "zdoom_acs.cfg" };
+			string[] nonacc = { "zt_bcs.cfg" };
+			UserCompilerSpec spec = Spec("GDCC");
+			spec.Interface = UserCompilers.GDCC_INTERFACE;
+			Assert.NotNull(UserCompilers.Validate(spec, "gdcc", new string[0], new string[0], bases, compilersdir, scriptsdir, false, nonacc));
+			spec.BasedOn = "zdoom_acs.cfg";
+			Assert.Null(UserCompilers.Validate(spec, "gdcc", new string[0], new string[0], bases, compilersdir, scriptsdir, false, nonacc));
+
+			foreach(string iface in new[] { "AccCompiler", "BccCompiler", "ZtBccCompiler" })
+			{
+				UserCompilerSpec other = Spec();
+				other.Interface = iface;
+				Assert.Null(UserCompilers.Validate(other, "stock_bcc", new string[0], new string[0], bases, compilersdir, scriptsdir, false, nonacc));
+			}
+		}
+
+		[Fact]
 		public void HeaderSetUnitesBaseAndIncludeFiles()
 		{
 			string inc = Path.Combine(root, "inc");
