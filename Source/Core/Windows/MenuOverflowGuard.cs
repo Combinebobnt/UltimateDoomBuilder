@@ -200,7 +200,7 @@ namespace CodeImp.DoomBuilder.Windows
 			moved.Clear();
 		}
 
-		// Mono keeps a shown dropdown's window until it is disposed. Deferred, since the click
+		// Once a menu folds, Mono keeps More's dropdown window until it is disposed. Deferred, since the click
 		// that removes the menu may still be running in More's dropdown; the rows are back by then
 		private void Release()
 		{
