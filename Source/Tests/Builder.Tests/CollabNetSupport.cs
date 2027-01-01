@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using CodeImp.DoomBuilder.Collab;
+using CodeImp.DoomBuilder.Types;
 
 namespace Builder.Tests
 {
@@ -90,6 +91,34 @@ namespace Builder.Tests
 			return Change.Create(RecordType.Vertex, id, TableKit.Vertex(id, x, y));
 		}
 
+		// A vertex record carrying a string field of random letters, for messages of a chosen size
+		public static byte[] PaddedVertex(long id, int letters, Random r)
+		{
+			char[] pad = new char[letters];
+			for(int i = 0; i < letters; i++) pad[i] = (char)('a' + r.Next(26));
+			VertexState s = new VertexState { X = ElementId.CounterOf(id), Y = ElementId.PeerOf(id), ZFloor = double.NaN, ZCeiling = double.NaN };
+			s.Fields.Add(new FieldEntry("user_pad", (int)UniversalType.String, new string(pad)));
+			return new ElementRecord { Type = RecordType.Vertex, Id = id, State = s }.Encode();
+		}
+
+		public static Change[] PaddedVertices(int peer, int first, int count, int letters, Random r)
+		{
+			Change[] all = new Change[count];
+			for(int i = 0; i < count; i++)
+			{
+				long id = ElementId.Make(peer, first + i);
+				all[i] = Change.Create(RecordType.Vertex, id, PaddedVertex(id, letters, r));
+			}
+			return all;
+		}
+
+		public static long Wait(List<string> log, string part, int ms = 10000)
+		{
+			long started = NetClock.NowMs;
+			Wait(() => Logged(log, part), "a host log line with \"" + part + "\"", ms);
+			return NetClock.NowMs - started;
+		}
+
 		// The start table plus every broadcast, in order
 		public static ImageTable Replay(IList<TableEntry> start, IEnumerable<Broadcast> broadcasts)
 		{
@@ -112,13 +141,14 @@ namespace Builder.Tests
 		}
 	}
 
-	// Records every answer with the time it was pumped; never holds any back
+	// Records every answer with the time it was pumped. While held it acts as a session that drains nothing.
 	internal sealed class AnswerLog : IAnswerInbox
 	{
 		public readonly List<Answer> All = new List<Answer>();
 		public readonly List<long> At = new List<long>();
+		public volatile bool Hold;
 
-		public int InboxCount { get { return 0; } }
+		public int InboxCount { get { return Hold ? Count : 0; } }
 
 		public void Receive(Answer a)
 		{
@@ -265,6 +295,27 @@ namespace Builder.Tests
 		}
 
 		public void SendPlain(byte[] plain) { SendRaw(SealFrame(plain)); }
+
+		// A frame header claiming a body it never sends
+		public static byte[] FrameHead(FrameKind kind, long bodylength)
+		{
+			uint n = (uint)(bodylength + 1);
+			return new byte[] { (byte)n, (byte)(n >> 8), (byte)(n >> 16), (byte)(n >> 24), (byte)kind };
+		}
+
+		// The first chunk's header alone, claiming a total of its own
+		public static byte[] ChunkHead(MessageType inner, long total, TransportLimits tl)
+		{
+			ImageWriter w = new ImageWriter(MessageChunker.ChunkHeader);
+			w.U8((byte)MessageType.Chunk);
+			w.U32(1);
+			w.U8((byte)inner);
+			w.I64(total);
+			w.U32((uint)MessageChunker.CountOf(total, tl.ChunkBytes));
+			w.U32(0);
+			w.U8(0);
+			return w.ToArray();
+		}
 
 		public void SendRaw(byte[] bytes)
 		{

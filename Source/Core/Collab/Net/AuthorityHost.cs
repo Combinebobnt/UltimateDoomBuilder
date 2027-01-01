@@ -86,6 +86,9 @@ namespace CodeImp.DoomBuilder.Collab
 		public bool IsReady { get { return ready; } }
 		public int PeerCount { get { return Volatile.Read(ref peercount); } }
 		public long LastSeq { get { return Interlocked.Read(ref lastseq); } }
+
+		// The peer whose upload holds the slot, 0 for none
+		public int UploadClaim { get { return Volatile.Read(ref uploadclaim); } }
 		public bool Running { get { return !finished.WaitOne(0); } }
 
 		// Set when the authority thread stopped on an exception

@@ -3,7 +3,7 @@ using CodeImp.DoomBuilder.Collab;
 namespace Builder.Tests
 {
 	// One authority host and scripted peers through real loopback sockets and the full cipher
-	public class CollabNetTests
+	public partial class CollabNetTests
 	{
 		private static List<long> Seqs(AnswerLog log)
 		{
@@ -68,8 +68,14 @@ namespace Builder.Tests
 				ImageTable t = TableKit.Table();
 				a.Send(TableKit.Modify(t, TableKit.Vertex(TableKit.V1, 10, 10)));
 				b.Send(TableKit.Modify(t, TableKit.Vertex(TableKit.V1, 20, 20)));
-				a.WaitAnswers(1);
-				b.WaitAnswers(1);
+				// The loser may see the winner's broadcast before its own reject
+				ScriptPeer pa = a, pb = b;
+				NetKit.Wait(() =>
+				{
+					pa.Pump();
+					pb.Pump();
+					return pa.Answers.Of<Ack>().Count + pa.Answers.Of<Reject>().Count + pb.Answers.Of<Ack>().Count + pb.Answers.Of<Reject>().Count == 2;
+				}, "both senders' answers");
 				c.WaitAnswers(1);
 
 				List<Ack> acks = a.Answers.Of<Ack>().Concat(b.Answers.Of<Ack>()).ToList();
@@ -268,7 +274,10 @@ namespace Builder.Tests
 			}
 		}
 
-		private static void Malformed(byte[] plain)
+		private static void Malformed(byte[] plain) { Misbehave(raw => raw.SendPlain(plain)); }
+
+		// The raw peer's misbehaviour closes it alone, and the host never allocates past one sealed frame
+		private static void Misbehave(Action<RawPeer> act)
 		{
 			AuthorityHost host = NetKit.HostWithMap();
 			ScriptPeer? b = null, c = null;
@@ -278,12 +287,13 @@ namespace Builder.Tests
 				b = ScriptPeer.Join(host, "b");
 				c = ScriptPeer.Join(host, "c");
 				raw = RawPeer.Join(host.Port);
-				raw.SendPlain(plain);
+				act(raw);
 				List<NetMessage> seen = raw.ReadToClose();
 				Assert.True(seen.Any(m => m.Type == MessageType.ProtocolError), "no ProtocolError before the close: " + string.Join(",", seen.Select(m => m.Type)));
 				b.Send(NetKit.NewVertex(b.Peer, 1));
 				c.WaitAnswers(1);
 				b.WaitAnswers(1);
+				Assert.True(host.Buffers.Largest <= host.Limits.MaxSealedBody, "the host allocated " + host.Buffers.Largest + " bytes");
 			}
 			finally
 			{
