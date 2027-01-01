@@ -807,6 +807,9 @@ namespace CodeImp.DoomBuilder.Windows
 			ResumeExclusiveMouseInput();
 			ReleaseAllKeys();
 			FocusDisplay();
+#if MONO_WINFORMS
+			ArmDisplayRecheck();
+#endif
 		}
 		
 		// Window loses focus
@@ -814,6 +817,7 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 #if MONO_WINFORMS
 			suppresscharkey = Keys.None;
+			DisarmDisplayRecheck();
 #endif
 			windowactive = false;
 			if(popupwatchkey == Keys.None) popupheldkey = Keys.None;
@@ -821,6 +825,62 @@ namespace CodeImp.DoomBuilder.Windows
 			BreakExclusiveMouseInput();
 			ReleaseAllKeys();
 		}
+
+#if MONO_WINFORMS
+		// A dialog closed before its first idle can leave Mono with no focus window, so no key reaches the map.
+		// Rechecked once at the first idle after activation, or after a modal dialog re-enables this window.
+		private bool displayrecheck;
+
+		protected override void OnEnabledChanged(EventArgs e)
+		{
+			base.OnEnabledChanged(e);
+			if(Enabled) ArmDisplayRecheck(); else DisarmDisplayRecheck();
+		}
+
+		private void ArmDisplayRecheck()
+		{
+			if(displayrecheck || IsDisposed) return;
+			displayrecheck = true;
+			Application.Idle += DisplayRecheckIdle;
+		}
+
+		private void DisarmDisplayRecheck()
+		{
+			if(!displayrecheck) return;
+			displayrecheck = false;
+			Application.Idle -= DisplayRecheckIdle;
+		}
+
+		private void DisplayRecheckIdle(object sender, EventArgs e)
+		{
+			DisarmDisplayRecheck();
+			if(DisplayFocusLost()) FocusDisplay();
+		}
+
+		// The map view is still the form's active control but has no keyboard focus, and nothing else claims it
+		private bool DisplayFocusLost()
+		{
+			if(IsDisposed || Disposing || !Enabled || !Visible || (Form.ActiveForm != this)) return false;
+			if((General.Map == null) || (display == null) || display.IsDisposed || !display.CanFocus) return false;
+			if((ActiveControl != display) || display.Focused || ContainsFocus) return false;
+			if((commandpalette != null) && commandpalette.Visible) return false;
+			return (InputBlocker.Active == 0) && !MainMenuOpen();
+		}
+
+		private bool MainMenuOpen()
+		{
+			foreach(ToolStripItem item in menumain.Items)
+				if((item is ToolStripDropDownItem) && ((ToolStripDropDownItem)item).Pressed) return true;
+			return false;
+		}
+
+		private bool OtherFormsHidden()
+		{
+			foreach(Form f in Application.OpenForms)
+				if((f != this) && f.Visible) return false;
+			return true;
+		}
+#endif
 
 		//mxd. Looks like in some cases StartMouseExclusive is called before app aquires the mouse
 		// which results in setting Cursor.Clip not taking effect.
@@ -853,6 +913,9 @@ namespace CodeImp.DoomBuilder.Windows
 				StopExclusiveMouseInput();
 				StopProcessing();
 				if(framechain != null) Application.Idle -= FrameChainIdle;
+#if MONO_WINFORMS
+				DisarmDisplayRecheck();
+#endif
 
 				// Unbind methods
 				General.Actions.UnbindMethods(this);
@@ -1420,7 +1483,12 @@ namespace CodeImp.DoomBuilder.Windows
 			{
 				General.Plugins.OnEditMouseEnter(e);
 				General.Editing.Mode.OnMouseEnter(e);
-				if((Application.OpenForms.Count == 1 || editformopen) && (commandpalette == null ? true : !commandpalette.Visible)) display.Focus(); //mxd
+				bool hoverfocus = (Application.OpenForms.Count == 1 || editformopen);
+#if MONO_WINFORMS
+				// A hidden tool window (Find and Replace, Map Analysis) stays in OpenForms
+				if(!hoverfocus) hoverfocus = OtherFormsHidden() && DisplayFocusLost();
+#endif
+				if(hoverfocus && (commandpalette == null ? true : !commandpalette.Visible)) display.Focus(); //mxd
 			}
 		}
 
