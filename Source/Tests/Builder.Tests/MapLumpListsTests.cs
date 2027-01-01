@@ -206,6 +206,32 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void ForbiddenLumpRejectsTheDoomListWithoutAHexenList()
+		{
+			using(WAD wad = MakeWad())
+			{
+				string[] before = LumpNames(wad);
+				MapLumpLists lists = MapLumpLists.Build(new[] { Cfg(DOOM), Cfg(UDMF) });
+				Assert.Equal(-1, MapManager.FindAndRemoveMap(wad, "MAP02", true, lists));
+				Assert.Equal(before, LumpNames(wad));
+			}
+		}
+
+		[Fact]
+		public void RemovingFindsACopyRightAfterTheRemovedMap()
+		{
+			WAD wad = new WAD(Path.Combine(directory, "adjacent.wad"));
+			using(wad)
+			{
+				foreach(string name in new[] { "MAP03", "TEXTMAP", "ZNODES", "ENDMAP", "MAP03", "TEXTMAP", "ENDMAP", "CREDIT" })
+					wad.Insert(name, wad.Lumps.Count, 0, false);
+				wad.WriteHeaders();
+				Assert.Equal(0, MapManager.FindAndRemoveMap(wad, "MAP03", true, Lists()));
+				Assert.Equal(new[] { "CREDIT" }, LumpNames(wad));
+			}
+		}
+
+		[Fact]
 		public void RemovingAHeaderWithNoMapLumpsRemovesNothing()
 		{
 			using(WAD wad = MakeWad())

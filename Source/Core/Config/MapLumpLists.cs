@@ -45,9 +45,9 @@ namespace CodeImp.DoomBuilder.Config
 			this.ConfigCount = configcount;
 		}
 
-		// Builds the lists in configuration order, keeping the first of each distinct (names, forbidden) sequence
 		internal static MapLumpLists Build(IList<Configuration> configs)
 		{
+			// Configuration order, first of each distinct (names, forbidden) sequence kept: the scan's winner stays the same
 			List<Entry[]> result = new List<Entry[]>();
 			HashSet<string> seen = new HashSet<string>();
 			StringBuilder key = new StringBuilder();
@@ -70,9 +70,9 @@ namespace CodeImp.DoomBuilder.Config
 			return new MapLumpLists(result, configs.Count);
 		}
 
-		// Reuses the last build while the source list and every configuration in it are the same objects
 		internal static MapLumpLists For(object source, IList<Configuration> configs, out bool built)
 		{
+			// Reused while the source list and every configuration in it are the same objects
 			Snapshot s = cache;
 			if(s != null && ReferenceEquals(s.Source, source) && s.Refs.Length == configs.Count)
 			{
