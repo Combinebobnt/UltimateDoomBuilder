@@ -174,6 +174,35 @@ namespace Builder.Tests
 			}
 		}
 
+		// Tracing once took a stack frame per edge, overflowing Windows' 1 MB thread stack on long loops
+		[Fact]
+		public void LongLoopTracesOnASmallStack()
+		{
+			const int edges = 20000;
+			Exception? error = null;
+			double area = 0;
+			Thread thread = new Thread(() =>
+			{
+				try
+				{
+					using(new FakeMap())
+					{
+						(double, double)[] outline = new (double, double)[edges + 3];
+						outline[0] = (0, 64);
+						outline[1] = (edges * 16, 64);
+						for(int i = 0; i <= edges; i++) outline[i + 2] = ((edges - i) * 16, 0);
+						Geo g = new Geo(); g.Loop(outline);
+						area = Area(Run(g));
+					}
+				}
+				catch(Exception e) { error = e; }
+			}, 256 * 1024);
+			thread.Start();
+			thread.Join();
+			Assert.Null(error);
+			Assert.Equal(edges * 16.0 * 64.0, area, 3);
+		}
+
 		// Back sidedefs run from the line's end to its start; a wrong direction would lose this polygon after a failed start
 		[Fact]
 		public void BackSidedLoopSurvivesAFailedStart()

@@ -104,6 +104,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 - **Game configurations:** Zandronum 3.3 and Death and Decay configurations, `requiredarchives` checks, `filter/` folders and `forceheight`/`forcewidth` thing properties.
 - **Map opening:** maps open faster because the editor parses built-in shader definitions only once per session.
 - **Sectors with many holes:** a sector with thousands of holes or islands (detail grids, imported maps) triangulates in a fraction of the time, so such maps open seconds faster.
+- **Sectors with long outlines:** tracing a sector outline no longer takes a stack frame per line, so an outline of many thousands of lines can't overflow the stack on Windows, where the stack is smaller than under Mono.
 - **Resource loading and reload:** faster PK3 lookups and reloads, and a broken image no longer stops the background loader.
 
 ### Linux and Mono

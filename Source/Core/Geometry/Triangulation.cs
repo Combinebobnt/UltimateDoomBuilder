@@ -330,7 +330,15 @@ namespace CodeImp.DoomBuilder.Geometry
 			return root;
 		}
 
-		// This recursively traces a path
+		// One vertex on the trace: its candidate sides and the next one to try
+		private struct TraceStep
+		{
+			public Vertex At;
+			public List<Sidedef> Sides;
+			public int Next;
+		}
+
+		// This traces a path depth-first, with an explicit stack so long loops can't overflow the thread stack
 		// Returns the resulting TracePath when the search is complete
 		// or returns null when no path found.
 		private static SidedefsTracePath DoTracePath(SidedefsTracePath history, Vertex fromhere, Vertex findme, Sector sector, Dictionary<Sidedef, bool> sides, List<Sidedef> visited)
@@ -342,6 +350,43 @@ namespace CodeImp.DoomBuilder.Geometry
 			// immeditely when it starts) so set findme here on the first run.
 			if(findme == null) findme = fromhere;
 
+			// history holds the sides leading to each step after the first
+			int depth = history.Count;
+			List<TraceStep> stack = new List<TraceStep>();
+			stack.Add(new TraceStep { At = fromhere, Sides = TraceCandidates(history, fromhere, sector, sides) });
+			while(stack.Count > 0)
+			{
+				TraceStep step = stack[stack.Count - 1];
+
+				// All lines from this vertex tried: back up to the previous one
+				if(step.Next == step.Sides.Count)
+				{
+					stack.RemoveAt(stack.Count - 1);
+					if(history.Count > depth) history.RemoveAt(history.Count - 1);
+					continue;
+				}
+
+				// Mark sidedef as visited and move to next vertex
+				Sidedef s = step.Sides[step.Next];
+				step.Next++;
+				stack[stack.Count - 1] = step;
+				sides[s] = true;
+				visited.Add(s);
+				history.Add(s);
+				Vertex nextvertex = (s.Line.Start == step.At ? s.Line.End : s.Line.Start);
+
+				// Found the vertex we are tracing to?
+				if(nextvertex == findme) return history;
+				stack.Add(new TraceStep { At = nextvertex, Sides = TraceCandidates(history, nextvertex, sector, sides) });
+			}
+
+			// Nothing found
+			return null;
+		}
+
+		// The unvisited sides of this sector leaving fromhere, the smallest angle from the previous side first
+		private static List<Sidedef> TraceCandidates(SidedefsTracePath history, Vertex fromhere, Sector sector, Dictionary<Sidedef, bool> sides)
+		{
 			// Make a list of sides referring to the same sector
 			List<Sidedef> allsides = new List<Sidedef>(fromhere.Linedefs.Count * 2);
 			foreach(Linedef l in fromhere.Linedefs)
@@ -378,22 +423,8 @@ namespace CodeImp.DoomBuilder.Geometry
 				SidedefAngleSorter sorter = new SidedefAngleSorter(history[history.Count - 1], fromhere);
 				allsides.Sort(sorter);
 			}
-			
-			// Go for all lines connected to this vertex
-			foreach(Sidedef s in allsides)
-			{
-				// Mark sidedef as visited and move to next vertex
-				sides[s] = true;
-				visited.Add(s);
-				SidedefsTracePath nextpath = new SidedefsTracePath(history, s);
-				Vertex nextvertex = (s.Line.Start == fromhere ? s.Line.End : s.Line.Start);
-				
-				SidedefsTracePath result = DoTracePath(nextpath, nextvertex, findme, sector, sides, visited);
-				if(result != null) return result;
-			}
 
-			// Nothing found
-			return null;
+			return allsides;
 		}
 
 		// This removes all sidedefs which has a sidedefs on the other side
