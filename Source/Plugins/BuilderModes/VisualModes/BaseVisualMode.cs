@@ -4413,6 +4413,17 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		{
 			bool on = !General.Settings.ReadPluginSetting(key, false);
 			General.Settings.WritePluginSetting(key, on);
+
+			// Radial and mirror copies exclude each other, as the 2D Draw Lines panel's toggles do
+			if(on && key == "drawlinesmode.radialsymmetry")
+			{
+				General.Settings.WritePluginSetting("drawlinesmode.mirrorx", false);
+				General.Settings.WritePluginSetting("drawlinesmode.mirrory", false);
+			}
+			else if(on)
+			{
+				General.Settings.WritePluginSetting("drawlinesmode.radialsymmetry", false);
+			}
 			symmetry = SymmetryOptions.Load();
 			if(on && key == "drawlinesmode.radialsymmetry") label += " (" + symmetry.Copies + " copies)";
 			if(!on)
