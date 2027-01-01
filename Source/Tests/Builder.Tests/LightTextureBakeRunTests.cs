@@ -46,29 +46,63 @@ namespace Builder.Tests
 		}
 
 		[Fact]
-		public void EachPurposeIsGatedByItsOwnConfigKeyAndUdmf()
+		public void EachPurposeIsGatedByItsOwnConfigKeyAndFormat()
 		{
 			const LightmapBakePurpose L = LightmapBakePurpose.Lightmap, T = LightmapBakePurpose.Textures;
-			// purpose, lightmapbaking, lighttexturebaking, udmf, refusal start (null: available)
-			var cases = new (LightmapBakePurpose purpose, bool lm, bool lt, bool udmf, string? refusal)[]
+			const MapFormat U = MapFormat.Udmf, H = MapFormat.Hexen, D = MapFormat.Doom;
+			const string notwin = "no UDMF configuration for this game to bake it as";
+			// purpose, lightmapbaking, lighttexturebaking, format, conversion failure, refusal start (null: available)
+			var cases = new (LightmapBakePurpose purpose, bool lm, bool lt, MapFormat format, string? conversion, string? refusal)[]
 			{
-				(L, true, false, true, null),
-				(L, true, false, false, "Lightmap baking needs a UDMF map"),
-				(L, false, true, true, "The game configuration does not support lightmap baking"),
-				(T, false, true, true, null),
-				(T, false, true, false, "Baking light into textures needs a UDMF map"),
-				(T, true, false, true, "This engine reads baked lightmaps"),
-				(T, false, false, true, "The game configuration does not support baking light into textures"),
-				(L, false, false, true, "The game configuration does not support lightmap baking"),
+				(L, true, false, U, null, null),
+				(L, true, false, H, null, "UZDoom doesn't apply a Doom- or Hexen-format map's LIGHTMAP"),
+				(L, true, false, D, null, "UZDoom doesn't apply a Doom- or Hexen-format map's LIGHTMAP"),
+				(L, false, true, U, null, "The game configuration does not support lightmap baking"),
+				(L, false, true, H, null, "The game configuration does not support lightmap baking"),
+				(T, false, true, U, null, null),
+				(T, false, true, U, notwin, null),
+				(T, false, true, H, null, null),
+				(T, false, true, H, notwin, "The map can't be baked as UDMF: " + notwin + "."),
+				(T, false, true, D, null, "Doom-format light things have no colour or radius"),
+				(T, true, false, U, null, "This engine reads baked lightmaps"),
+				(T, false, false, U, null, "The game configuration does not support baking light into textures"),
+				(T, false, false, H, null, "The game configuration does not support baking light into textures"),
+				(T, false, false, D, null, "The game configuration does not support baking light into textures"),
+				(L, false, false, U, null, "The game configuration does not support lightmap baking"),
 			};
 			var failures = new List<string>();
 			foreach(var c in cases)
 			{
-				string? got = MapManager.BakeUnavailable(c.purpose, c.lm, c.lt, c.udmf);
+				string? got = MapManager.BakeUnavailable(c.purpose, c.lm, c.lt, c.format, c.conversion!);
 				bool ok = c.refusal == null ? got == null : got != null && got.StartsWith(c.refusal);
-				if(!ok) failures.Add(c.purpose + " lm=" + c.lm + " lt=" + c.lt + " udmf=" + c.udmf + ": " + (got ?? "available"));
+				if(!ok) failures.Add(c.purpose + " lm=" + c.lm + " lt=" + c.lt + " " + c.format + " conversion=" + c.conversion + ": " + (got ?? "available"));
 			}
 			Assert.Empty(failures);
+		}
+
+		// The open map's format comes from its IO, and a Hexen-format Textures bake asks the twin lookup
+		[Fact]
+		public void TheMapsGateReadsItsFormatAndTheTwinLookup()
+		{
+			SetMap("config", Load("Zandronum_DoomHexen.cfg"));
+			var info = (ConfigurationInfo)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(ConfigurationInfo));
+			GC.SuppressFinalize(info);
+			SetMap("configinfo", info);
+			// A cached lookup that found no twin
+			SetMap("bakeconversionfor", info);
+			SetMap("bakeconversion", null);
+			SetMap("bakeconversionerror", "no UDMF configuration for this game to bake it as");
+			SetMap("io", System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(HexenMapSetIO)));
+			Assert.Equal("The map can't be baked as UDMF: no UDMF configuration for this game to bake it as.",
+				General.Map.LightmapBakeUnavailable(LightmapBakePurpose.Textures));
+			Assert.StartsWith("The game configuration does not support lightmap baking", General.Map.LightmapBakeUnavailable(LightmapBakePurpose.Lightmap));
+			SetMap("bakeconversionerror", null);
+			Assert.Null(General.Map.LightmapBakeUnavailable(LightmapBakePurpose.Textures));
+			SetMap("io", System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(DoomMapSetIO)));
+			Assert.StartsWith("Doom-format light things", General.Map.LightmapBakeUnavailable(LightmapBakePurpose.Textures));
+			SetMap("io", System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(UniversalMapSetIO)));
+			SetMap("bakeconversionerror", "unused");
+			Assert.Null(General.Map.LightmapBakeUnavailable(LightmapBakePurpose.Textures));
 		}
 
 		[Theory]
@@ -76,6 +110,10 @@ namespace Builder.Tests
 		[InlineData("Zandronum_HereticUDMF.cfg", false, true)]
 		[InlineData("Zandronum_HexenUDMF.cfg", false, true)]
 		[InlineData("Zandronum_StrifeUDMF.cfg", false, true)]
+		[InlineData("Zandronum_DoomHexen.cfg", false, true)]
+		[InlineData("Zandronum_HereticHexen.cfg", false, true)]
+		[InlineData("Zandronum_HexenHexen.cfg", false, true)]
+		[InlineData("Zandronum_StrifeHexen.cfg", false, true)]
 		[InlineData("Zandronum_DoomDoom.cfg", false, false)]
 		[InlineData("UZDoom_DoomUDMF.cfg", true, false)]
 		[InlineData("GZDoom_DoomUDMF.cfg", false, false)]
@@ -88,12 +126,18 @@ namespace Builder.Tests
 			foreach(int type in new[] { 9876, 9881, 9890 })
 				Assert.Equal(textures, LightBakeSources.IsSource(config, type));
 			Assert.False(LightBakeSources.IsSource(config, 9800));
-			if(textures)
+			if(textures && name.EndsWith("UDMF.cfg"))
 			{
 				// ZDRay reads the zdoom namespace: specials, 3D floors and slopes
 				Assert.Equal("zdoom", config.EngineName);
 				Assert.Contains("skill1", LightBakeSources.SkillFlags(config));
 				Assert.Contains("skill5", LightBakeSources.SkillFlags(config));
+			}
+			else if(textures)
+			{
+				// Hexen format: the bake input is the UDMF twin's; skill flags are the Hexen thing flag bits
+				Assert.Contains("1", LightBakeSources.SkillFlags(config));
+				Assert.Contains("4", LightBakeSources.SkillFlags(config));
 			}
 		}
 

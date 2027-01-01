@@ -2885,19 +2885,25 @@ namespace CodeImp.DoomBuilder
 		// Null when this map can be baked for the purpose, else why not
 		internal string LightmapBakeUnavailable(LightmapBakePurpose purpose)
 		{
-			return BakeUnavailable(purpose, config.LightmapBaking, config.LightTextureBaking, io is UniversalMapSetIO);
+			MapFormat format = io is UniversalMapSetIO ? MapFormat.Udmf : io is HexenMapSetIO ? MapFormat.Hexen : MapFormat.Doom;
+			string conversion = null;
+			if(purpose == LightmapBakePurpose.Textures && format == MapFormat.Hexen && config.LightTextureBaking) LightBakeConversion(out conversion);
+			return BakeUnavailable(purpose, config.LightmapBaking, config.LightTextureBaking, format, conversion);
 		}
 
-		internal static string BakeUnavailable(LightmapBakePurpose purpose, bool lightmapbaking, bool lighttexturebaking, bool udmf)
+		// conversion is why a Hexen-format map's bake input can't be converted to UDMF (null when it can)
+		internal static string BakeUnavailable(LightmapBakePurpose purpose, bool lightmapbaking, bool lighttexturebaking, MapFormat format, string conversion)
 		{
 			if(purpose == LightmapBakePurpose.Lightmap)
 			{
 				if(!lightmapbaking) return "The game configuration does not support lightmap baking (UZDoom UDMF configurations do).";
-				return udmf ? null : "Lightmap baking needs a UDMF map.";
+				return format == MapFormat.Udmf ? null : "UZDoom doesn't apply a Doom- or Hexen-format map's LIGHTMAP: convert the map to UDMF (Edit > Convert Map Format).";
 			}
 			if(lightmapbaking) return "This engine reads baked lightmaps: use Tools > Bake Lightmaps instead.";
-			if(!lighttexturebaking) return "The game configuration does not support baking light into textures (Zandronum UDMF configurations do).";
-			return udmf ? null : "Baking light into textures needs a UDMF map.";
+			if(!lighttexturebaking) return "The game configuration does not support baking light into textures (Zandronum UDMF and Hexen-format configurations do).";
+			if(format == MapFormat.Doom) return "Doom-format light things have no colour or radius: convert the map to Hexen or UDMF format (Edit > Convert Map Format).";
+			if(format == MapFormat.Hexen && conversion != null) return "The map can't be baked as UDMF: " + conversion + ".";
+			return null;
 		}
 
 		// Each light-baked texture's base by its LB name, from the map's generated pack; null with an error when it can't be read
