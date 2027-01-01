@@ -30,6 +30,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private ToolStripMenuItem itemzoomout;
 		private ToolStripMenuItem itemtogglehighlight;
 		private ToolStripMenuItem itemenhancedrendering;
+		private ToolStripMenuItem itemvisualmediumspeed;
 		private ToolStripMenuItem itemcommandpalette;
 		private ToolStripMenuItem itemradialmenu;
 		private ToolStripMenuItem itemtestmapfromview;
@@ -77,6 +78,8 @@ namespace CodeImp.DoomBuilder.Windows
 			ToolStripItemCollection view = menuview.DropDownItems;
 			view.Insert(view.IndexOf(separatorrendering), itemtogglehighlight);
 			itemvisualrendering.DropDownItems.Insert(0, itemenhancedrendering);
+			itemvisualmediumspeed = ActionItem("Medium Move Speed (Visual mode)", "builder_togglevisualmediumspeed");
+			view.Insert(view.IndexOf(itemvisualrendering) + 1, itemvisualmediumspeed);
 
 			itemcommandpalette = ActionItem("Command &Palette...", "builder_opencommandpalette");
 			itemradialmenu = ActionItem("&Radial Menu...", "builder_radialmenu");
@@ -236,6 +239,7 @@ namespace CodeImp.DoomBuilder.Windows
 			itemtogglehighlight.Checked = General.Settings.UseHighlight;
 			itemenhancedrendering.Checked = General.Settings.EnhancedRenderingEffects;
 			itemenhancedrendering.Enabled = maploaded;
+			itemvisualmediumspeed.Checked = General.Settings.VisualMediumMoveSpeed;
 
 			itemcommandpalette.Enabled = maploaded;
 			itemradialmenu.Enabled = maploaded;

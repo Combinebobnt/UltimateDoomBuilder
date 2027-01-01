@@ -3868,6 +3868,22 @@ namespace CodeImp.DoomBuilder.Windows
 			General.MainWindow.RedrawDisplay();
 		}
 
+		[BeginAction("togglevisualmediumspeed")]
+		internal void ToggleVisualMediumSpeed()
+		{
+			General.Settings.VisualMediumMoveSpeed = !General.Settings.VisualMediumMoveSpeed;
+			itemvisualmediumspeed.Checked = General.Settings.VisualMediumMoveSpeed;
+
+			string shorttext = General.Settings.VisualMediumMoveSpeed
+				? $"Medium move speed is ON ({General.Settings.VisualMediumMovePercent} % of Move speed)."
+				: "Medium move speed is OFF.";
+			string text = shorttext;
+			string key = Actions.Action.GetShortcutKeyDesc(General.Actions.Current.ShortcutKey);
+			if(!string.IsNullOrEmpty(key)) text += $" Press '{key}' to toggle.";
+
+			General.ToastManager.ShowToast("togglevisualmediumspeed", ToastType.INFO, "Changed Visual mode move speed", text, shorttext);
+		}
+
 		[BeginAction("togglevisualgrid")]
 		internal void ToggleVisualGrid()
 		{

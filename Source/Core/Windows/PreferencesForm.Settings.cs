@@ -7,6 +7,7 @@ using System.IO;
 using System.Windows.Forms;
 using CodeImp.DoomBuilder.Config;
 using CodeImp.DoomBuilder.Editing;
+using CodeImp.DoomBuilder.VisualModes;
 
 #endregion
 
@@ -292,6 +293,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private NumericUpDown visualmousesensy;
 		private CheckBox visualframechain;
 		private NumericUpDown visualminframetime;
+		private NumericUpDown visualmediummovepercent;
 		private NumericUpDown clipboardhistorysize;
 		private decimal loadedsensx;
 		private decimal loadedsensy;
@@ -324,7 +326,7 @@ namespace CodeImp.DoomBuilder.Windows
 			options.Controls.AddRange(new Control[] { MakeLabel("Recent textures kept:", 16, 22, false), texturehistorysize,
 				MakeLabel("(0 = off)", 216, 22, true), hintsmodifieroverlay, nativefiledialogs });
 
-			GroupBox visual = new GroupBox { Text = " Visual Modes ", Location = new Point(345, 8), Size = new Size(331, 140) };
+			GroupBox visual = new GroupBox { Text = " Visual Modes ", Location = new Point(345, 8), Size = new Size(331, 166) };
 			visualmousesensx = MakeNumber(150, 20, 1, 200, (int)Math.Round(General.Settings.VisualMouseSensX));
 			visualmousesensy = MakeNumber(150, 46, 1, 200, (int)Math.Round(General.Settings.VisualMouseSensY));
 			loadedsensx = visualmousesensx.Value;
@@ -332,11 +334,14 @@ namespace CodeImp.DoomBuilder.Windows
 			visualframechain = new CheckBox { Text = "Frame pacing", AutoSize = true, Location = new Point(16, 78), Checked = General.Settings.VisualFrameChain };
 			visualminframetime = MakeNumber(150, 104, 1, FrameChain.MAX_MIN_FRAME_MS, General.Settings.VisualMinFrameTime);
 			Label minframetimelabel = MakeLabel("Minimum frame time:", 16, 106, false);
+			visualmediummovepercent = MakeNumber(150, 132, VisualMode.MEDIUM_MOVE_PERCENT_MIN, VisualMode.MEDIUM_MOVE_PERCENT_MAX, General.Settings.VisualMediumMovePercent);
 			visual.Controls.AddRange(new Control[] {
 				MakeLabel("Horizontal look speed:", 16, 22, false), visualmousesensx, MakeLabel("x Mouse speed", 216, 22, true),
 				MakeLabel("Vertical look speed:", 16, 48, false), visualmousesensy, MakeLabel("x Mouse speed", 216, 48, true),
 				visualframechain, MakeLabel("(after restart)", 216, 80, true),
-				minframetimelabel, visualminframetime, MakeLabel("ms", 216, 106, true) });
+				minframetimelabel, visualminframetime, MakeLabel("ms", 216, 106, true),
+				MakeLabel("Medium move speed:", 16, 134, false), visualmediummovepercent, MakeLabel("% of Move speed", 216, 134, true) });
+			toolTip1.SetToolTip(visualmediummovepercent, "Speed of Visual mode flying while View > Medium Move Speed is on. Shift still moves at twice Move speed.");
 			toolTip1.SetToolTip(visualmousesensx, "Multiplies the Mouse speed setting for horizontal mouse look (default 40)");
 			toolTip1.SetToolTip(visualmousesensy, "Multiplies the Mouse speed setting for vertical mouse look (default 40)");
 			toolTip1.SetToolTip(visualminframetime, "Shortest time between Visual Mode frames when frame pacing is on");
@@ -370,6 +375,7 @@ namespace CodeImp.DoomBuilder.Windows
 			General.Settings.TextureHistorySize = (int)texturehistorysize.Value;
 			General.Settings.ClipboardHistorySize = (int)clipboardhistorysize.Value;
 			General.Settings.HintsModifierOverlay = hintsmodifieroverlay.Checked;
+			General.Settings.VisualMediumMovePercent = (int)visualmediummovepercent.Value;
 			// Untouched controls keep a hand-edited value the control had to round or clamp
 			if(visualmousesensx.Value != loadedsensx) General.Settings.VisualMouseSensX = (float)visualmousesensx.Value;
 			if(visualmousesensy.Value != loadedsensy) General.Settings.VisualMouseSensY = (float)visualmousesensy.Value;

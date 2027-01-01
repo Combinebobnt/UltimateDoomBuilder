@@ -45,6 +45,10 @@ namespace CodeImp.DoomBuilder.VisualModes
 		#region ================== Constants
 
 		private const double MOVE_SPEED_MULTIPLIER = 0.001;
+		// Medium move speed, as a percentage of Move speed: strictly between normal (100) and Shift (200)
+		public const int MEDIUM_MOVE_PERCENT_MIN = 101;
+		public const int MEDIUM_MOVE_PERCENT_MAX = 199;
+		public const int MEDIUM_MOVE_PERCENT_DEFAULT = 150;
 		protected const float PICK_RANGE = 0.98f;
 		private const double MOVE_CAMERA_RATIO = 0.25;
 		private const long CURSOR_UNLOCK_HOLD_TIME = 300;
@@ -1291,7 +1295,15 @@ namespace CodeImp.DoomBuilder.VisualModes
 		#endregion
 
 		#region ================== Processing
-		
+
+		// Shift moves at 2x Move speed; medium (when on and Shift is up) at its clamped percentage
+		internal static double MoveSpeedFactor(bool shift, bool medium, int percent)
+		{
+			if(shift) return 2.0;
+			if(medium) return General.Clamp(percent, MEDIUM_MOVE_PERCENT_MIN, MEDIUM_MOVE_PERCENT_MAX) / 100.0;
+			return 1.0;
+		}
+
 		/// <summary>
 		/// This disposes all resources. Needed geometry will be rebuild automatically.
 		/// </summary>
@@ -1560,8 +1572,8 @@ namespace CodeImp.DoomBuilder.VisualModes
 			Vector3D camdeltapos = new Vector3D();
 			Vector3D upvec = new Vector3D(0.0, 0.0, 1.0);
 
-			double multiplier;
-			if(General.Interface.ShiftState) multiplier = MOVE_SPEED_MULTIPLIER * 2.0f; else multiplier = MOVE_SPEED_MULTIPLIER;
+			double multiplier = MOVE_SPEED_MULTIPLIER * MoveSpeedFactor(General.Interface.ShiftState,
+				General.Settings.VisualMediumMoveSpeed, General.Settings.VisualMediumMovePercent);
 			
 			// Whole-ms deltatime makes equal frames take unequal steps, which shows as jitter at high frame rates
 			double movetime = General.MainWindow.ProcessDelta;

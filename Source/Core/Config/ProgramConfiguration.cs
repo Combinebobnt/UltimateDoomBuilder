@@ -31,6 +31,7 @@ using CodeImp.DoomBuilder.Map;
 using CodeImp.DoomBuilder.Plugins;
 using CodeImp.DoomBuilder.Rendering;
 using CodeImp.DoomBuilder.Types;
+using CodeImp.DoomBuilder.VisualModes;
 using CodeImp.DoomBuilder.Windows;
 
 #endregion
@@ -158,6 +159,8 @@ namespace CodeImp.DoomBuilder.Config
 		private bool gzDrawMaterials = true;
 		private bool gzDrawSky;
 		private bool visualOcclusionCulling = true;
+		private bool visualMediumMoveSpeed;
+		private int visualMediumMovePercent = VisualMode.MEDIUM_MOVE_PERCENT_DEFAULT;
 		private VisualGridMode visualGridMode = VisualGridMode.NONE;
 		private VisualMinimapMode visualMinimapMode = VisualMinimapMode.NONE;
 		private int visualMinimapRange = VisualMinimap.DEFAULT_RANGE;
@@ -339,6 +342,8 @@ namespace CodeImp.DoomBuilder.Config
 		public bool GZDrawMaterials { get { return gzDrawMaterials; } internal set { gzDrawMaterials = value; } }
 		public bool GZDrawSky { get { return gzDrawSky; } internal set { gzDrawSky = value; } }
 		public bool VisualOcclusionCulling { get { return visualOcclusionCulling; } internal set { visualOcclusionCulling = value; } }
+		public bool VisualMediumMoveSpeed { get { return visualMediumMoveSpeed; } internal set { visualMediumMoveSpeed = value; } }
+		public int VisualMediumMovePercent { get { return visualMediumMovePercent; } internal set { visualMediumMovePercent = value; } }
 		public VisualGridMode VisualGridMode { get { return visualGridMode; } internal set { visualGridMode = value; } }
 		public VisualMinimapMode VisualMinimapMode { get { return visualMinimapMode; } internal set { visualMinimapMode = value; } }
 		public int VisualMinimapRange { get { return visualMinimapRange; } internal set { visualMinimapRange = VisualMinimap.ClampRange(value); } }
@@ -526,6 +531,9 @@ namespace CodeImp.DoomBuilder.Config
 				gzDrawMaterials = cfg.ReadSetting("gzdrawmaterials", true);
 				gzDrawSky = cfg.ReadSetting("gzdrawsky", true);
 				visualOcclusionCulling = cfg.ReadSetting("visualocclusionculling", true);
+				visualMediumMoveSpeed = cfg.ReadSetting("visualmediummovespeed", false);
+				visualMediumMovePercent = General.Clamp(cfg.ReadSetting("visualmediummovepercent", VisualMode.MEDIUM_MOVE_PERCENT_DEFAULT),
+					VisualMode.MEDIUM_MOVE_PERCENT_MIN, VisualMode.MEDIUM_MOVE_PERCENT_MAX);
 				visualGridMode = (VisualGridMode)General.Clamp(cfg.ReadSetting("visualgridmode", (int)VisualGridMode.NONE), (int)VisualGridMode.NONE, (int)VisualGridMode.ALL);
 				visualMinimapMode = (VisualMinimapMode)General.Clamp(cfg.ReadSetting("visualminimapmode", (int)VisualMinimapMode.NONE), (int)VisualMinimapMode.NONE, (int)VisualMinimapMode.FOLLOW);
 				visualMinimapRange = VisualMinimap.ClampRange(cfg.ReadSetting("visualminimaprange", VisualMinimap.DEFAULT_RANGE));
@@ -842,6 +850,8 @@ namespace CodeImp.DoomBuilder.Config
 			cfg.WriteSetting("gzdrawmaterials", gzDrawMaterials);
 			cfg.WriteSetting("gzdrawsky", gzDrawSky);
 			cfg.WriteSetting("visualocclusionculling", visualOcclusionCulling);
+			cfg.WriteSetting("visualmediummovespeed", visualMediumMoveSpeed);
+			cfg.WriteSetting("visualmediummovepercent", visualMediumMovePercent);
 			cfg.WriteSetting("visualgridmode", (int)visualGridMode);
 			cfg.WriteSetting("visualminimapmode", (int)visualMinimapMode);
 			cfg.WriteSetting("visualminimaprange", visualMinimapRange);
