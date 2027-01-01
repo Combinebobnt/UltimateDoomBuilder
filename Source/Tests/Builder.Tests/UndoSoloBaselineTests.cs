@@ -13,34 +13,34 @@ namespace Builder.Tests
 		// One hash per scenario and format over every level's recorded stream, in the order the levels finished
 		private static readonly Dictionary<string, string> Recorded = new Dictionary<string, string>(StringComparer.Ordinal)
 		{
-			{ "PropertyChanges/udmf", "0c52294586b80831afe707a8862d5f6a45e1e458d7594d24f614c30e1723ffed" },
-			{ "PropertyChanges/doom", "a59c89290c30a06cb9d6b963e3f5e841f517051bbc14fa2040c2bd3d3d2bce3c" },
-			{ "ThingCreatedAndDeleted/udmf", "d8a92acf5a7d9563c5c930afb5880dd07a16b452b0cdc1ce0878435a4cc18413" },
-			{ "ThingCreatedAndDeleted/doom", "8b2bf45c5b2b2ea4482abe76d9b3a527755efc37f11bfcbf6ff3288ce6b84263" },
-			{ "RoomsDrawn/udmf", "408ef9c16b42ed82e242d9ac7e02e154b5ffb7d620220b3ec9e4693ef49d452c" },
-			{ "RoomsDrawn/doom", "eb9434035ec1e0475160225f81710fa5e9dbbc918e083dd4f6cff8d79b07e35e" },
-			{ "LinesDeletedWithTheirSides/udmf", "d7d3144a789460ef0690cac4774ae0b88eec7498d57b6ffe139c630795824213" },
-			{ "LinesDeletedWithTheirSides/doom", "6b17d5765ae500a982fb01f2dd840c1767314d44caf6668e178b151ff6e96833" },
-			{ "LinesSplit/udmf", "19d2622c5dd4af4f89ceb3615d6cab875653c9b72f66d9abc55984f82b532d46" },
-			{ "LinesSplit/doom", "fd1bdff1a17498eaa1e13f7d3aacc4b054827f432b5e211c93f25d14c06c6f02" },
-			{ "VerticesMerged/udmf", "fd096639a28ec2157d6b552e0075cc7f8b3971022f9222beae3bdf24a8ed53f8" },
-			{ "VerticesMerged/doom", "c56317a7717732144bb7a8fd2aa718abd89615efd4e26e48751a4ec431401783" },
-			{ "SectorsJoined/udmf", "034ece6d55be85f4be4f38ed02edd3909c3e3b8c637690926042e5a1979a1f4c" },
-			{ "SectorsJoined/doom", "034ece6d55be85f4be4f38ed02edd3909c3e3b8c637690926042e5a1979a1f4c" },
-			{ "LinesFlipped/udmf", "fa7693d40c5c6743e5990fc5757b8c1036537905ab4886705b25a20f5581cea8" },
-			{ "LinesFlipped/doom", "fa7693d40c5c6743e5990fc5757b8c1036537905ab4886705b25a20f5581cea8" },
-			{ "IndicesChanged/udmf", "db6e8f81f1fc81abbb34b1a300209f37558c5ed7686382b06962bf3f2ec0fdb4" },
-			{ "IndicesChanged/doom", "db6e8f81f1fc81abbb34b1a300209f37558c5ed7686382b06962bf3f2ec0fdb4" },
-			{ "GroupedEditsShareALevel/udmf", "e3540b4c2546a63a4cd8be0593c6311d7f4cf261da73b7c9f78140b2c1eb740d" },
-			{ "GroupedEditsShareALevel/doom", "e3540b4c2546a63a4cd8be0593c6311d7f4cf261da73b7c9f78140b2c1eb740d" },
-			{ "DiscardedBranchRestoredBothWays/udmf", "28611dc396b5f02442642553d0ea78e4f41000f972ac90187fae2593abe142c2" },
-			{ "DiscardedBranchRestoredBothWays/doom", "d3f757f6440f596f81d3e1b2e025eb4066948b17cf21658a13c87a144e2f7b89" },
-			{ "WithdrawLeavesNoLevelAndAnUnchangedMap/udmf", "3c3b6dc432ea1ff6f145048825c94535249227f989a34bb7a8b43d36d7a955f6" },
-			{ "WithdrawLeavesNoLevelAndAnUnchangedMap/doom", "3c3b6dc432ea1ff6f145048825c94535249227f989a34bb7a8b43d36d7a955f6" },
-			{ "CompoundRunEndedRolledBackAndEmpty/udmf", "b965756e7a80a6f0106984b1c598c38ac51f16165d5d04059b907a644aced749" },
-			{ "CompoundRunEndedRolledBackAndEmpty/doom", "04176e7b4f3b117b376731dc7b4a036c21d62d342fa6e6b897c48c9b1ff16e51" },
-			{ "IgnoredPropertyChangesAreNotUndone/udmf", "d64e4744fbb181027e629f1c77955f7e8ce45c5ca439122444089246628809d4" },
-			{ "IgnoredPropertyChangesAreNotUndone/doom", "c1ea32c90e9b2d5a5b83f31ecfa7ec9ce739f7be59039fddbc2e8fac1718f6e6" },
+			{ "PropertyChanges/udmf", "88888a39673610b6676fa5f47a08b9fe95e84c48aca198f7f2076ce2585a3e9c" },
+			{ "PropertyChanges/doom", "ec41dbfc134e41f5618d8a1fa3acaf8e58c2c023398ed171322fa611d1e6aa1d" },
+			{ "ThingCreatedAndDeleted/udmf", "f1ecc407e9baa5120f1a18356d2072738beeb5255a69751b3fa200f55e916c88" },
+			{ "ThingCreatedAndDeleted/doom", "a9befb1f2d7a0baef1ea014662875a8a7d88a0ce1e7e2f6d33851964bdfd26b4" },
+			{ "RoomsDrawn/udmf", "e8cdab530660e697c386d1a8d8dd52c87ff1a79d7892aae3653d93fdc50150e2" },
+			{ "RoomsDrawn/doom", "26b81952dd343a4c114b91840506253bbcaf96c645570b168170a41735caea22" },
+			{ "LinesDeletedWithTheirSides/udmf", "905bfbb2b904bbf179afd553083cab80d286d21c52aeac41a13b4ac16389dfe0" },
+			{ "LinesDeletedWithTheirSides/doom", "d79724542a6a311bac111bf5f3b07a4723a2825f9460802fb1acfae91629110c" },
+			{ "LinesSplit/udmf", "e8e25725ac4db7280e87fd0e861863d40fbc36824e81679aada434d50cf8e1c2" },
+			{ "LinesSplit/doom", "0bfda5c1ad9eedf77d511cdfcb247b3190507feeda5cf589b2248eaea6fbcd58" },
+			{ "VerticesMerged/udmf", "1ed17ceb9316741ada3fdccc566e0a30064cb71fabe46dda4e361b25971db1be" },
+			{ "VerticesMerged/doom", "8ed5fd098736e0953c90782e7f2a4ff800119b1ab86435350985319face38f33" },
+			{ "SectorsJoined/udmf", "f8f11db3b4f656f85fa6447ad48f0e4d46f33e3dee4181342a341efd5540f522" },
+			{ "SectorsJoined/doom", "f8f11db3b4f656f85fa6447ad48f0e4d46f33e3dee4181342a341efd5540f522" },
+			{ "LinesFlipped/udmf", "c5291db164479645b9c5914ba452f04b3c61e16d16f7e75120099ac398b8864b" },
+			{ "LinesFlipped/doom", "c5291db164479645b9c5914ba452f04b3c61e16d16f7e75120099ac398b8864b" },
+			{ "IndicesChanged/udmf", "9e7b4493ba8b8818dcea4034e6ee0e63489511184a33573d7c4a3a6b1b9cb6fb" },
+			{ "IndicesChanged/doom", "9e7b4493ba8b8818dcea4034e6ee0e63489511184a33573d7c4a3a6b1b9cb6fb" },
+			{ "GroupedEditsShareALevel/udmf", "466cb8b6fa5fbe0b787e0d5711016e52bb37d842f122947d42ffb6521be450ff" },
+			{ "GroupedEditsShareALevel/doom", "466cb8b6fa5fbe0b787e0d5711016e52bb37d842f122947d42ffb6521be450ff" },
+			{ "DiscardedBranchRestoredBothWays/udmf", "1a9d71d4b469df1c9f6e332f8fcfda60d97d517414c3cdba8c6d3ef7c35169b7" },
+			{ "DiscardedBranchRestoredBothWays/doom", "3d85eb8f5769ab780351cc7114998693cd5a44e489ea7ca43053b2866d7cb038" },
+			{ "WithdrawLeavesNoLevelAndAnUnchangedMap/udmf", "959539fd747991be8764efd3db726258b5898fbe463f0f0d7ba51b531ca71dbc" },
+			{ "WithdrawLeavesNoLevelAndAnUnchangedMap/doom", "6b1fbdffa8b1aca118fe856712a17fdbb1a9d8b48e1303d40cc59268c69d841a" },
+			{ "CompoundRunEndedRolledBackAndEmpty/udmf", "e5e7fbeacfe49f22936b8d359a041e426ca2654bb42b17422ac583a581fbdae1" },
+			{ "CompoundRunEndedRolledBackAndEmpty/doom", "2f792dd47365ad99b4c900ab5f09e08425b6c0bd2ad54acaa9874b5080f696b8" },
+			{ "IgnoredPropertyChangesAreNotUndone/udmf", "ad58d42475fbf5547003d779682cdab4db5a179ec1bec76061f3de56feb11273" },
+			{ "IgnoredPropertyChangesAreNotUndone/doom", "e76764ad2418eba2c7e994235fbe7cd1d448daf4adec8bce7288680378f7ce3a" },
 		};
 
 		private static void CheckLevels(UndoRig rig, string scenario, bool udmf)
@@ -347,9 +347,10 @@ namespace Builder.Tests
 				Assert.Equal("undo: D, A | redo: - | branch: B, C", rig.Shape());
 				Assert.Equal("Action: Restored 1 changes. Restore again to switch back.", rig.Host.Status.Last());
 
-				// An edit made on the restored branch keeps the other one restorable
+				// An undo below the swap keeps the other branch restorable
 				rig.UndoLevels(1);
 				UndoTest.SameMap(a, rig.Dump(), "undo of D");
+				Assert.Equal("undo: A | redo: D | branch: B, C", rig.Shape());
 				CheckLevels(rig, "DiscardedBranchRestoredBothWays", udmf);
 			}
 		}

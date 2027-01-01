@@ -159,6 +159,9 @@ namespace Builder.Tests
 			if(Undo.CompoundActive) return;
 			if(CollabTest.Get(Undo, "snapshot") == null || CollabTest.Get(Undo, "ss") == null) return;
 			FinishRecording.Invoke(Undo, null);
+
+			// Playback consumes this level, so it is hashed now or never
+			Collect();
 		}
 
 		// Hashes every finished level not seen before: in flight, undo, redo, then branch
