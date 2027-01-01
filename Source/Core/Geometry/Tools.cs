@@ -121,34 +121,82 @@ namespace CodeImp.DoomBuilder.Geometry
 		/// </summary>
 		public static List<LinedefSide> FindPotentialSectorAt(Linedef line, bool front)
 		{
+			return FindPotentialSectorAt(line, front, null);
+		}
+
+		// vertexorder is VerticesByX of the map's vertices, or null to scan them all
+		internal static List<LinedefSide> FindPotentialSectorAt(Linedef line, bool front, Vertex[] vertexorder)
+		{
 			List<LinedefSide> alllines = new List<LinedefSide>();
-			
+
 			// Find the outer lines
 			EarClipPolygon p = FindOuterLines(line, front, alllines);
 			if(p != null)
 			{
 				// Find the inner lines
-				FindInnerLines(p, alllines);
+				FindInnerLines(p, alllines, vertexorder);
 				return alllines;
 			}
 
 			return null;
 		}
 
+		// Vertices by x descending, then index descending: the first one passing a test is the right-most, ties to the later index
+		internal static Vertex[] VerticesByX(ICollection<Vertex> vertices)
+		{
+			Vertex[] order = new Vertex[vertices.Count];
+			vertices.CopyTo(order, 0);
+			Array.Sort(order, (a, b) =>
+			{
+				int c = b.Position.x.CompareTo(a.Position.x);
+				return (c != 0) ? c : b.Index.CompareTo(a.Index);
+			});
+			return order;
+		}
+
+		// The same vertex FindInnerLines' full scan picks, found by walking the x order from the box's right edge
+		private static Vertex FindRightmostInnerVertex(EarClipPolygon p, RectangleF bbox, Vertex[] order, HashSet<Vertex> onpolygon)
+		{
+			int lo = 0, hi = order.Length;
+			while(lo < hi)
+			{
+				int mid = (lo + hi) / 2;
+				if(order[mid].Position.x > bbox.Right) lo = mid + 1; else hi = mid;
+			}
+
+			for(int i = lo; i < order.Length; i++)
+			{
+				Vertex v = order[i];
+				if(v.Position.x < bbox.Left) break;
+				if(v.Position.y < bbox.Top || v.Position.y > bbox.Bottom) continue;
+				if(p.Intersect(v.Position) && v.Linedefs.Count > 0 && !onpolygon.Contains(v)) return v;
+			}
+
+			return null;
+		}
+
 		// This finds the inner lines of the sector and adds them to the sector polygon
-		private static void FindInnerLines(EarClipPolygon p, List<LinedefSide> alllines)
+		private static void FindInnerLines(EarClipPolygon p, List<LinedefSide> alllines, Vertex[] vertexorder)
 		{
 			bool findmore;
 			double foundangle = 0f;
 			RectangleF bbox = p.CreateBBox();
-			
+
+			HashSet<Vertex> onpolygon = null;
+			if(vertexorder != null)
+			{
+				onpolygon = new HashSet<Vertex>();
+				foreach(LinedefSide ls in alllines) { onpolygon.Add(ls.Line.Start); onpolygon.Add(ls.Line.End); }
+			}
+
 			do
 			{
 				findmore = false;
 
 				// Go for all vertices to find the right-most vertex inside the polygon
 				Vertex foundv = null;
-				foreach(Vertex v in General.Map.Map.Vertices)
+				if(vertexorder != null) foundv = FindRightmostInnerVertex(p, bbox, vertexorder, onpolygon);
+				else foreach(Vertex v in General.Map.Map.Vertices)
 				{
 					// Inside the polygon bounding box?
 					if(v.Position.x < bbox.Left || v.Position.x > bbox.Right || v.Position.y < bbox.Top || v.Position.y > bbox.Bottom)
@@ -232,6 +280,8 @@ namespace CodeImp.DoomBuilder.Geometry
 						{
 							// Valid hole found!
 							alllines.AddRange(innerlines);
+							if(onpolygon != null)
+								foreach(LinedefSide ls in innerlines) { onpolygon.Add(ls.Line.Start); onpolygon.Add(ls.Line.End); }
 							p.InsertChild(innerpoly);
 							findmore = true;
 						}

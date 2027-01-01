@@ -2513,8 +2513,17 @@ namespace CodeImp.DoomBuilder.Map
 			HashSet<Sidedef> sectorsides = new HashSet<Sidedef>();
 			foreach(Sector s in affectedsectors) sectorsides.UnionWith(s.Sidedefs);
 
-			// Build sectors
-			SectorBuilder builder = new SectorBuilder();
+			// Each line's first front and first back edge, for matching traced edges to ours
+			Dictionary<Linedef, LinedefSide> frontedges = new Dictionary<Linedef, LinedefSide>(edgeCount);
+			Dictionary<Linedef, LinedefSide> backedges = new Dictionary<Linedef, LinedefSide>(edgeCount);
+			for(int i = 0; i < edgeCount; i++)
+			{
+				Dictionary<Linedef, LinedefSide> byside = edges[i].Front ? frontedges : backedges;
+				if(!byside.ContainsKey(edges[i].Line)) byside.Add(edges[i].Line, edges[i]);
+			}
+
+			// Build sectors (no vertex moves or is added while they are built)
+			SectorBuilder builder = new SectorBuilder(Tools.VerticesByX(General.Map.Map.Vertices));
 			List<Sector> sectors_reused = new List<Sector>();
 			StitchPhase("csrsetup");
 
@@ -2527,16 +2536,9 @@ namespace CodeImp.DoomBuilder.Map
 
                 // Run sector builder on current edge
                 StitchPhase("create");
-                Stopwatch watch = new Stopwatch();
-                watch.Start();
                 bool traced = builder.TraceSector(ls.Line, ls.Front);
                 StitchPhase("trace");
-                if (!traced)
-                {
-                    //General.ErrorLogger.Add(ErrorType.Warning, string.Format("TraceSector: took {0}ms, failed!", watch.ElapsedMilliseconds));
-                    continue; // Don't create sector if trace failed
-                }
-                //General.ErrorLogger.Add(ErrorType.Warning, string.Format("TraceSector: took {0}ms", watch.ElapsedMilliseconds));
+                if (!traced) continue; // Don't create sector if trace failed
 
                 // Find any subsequent edges that were part of the sector created
                 bool has_existing_lines = false;
@@ -2551,18 +2553,15 @@ namespace CodeImp.DoomBuilder.Map
 					if(side_exists && sectorsides.Contains(edge.Front ? edge.Line.Front : edge.Line.Back))
 						has_dragged_sides = true; //mxd
 
-                    for (int k = 0; k < edgeCount; k++)
-                    {
-                        LinedefSide ls2 = edges[k];
-                        if (ls2.Line == edge.Line)
-						{
-							line_is_ours = true;
-							if(ls2.Front == edge.Front)
-							{
-								edges_in_sector.Add(ls2);
-								break;
-							}
-						}
+					LinedefSide ls2;
+					if((edge.Front ? frontedges : backedges).TryGetValue(edge.Line, out ls2))
+					{
+						line_is_ours = true;
+						edges_in_sector.Add(ls2);
+					}
+					else if((edge.Front ? backedges : frontedges).ContainsKey(edge.Line))
+					{
+						line_is_ours = true;
 					}
 
                     // ano - so this inner part was already commented out
