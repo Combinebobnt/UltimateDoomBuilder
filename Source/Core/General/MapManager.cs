@@ -2723,19 +2723,19 @@ namespace CodeImp.DoomBuilder
 			return WriteTextmap(new UniversalStreamWriter(), outputset, engine);
 		}
 
-		// Bake lighting follows a format change between binary and UDMF: a binary map's store goes onto the ZDRayInfo thing, a
-		// UDMF thing's values into the store, and the old side's copy is cleared, so a stale one never revives over the other
-		internal static void MoveBakeLighting(MapSet map, LightmapBakeMapSettings settings, LightmapLighting lighting, bool fromudmf, bool toudmf)
+		// On a binary/UDMF format change the bake lighting moves (store onto the ZDRayInfo thing, with its elevation, or the
+		// thing's values into the store) and the old copy is cleared, so it never revives; created sets up a new thing
+		internal static void MoveBakeLighting(MapSet map, LightmapBakeMapSettings settings, LightmapLighting lighting, bool fromudmf, bool toudmf,
+			Action<Thing> created = null)
 		{
 			if(fromudmf == toudmf) return;
-			bool stored = settings.Info.Count > 0;
 			settings.Info = (!toudmf && lighting.HasThing ? lighting.ToStore() : new SortedDictionary<string, string>(StringComparer.Ordinal));
-			if(toudmf && stored) WriteBakeLighting(map, lighting);
+			if(toudmf) WriteBakeLighting(map, lighting, created);
 		}
 
 		// Stored lighting goes on the map's last ZDRayInfo thing, or on a new one at its centre (a bake's converted copy, or a
 		// map converted to UDMF)
-		internal static void WriteBakeLighting(MapSet outputset, LightmapLighting lighting)
+		internal static void WriteBakeLighting(MapSet outputset, LightmapLighting lighting, Action<Thing> created = null)
 		{
 			if(!lighting.HasThing) return;
 			int count;
@@ -2745,6 +2745,7 @@ namespace CodeImp.DoomBuilder
 				info = outputset.CreateThing();
 				if(info == null) return;
 				info.Type = LightmapLighting.INFO_THING_TYPE;
+				if(created != null) created(info);
 				RectangleF area = MapSet.CreateArea(outputset.Vertices);
 				info.Move(outputset.Vertices.Count > 0 ? new Vector2D(Math.Round(area.X + area.Width / 2), Math.Round(area.Y + area.Height / 2)) : new Vector2D());
 			}
@@ -4860,7 +4861,8 @@ namespace CodeImp.DoomBuilder
 				map.SnapAllToAccuracy();
 				map.Update();
 			}
-			MoveBakeLighting(map, options.LightmapBake, oldlighting, oldiotype == typeof(UniversalMapSetIO), io is UniversalMapSetIO);
+			MoveBakeLighting(map, options.LightmapBake, oldlighting, oldiotype == typeof(UniversalMapSetIO), io is UniversalMapSetIO,
+				t => General.Settings.ApplyCleanThingSettings(t, LightmapLighting.INFO_THING_TYPE));
 
 			map.UpdateCustomLinedefColors();
 

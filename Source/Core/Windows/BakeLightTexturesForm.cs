@@ -568,6 +568,8 @@ namespace CodeImp.DoomBuilder.Windows
 
 		private void Apply()
 		{
+			// A number still being typed on the Lighting tab invalidates the summary before anything is written
+			lightingrows.CommitTypedNumbers();
 			if(write == null || busy) return;
 			string error = AlignedFlatBaker.PackRefusal(pack.Path);
 			if(error != null || !AlignedFlatBaker.WriteLightBake(pack, write, out error))

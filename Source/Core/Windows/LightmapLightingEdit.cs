@@ -36,7 +36,7 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			get
 			{
-				return Stored ? "Keeps these values in the map's settings file for the next bake. Not undoable. Baking applies them too."
+				return Stored && CanApply ? "Keeps these values in the map's settings file for the next bake. Not undoable. Baking applies them too."
 					: "Writes these values to the map's ZDRayInfo thing as one undo step. Baking applies them too.";
 			}
 		}
@@ -69,6 +69,8 @@ namespace CodeImp.DoomBuilder.Windows
 
 		private string Notice()
 		{
+			// A dialog whose bake can't run on this map says why instead
+			if(!CanApply && Stored) return unavailable();
 			if(Stored)
 			{
 				string text = "Doom- and Hexen-format maps keep these values in the map's settings file (.dbs), saved with the map; Apply isn't undoable. " +

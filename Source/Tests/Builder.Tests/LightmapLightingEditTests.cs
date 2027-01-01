@@ -76,9 +76,8 @@ namespace Builder.Tests
 			string? reason = "closed";
 			var edit = new LightmapLightingEdit(() => reason);
 			Assert.True(edit.Stored);
-			Assert.Contains("settings file", edit.NoticeLabel.Text);
-			Assert.Contains("isn't undoable", edit.NoticeLabel.Text);
-			Assert.Contains("Not undoable", edit.ApplyTip);
+			Assert.Equal("closed", edit.NoticeLabel.Text); // a dialog whose bake can't run says why
+			Assert.DoesNotContain("Not undoable", edit.ApplyTip);
 
 			edit.Edited["suncolor"] = "ff0000";
 			Assert.True(edit.Pending);
@@ -87,7 +86,10 @@ namespace Builder.Tests
 			Assert.True(edit.ConfirmClose(null!, "t", "q")); // nothing to offer while Apply is closed
 
 			reason = null;
+			Assert.Contains("Not undoable", edit.ApplyTip);
 			Assert.True(edit.Apply());
+			Assert.Contains("settings file", edit.NoticeLabel.Text);
+			Assert.Contains("isn't undoable", edit.NoticeLabel.Text);
 			Assert.Equal("ff0000", options.LightmapBake.Info["suncolor"]);
 			Assert.False(edit.Pending);
 			Assert.Equal("ff0000", edit.Edited["suncolor"]); // reread from the store
@@ -109,7 +111,15 @@ namespace Builder.Tests
 			Assert.Equal(LightmapLighting.INFO_THING_TYPE, info.Type);
 			Assert.Equal("ff8000", info.Fields.GetValue("lm_suncolor", ""));
 			Assert.Equal(90, info.AngleDoom);
-			// An empty store adds no thing
+			// An empty store with a ZDRayInfo thing (angle only, no pitch in binary formats) gets the default elevation
+			MapSet angled = new MapSet();
+			Thing hexeninfo = angled.CreateThing();
+			typeof(Thing).GetField("type", Instance)!.SetValue(hexeninfo, LightmapLighting.INFO_THING_TYPE);
+			hexeninfo.Rotate(45);
+			MapManager.MoveBakeLighting(angled, new LightmapBakeMapSettings(), LightmapLighting.FromStore(null, 45), false, true);
+			Assert.Equal(59, Assert.Single(angled.Things).Pitch);
+			Assert.Equal(45, hexeninfo.AngleDoom);
+			// No store and no thing adds none
 			MapSet bare = new MapSet();
 			MapManager.MoveBakeLighting(bare, new LightmapBakeMapSettings(), LightmapLighting.FromStore(null, null), false, true);
 			Assert.Empty(bare.Things);

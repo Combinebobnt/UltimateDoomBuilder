@@ -317,6 +317,8 @@ namespace CodeImp.DoomBuilder.Data
 			// Each polyobject's vertices and the polyobject its moves mirror to
 			Dictionary<int, List<Vector2D>> vertices = new Dictionary<int, List<Vector2D>>();
 			Dictionary<int, int> mirror = new Dictionary<int, int>(), explicitorder = new Dictionary<int, int>();
+			// Zandronum reads no ExplicitLine of a polyobject that has a StartLine
+			HashSet<int> started = new HashSet<int>(map.Linedefs.Where(l => rules.Action(l) == 1).Select(l => rules.Args(l)[0]));
 			Action<int, Vertex> add = (po, v) =>
 			{
 				List<Vector2D> list;
@@ -332,7 +334,7 @@ namespace CodeImp.DoomBuilder.Data
 					foreach(Sidedef sd in LightTexturePlanner.PolyobjectSides(l)) { add(a[0], sd.Line.Start); add(a[0], sd.Line.End); }
 					if(a[1] != 0) mirror[a[0]] = a[1];
 				}
-				else if(action == 5)
+				else if(action == 5 && !started.Contains(a[0]))
 				{
 					add(a[0], l.Start); add(a[0], l.End);
 					// Zandronum takes the mirror from the line first in order, none when that line has none (po_man.cpp)

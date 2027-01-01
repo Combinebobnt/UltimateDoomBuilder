@@ -291,6 +291,16 @@ namespace Builder.Tests
 					Polyobject(r, 200, 64, po: 2, drawx: 600);
 					Trigger(r, 4, 1, 8, 0, 64);
 				}, true),
+				// Zandronum ignores an ExplicitLine of a polyobject with a StartLine, its zero mirror too
+				("a StartLine's mirror beside a stray ExplicitLine", r =>
+				{
+					Linedef[] lines = Polyobject(r, 600, 64);
+					Mirror(lines, 1, 2);
+					Set(lines[1], "action", 5);
+					Set(lines[1], "args", new[] { 1, 1, 0, 0, 0 });
+					Polyobject(r, 200, 64, po: 2, drawx: 600);
+					Trigger(r, 4, 1, 8, 0, 64);
+				}, false),
 				("ExplicitLine polyobject spot in A", r => Explicit(Polyobject(r, 64, 64), 1), false),
 				("ExplicitLine mirror from its first line", r =>
 				{

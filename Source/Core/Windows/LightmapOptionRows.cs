@@ -20,7 +20,7 @@ namespace CodeImp.DoomBuilder.Windows
 	{
 		#region ================== Row
 
-		internal sealed class Row
+		private sealed class Row
 		{
 			public LightmapBakeOption Option;
 			public Control Control;
@@ -44,8 +44,6 @@ namespace CodeImp.DoomBuilder.Windows
 		#endregion
 
 		#region ================== Properties
-
-		public IReadOnlyList<Row> Rows { get { return rows; } }
 
 		// The Run tab's estimate label, once that tab is built
 		public Label Estimate { get; private set; }
