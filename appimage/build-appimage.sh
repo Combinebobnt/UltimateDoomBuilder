@@ -61,8 +61,10 @@ output=$output_dir/UltimateDoomBuilder-$label-x86_64.AppImage
 install -d "$app_dir/usr/bin" "$app_dir/usr/lib/mono" \
     "$app_dir/usr/lib/ultimatedoombuilder" "$app_dir/usr/etc/mono/4.5" \
     "$app_dir/usr/share/doc/ultimatedoombuilder/licenses" "$work_dir/mono"
-tar -C "$repo_dir/Build" --exclude='*.pdb' --exclude='*.mdb' -cf - . |
+# The collab server stays out of releases until it is documented
+tar -C "$repo_dir/Build" --exclude='*.pdb' --exclude='*.mdb' --exclude='UDBCollabServer.*' -cf - . |
     tar -C "$app_dir/usr/lib/ultimatedoombuilder" -xf -
+[[ ! -e $app_dir/usr/lib/ultimatedoombuilder/UDBCollabServer.exe ]] || die 'The AppImage would contain the collab server'
 # Preserve the profile's relative symlinks into the GAC while excluding SDK-only content.
 cp -a "$mono_lib/4.5" "$mono_lib/gac" "$work_dir/mono/"
 tar -C "$work_dir/mono" --exclude='*.pdb' --exclude='*.mdb' \

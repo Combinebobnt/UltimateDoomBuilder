@@ -83,6 +83,13 @@ jobs:
           try { $field = $probe.Invoke($null, [object[]]@($true)) }
           catch { throw "No usable KnownColorTable on CLR $([Environment]::Version): $($_.Exception.InnerException)" }
           "KnownColorTable field on CLR $([Environment]::Version): $field"
+      # The test project runs on .NET 8; this runs the collab transport on the .NET Framework the editor ships on
+      - name: Run the collab server self-test on .NET Framework
+        if: matrix.platform == 'x64'
+        shell: pwsh
+        run: |
+          & .\Build\UDBCollabServer.exe --self-test --seeds 1-20
+          if ($LASTEXITCODE -ne 0) { throw "Collab server self-test failed with exit $LASTEXITCODE" }
       - name: Package portable zip before test builds
         if: github.event_name == 'workflow_dispatch'
         shell: pwsh
@@ -94,7 +101,8 @@ jobs:
           }
           New-Item -ItemType Directory -Force Release | Out-Null
           $zip = "Release\UltimateDoomBuilder-$env:VERSION_LABEL-$env:BUILD_PLATFORM.zip"
-          & 7z a -tzip $zip .\Build\* '-xr!*.xml' '-x!.gitignore' '-x!Updater.exe' '-x!Updater.ini'
+          # The collab server stays out of releases until it is documented
+          & 7z a -tzip $zip .\Build\* '-xr!*.xml' '-x!.gitignore' '-x!Updater.exe' '-x!Updater.ini' '-x!UDBCollabServer.*'
           if ($LASTEXITCODE -ne 0) { throw 'Zipping files failed' }
           $listing = & 7z l -slt $zip
           if ($LASTEXITCODE -ne 0) { throw 'Reading zip failed' }
@@ -104,6 +112,7 @@ jobs:
           foreach ($excluded in @('Updater.exe', 'Updater.ini')) {
             if ($listing -contains "Path = $excluded") { throw "Zip contains $excluded" }
           }
+          if ($listing | Where-Object { $_ -like 'Path = UDBCollabServer*' }) { throw 'Zip contains the collab server' }
       - uses: actions/upload-artifact@v7
         if: github.event_name == 'workflow_dispatch'
         with:
@@ -220,11 +229,15 @@ jobs:
           echo 'deb [signed-by=/usr/share/keyrings/mono-official.gpg] https://download.mono-project.com/repo/ubuntu stable-focal main' | sudo tee /etc/apt/sources.list.d/mono-official-stable.list
           sudo apt-get update
           sudo apt-get install -y mono-devel msbuild libgdiplus g++ libx11-dev libxfixes-dev mesa-common-dev libc++1
-      - name: Build Linux editor and AppImage
+      - name: Build Linux editor
         shell: bash
-        run: |
-          make linux
-          appimage/build-appimage.sh "$UdbVersionLabel"
+        run: make linux
+      - name: Run the collab server self-test on Mono
+        shell: bash
+        run: mono Build/UDBCollabServer.exe --self-test --seeds 1-20
+      - name: Build AppImage
+        shell: bash
+        run: appimage/build-appimage.sh "$UdbVersionLabel"
       - uses: actions/upload-artifact@v7
         with:
           name: linux-appimage
