@@ -63,7 +63,7 @@ namespace CodeImp.DoomBuilder.UDBScript
 		{
 			get
 			{
-				return form.GetScriptOptions();
+				return OnUIThread(() => form.GetScriptOptions());
 			}
 		}
 
@@ -76,13 +76,26 @@ namespace CodeImp.DoomBuilder.UDBScript
 		/// </summary>
 		public QueryOptions()
 		{
-			form = new QueryOptionsForm();
+			form = OnUIThread(() => new QueryOptionsForm());
 			BuilderPlug.Me.ScriptRunner?.AddOwnedForm(form);
 		}
 
 		#endregion
 
 		#region ================== Methods
+
+		// Scripts run on a worker thread; the form is built and changed on the UI thread, since GDI+ text on two threads corrupts libgdiplus on Mono
+		private static T OnUIThread<T>(Func<T> func)
+		{
+			Form runner = BuilderPlug.Me.ScriptRunnerForm;
+			if(runner == null || !runner.InvokeRequired) return func();
+			return (T)runner.Invoke(func);
+		}
+
+		private static void OnUIThread(Action action)
+		{
+			OnUIThread(() => { action(); return true; });
+		}
 
 		/// <summary>
 		/// Adds a parameter to query
@@ -101,7 +114,7 @@ namespace CodeImp.DoomBuilder.UDBScript
 				return;
 			}
 
-			form.AddOption(name, description, type, defaultvalue);
+			OnUIThread(() => form.AddOption(name, description, type, defaultvalue));
 		}
 
 		/// <summary>
@@ -122,7 +135,7 @@ namespace CodeImp.DoomBuilder.UDBScript
 			}
 
 			if (enumvalues is Dictionary<string, object>)
-				form.AddOption(name, description, type, defaultvalue, (Dictionary<string, object>)enumvalues);
+				OnUIThread(() => form.AddOption(name, description, type, defaultvalue, (Dictionary<string, object>)enumvalues));
 			else if (enumvalues is ExpandoObject)
 			{
 				Dictionary<string, object> values = new Dictionary<string, object>();
@@ -132,7 +145,7 @@ namespace CodeImp.DoomBuilder.UDBScript
 					values[kvp.Key] = kvp.Value;
 				}
 
-				form.AddOption(name, description, type, defaultvalue, values);
+				OnUIThread(() => form.AddOption(name, description, type, defaultvalue, values));
 			}
 		}
 
@@ -141,7 +154,7 @@ namespace CodeImp.DoomBuilder.UDBScript
 		/// </summary>
 		public void clear()
 		{
-			form.Clear();
+			OnUIThread(() => form.Clear());
 		}
 
 		/// <summary>
