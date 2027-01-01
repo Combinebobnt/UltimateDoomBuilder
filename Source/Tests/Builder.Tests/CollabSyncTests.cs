@@ -8,7 +8,7 @@ using CodeImp.DoomBuilder.Types;
 namespace Builder.Tests
 {
 	// One simulated mapper: a stand-in map, its session and what the session reported
-	internal sealed class SyncPeer : ISessionSink
+	internal sealed class SyncPeer : ISessionSink, IUndoSessionSink
 	{
 		public readonly int Number;
 		public readonly SimStandIn Stand;
@@ -17,15 +17,22 @@ namespace Builder.Tests
 		public readonly List<ElementKey> AuditFinds = new List<ElementKey>();
 		public readonly List<Delta> Outbox = new List<Delta>();
 
-		public SyncPeer(int number, Type io)
+		// Set when the peer has a working undo manager
+		public UndoSessionGuard? Guard;
+		public readonly List<UndoRefusal> Refusals = new List<UndoRefusal>();
+		public readonly List<LevelNotice> Notices = new List<LevelNotice>();
+
+		public SyncPeer(int number, Type io, bool undo = false)
 		{
 			Number = number;
-			Stand = new SimStandIn(io);
+			Stand = new SimStandIn(io, undo);
 		}
 
 		public MapSet Map { get { return Stand.Map; } }
 		public void EditRefused(RefusedEdit refused) { Refused.Add(refused); }
 		public void AuditFound(RecordType type, long id) { AuditFinds.Add(new ElementKey(type, id)); }
+		public void UndoRefused(UndoRefusal refusal) { Refusals.Add(refusal); }
+		public void LevelsLeft(LevelNotice notice) { Notices.Add(notice); }
 
 		public T Find<T>(long id) where T : MapElement { return Session.Registry.Find<T>(id); }
 
@@ -45,10 +52,11 @@ namespace Builder.Tests
 		public readonly ImageLimits Limits;
 		public readonly SessionStartResult Start;
 
-		public SyncRig(int peers, Type? io = null, Action<SimStandIn>? build = null)
+		// With undo every peer has a real undo manager whose history follows the session
+		public SyncRig(int peers, Type? io = null, Action<SimStandIn>? build = null, bool undo = false)
 		{
 			io = io ?? typeof(UniversalMapSetIO);
-			SyncPeer host = new SyncPeer(1, io);
+			SyncPeer host = new SyncPeer(1, io, undo);
 			Peers.Add(host);
 			ElementRegistry hostregistry;
 			using(host.Stand.Enter())
@@ -65,7 +73,7 @@ namespace Builder.Tests
 			Join(host, hostregistry);
 			for(int n = 2; n <= peers; n++)
 			{
-				SyncPeer p = new SyncPeer(n, io);
+				SyncPeer p = new SyncPeer(n, io, undo);
 				Peers.Add(p);
 				Join(p, new ElementRegistry(n));
 			}
@@ -74,7 +82,17 @@ namespace Builder.Tests
 		private void Join(SyncPeer p, ElementRegistry registry)
 		{
 			using(p.Stand.Enter())
-				p.Session = new PeerSession(p.Map, registry, p.Number, Start.Entries, Limits, p, d => p.Outbox.Add(d), p.Stand.Refresh);
+			{
+				if(p.Stand.Undo != null)
+				{
+					p.Guard = UndoSessionGuard.Join(p.Stand.Undo, p.Map, registry, p.Number, Start.Entries, Limits, p, d => p.Outbox.Add(d), p.Stand.Refresh, p);
+					p.Session = p.Guard.Session;
+				}
+				else
+				{
+					p.Session = new PeerSession(p.Map, registry, p.Number, Start.Entries, Limits, p, d => p.Outbox.Add(d), p.Stand.Refresh);
+				}
+			}
 		}
 
 		public SyncPeer this[int number] { get { return Peers[number - 1]; } }

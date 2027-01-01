@@ -76,6 +76,7 @@ namespace CodeImp.DoomBuilder.Editing
 		// Disposer
 		public void Dispose()
 		{
+			if(Session != null) Session.Forget();
 			lock(this)
 			{
 				isdisposed = true;

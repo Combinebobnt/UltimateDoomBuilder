@@ -162,6 +162,7 @@
     <Compile Include="Collab\SessionTaps.cs" />
     <Compile Include="Collab\UndoLevelInfo.cs" />
     <Compile Include="Collab\UndoSessionGuard.cs" />
+    <Compile Include="Collab\UndoSessionReports.cs" />
     <Compile Include="Compilers\AccCompiler.cs" />
     <Compile Include="Compilers\GdccAccCompiler.cs" />
     <Compile Include="Compilers\ZtBccCompiler.cs" />

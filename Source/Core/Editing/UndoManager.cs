@@ -314,6 +314,7 @@ namespace CodeImp.DoomBuilder.Editing
 				if(isundosnapshot && (snapshot != null))
 				{
 					FinishRecording();
+					if(snapshot.Session != null) snapshot.Session.Forget();
 					isundosnapshot = false;
 					snapshot = null;
 				}
@@ -333,6 +334,7 @@ namespace CodeImp.DoomBuilder.Editing
 				if(!isundosnapshot && (snapshot != null))
 				{
 					FinishRecording();
+					if(snapshot.Session != null) snapshot.Session.Forget();
 					isundosnapshot = false;
 					snapshot = null;
 				}
@@ -538,7 +540,7 @@ namespace CodeImp.DoomBuilder.Editing
 			commandswritten = 0;
 			propsrecorded = null;
 			snapshot = new UndoSnapshot(description, stream, ticketid);
-			if(session != null) snapshot.Session = session.NewLevel(origin);
+			if(session != null) snapshot.Session = session.NewLevel(snapshot, origin);
 		}
 
 		// This finishes recording
@@ -551,6 +553,7 @@ namespace CodeImp.DoomBuilder.Editing
 				ss.wInt(commandswritten);
 				ss.End();
 				ss = null;
+				if((snapshot != null) && (snapshot.Session != null)) snapshot.Session.Freeze();
 			}
 		}
 		
@@ -775,6 +778,92 @@ namespace CodeImp.DoomBuilder.Editing
 			propsrecorded = null;
 		}
 
+		// The level edits record into now; null when nothing records
+		internal UndoSnapshot RecordingLevel { get { return (ss != null) ? snapshot : null; } }
+
+		// The session flushes here so that one delta never holds edits of two levels
+		private void SessionBoundary()
+		{
+			if((session != null) && (sessionwrites == 0)) session.Session.EditBoundary();
+		}
+
+		// A level another mapper's edit blocked takes no more grouped edits; it stays open for ungrouped ones
+		internal void SessionBlocked(UndoSnapshot level)
+		{
+			if((level == snapshot) && !isundosnapshot) lastgroupplugin = null;
+		}
+
+		// For the undo list: whether a level may be played, and who stands in its way
+		internal UndoLevelState StateOf(UndoSnapshot level)
+		{
+			return (session != null) ? session.StateOf(level) : new UndoLevelState();
+		}
+
+		// Flushes, then checks every level an undo or redo would play before the first one plays. False refuses the action.
+		private bool SessionAllows(bool redo, int levels)
+		{
+			SessionBoundary();
+			List<UndoSnapshot> list = redo ? GetRedoList() : GetUndoList();
+			if(list.Count > levels) list.RemoveRange(levels, list.Count - levels);
+			UndoRefusal refusal = session.Check(list, redo);
+			if(refusal == null) return true;
+			General.WriteLogLine(refusal.Sentence);
+			host.DisplayStatus(StatusType.Warning, refusal.Sentence);
+			return false;
+		}
+
+		// A level that cannot be played leaves its stack unplayed. Its changes stay in the map, and block the levels
+		// that would be played after it where those touch the same elements.
+		internal bool SkipLevel(UndoSnapshot level)
+		{
+			if((session == null) || compound.Active || (level == null) || (level.Session == null) || !level.Session.CanSkip) return false;
+			SessionBoundary();
+
+			bool redo = false;
+			List<UndoSnapshot> later = GetUndoList();
+			int at = later.IndexOf(level);
+			if(at < 0)
+			{
+				redo = true;
+				later = GetRedoList();
+				at = later.IndexOf(level);
+				if(at < 0) return false;
+			}
+			later.RemoveRange(0, at + 1);
+
+			baseline.Invalidate();
+			withdrawselection.Invalidate();
+			General.WriteLogLine("Skipping " + (redo ? "redo" : "undo") + " level \"" + level.Description + "\"; its changes stay.");
+			if(level == snapshot)
+			{
+				FinishRecording();
+				snapshot = null;
+				stream = null;
+				isundosnapshot = false;
+				lastgroupplugin = null;
+			}
+			else
+			{
+				List<UndoSnapshot> stack = redo ? redos : undos;
+				lock(stack)
+				{
+					int index = stack.IndexOf(level);
+					stack.RemoveAt(index);
+					if((index == 0) && (stack.Count > 0)) stack[0].StoreOnDisk = false;
+				}
+			}
+
+			session.Skipped(level.Session, later);
+			level.Dispose();
+
+			// The stash counts levels from a branch point this one sat above or below
+			bool branchchanged = DropBranch("a level was skipped");
+			dobackgroundwork = true;
+			if(branchchanged) RaiseBranchChanged();
+			host.UpdateInterface();
+			return true;
+		}
+
 		// After a save, or a change no undo level holds, a withdraw no longer leaves the map unchanged
 		internal void InvalidateChangedBaseline()
 		{
@@ -828,6 +917,9 @@ namespace CodeImp.DoomBuilder.Editing
 			   (groupid == 0) || (lastgroupid == 0) || (groupid != lastgroupid) ||
 			   (grouptag != lastgrouptag))
 			{
+				// What was edited so far leaves as the old level's delta
+				SessionBoundary();
+
 				FinishRecording();
 				
 				// Next ticket id
@@ -914,6 +1006,13 @@ namespace CodeImp.DoomBuilder.Editing
 			try { PerformUndo(1, false, keep); }
 			finally { InteractionLog.EndWithdraw(); }
 
+			// A shared session refused the undo: nothing was played, so there is no redo to discard
+			if((session != null) && (UndoLevelCount != levelsbefore - 1))
+			{
+				host.UpdateInterface();
+				return;
+			}
+
 			// The withdrawn level's redo is not user work, so it is disposed rather than stashed
 			ClearRedos();
 
@@ -947,6 +1046,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal int BeginCompound(string description)
 		{
 			if(compound.Active) throw new InvalidOperationException("An undo compound is already active");
+			SessionBoundary();
 
 			if(snapshot != null)
 			{
@@ -979,6 +1079,7 @@ namespace CodeImp.DoomBuilder.Editing
 		{
 			if(!compound.Active) return;
 			lastgroupplugin = null;
+			SessionBoundary();
 
 			if(commandswritten == 0)
 			{
@@ -1149,6 +1250,18 @@ namespace CodeImp.DoomBuilder.Editing
 				{
 					geometrychanged = false;
 					populationchanged = false;
+
+					// In a shared session nothing plays unless every level can
+					if((session != null) && !SessionAllows(false, levels))
+					{
+						host.UndoEnded();
+						host.RefreshAfterUndo();
+						host.UpdateInterface();
+						if(InteractionLog.Enabled) InteractionLog.UndoPerformed(false, levels, 0, !showmessage, ilogstart);
+						host.EndWait(oldcursor);
+						return;
+					}
+
 					General.Map.Map.ClearAllMarks(false);
 					General.Map.Map.BeginAddRemove();
 						
@@ -1226,6 +1339,7 @@ namespace CodeImp.DoomBuilder.Editing
 							
 						// Done with this snapshot
 						undoneticket = u.TicketID;
+						if(u.Session != null) u.Session.Forget();
 						u = null;
 						levelsundone++;
 						if(!compoundrollback) lock(branch) branch.LevelUndone();
@@ -1315,6 +1429,18 @@ namespace CodeImp.DoomBuilder.Editing
 				{
 					geometrychanged = false;
 					populationchanged = false;
+
+					// In a shared session nothing plays unless every level can
+					if((session != null) && !SessionAllows(true, levels))
+					{
+						host.RedoEnded();
+						host.RefreshAfterRedo();
+						host.UpdateInterface();
+						if(InteractionLog.Enabled) InteractionLog.UndoPerformed(true, levels, 0, !showmessage, ilogstart);
+						host.EndWait(oldcursor);
+						return;
+					}
+
 					General.Map.Map.ClearAllMarks(false);
 					General.Map.Map.BeginAddRemove();
 					
@@ -1390,6 +1516,7 @@ namespace CodeImp.DoomBuilder.Editing
 						data.Dispose();
 						
 						// Done with this snapshot
+						if(r.Session != null) r.Session.Forget();
 						r = null;
 						levelsundone++;
 						lock(branch) branch.LevelRedone();
@@ -1590,6 +1717,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecAddVertex(Vertex v)
 		{
 			if(!BeginRecordData(StreamCodes.AddVertex)) return;
+			if(session != null) session.NoteAdded(snapshot, v);
 			WriteRef(v);
 			EndRecordData();
 
@@ -1608,6 +1736,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRemVertex(Vertex v)
 		{
 			if(!BeginRecordData(StreamCodes.RemVertex)) return;
+			if(session != null) session.NoteRemoved(snapshot, v);
 			WriteRef(v);
 			ss.wVector2D(v.Position);
 			v.ReadWrite(ss);
@@ -1635,6 +1764,7 @@ namespace CodeImp.DoomBuilder.Editing
 			if(!ignorepropchanges && !isrecordingcommand && !object.ReferenceEquals(v, propsrecorded))
 			{
 				if(!BeginRecordData(StreamCodes.PrpVertex)) return;
+				if(session != null) session.NoteProps(snapshot, v);
 				WriteRef(v);
 				v.ReadWrite(ss);
 				EndRecordData();
@@ -1653,6 +1783,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecAddLinedef(Linedef l)
 		{
 			if(!BeginRecordData(StreamCodes.AddLinedef)) return;
+			if(session != null) session.NoteAdded(snapshot, l);
 			WriteRef(l);
 			EndRecordData();
 
@@ -1672,6 +1803,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRemLinedef(Linedef l)
 		{
 			if(!BeginRecordData(StreamCodes.RemLinedef)) return;
+			if(session != null) session.NoteRemoved(snapshot, l);
 			WriteRef(l);
 			WriteRef(l.Start);
 			WriteRef(l.End);
@@ -1701,6 +1833,7 @@ namespace CodeImp.DoomBuilder.Editing
 			if(!ignorepropchanges && !isrecordingcommand && !object.ReferenceEquals(l, propsrecorded))
 			{
 				if(!BeginRecordData(StreamCodes.PrpLinedef)) return;
+				if(session != null) session.NoteProps(snapshot, l);
 				WriteRef(l);
 				l.ReadWrite(ss);
 				EndRecordData();
@@ -1718,6 +1851,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRefLinedefStart(Linedef l)
 		{
 			if(!BeginRecordData(StreamCodes.RefLinedefStart)) return;
+			if(session != null) session.NoteRef(snapshot, l, l.Start);
 			WriteRef(l);
 			WriteRefOrNone(l.Start);
 			EndRecordData();
@@ -1739,6 +1873,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRefLinedefEnd(Linedef l)
 		{
 			if(!BeginRecordData(StreamCodes.RefLinedefEnd)) return;
+			if(session != null) session.NoteRef(snapshot, l, l.End);
 			WriteRef(l);
 			WriteRefOrNone(l.End);
 			EndRecordData();
@@ -1760,6 +1895,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRefLinedefFront(Linedef l)
 		{
 			if(!BeginRecordData(StreamCodes.RefLinedefFront)) return;
+			if(session != null) session.NoteRef(snapshot, l, l.Front);
 			WriteRef(l);
 			WriteRefOrNone(l.Front);
 			EndRecordData();
@@ -1785,6 +1921,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRefLinedefBack(Linedef l)
 		{
 			if(!BeginRecordData(StreamCodes.RefLinedefBack)) return;
+			if(session != null) session.NoteRef(snapshot, l, l.Back);
 			WriteRef(l);
 			WriteRefOrNone(l.Back);
 			EndRecordData();
@@ -1810,6 +1947,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecAddSidedef(Sidedef s)
 		{
 			if(!BeginRecordData(StreamCodes.AddSidedef)) return;
+			if(session != null) session.NoteAdded(snapshot, s);
 			WriteRef(s);
 			EndRecordData();
 
@@ -1828,6 +1966,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRemSidedef(Sidedef s)
 		{
 			if(!BeginRecordData(StreamCodes.RemSidedef)) return;
+			if(session != null) session.NoteRemoved(snapshot, s);
 			WriteRef(s);
 			WriteRef(s.Line);
 			ss.wBool(s.IsFront);
@@ -1859,6 +1998,7 @@ namespace CodeImp.DoomBuilder.Editing
 			if(!ignorepropchanges && !isrecordingcommand && !object.ReferenceEquals(s, propsrecorded))
 			{
 				if(!BeginRecordData(StreamCodes.PrpSidedef)) return;
+				if(session != null) session.NoteProps(snapshot, s);
 				WriteRef(s);
 				s.ReadWrite(ss);
 				EndRecordData();
@@ -1876,6 +2016,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRefSidedefSector(Sidedef s)
 		{
 			if(!BeginRecordData(StreamCodes.RefSidedefSector)) return;
+			if(session != null) session.NoteRef(snapshot, s, s.Sector);
 			WriteRef(s);
 			WriteRefOrNone(s.Sector);
 			EndRecordData();
@@ -1897,6 +2038,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecAddSector(Sector s)
 		{
 			if(!BeginRecordData(StreamCodes.AddSector)) return;
+			if(session != null) session.NoteAdded(snapshot, s);
 			WriteRef(s);
 			EndRecordData();
 
@@ -1914,6 +2056,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRemSector(Sector s)
 		{
 			if(!BeginRecordData(StreamCodes.RemSector)) return;
+			if(session != null) session.NoteRemoved(snapshot, s);
 			WriteRef(s);
 			s.ReadWrite(ss);
 			EndRecordData();
@@ -1939,6 +2082,7 @@ namespace CodeImp.DoomBuilder.Editing
 			if(!ignorepropchanges && !isrecordingcommand && !object.ReferenceEquals(s, propsrecorded))
 			{
 				if(!BeginRecordData(StreamCodes.PrpSector)) return;
+				if(session != null) session.NoteProps(snapshot, s);
 				WriteRef(s);
 				s.ReadWrite(ss);
 				EndRecordData();
@@ -1956,6 +2100,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecAddThing(Thing t)
 		{
 			if(!BeginRecordData(StreamCodes.AddThing)) return;
+			if(session != null) session.NoteAdded(snapshot, t);
 			WriteRef(t);
 			EndRecordData();
 
@@ -1973,6 +2118,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRemThing(Thing t)
 		{
 			if(!BeginRecordData(StreamCodes.RemThing)) return;
+			if(session != null) session.NoteRemoved(snapshot, t);
 			WriteRef(t);
 			t.ReadWrite(ss);
 			EndRecordData();
@@ -1998,6 +2144,7 @@ namespace CodeImp.DoomBuilder.Editing
 			if(!ignorepropchanges && !isrecordingcommand && !object.ReferenceEquals(t, propsrecorded))
 			{
 				if(!BeginRecordData(StreamCodes.PrpThing)) return;
+				if(session != null) session.NoteProps(snapshot, t);
 				WriteRef(t);
 				t.ReadWrite(ss);
 				EndRecordData();

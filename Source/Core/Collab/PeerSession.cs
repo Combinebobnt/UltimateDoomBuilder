@@ -58,6 +58,12 @@ namespace CodeImp.DoomBuilder.Collab
 		// Around every map write the session makes itself; none of it is the mapper's edit
 		void BeginWrite();
 		void EndWrite();
+
+		// A delta is about to leave. Ordinary: it holds what the mapper's tools marked, not what a check found unmarked.
+		void Sent(Delta delta, bool ordinary);
+
+		// Another mapper's accepted delta reached the mirror; the map is written afterwards
+		void RemoteApplied(Delta delta);
 	}
 
 	// A delta sent and not yet answered
@@ -289,6 +295,7 @@ namespace CodeImp.DoomBuilder.Collab
 			pending.Add(p);
 			foreach(Change c in delta.Changes)
 				if(c.Kind != ChangeKind.Change) orderdirty = true;
+			if(history != null) history.Sent(delta, seeds == null);
 			send(delta);
 			return delta;
 		}
@@ -419,6 +426,7 @@ namespace CodeImp.DoomBuilder.Collab
 				{
 					Accept(b.Delta, b.Seq);
 					dirty.AddChanges(b.Delta);
+					if(history != null) history.RemoteApplied(b.Delta);
 				}
 				else if(ack != null)
 				{
