@@ -133,6 +133,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		#region ================== Properties
 
+		public string Name { get { return "Terrain sculpting"; } }
+		public bool EndsOnUndo { get { return false; } }
 		public bool Stroking { get { return stroking; } }
 		public VertexHeightSource Source { get { return source; } }
 		private static SculptSettings Settings { get { return BuilderPlug.Me.SculptSettings; } }

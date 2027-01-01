@@ -480,6 +480,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				ActionItem("Split Linedef at Crosshair", "splitlinedefsvisualmode"),
 				ActionItem("Split Linedefs in Middle", "splitlinedefsmiddle"));
 
+			ToolStripMenuItem draw = Submenu("Dra&w",
+				ActionItem("Draw Lines", "visualdrawlines"),
+				ActionItem("Remove Last Vertex", "removepoint"),
+				ActionItem("Finish Drawing", "finishdraw"),
+				ActionItem("Cancel", "visualcanceledit"));
+
 			ToolStripMenuItem groups = Submenu("&Groups",
 				ActionItem("Select Group", "selectgroup"),
 				ActionItem("Create Group", "creategroup"),
@@ -489,7 +495,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			ToolStripMenuItem alphahighlight = ActionItem("Alpha-based Texture Highlighting", "alphabasedtexturehighlighting");
 
 			ToolStripMenuItem menu = Submenu("V&isual", freecursor, new ToolStripSeparator(),
-				offsets, scale, align, textures, heights, properties, slopes, sculpt, things, linedefs, groups,
+				offsets, scale, align, textures, heights, properties, slopes, sculpt, things, linedefs, draw, groups,
 				new ToolStripSeparator(),
 				ActionItem("Select Opposite Side", "selectoppositeside"),
 				ActionItem("Cycle Thing Display", "showvisualthings"),

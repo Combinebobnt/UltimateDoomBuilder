@@ -10,6 +10,12 @@ namespace CodeImp.DoomBuilder.BuilderModes
 	// A Visual mode tool that owns the select (primary) and edit (secondary) buttons while it is on
 	internal interface IVisualToolSession
 	{
+		// Names the tool in the status line when something turns it off
+		string Name { get; }
+
+		// True when an undo or redo turns the tool off instead of ending its stroke
+		bool EndsOnUndo { get; }
+
 		void PrimaryBegin();
 		void PrimaryEnd();
 		void SecondaryBegin();

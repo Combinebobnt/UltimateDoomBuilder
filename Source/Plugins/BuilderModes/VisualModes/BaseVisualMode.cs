@@ -117,6 +117,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private IVisualToolSession activetool;
 		private bool toolownsselect;
 		private bool toolownsedit;
+		private bool toolcommitting; // a draw commit is running: its own undo calls leave the tool on
 		private readonly List<Line3D> overlaylines = new List<Line3D>();
 
 		//mxd. Moved here from Tools
@@ -758,6 +759,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		// Rebuilds what a tool marked changed; event lines only when asked (once per stroke, not per tick)
 		internal void UpdateChangedObjectsForTool(bool eventlines) { UpdateChangedObjects(eventlines); }
 
+		internal void PickTargetForTool() { PickTargetUnlocked(); }
+		internal double PickRangeForTool { get { return General.Settings.ViewDistance * PICK_RANGE; } }
 		internal void LowerLowestSurfaceForTool(double z) { LowerLowestSurface(z); }
 		internal void InvalidateLowestSurfaceForTool() { InvalidateLowestSurface(); }
 		internal void AddThingToBlockmapForTool(Thing t) { blockmap.AddThing(t); }
@@ -2200,28 +2203,35 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				highlighted = (VisualThing)o;
 		}
 		
-		// Undo and redo end a held tool stroke first; the tool stays on
+		// Undo and redo end a held tool stroke first; a tool whose state the map change would break goes off
+		private void EndToolStrokeForUndo()
+		{
+			if(activetool == null || toolcommitting) return;
+			if(activetool.EndsOnUndo) EndActiveTool(activetool.Name + " cancelled: the map changed.");
+			else activetool.EndStroke();
+		}
+
 		public override bool OnUndoBegin()
 		{
-			if(activetool != null) activetool.EndStroke();
+			EndToolStrokeForUndo();
 			return base.OnUndoBegin();
 		}
 
 		public override bool OnRedoBegin()
 		{
-			if(activetool != null) activetool.EndStroke();
+			EndToolStrokeForUndo();
 			return base.OnRedoBegin();
 		}
 
 		public override bool OnScriptRunBegin()
 		{
-			EndActiveTool("Terrain sculpting turned off for the script run.");
+			if(activetool != null) EndActiveTool(activetool.Name + " turned off for the script run.");
 			return base.OnScriptRunBegin();
 		}
 
 		public override void OnReloadResources()
 		{
-			EndActiveTool("Terrain sculpting turned off: resources reloaded.");
+			if(activetool != null) EndActiveTool(activetool.Name + " turned off: resources reloaded.");
 			base.OnReloadResources();
 		}
 
@@ -3909,9 +3919,16 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public override void OnCancel()
 		{
 			// A tool goes off first; the next Escape takes the cursor back
-			if(activetool != null) EndActiveTool("Terrain sculpting is off.");
+			if(activetool != null) EndActiveTool(activetool.Name + " is off.");
 			else if(General.Interface.VisualCursorFree) General.Actions.InvokeAction("builder_unlockcursor");
 			else base.OnCancel();
+		}
+
+		// Enter finishes a line drawing
+		public override void OnAccept()
+		{
+			if(activetool is VisualDrawSession) FinishVisualDraw();
+			else base.OnAccept();
 		}
 
 		[BeginAction("textureselect")]
@@ -4295,6 +4312,135 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				: "hold LMB to " + s.Mode.ToString().ToLowerInvariant() + ", RMB to " + inverse.ToString().ToLowerInvariant();
 			General.Interface.DisplayStatus(StatusType.Action, "Sculpt terrain: " + s.Mode + ", radius " + s.Radius + "; " + buttons + ". Escape turns it off.");
 		}
+
+		#region ================== Line drawing
+
+		[BeginAction("visualdrawlines")]
+		public void StartVisualDraw()
+		{
+			if(!(activetool is VisualDrawSession)) SetActiveTool(new VisualDrawSession(this), null);
+			General.Interface.DisplayStatus(StatusType.Action, "Line drawing: aim at a floor or ceiling. " + VisualDrawSession.HOW_TO);
+		}
+
+		[BeginAction("visualcanceledit")]
+		public void CancelVisualEdit()
+		{
+			if(activetool is VisualDrawSession) EndActiveTool(activetool.Name + " is off.");
+		}
+
+		// The draw keys act here only when their press doesn't also reach the tool as Select or Edit
+		[BeginAction("drawpoint")]
+		public void VisualDrawPoint()
+		{
+			VisualDrawSession draw = activetool as VisualDrawSession;
+			if(draw == null || General.Actions.CheckActionActive(null, "visualselect")) return;
+			if(draw.AddPoint()) FinishVisualDraw();
+		}
+
+		[BeginAction("removepoint")]
+		public void VisualRemovePoint()
+		{
+			VisualDrawSession draw = activetool as VisualDrawSession;
+			if(draw != null) draw.RemoveLast();
+		}
+
+		[BeginAction("finishdraw")]
+		public void VisualFinishDraw()
+		{
+			if(activetool is VisualDrawSession && !General.Actions.CheckActionActive(null, "visualedit")) FinishVisualDraw();
+		}
+
+		// Commits the active line drawing as 2D Draw Lines would, as one undo level, and turns the tool off
+		internal void FinishVisualDraw()
+		{
+			VisualDrawSession draw = activetool as VisualDrawSession;
+			if(draw == null) return;
+			if(draw.Points.Count < 2)
+			{
+				EndActiveTool("Line drawing cancelled: a line needs two points.");
+				return;
+			}
+
+			List<DrawnVertex> points = new List<DrawnVertex>(draw.Points);
+			if(InteractionTrace.Enabled)
+				InteractionTrace.Write("draw", "mode", GetType().Name, "points", points.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+					"closed", points.Count > 2 && points[0].pos == points[points.Count - 1].pos ? "1" : "0");
+
+			PreActionNoChange();
+			General.Map.UndoRedo.ClearAllRedos();
+			General.Settings.FindDefaultDrawSettings();
+			List<Sector> newsectors;
+			bool drawn;
+
+			// A failed draw withdraws its undo, which runs the undo handlers here: the drawing stays through them
+			toolcommitting = true;
+			try
+			{
+				General.Map.UndoRedo.CreateUndo("Line draw (visual mode)");
+				drawn = DrawingSymmetry.DrawPaths(new List<List<DrawnVertex>> { points }, BuilderPlug.Me.AutoAlignTextureOffsetsOnCreate, out newsectors);
+			}
+			finally { toolcommitting = false; }
+
+			if(!drawn)
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "Failed to draw the lines. The drawing is kept: change it or cancel it.");
+				PostAction();
+				return;
+			}
+
+			SetActiveTool(null, null);
+			ReloadChangedGeometry(newsectors);
+
+			// After the refresh, since Visual mode goes on drawing under the dialog
+			if(BuilderPlug.Me.EditNewSector && newsectors.Count > 0) EditDrawnSectors(newsectors);
+
+			General.Map.Data.UpdateUsedTextures();
+			General.Map.IsChanged = true;
+			lastundogroup = UndoGroup.None;
+			SetActionResult("Drew " + (points.Count - 1) + (points.Count == 2 ? " line" : " lines")
+				+ (newsectors.Count > 0 ? ", making " + newsectors.Count + (newsectors.Count == 1 ? " new sector." : " new sectors.") : "."));
+			PostAction();
+		}
+
+		// The new sectors' dialog, with the live preview the Edit button gives on a floor
+		private void EditDrawnSectors(List<Sector> sectors)
+		{
+			List<BaseVisualSector> preview = new List<BaseVisualSector>();
+			foreach(Sector s in sectors)
+				if(VisualSectorExists(s)) preview.Add((BaseVisualSector)GetVisualSector(s));
+			EventHandler changed = delegate { foreach(BaseVisualSector vs in preview) vs.UpdateSectorGeometry(true); };
+
+			General.Interface.OnEditFormValuesChanged += changed;
+			StartRealtimeInterfaceUpdate(SelectionType.Sectors);
+			DialogResult result = General.Interface.ShowEditSectors(sectors);
+			StopRealtimeInterfaceUpdate(SelectionType.Sectors);
+			General.Interface.OnEditFormValuesChanged -= changed;
+
+			if(result != DialogResult.OK) return;
+			RebuildElementData();
+			RebuildVisibleSectorsAndThings();
+		}
+
+		// Refreshes Visual mode after an edit that added or reshaped geometry and left what it made marked
+		private void ReloadChangedGeometry(ICollection<Sector> newsectors)
+		{
+			// Sector splits can leave pieces of the new sectors unmarked
+			foreach(Sector s in newsectors)
+			{
+				if(s.IsDisposed) continue;
+				s.Marked = true;
+				foreach(Sidedef sd in s.Sidedefs) sd.Marked = true;
+			}
+
+			// The core's reload, not the override here, which branches on what the last undo or redo changed
+			base.ResourcesReloadedPartial();
+			RebuildElementData();
+			RebuildVisibleSectorsAndThings();
+			RebuildSelectedObjectsList();
+			PickTarget();
+		}
+
+		#endregion
 
 		[BeginAction("resettexture")]
 		public void ResetTexture()
