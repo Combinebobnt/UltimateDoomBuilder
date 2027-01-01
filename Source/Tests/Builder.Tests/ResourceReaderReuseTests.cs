@@ -38,7 +38,7 @@ namespace Builder.Tests
 
 		private static object GetStatic(string field) => typeof(General).GetField(field, Static)!.GetValue(null);
 
-		private static GameConfiguration CreateConfiguration()
+		internal static GameConfiguration CreateConfiguration()
 		{
 			var config = (GameConfiguration)RuntimeHelpers.GetUninitializedObject(typeof(GameConfiguration));
 			GC.SuppressFinalize(config);

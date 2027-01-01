@@ -4245,6 +4245,7 @@ namespace CodeImp.DoomBuilder
 							               compilername + "\").";
 
 							General.ErrorLogger.Add(ErrorType.Error, error);
+							SetScriptNames(new List<ScriptItem>(), new List<ScriptItem>());
 							return;
 						}
 

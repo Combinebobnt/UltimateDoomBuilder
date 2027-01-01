@@ -13,7 +13,7 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 	// and merges their scripts into the map's script lists. No editor state, so tests drive it directly.
 	internal static class AcsLibraries
 	{
-		// LOADACS text: whitespace-separated names, with comments and quoted names as the engines' scanner reads them
+		// LOADACS text: whitespace-separated names, with //, /* */ and ; comments and quoted names, as the engines' scanner
 		internal static List<string> ParseLoadAcs(string text)
 		{
 			List<string> names = new List<string>();
@@ -27,7 +27,7 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 				{
 					pos++;
 				}
-				else if(c == '/' && pos + 1 < text.Length && text[pos + 1] == '/')
+				else if(c == ';' || (c == '/' && pos + 1 < text.Length && text[pos + 1] == '/'))
 				{
 					while(pos < text.Length && text[pos] != '\n') pos++;
 				}
@@ -46,7 +46,7 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 				else
 				{
 					StringBuilder name = new StringBuilder();
-					while(pos < text.Length && !char.IsWhiteSpace(text[pos]) && text[pos] != '"'
+					while(pos < text.Length && !char.IsWhiteSpace(text[pos]) && text[pos] != '"' && text[pos] != ';'
 						&& !(text[pos] == '/' && pos + 1 < text.Length && (text[pos + 1] == '/' || text[pos + 1] == '*')))
 					{
 						name.Append(text[pos]);
@@ -68,9 +68,8 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 			return (upper.Length > 8 ? upper.Substring(0, 8) : upper);
 		}
 
-		// Reads the modules in engine order: imports, then loadacs, each followed depth-first by its own LOAD names.
-		// A module is read once. resolve gets a lump name and returns the object's bytes or null; it may throw.
-		// Unresolved names go to missing once, each module read to loaded as "name (N named, M numbered)".
+		// Engine order: imports, then loadacs, each module once and followed depth-first by its LOAD names.
+		// resolve takes a lump name and may return null or throw; both land in missing, each read module in loaded.
 		internal static AcsObjectScripts Collect(IEnumerable<string> imports, IEnumerable<string> loadacs,
 			Func<string, byte[]> resolve, List<string> missing, List<string> loaded)
 		{
@@ -112,6 +111,13 @@ namespace CodeImp.DoomBuilder.ZDoom.Scripting
 			result.Numbered.AddRange(module.Numbered);
 			if(!module.Complete) result.Complete = false;
 			foreach(string import in module.Libraries) Visit(import, resolve, visited, result, missing, loaded);
+		}
+
+		// An archive file's short name in the engines' library namespace: file name without extension, uppercased, cut to 8
+		internal static string FileShortName(string path)
+		{
+			string upper = System.IO.Path.GetFileNameWithoutExtension(path).ToUpperInvariant();
+			return (upper.Length > 8 ? upper.Substring(0, 8) : upper);
 		}
 
 		// Appends library items after the map's own, skipping any whose name (case-insensitive) or number is taken.

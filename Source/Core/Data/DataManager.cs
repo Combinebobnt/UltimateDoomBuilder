@@ -4145,7 +4145,12 @@ namespace CodeImp.DoomBuilder.Data
 		{
 			List<TextResourceData> result = new List<TextResourceData>();
 			if(containers == null) return result;
-			foreach(DataReader reader in containers) result.AddRange(reader.GetLoadAcsData());
+			foreach(DataReader reader in containers)
+			{
+				// One broken resource keeps the others' names
+				try { result.AddRange(reader.GetLoadAcsData()); }
+				catch(Exception e) { General.WriteLogLine("ACS libraries: LOADACS in " + reader.Location.GetDisplayName() + " could not be read: " + e.Message); }
+			}
 			return result;
 		}
 

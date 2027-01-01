@@ -885,7 +885,8 @@ namespace CodeImp.DoomBuilder.Data
 			return result;
 		}
 
-		// Embedded WADs load after the archive, so they are asked first; then the last acs/ file with that short name
+		// Embedded WADs load after the archive, so they are asked first; then the acs/ file with that short name
+		// that sorts last by lowercase path, as the engines sort archive entries
 		public override Stream GetAcsLibraryData(string lumpname)
 		{
 			if(issuspended) throw new Exception("Data reader is suspended");
@@ -894,13 +895,14 @@ namespace CodeImp.DoomBuilder.Data
 				Stream data = wads[i].GetAcsLibraryData(lumpname);
 				if(data != null) return data;
 			}
-			string[] files = GetAllFiles("acs", true);
-			for(int i = files.Length - 1; i >= 0; i--)
+			string match = null;
+			foreach(string file in GetAllFiles("acs", true))
 			{
-				if(AcsLibraries.LumpName(Path.GetFileNameWithoutExtension(files[i])) == lumpname)
-					return LoadFile(files[i]);
+				if(AcsLibraries.FileShortName(file) == lumpname
+					&& (match == null || string.CompareOrdinal(file.ToLowerInvariant(), match.ToLowerInvariant()) > 0))
+					match = file;
 			}
-			return null;
+			return match != null ? LoadFile(match) : null;
 		}
 
 		#endregion

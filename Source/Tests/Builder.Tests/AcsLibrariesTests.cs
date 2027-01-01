@@ -61,6 +61,7 @@ namespace Builder.Tests
 			Assert.Empty(AcsLibraries.ParseLoadAcs(""));
 			Assert.Empty(AcsLibraries.ParseLoadAcs(null));
 			Assert.Empty(AcsLibraries.ParseLoadAcs("// only a comment\n/* unterminated"));
+			Assert.Equal("mylib,next,x", Join(AcsLibraries.ParseLoadAcs("mylib; note\nnext ; more\n\"x\";")));
 		}
 
 		[Fact]
@@ -72,6 +73,14 @@ namespace Builder.Tests
 			Assert.Null(AcsLibraries.LumpName("acs/xyzw.o"));
 			Assert.Null(AcsLibraries.LumpName("long.name.o"));
 			Assert.Null(AcsLibraries.LumpName(""));
+		}
+
+		[Fact]
+		public void FileShortNameAlwaysCutsToEight()
+		{
+			Assert.Equal("OSACS", AcsLibraries.FileShortName("acs/osacs.o"));
+			Assert.Equal("MY.LIBRA", AcsLibraries.FileShortName("acs/sub/my.library.o"));
+			Assert.Equal("LONGLIBR", AcsLibraries.FileShortName("acs/longlibraryname.o"));
 		}
 
 		[Fact]
