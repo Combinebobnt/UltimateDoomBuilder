@@ -94,6 +94,15 @@ namespace Builder.Tests
 			SimMaps.Grid(Peer, columns, rows, things);
 		}
 
+		// On a stand-in made with an undo manager, its map already built
+		public UndoRig(SimStandIn peer)
+		{
+			Peer = peer;
+			Undo = peer.Undo!;
+			Host = peer.UndoHost!;
+			scope = Peer.Enter();
+		}
+
 		public void Dispose() { scope.Dispose(); }
 
 		public MapSet Map { get { return Peer.Map; } }
@@ -274,7 +283,7 @@ namespace Builder.Tests
 		}
 
 		// Closes the stream of the level in flight, as the undo or redo that follows would do first
-		private void Seal()
+		public void Seal()
 		{
 			if(Undo.CompoundActive) return;
 			if(CollabTest.Get(Undo, "snapshot") == null || CollabTest.Get(Undo, "ss") == null) return;

@@ -1,5 +1,7 @@
 using CodeImp.DoomBuilder.Collab;
+using CodeImp.DoomBuilder.Editing;
 using CodeImp.DoomBuilder.Geometry;
+using CodeImp.DoomBuilder.IO;
 using CodeImp.DoomBuilder.Map;
 using System.Diagnostics;
 
@@ -27,9 +29,9 @@ namespace Builder.Tests
 		}
 
 		// A square grid of vertices joined by lines, no sides: what a large drag moves
-		public static SimStandIn VertexGrid(int side)
+		public static SimStandIn VertexGrid(int side, bool undo = false)
 		{
-			SimStandIn peer = new SimStandIn();
+			SimStandIn peer = new SimStandIn(typeof(UniversalMapSetIO), undo);
 			using(peer.Enter())
 			{
 				MapSet map = peer.Map;
@@ -274,6 +276,196 @@ namespace Builder.Tests
 			using(real.Enter()) SimMaps.FromTextmap(real, File.ReadAllBytes(textmap));
 			Audit(o, Path.GetFileName(textmap), real);
 		}
+
+		private static string Ms(double ms) { return ms.ToString("F2") + " ms (x4 " + (ms * 4).ToString("F2") + ")"; }
+
+		// The drag as the editor records it: nothing during the preview, one level for the commit's final move
+		private static double RecordedDrag(UndoRig rig, Vertex[] vertices, Vector2D[] home)
+		{
+			MapSet map = rig.Map;
+			rig.Undo.IgnorePropChanges = true;
+			for(int f = 1; f <= Frames; f++)
+			{
+				Vector2D offset = new Vector2D(f * 8, f * 8);
+				for(int i = 0; i < vertices.Length; i++) vertices[i].Move(home[i] + offset);
+				map.Update(true, false);
+			}
+			for(int i = 0; i < vertices.Length; i++) vertices[i].Move(home[i]);
+			rig.Undo.IgnorePropChanges = false;
+			rig.Undo.CreateUndo("Drag");
+			Vector2D final = new Vector2D(Frames * 8, Frames * 8);
+			Stopwatch moves = Stopwatch.StartNew();
+			for(int i = 0; i < vertices.Length; i++) vertices[i].Move(home[i] + final);
+			moves.Stop();
+			map.Update(true, false);
+			return moves.Elapsed.TotalMilliseconds;
+		}
+
+		private static void UnrecordedHome(UndoRig rig, Vertex[] vertices, Vector2D[] home)
+		{
+			rig.Undo.IgnorePropChanges = true;
+			Home(rig.Map, vertices, home);
+			rig.Undo.IgnorePropChanges = false;
+		}
+
+		// The recorded drag alone and in a session (taps, the boundary flush in CreateUndo, records by ID, the delta's flush),
+		// then the check before playback of that level and of a level that made as many elements
+		public static void UndoRecording(TextWriter o)
+		{
+			using(UndoRig rig = new UndoRig(VertexGrid(100, true)))
+			{
+				MapSet map = rig.Map;
+				Vertex[] vertices = map.Vertices.ToArray();
+				Vector2D[] home = vertices.Select(v => v.Position).ToArray();
+				List<double> solo = new List<double>(), shared = new List<double>(), solomoves = new List<double>(), sharedmoves = new List<double>();
+
+				// Warm up both sides
+				RecordedDrag(rig, vertices, home);
+				UnrecordedHome(rig, vertices, home);
+				rig.Join();
+				RecordedDrag(rig, vertices, home);
+				rig.Leave();
+				UnrecordedHome(rig, vertices, home);
+				for(int pair = 0; pair < Pairs; pair++)
+				{
+					for(int side = 0; side < 2; side++)
+					{
+						bool session = (side == 0) == (pair % 2 == 0);
+						if(session) rig.Join();
+						GC.Collect();
+						Stopwatch sw = Stopwatch.StartNew();
+						double moves = RecordedDrag(rig, vertices, home);
+						if(session)
+						{
+							Delta sent = rig.Guard!.Session.Flush();
+							sw.Stop();
+							if(sent == null || sent.Changes.Count != vertices.Length) throw new InvalidOperationException("the flush after the drag did not carry every vertex");
+							rig.Leave();
+						}
+						sw.Stop();
+						(session ? shared : solo).Add(sw.Elapsed.TotalMilliseconds);
+						(session ? sharedmoves : solomoves).Add(moves);
+						UnrecordedHome(rig, vertices, home);
+					}
+				}
+				double msolo = Median(solo), mshared = Median(shared), msm = Median(solomoves), mshm = Median(sharedmoves);
+				o.WriteLine("collab perf undo record: " + vertices.Length + " vertices, " + Frames + " preview frames, " + Pairs + " pairs, load " + Load());
+				// The session's taps and flushes are in the whole drag and have their own lines above; the records are what differs in the moves
+				o.WriteLine("collab perf undo record: the recorded moves alone " + msm.ToString("F1") + " ms (x4 " + (msm * 4).ToString("F0") + "), in a session " + mshm.ToString("F1") + " ms (x4 "
+					+ (mshm * 4).ToString("F0") + "), ratio " + (mshm / msm).ToString("F3") + "; the drag alone with that difference added " + ((msolo + mshm - msm) / msolo).ToString("F3")
+					+ " (line 1.15); whole drag alone " + msolo.ToString("F1") + " ms (x4 " + (msolo * 4).ToString("F0") + "), in a session with its flushes " + mshared.ToString("F1") + " ms (x4 "
+					+ (mshared * 4).ToString("F0") + "), ratio " + (mshared / msolo).ToString("F3"));
+
+				// The check before playback: every element of the level looked up, nothing written
+				rig.Join();
+				RecordedDrag(rig, vertices, home);
+				rig.Sync();
+				rig.Seal();
+				o.WriteLine("collab perf undo check: a level that moved " + vertices.Length + " vertices " + Ms(CheckTime(rig)) + " (line 5 ms raw)");
+
+				// Undoing this one removes everything it made, so each vertex is looked at for lines left standing on it
+				const int side2 = 58;
+				rig.Undo.CreateUndo("Make");
+				map.BeginAddRemove();
+				Vertex[,] v = new Vertex[side2, side2];
+				for(int y = 0; y < side2; y++)
+					for(int x = 0; x < side2; x++)
+						v[x, y] = map.CreateVertex(new Vector2D(x * 64 + 16, y * 64 - 8192));
+				int made = side2 * side2;
+				for(int y = 0; y < side2; y++)
+					for(int x = 0; x < side2; x++)
+					{
+						if(x + 1 < side2) { map.CreateLinedef(v[x, y], v[x + 1, y]); made++; }
+						if(y + 1 < side2) { map.CreateLinedef(v[x, y], v[x, y + 1]); made++; }
+					}
+				map.EndAddRemove();
+				map.Update(true, false);
+				rig.Sync();
+				rig.Seal();
+				o.WriteLine("collab perf undo check: a level that made " + made + " vertices and lines " + Ms(CheckTime(rig)) + " (line 5 ms raw), load " + Load());
+				rig.Leave();
+			}
+		}
+
+		// Median time of the check on the newest level, which must be playable
+		private static double CheckTime(UndoRig rig)
+		{
+			List<UndoSnapshot> levels = new List<UndoSnapshot> { rig.Undo.NextUndo };
+			List<double> times = new List<double>();
+			for(int run = 0; run < 31; run++)
+			{
+				Stopwatch sw = Stopwatch.StartNew();
+				UndoRefusal refusal = rig.Guard!.Check(levels, false, "Undo");
+				sw.Stop();
+				if(refusal != null) throw new InvalidOperationException("the level cannot be undone: " + refusal.Sentence);
+				times.Add(sw.Elapsed.TotalMilliseconds);
+			}
+			return Median(times);
+		}
+
+		// What another mapper's delta costs a long history: 2,000 levels of 50 vertices each, a delta of 100 vertices
+		public static void UndoGuard(TextWriter o)
+		{
+			const int Levels = 2000, PerLevel = 50, PerDelta = 100, Runs = 31;
+
+			// The other mapper's deltas come from a twin of the map, whose start IDs are the same
+			List<Delta> remote = new List<Delta>();
+			SimStandIn other = VertexGrid(100);
+			using(other.Enter())
+			{
+				Loopback loop = new Loopback(other);
+				Vertex[] theirs = other.Map.Vertices.ToArray();
+				for(int run = 0; run <= Runs; run++)
+				{
+					for(int k = 0; k < PerDelta; k++) theirs[run * PerDelta + k].Move(theirs[run * PerDelta + k].Position + new Vector2D(0, 4));
+					Delta d = loop.Session.Flush();
+					if(d == null || d.Changes.Count != PerDelta) throw new InvalidOperationException("the twin's delta does not carry " + PerDelta + " vertices");
+					remote.Add(d);
+					loop.Answer();
+				}
+			}
+
+			using(UndoRig rig = new UndoRig(VertexGrid(100, true)))
+			{
+				Vertex[] vertices = rig.Map.Vertices.ToArray();
+				rig.Join();
+				for(int level = 0; level < Levels; level++)
+				{
+					rig.Undo.CreateUndo("Move " + level);
+					for(int k = 0; k < PerLevel; k++)
+					{
+						Vertex vertex = vertices[(level * PerLevel + k) % vertices.Length];
+						vertex.Move(vertex.Position + new Vector2D(4, 0));
+					}
+					if(level % 100 == 99) rig.Sync();
+				}
+				rig.Seal();
+				int held = rig.Undo.GetUndoList().Count(u => u.Session != null && u.Session.Changed.Count == PerLevel);
+
+				// The last delta warms up; each of the others meets levels no delta before it blocked
+				rig.Guard!.RemoteApplied(remote[Runs]);
+				int before = Blocked(rig);
+				List<double> times = new List<double>();
+				for(int run = 0; run < Runs; run++)
+				{
+					Stopwatch sw = Stopwatch.StartNew();
+					rig.Guard.RemoteApplied(remote[run]);
+					sw.Stop();
+					times.Add(sw.Elapsed.TotalMilliseconds);
+				}
+				int each = (Blocked(rig) - before) / Runs;
+				if(each == 0) throw new InvalidOperationException("the deltas blocked no level");
+				times.Sort();
+				o.WriteLine("collab perf undo guard: a delta of " + PerDelta + " vertices against " + held + " levels of " + PerLevel + ", " + each + " levels blocked by each: median "
+					+ Ms(Median(times)) + ", max " + times[times.Count - 1].ToString("F2") + " ms (line 1 ms raw), load " + Load());
+				rig.Leave();
+			}
+		}
+
+		private static int Blocked(UndoRig rig)
+		{
+			return rig.Undo.GetUndoList().Count(u => u.Session != null && u.Session.Block != null);
+		}
 	}
 
 	[Collection("GeneralStatics")]
@@ -286,6 +478,8 @@ namespace Builder.Tests
 			CollabPerfReport.MoveTapsOnly(Console.Out);
 			CollabPerfReport.MoveTapsAndFlushes(Console.Out);
 			CollabPerfReport.AuditGate(Console.Out);
+			CollabPerfReport.UndoRecording(Console.Out);
+			CollabPerfReport.UndoGuard(Console.Out);
 		}
 	}
 }
