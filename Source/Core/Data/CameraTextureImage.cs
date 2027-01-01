@@ -11,6 +11,8 @@ namespace CodeImp.DoomBuilder.Data
 {
 	public class CameraTextureImage : ImageData
 	{
+		private readonly Bitmap source;
+
 		#region ================== Constructor / Disposer
 
 		// Constructor
@@ -27,8 +29,19 @@ namespace CodeImp.DoomBuilder.Data
 			scale.x = data.ScaleX;
 			scale.y = data.ScaleY;
 
+			// ANIMDEFS is read on the UI thread. Keep GDI+ text here because libgdiplus
+			// shares its font map with UI painting, even across different bitmaps.
+			source = new Bitmap(width, height);
+			DrawCameraTexture(source);
+
 			// We have no destructor
 			GC.SuppressFinalize(this);
+		}
+
+		public override void Dispose()
+		{
+			base.Dispose();
+			if(source != null) lock(source) source.Dispose();
 		}
 
 		#endregion
@@ -38,12 +51,18 @@ namespace CodeImp.DoomBuilder.Data
 		// This loads the image
 		protected override LocalLoadResult LocalLoadImage()
 		{
-			Bitmap bitmap = new Bitmap(width, height);
+			lock(source)
+			{
+				return new LocalLoadResult(IsDisposed ? null : (Bitmap)source.Clone());
+			}
+		}
 
+		private void DrawCameraTexture(Bitmap bitmap)
+		{
 			int w = Math.Max(2, Math.Min(width, height) / 24); // line width
 			int o = w / 2; // line center offset
 			int l = w * 3; // line length
-			name = name.ToUpperInvariant();
+			string label = name.ToUpperInvariant();
 
 			using(Graphics g = Graphics.FromImage(bitmap))
 			{
@@ -78,7 +97,7 @@ namespace CodeImp.DoomBuilder.Data
 				// Calculate required font size
 				targetwidth = Math.Min(width, height);
 				targetwidth -= targetwidth / 6;
-				fontsize = g.MeasureString(name, General.MainWindow.Font);
+				fontsize = g.MeasureString(label, General.MainWindow.Font);
 				scaleratio = Math.Min(targetwidth / fontsize.Height, targetwidth / fontsize.Width);
 
 				// Draw texture name
@@ -86,13 +105,11 @@ namespace CodeImp.DoomBuilder.Data
 				{
 					using(var brush = new SolidBrush(color))
 					{
-						StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-						g.DrawString(name, font, brush, new RectangleF(0, 0, width, height), sf);
+						using(var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+							g.DrawString(label, font, brush, new RectangleF(0, 0, width, height), sf);
 					}
 				}
 			}
-
-			return new LocalLoadResult(bitmap);
 		}
 
 		//mxd

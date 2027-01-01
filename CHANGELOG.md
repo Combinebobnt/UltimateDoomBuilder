@@ -96,6 +96,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 
 - **Linux build and launch:** `make linux` builds everything, and `builder.sh` runs it.
 - **Linux node builder:** the bundled zdbsp runs on glibc 2.34.
+- **Camera textures:** the editor draws camera labels on the UI thread to avoid crashes in Mono's text rendering during map loading.
 - **Native file dialogs:** GTK file pickers through `zenity` when installed.
 - **Help on Linux:** F1 and the Help menu open the HTML manual in the browser, served locally from the AppImage (`UDB_HELP_SERVER=1` or `0` forces that). `MONO_HELP_VIEWER` keeps a CHM viewer.
 - **Mono UI fixes:** many fixes to buttons, panels, dialogs, checkboxes and doubled 2D-mode actions under Mono. Clicking an open menu's name closes it, and menus stop opening on hover once closed. Shortcuts work right after pinning or unpinning the docker panel, an angle control's tooltip no longer pops up over the map after its dialog closes, and a quick script no longer leaves the next Execute Script stuck on a stale "Script finished" window. Escape or Enter in a number field's right-click edit menu now acts only on the menu, without also cancelling or accepting the dialog. A script's option dialog (`UDB.QueryOptions`) is now built on the UI thread, removing a possible source of memory corruption in Mono's text drawing.
