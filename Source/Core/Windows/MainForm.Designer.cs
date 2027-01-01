@@ -265,7 +265,11 @@ namespace CodeImp.DoomBuilder.Windows
 			this.buttontogglefog = new CodeImp.DoomBuilder.Controls.ToolStripActionButton();
 			this.buttontoggleanimatedtextures = new CodeImp.DoomBuilder.Controls.ToolStripActionButton();
 			this.buttontogglematerials = new CodeImp.DoomBuilder.Controls.ToolStripActionButton();
+			this.buttontogglelightmappreview = new CodeImp.DoomBuilder.Controls.ToolStripActionButton();
 			this.buttontogglesky = new CodeImp.DoomBuilder.Controls.ToolStripActionButton();
+			this.buttontoggleocclusionculling = new CodeImp.DoomBuilder.Controls.ToolStripActionButton();
+			this.buttontogglevisualgrid = new CodeImp.DoomBuilder.Controls.ToolStripActionButton();
+			this.buttontoggleminimap = new CodeImp.DoomBuilder.Controls.ToolStripActionButton();
 			this.buttontoggleclassicrendering = new CodeImp.DoomBuilder.Controls.ToolStripActionButton();
 			this.buttontoggleeventlines = new System.Windows.Forms.ToolStripSplitButton();
 			this.buttoneventlinesnone = new System.Windows.Forms.ToolStripMenuItem();
@@ -1708,7 +1712,11 @@ namespace CodeImp.DoomBuilder.Windows
 			this.buttontogglefog,
 			this.buttontoggleanimatedtextures,
 			this.buttontogglematerials,
+			this.buttontogglelightmappreview,
 			this.buttontogglesky,
+			this.buttontoggleocclusionculling,
+			this.buttontogglevisualgrid,
+			this.buttontoggleminimap,
 			this.buttontoggleclassicrendering,
 			this.buttontoggleeventlines,
 			this.buttontogglevisualvertices,
@@ -2683,6 +2691,30 @@ namespace CodeImp.DoomBuilder.Windows
 			this.buttontogglematerials.Tag = "builder_gztogglematerials";
 			this.buttontogglematerials.Text = "Render Materials: brightmaps and shaders (Visual mode)";
 			this.buttontogglematerials.Click += new System.EventHandler(this.InvokeTaggedAction);
+			// buttontogglelightmappreview
+			this.buttontogglelightmappreview.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+			this.buttontogglelightmappreview.Image = global::CodeImp.DoomBuilder.Properties.Resources.LightmapPreview;
+			this.buttontogglelightmappreview.Name = "buttontogglelightmappreview";
+			this.buttontogglelightmappreview.Tag = "builder_togglelightmappreview";
+			this.buttontogglelightmappreview.Click += new System.EventHandler(this.InvokeTaggedAction);
+			// buttontoggleocclusionculling
+			this.buttontoggleocclusionculling.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+			this.buttontoggleocclusionculling.Image = global::CodeImp.DoomBuilder.Properties.Resources.OcclusionCulling;
+			this.buttontoggleocclusionculling.Name = "buttontoggleocclusionculling";
+			this.buttontoggleocclusionculling.Tag = "builder_toggleocclusionculling";
+			this.buttontoggleocclusionculling.Click += new System.EventHandler(this.InvokeTaggedAction);
+			// buttontogglevisualgrid
+			this.buttontogglevisualgrid.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+			this.buttontogglevisualgrid.Image = global::CodeImp.DoomBuilder.Properties.Resources.VisualGrid;
+			this.buttontogglevisualgrid.Name = "buttontogglevisualgrid";
+			this.buttontogglevisualgrid.Tag = "builder_togglevisualgrid";
+			this.buttontogglevisualgrid.Click += new System.EventHandler(this.InvokeTaggedAction);
+			// buttontoggleminimap
+			this.buttontoggleminimap.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+			this.buttontoggleminimap.Image = global::CodeImp.DoomBuilder.Properties.Resources.Minimap;
+			this.buttontoggleminimap.Name = "buttontoggleminimap";
+			this.buttontoggleminimap.Tag = "builder_toggleminimap";
+			this.buttontoggleminimap.Click += new System.EventHandler(this.InvokeTaggedAction);
 			// 
 			// buttontogglesky
 			// 
@@ -3609,7 +3641,11 @@ namespace CodeImp.DoomBuilder.Windows
 		private CodeImp.DoomBuilder.Controls.ToolStripActionButton buttontogglefog;
 		private CodeImp.DoomBuilder.Controls.ToolStripActionButton buttontoggleanimatedtextures;
 		private CodeImp.DoomBuilder.Controls.ToolStripActionButton buttontogglematerials;
+		private CodeImp.DoomBuilder.Controls.ToolStripActionButton buttontogglelightmappreview;
 		private CodeImp.DoomBuilder.Controls.ToolStripActionButton buttontogglesky;
+		private CodeImp.DoomBuilder.Controls.ToolStripActionButton buttontoggleocclusionculling;
+		private CodeImp.DoomBuilder.Controls.ToolStripActionButton buttontogglevisualgrid;
+		private CodeImp.DoomBuilder.Controls.ToolStripActionButton buttontoggleminimap;
 		private CodeImp.DoomBuilder.Controls.ToolStripActionButton buttontoggleclassicrendering;
 		private System.Windows.Forms.ToolStripStatusLabel warnsLabel;
 		private System.Windows.Forms.ToolStripMenuItem itemReloadModedef;

@@ -1661,6 +1661,10 @@
     <None Include="Resources\GZDB2.ico" />
     <None Include="Resources\UDB.ico" />
     <None Include="Resources\fog.png" />
+    <None Include="Resources\LightmapPreview.png" />
+    <None Include="Resources\OcclusionCulling.png" />
+    <None Include="Resources\VisualGrid.png" />
+    <None Include="Resources\Minimap.png" />
     <None Include="Resources\GZDB_Logo_small.png" />
     <None Include="Resources\InfoLine.png" />
     <None Include="Resources\Keyboard.png" />

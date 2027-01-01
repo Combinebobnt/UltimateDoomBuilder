@@ -256,6 +256,9 @@ namespace CodeImp.DoomBuilder.Windows
 			SetupMacroInterface();
 			SetupActionMenus();
 			SetupBookmarkMenu();
+			foreach(ToolStripActionButton button in new[] { buttontogglelightmappreview, buttontoggleocclusionculling, buttontogglevisualgrid, buttontoggleminimap })
+				button.Text = General.Actions.GetActionByName((string)button.Tag).Title;
+
 			SetupToolbarDock();
 
 			// After the handlers above, which add and hide rows when a menu opens
@@ -503,7 +506,8 @@ namespace CodeImp.DoomBuilder.Windows
 			toolbardock.AddStrip("geometry", null, "Geometry", buttonmergegeoclassic, buttonmergegeo, buttonplacegeo, separatorgeomergemodes,
 				buttonsnaptogrid, buttontoggledynamicgrid, buttonautomerge, buttonsplitjoinedsectors, buttonautoclearsidetextures, seperatorgeometry);
 			toolbardock.AddStrip("rendering", null, "Rendering", dynamiclightmode, modelrendermode, buttontogglefog, buttontoggleanimatedtextures,
-				buttontogglematerials, buttontogglesky, buttontoggleeventlines, buttontogglevisualvertices, separatorgzmodes);
+				buttontogglematerials, buttontogglelightmappreview, buttontogglesky, buttontoggleocclusionculling,
+				buttontogglevisualgrid, buttontoggleminimap, buttontoggleeventlines, buttontogglevisualvertices, separatorgzmodes);
 			toolbardock.AddStrip("testing", null, "Testing", buttontest, seperatortesting);
 			toolbardock.AddStrip("macros", null, "Macros", buttonmacrorecord, buttonmacrorun);
 			toolbardock.AddStrip(ToolbarLayoutModel.MODES, modestoolbar, "Editing Modes");
@@ -2669,7 +2673,11 @@ namespace CodeImp.DoomBuilder.Windows
 			buttontogglefog.Visible = General.Settings.GZToolbarGZDoom && maploaded;
 			buttontoggleanimatedtextures.Visible = General.Settings.GZToolbarGZDoom && maploaded;
 			buttontogglematerials.Visible = General.Settings.GZToolbarGZDoom && maploaded;
+			buttontogglelightmappreview.Visible = General.Settings.GZToolbarGZDoom && maploaded;
 			buttontogglesky.Visible = General.Settings.GZToolbarGZDoom && maploaded;
+			buttontoggleocclusionculling.Visible = General.Settings.GZToolbarGZDoom && maploaded;
+			buttontogglevisualgrid.Visible = General.Settings.GZToolbarGZDoom && maploaded;
+			buttontoggleminimap.Visible = General.Settings.GZToolbarGZDoom && maploaded;
 			buttontoggleeventlines.Visible = General.Settings.GZToolbarGZDoom && maploaded;
 			buttontogglevisualvertices.Visible = General.Settings.GZToolbarGZDoom && maploaded && General.Map.UDMF;
 			separatorgzmodes.Visible = General.Settings.GZToolbarGZDoom && maploaded;
@@ -3857,6 +3865,10 @@ namespace CodeImp.DoomBuilder.Windows
 			itemtoggleanimatedtextures.Checked = General.Settings.GZAnimateTextures;
 			itemtogglematerials.Checked = General.Settings.GZDrawMaterials;
 			itemtogglelightmappreview.Checked = General.Settings.LightmapPreview;
+			buttontogglelightmappreview.Checked = General.Settings.LightmapPreview;
+			buttontoggleocclusionculling.Checked = General.Settings.VisualOcclusionCulling;
+			buttontogglevisualgrid.Checked = General.Settings.VisualGridMode != VisualGridMode.NONE;
+			buttontoggleminimap.Checked = General.Settings.VisualMinimapMode != VisualMinimapMode.NONE;
 			itemtogglesky.Checked = General.Settings.GZDrawSky;
 			itemtoggleocclusionculling.Checked = General.Settings.VisualOcclusionCulling;
 			foreach(ToolStripMenuItem item in itemtogglevisualgrid.DropDownItems)
@@ -3993,6 +4005,7 @@ namespace CodeImp.DoomBuilder.Windows
 		internal void ToggleOcclusionCulling()
 		{
 			General.Settings.VisualOcclusionCulling = !General.Settings.VisualOcclusionCulling;
+			buttontoggleocclusionculling.Checked = General.Settings.VisualOcclusionCulling;
 			itemtoggleocclusionculling.Checked = General.Settings.VisualOcclusionCulling;
 
 			General.MainWindow.DisplayStatus(StatusType.Action, "Occlusion culling is " + (General.Settings.VisualOcclusionCulling ? "ENABLED" : "DISABLED"));

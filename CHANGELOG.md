@@ -69,6 +69,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 - **Menu bar coverage:** toolbar-only and key-only actions have menu entries, Visual mode has a Visual menu, and Unlock Cursor (Z) frees the mouse in Visual mode.
 - **Menus that fit the screen:** long menus are grouped into submenus, and on Linux a menu taller than the screen folds its tail into More.
 - **Movable toolbars:** the toolbar splits into strips that dock along any window edge, with lock and reset.
+- **Rendering toolbar:** toggle lightmap preview and occlusion culling, or cycle the Visual grid and minimap modes.
 - **Mode option strips:** a mode's options strip wraps under the menu in a narrow window instead of vanishing, keeping Apply and Cancel visible.
 - **Key bindings:** a primary and an alternate shortcut per action, Reset and Reset All to defaults, Undo for key edits, changed bindings shown in bold, and scroll bindings set by turning the mouse wheel over the key box.
 - **Help panel modifier reminders:** holding Ctrl, Alt or Shift shows what that chord does in the current mode (`hintsmodifieroverlay = false;` in `UDBuilder.cfg` turns it off).
