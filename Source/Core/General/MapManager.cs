@@ -2091,8 +2091,15 @@ namespace CodeImp.DoomBuilder
 
         // [ZZ] this is the more specific case of MatchConfiguration from OpenMapOptionsForm.
         //      that code is not possible to reuse for this purpose though.
-        private int FindAndRemoveMap(WAD target, string targetmapname, bool reallyremove)
+        internal static int FindAndRemoveMap(WAD target, string targetmapname, bool reallyremove)
         {
+            // Cached: the lists only change when the game configurations do
+            return FindAndRemoveMap(target, targetmapname, reallyremove, MapLumpLists.For(General.Configs));
+        }
+
+        internal static int FindAndRemoveMap(WAD target, string targetmapname, bool reallyremove, MapLumpLists lists)
+        {
+            IReadOnlyList<MapLumpLists.Entry[]> trylists = lists.Lists;
             int tgtheaderindex = -1;
             int lastindex = -1;
             
@@ -2111,51 +2118,22 @@ namespace CodeImp.DoomBuilder
                 // try to detect the format used for this map.
                 // if more than one format matches, do... idk what actually.
                 // todo: move this code out and call it something like DetectMapConfiguration
-                List<List<MapLumpInfo>> trylists = new List<List<MapLumpInfo>>();
-                foreach (ConfigurationInfo cinfo in General.Configs)
-                {
-                    List<MapLumpInfo> maplumps = new List<MapLumpInfo>();
-                    // parse only the map lumps section of the config.
-                    Configuration cfg = cinfo.Configuration;
-                    IDictionary dic = cfg.ReadSetting("maplumpnames", new Hashtable());
-                    foreach (string k in dic.Keys)
-                        maplumps.Add(new MapLumpInfo(k, cfg));
-
-                    // check if we already have this lump list. don't duplicate.
-                    bool found = false;
-                    foreach (List<MapLumpInfo> ctrylist in trylists)
-                    {
-                        if (ctrylist.Count == maplumps.Count &&
-                            ctrylist.SequenceEqual(maplumps))
-                        {
-                            found = true;
-                            break;
-                        }
-                    }
-
-                    if (!found)
-                        trylists.Add(maplumps);
-                }
-
-                // currently outputs 6 in 43. seems to work correctly.
-                General.WriteLogLine(string.Format("Found {0} different map lump lists in the {1} registered game configurations", trylists.Count, General.Configs.Count));
 
                 // find the most probable lump list.
                 int maxmatches = 0;
-                List<MapLumpInfo> trylist = null;
-                foreach (List<MapLumpInfo> lst in trylists)
+                MapLumpLists.Entry[] trylist = null;
+                foreach (MapLumpLists.Entry[] lst in trylists)
                 {
                     int matches = 0;
-                    int maxcnt = lst.Count;
                     int checkindex = nextindex+1;
-                    for (int i = 0; i < lst.Count; i++)
+                    for (int i = 0; i < lst.Length; i++)
                     {
                         if (checkindex >= target.Lumps.Count)
                             break;
-                        int mliIdx = lst.FindIndex(e => e.Name == target.Lumps[checkindex].Name);
+                        string lumpname = target.Lumps[checkindex].Name;
+                        int mliIdx = Array.FindIndex(lst, e => e.Name == lumpname);
                         if (mliIdx < 0) break; // stop matching on first non-matching lump
-                        MapLumpInfo mli = lst[mliIdx];
-                        if (mli.Forbidden)
+                        if (lst[mliIdx].Forbidden)
                         {
                             matches = 0;
                             break; // completely stop matching on first forbidden lump - definitely not this configuration
@@ -2178,11 +2156,12 @@ namespace CodeImp.DoomBuilder
                     if (reallyremove)
                     {
                         int checkindex = nextindex + 1;
-                        for (int i = 0; i < trylist.Count; i++)
+                        for (int i = 0; i < trylist.Length; i++)
                         {
                             if (checkindex >= target.Lumps.Count)
                                 break;
-                            bool match = (trylist.FindIndex(e => e.Name == target.Lumps[checkindex].Name) >= 0);
+                            string lumpname = target.Lumps[checkindex].Name;
+                            bool match = (Array.FindIndex(trylist, e => e.Name == lumpname) >= 0);
                             if (match) target.RemoveAt(checkindex);
                             else break; // stop deleting on first non-matching lump
                         }
