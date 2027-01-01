@@ -3383,8 +3383,13 @@ namespace CodeImp.DoomBuilder.Map
 
 				foreach(Linedef l in alllines) l.UpdateCache();
 				foreach(Sector s in changedsectors) s.UpdateBBox();
+				float boxleft, boxtop, boxright, boxbottom;
+				SectorBoxes(changedsectors, out boxleft, out boxtop, out boxright, out boxbottom);
 				foreach(Linedef l in alllines)
 				{
+					// Intersect rejects a point outside the sector's box, so a start outside all of them is in none
+					if(l.Start != null && OutsideBoxes(l.Start.Position, boxleft, boxtop, boxright, boxbottom)) continue;
+
 					// Remove line when it's start, center and end are inside a changed sector and neither side references it
 					if(l.Start != null && l.End != null &&
 					  (l.Front == null || !changedsectors.Contains(l.Front.Sector)) &&
@@ -3452,6 +3457,23 @@ namespace CodeImp.DoomBuilder.Map
 			return result;
 		}
 
+		// The bounds of the sectors' boxes, compared the way Sector.Intersect compares a point to one box
+		private static void SectorBoxes(ICollection<Sector> sectors, out float left, out float top, out float right, out float bottom)
+		{
+			left = top = float.MaxValue;
+			right = bottom = float.MinValue;
+			foreach(Sector s in sectors)
+			{
+				left = Math.Min(left, s.BBox.Left); top = Math.Min(top, s.BBox.Top);
+				right = Math.Max(right, s.BBox.Right); bottom = Math.Max(bottom, s.BBox.Bottom);
+			}
+		}
+
+		private static bool OutsideBoxes(Vector2D p, float left, float top, float right, float bottom)
+		{
+			return p.x < left || p.x > right || p.y < top || p.y > bottom;
+		}
+
 		/// <summary>Splits lines by lines. Adds new lines to the second collection. Returns false when the operation failed.</summary>
 		public static bool SplitLinesByLines(ICollection<Linedef> lines, HashSet<Linedef> changedlines, MergeGeometryMode mergemode) //mxd
 		{
@@ -3495,6 +3517,11 @@ namespace CodeImp.DoomBuilder.Map
 					BlockEntry block = bmap[w, h];
 					if(block.Lines.Count == 0) continue;
 
+					// A block holding no moving line has no pair to split (and so gains none while it is walked)
+					bool hasmoving = false;
+					foreach(Linedef l in block.Lines) if(changedlines.Contains(l)) { hasmoving = true; break; }
+					if(!hasmoving) continue;
+
 					for(int i = 0; i < block.Lines.Count; i++)
 					{
 						Linedef l1 = block.Lines[i];
@@ -3508,6 +3535,14 @@ namespace CodeImp.DoomBuilder.Map
 								|| l1.Start.Position == l2.End.Position
 								|| l1.End.Position == l2.Start.Position
 								|| l1.End.Position == l2.End.Position) continue;
+
+							// Bounding boxes more than a unit apart can't intersect
+							Vector2D s1 = l1.Start.Position, e1 = l1.End.Position, s2 = l2.Start.Position, e2 = l2.End.Position;
+							if(Math.Max(s1.x, e1.x) + 1.0 < Math.Min(s2.x, e2.x) || Math.Max(s2.x, e2.x) + 1.0 < Math.Min(s1.x, e1.x)
+								|| Math.Max(s1.y, e1.y) + 1.0 < Math.Min(s2.y, e2.y) || Math.Max(s2.y, e2.y) + 1.0 < Math.Min(s1.y, e1.y)) continue;
+
+							// Only split where a moving line (or one split off it) crosses another line
+							if(!changedlines.Contains(l1) && !changedlines.Contains(l2)) continue;
 
 							// Check for intersection
 							pairs++;
@@ -3535,8 +3570,6 @@ namespace CodeImp.DoomBuilder.Map
 										break;
 									}
 								}
-
-								if(!changedlines.Contains(l1) && !changedlines.Contains(l2)) StitchCount("splitlines.ffsplits", 1);
 
 								//mxd. Create split vertex?
 								if(splitvertex == null) splitvertex = General.Map.Map.CreateVertex(intersection);
@@ -3579,8 +3612,13 @@ namespace CodeImp.DoomBuilder.Map
 
 				foreach(Linedef l in alllines) l.UpdateCache();
 				foreach(Sector s in changedsectors) s.UpdateBBox();
+				float boxleft, boxtop, boxright, boxbottom;
+				SectorBoxes(changedsectors, out boxleft, out boxtop, out boxright, out boxbottom);
 				foreach(Linedef l in alllines)
 				{
+					// Intersect rejects a point outside the sector's box, so a start outside all of them is in none
+					if(l.Start != null && OutsideBoxes(l.Start.Position, boxleft, boxtop, boxright, boxbottom)) continue;
+
 					// Remove line when it's start, center and end are inside a changed sector and neither side references it
 					if(l.Start != null && l.End != null 
 						&& (l.Front == null || !changedsectors.Contains(l.Front.Sector)) 

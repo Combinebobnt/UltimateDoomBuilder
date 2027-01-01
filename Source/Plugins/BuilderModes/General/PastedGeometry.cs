@@ -32,6 +32,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			BlockMap<BlockEntry> blockmap = new BlockMap<BlockEntry>(area);
 			blockmap.AddLinedefsSet(oldlines);
 
+			// Removed sidedefs resize the map's arrays once at the end, not once each
+			General.Map.Map.BeginAddRemove();
+			try
+			{
 			foreach(Sidedef s in newsides)
 			{
 				// Connected to a virtual sector?
@@ -89,6 +93,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					}
 				}
 			}
+			}
+			finally { General.Map.Map.EndAddRemove(); }
 
 			// Do we have a virtual and parent sector?
 			if((vsector != null) && (parent != null))
