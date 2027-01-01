@@ -1012,7 +1012,7 @@ namespace CodeImp.DoomBuilder.Data
 		{
 			try
 			{
-				// A short head start keeps the UI thread's mode setup off the loaders' CPU; queued images wait this long to show
+				// A short head start for the UI thread's load and mode setup; queued images wait this long to show
 				// A monitor wait, not Sleep, so a stop ends it
 				long delayend = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 100 / 1000;
 				lock(syncobject)
