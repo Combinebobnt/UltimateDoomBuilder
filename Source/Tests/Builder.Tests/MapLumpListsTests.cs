@@ -69,7 +69,7 @@ namespace Builder.Tests
 		{
 			// Sorted keeps key order, as General loads game configurations
 			Configuration cfg = new Configuration(true);
-			cfg.InputConfiguration(text);
+			cfg.InputConfiguration(text, true);
 			return cfg;
 		}
 
@@ -114,9 +114,9 @@ namespace Builder.Tests
 
 			Assert.Equal(3, lists.ConfigCount);
 			Assert.Equal(2, lists.Lists.Count);
-			Assert.Equal(new[] { "BEHAVIOR", "THINGS", "~MAP" }, Names(lists.Lists[0]).OrderBy(n => n, StringComparer.Ordinal).ToArray());
-			Assert.True(lists.Lists[0].Single(e => e.Name == "BEHAVIOR").Forbidden);
-			Assert.False(lists.Lists[1].Single(e => e.Name == "BEHAVIOR").Forbidden);
+			Assert.Equal(new[] { "~MAP", "THINGS", "BEHAVIOR" }, Names(lists.Lists[0]));
+			Assert.True(lists.Lists[0][2].Forbidden);
+			Assert.False(lists.Lists[1][2].Forbidden);
 		}
 
 		[Fact]
