@@ -474,11 +474,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(!running) return;
 			Thread owner = checksthread;
 			AbortChecks();
+			General.WriteLogLine("Map Analysis: waiting for the running checks to stop before the map closes...");
+			Cursor.Current = Cursors.WaitCursor;
 			owner.Join();
 			StopChecking(owner);
 		}
 
-		// Once per run: a second interrupt could land in the management thread's closing BeginInvoke
+		// Once per run, so an abort can't land in the management thread's closing BeginInvoke more than once
 		private void AbortChecks()
 		{
 			if(abortsent) return;
@@ -599,8 +601,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			
 			// Done. Async, so CloseWindow can Join this thread from the UI thread without deadlocking
 			Thread self = Thread.CurrentThread;
-			try { BeginInvoke(new MethodInvoker(() => StopChecking(self))); }
-			catch(InvalidOperationException) { } // Window handle already gone
+			while(true)
+			{
+				// An abort sent after the loop above ended can still interrupt this call; the interrupt is consumed, so retry
+				try { BeginInvoke(new MethodInvoker(() => StopChecking(self))); break; }
+				catch(ThreadInterruptedException) { }
+				catch(InvalidOperationException) { break; } // Window handle already gone
+			}
 		}
 
 		// An exception escaping a checker thread reaches the AppDomain handler, whose dialog on this thread crashes Mono
