@@ -11,8 +11,9 @@ using CodeImp.DoomBuilder.Windows;
 
 namespace CodeImp.DoomBuilder.BuilderModes
 {
-	// Line drawing in Visual mode: Select adds a point where the aim meets the drawing plane, or on a wall's linedef, Edit finishes.
-	// The plane is the first point's surface; the points are map positions, committed as a 2D draw would.
+	// Drawing in Visual mode: Select adds a point where the aim meets the drawing plane, or on a wall's linedef, Edit finishes.
+	// The plane is the first point's surface; the points are map positions, committed as a 2D draw would. A shape takes
+	// two corners instead and commits on the second.
 	internal sealed class VisualDrawSession : IVisualToolSession
 	{
 		#region ================== Constants
@@ -21,13 +22,16 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		internal const double TARGET_PIXELS = 9.0;
 		internal const int GRID_PATCH_CELLS = 8;
 		internal const string HOW_TO = "Select adds a point, Edit or Enter finishes, Escape cancels.";
+		internal const string SHAPE_HOW_TO = "Select places a corner, then the opposite corner (Edit or Enter places it too), Backspace removes the corner, Escape cancels.";
 
 		#endregion
 
 		#region ================== Variables
 
 		private readonly BaseVisualMode mode;
+		private readonly VisualDrawShape shape;
 		private readonly List<DrawnVertex> points = new List<DrawnVertex>();
+		private string sizestatus;  // the last corner status shown, so it is only redisplayed when it changes
 		private SectorLevel level;        // locked by the first point; its plane is read live, since heights can change mid-draw
 		private SectorLevel cursorlevel;  // the locked level, or the surface aimed at before the first point
 		private DrawnVertex cursor;
@@ -41,17 +45,23 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		#region ================== Properties
 
-		public string Name { get { return "Line drawing"; } }
+		public string Name { get { return shape.Name; } }
 		public bool EndsOnUndo { get { return true; } }
 		public List<DrawnVertex> Points { get { return points; } }
+		public VisualDrawShape Shape { get { return shape; } }
+		public string HowTo { get { return shape.TwoCorners ? SHAPE_HOW_TO : HOW_TO; } }
+
+		// Whether the drawing has all it needs to commit
+		public bool Complete { get { return shape.TwoCorners ? points.Count == 2 : points.Count >= 2; } }
 
 		#endregion
 
 		#region ================== Constructor
 
-		public VisualDrawSession(BaseVisualMode mode)
+		public VisualDrawSession(BaseVisualMode mode, VisualDrawShape shape)
 		{
 			this.mode = mode;
+			this.shape = shape;
 		}
 
 		#endregion
@@ -71,7 +81,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public void SecondaryBegin() { }
 		public void SecondaryEnd() { mode.FinishVisualDraw(); }
 
-		public void Process(long deltatime) { UpdateCursor(); }
+		public void Process(long deltatime)
+		{
+			UpdateCursor();
+			if(shape.TwoCorners && points.Count == 1 && hascursor) ShowSizeStatus();
+		}
 
 		public void EndStroke() { }
 
@@ -84,7 +98,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		{
 			if(points.Count == 0 && !hascursor) return;
 			Plane p = ((points.Count > 0) ? level : cursorlevel).plane;
-			VisualDrawing.PreviewLines(points, hascursor, cursor.pos, p, General.Colors.Selection, General.Colors.Highlight, lines);
+			if(!shape.TwoCorners)
+			{
+				VisualDrawing.PreviewLines(points, hascursor, cursor.pos, p, General.Colors.Selection, General.Colors.Highlight, lines);
+			}
+			else if(points.Count > 0)
+			{
+				// The shape the cursor would make, and the first corner
+				if(hascursor)
+					foreach(List<DrawnVertex> path in shape.Paths(points[0], cursor))
+						VisualDrawing.PreviewLines(path, false, cursor.pos, p, General.Colors.Selection, General.Colors.Highlight, lines);
+				VisualDrawing.TargetDiamond(points[0].pos, p, TARGET_PIXELS * unitsperpixel, General.Colors.Selection, lines);
+			}
 			if(!hascursor) return;
 
 			VisualDrawing.CursorCross(cursor.pos, p, CROSS_PIXELS * unitsperpixel, General.Colors.Highlight, lines);
@@ -106,7 +131,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			plane = new Plane();
 			centre = cursor.pos;
 			radius = 0.0;
-			if(!hascursor || !General.Interface.SnapToGrid) return false;
+			if(!hascursor || !SnapToGrid) return false;
 			plane = ((points.Count > 0) ? level : cursorlevel).plane;
 			radius = GRID_PATCH_CELLS / 2.0 * Math.Max(General.Map.Grid.GridSizeF, General.Map.Grid.GridSizeYF);
 			return true;
@@ -116,7 +141,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		#region ================== Drawing
 
-		// Adds a point at the cursor; true when it closes the drawing, which the caller then finishes
+		// Adds a point at the cursor; true when it closes the drawing or places a shape's second corner, which the caller then finishes
 		public bool AddPoint()
 		{
 			mode.PickTargetForTool();
@@ -124,6 +149,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(!hascursor)
 			{
 				General.Interface.DisplayStatus(StatusType.Warning, nocursor);
+				return false;
+			}
+
+			// 2D finishes with nothing here; in Visual mode a lost click is worse than a warning
+			if(shape.TwoCorners && points.Count == 1 && cursor.pos == points[0].pos)
+			{
+				General.Interface.DisplayStatus(StatusType.Warning, "The corners are the same point.");
 				return false;
 			}
 
@@ -138,7 +170,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			if(points.Count == 0) level = cursorlevel;
 			points.Add(cursor);
-			if(rule == DrawPointResult.Close) return true;
+			if(rule == DrawPointResult.Close || Complete && shape.TwoCorners) return true;
 			ShowPointStatus();
 			return false;
 		}
@@ -148,13 +180,46 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(points.Count == 0) return;
 			points.RemoveAt(points.Count - 1);
 			finishonrelease = false;
-			if(points.Count == 0) General.Interface.DisplayStatus(StatusType.Action, "Line drawing: no points. " + HOW_TO);
+			if(points.Count == 0) General.Interface.DisplayStatus(StatusType.Action, Name + (shape.TwoCorners ? ": no corner. " : ": no points. ") + HowTo);
 			else ShowPointStatus();
+		}
+
+		// The paths to commit: the drawn line, or the shape between the two corners (none when it draws nothing)
+		public List<List<DrawnVertex>> CommitPaths()
+		{
+			if(!shape.TwoCorners) return new List<List<DrawnVertex>> { new List<DrawnVertex>(points) };
+			return shape.Paths(points[0], points[1]);
+		}
+
+		// Keeps the second corner off the draft, so a refused commit leaves the first corner to aim again
+		public void DropSecondCorner()
+		{
+			if(shape.TwoCorners && points.Count == 2) points.RemoveAt(1);
+			finishonrelease = false;
+		}
+
+		// Width, height and the shape's hint, while the second corner is aimed
+		private void ShowSizeStatus()
+		{
+			int w, h;
+			shape.Size(points[0], cursor, out w, out h);
+			string hint = shape.HintText(points[0], cursor);
+			string status = Name + ": " + Math.Abs(w) + " by " + Math.Abs(h) + (hint.Length > 0 ? " (" + hint + ")" : "") + ". " + HowTo;
+			if(status == sizestatus) return;
+			sizestatus = status;
+			General.Interface.DisplayStatus(StatusType.Action, status);
 		}
 
 		private void ShowPointStatus()
 		{
 			Vector2D last = points[points.Count - 1].pos;
+			if(shape.TwoCorners)
+			{
+				sizestatus = null;
+				General.Interface.DisplayStatus(StatusType.Action, Name + ": first corner at " + Coordinate(last.x) + ", " + Coordinate(last.y) + ". " + HowTo);
+				return;
+			}
+
 			if(points.Count == 1)
 			{
 				General.Interface.DisplayStatus(StatusType.Action, "Line drawing: first point at " + Coordinate(last.x) + ", " + Coordinate(last.y) + ". " + HOW_TO);
@@ -174,6 +239,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		#endregion
 
 		#region ================== Aim
+
+		private bool SnapToGrid { get { return shape.LocksToGrid || General.Interface.SnapToGrid; } }
+		private bool AutoMerge { get { return !shape.LocksToGrid && General.Interface.AutoMerge; } }
 
 		// Where the next point would land: the aim on the drawing plane, snapped as 2D drawing snaps, or on a wall's linedef
 		private void UpdateCursor()
@@ -205,15 +273,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			unitsperpixel = mode.UnitsPerPixelForTool((hit - from).GetLength());
 			double range = BuilderPlug.Me.StitchRange * unitsperpixel;
-			cursor = DrawSnap.Position(hit, range, General.Interface.AutoMerge, General.Interface.SnapToGrid,
-				false, false, points, new MapDrawSnapSource(null), out target);
+			cursor = DrawSnap.Position(hit, range, AutoMerge, SnapToGrid, false, false, points, new MapDrawSnapSource(null), out target);
 
 			// A wall takes the point onto its line, split there on commit, unless a drawn point or vertex already did
 			if(wallline != null && target.Kind != DrawSnapKind.Point && target.Kind != DrawSnapKind.Vertex
 				&& (points.Count == 0 || VisualDrawing.WallSnaps(hit, wallline.Start.Position, wallline.End.Position, range)))
 			{
 				GridSetup grid = General.Map.Grid;
-				List<Vector2D> crossings = General.Interface.SnapToGrid ? wallline.GetGridIntersections(grid.GridRotate, grid.GridOriginX, grid.GridOriginY) : null;
+				List<Vector2D> crossings = SnapToGrid ? wallline.GetGridIntersections(grid.GridRotate, grid.GridOriginX, grid.GridOriginY) : null;
 				cursor.pos = VisualDrawing.WallPoint(wallline.Start.Position, wallline.End.Position, mode.PickHit, range, crossings);
 				cursor.stitch = true;
 				cursor.stitchline = true;

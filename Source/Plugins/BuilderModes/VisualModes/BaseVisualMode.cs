@@ -4345,10 +4345,29 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		}
 
 		[BeginAction("visualdrawlines")]
-		public void StartVisualDraw()
+		public void StartVisualDraw() { StartVisualDraw(VisualDrawShapeKind.Lines); }
+
+		[BeginAction("visualdrawrectangle")]
+		public void StartVisualDrawRectangle() { StartVisualDraw(VisualDrawShapeKind.Rectangle); }
+
+		[BeginAction("visualdrawellipse")]
+		public void StartVisualDrawEllipse() { StartVisualDraw(VisualDrawShapeKind.Ellipse); }
+
+		[BeginAction("visualdrawgrid")]
+		public void StartVisualDrawGrid() { StartVisualDraw(VisualDrawShapeKind.Grid); }
+
+		// Another shape takes over from the one drawing, dropping its draft, as the draw and move tools take over from each other
+		private void StartVisualDraw(VisualDrawShapeKind kind)
 		{
-			if(!(activetool is VisualDrawSession)) SetActiveTool(new VisualDrawSession(this), null);
-			General.Interface.DisplayStatus(StatusType.Action, "Line drawing: aim at a floor or ceiling. " + VisualDrawSession.HOW_TO);
+			VisualDrawSession draw = activetool as VisualDrawSession;
+			if(draw == null || draw.Shape.Kind != kind)
+			{
+				draw = new VisualDrawSession(this, new VisualDrawShape(kind));
+				SetActiveTool(draw, null);
+			}
+			string options = draw.Shape.OptionsText();
+			General.Interface.DisplayStatus(StatusType.Action, draw.Name + (options.Length > 0 ? " (" + options + ")" : "")
+				+ ": aim at a floor or ceiling. " + draw.HowTo);
 		}
 
 		[BeginAction("visualcanceledit")]
@@ -4379,22 +4398,39 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public void VisualFinishDraw()
 		{
 			if(General.Actions.CheckActionActive(null, "visualedit")) return;
-			if(activetool is VisualDrawSession) FinishVisualDraw();
+			VisualDrawSession draw = activetool as VisualDrawSession;
+
+			// From the menu the pointer is on the menu, not the drawing: the next Select places the second corner
+			if(draw != null && cursorunlocked && draw.Shape.TwoCorners && draw.Points.Count == 1)
+				General.Interface.DisplayStatus(StatusType.Action, draw.Name + ": select the opposite corner.");
+			else if(draw != null) FinishVisualDraw();
 			else if(activetool is VisualMoveSession) FinishVisualMove();
 		}
 
-		// Commits the active line drawing as 2D Draw Lines would, as one undo level, and turns the tool off
+		// Commits the active drawing as the matching 2D draw mode would, as one undo level, and turns the tool off.
+		// A shape with one corner takes its second corner from the aim first.
 		internal void FinishVisualDraw()
 		{
 			VisualDrawSession draw = activetool as VisualDrawSession;
 			if(draw == null) return;
-			if(draw.Points.Count < 2)
+			VisualDrawShape shape = draw.Shape;
+			if(shape.TwoCorners && draw.Points.Count == 1 && !draw.AddPoint()) return;
+			if(!draw.Complete)
 			{
-				EndActiveTool("Line drawing cancelled: a line needs two points.");
+				EndActiveTool(shape.TwoCorners ? draw.Name + " cancelled: " + shape.WithArticle + " needs two corners."
+					: "Line drawing cancelled: a line needs two points.");
 				return;
 			}
 
 			List<DrawnVertex> points = new List<DrawnVertex>(draw.Points);
+			List<List<DrawnVertex>> paths = draw.CommitPaths();
+			if(paths.Count == 0)
+			{
+				draw.DropSecondCorner();
+				General.Interface.DisplayStatus(StatusType.Warning, "That " + shape.Noun + " has no lines: aim the opposite corner farther away.");
+				return;
+			}
+
 			if(InteractionTrace.Enabled)
 				InteractionTrace.Write("draw", "mode", GetType().Name, "points", points.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
 					"closed", points.Count > 2 && points[0].pos == points[points.Count - 1].pos ? "1" : "0");
@@ -4406,11 +4442,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			bool drawn;
 
 			// A failed draw withdraws its undo, which runs the undo handlers here: the drawing stays through them
-			General.Map.UndoRedo.CreateUndo("Line draw (visual mode)");
+			General.Map.UndoRedo.CreateUndo(shape.UndoName);
 			toolcommitting = true;
 			try
 			{
-				drawn = DrawingSymmetry.DrawPaths(new List<List<DrawnVertex>> { points }, BuilderPlug.Me.AutoAlignTextureOffsetsOnCreate, out newsectors);
+				drawn = DrawingSymmetry.DrawPaths(paths, BuilderPlug.Me.AutoAlignTextureOffsetsOnCreate, out newsectors);
 			}
 			catch
 			{
@@ -4422,7 +4458,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			if(!drawn)
 			{
-				General.Interface.DisplayStatus(StatusType.Warning, "Failed to draw the lines. The drawing is kept: change it or cancel it.");
+				draw.DropSecondCorner();
+				General.Interface.DisplayStatus(StatusType.Warning, "Failed to draw the " + (shape.TwoCorners ? shape.Noun : "lines")
+					+ ". The drawing is kept: change it or cancel it.");
 				PostAction();
 				return;
 			}
@@ -4436,8 +4474,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Map.Data.UpdateUsedTextures();
 			General.Map.IsChanged = true;
 			lastundogroup = UndoGroup.None;
-			SetActionResult("Drew " + (points.Count - 1) + (points.Count == 2 ? " line" : " lines")
-				+ (newsectors.Count > 0 ? ", making " + newsectors.Count + (newsectors.Count == 1 ? " new sector." : " new sectors.") : "."));
+			string made = shape.TwoCorners ? shape.WithArticle : (points.Count - 1) + (points.Count == 2 ? " line" : " lines");
+			SetActionResult("Drew " + made + (newsectors.Count > 0 ? ", making " + newsectors.Count + (newsectors.Count == 1 ? " new sector." : " new sectors.") : "."));
 			PostAction();
 		}
 

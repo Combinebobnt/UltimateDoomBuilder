@@ -483,6 +483,10 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			ToolStripMenuItem draw = Submenu("Dra&w",
 				ActionItem("Draw Lines", "visualdrawlines"),
+				ActionItem("Draw Rectangle", "visualdrawrectangle"),
+				ActionItem("Draw Ellipse", "visualdrawellipse"),
+				ActionItem("Draw Grid", "visualdrawgrid"),
+				new ToolStripSeparator(),
 				ActionItem("Remove Last Vertex", "removepoint"),
 				ActionItem("Finish Drawing", "finishdraw"),
 				ActionItem("Cancel", "visualcanceledit"));
