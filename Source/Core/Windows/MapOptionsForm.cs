@@ -468,17 +468,19 @@ namespace CodeImp.DoomBuilder.Windows
 
 		private void prepostcommands_Click(object sender, EventArgs e)
 		{
-			PreAndPostCommandsForm papcf = new PreAndPostCommandsForm(reloadresourceprecommand, reloadresourcepostcommand, testprecommand, testpostcommand);
-			papcf.ShowDialog();
-
-			if (papcf.DialogResult == DialogResult.OK)
+			using(PreAndPostCommandsForm papcf = new PreAndPostCommandsForm(reloadresourceprecommand, reloadresourcepostcommand, testprecommand, testpostcommand))
 			{
-				reloadresourceprecommand = papcf.GetReloadResourcePreCommand();
-				reloadresourcepostcommand = papcf.GetReloadResourcePostCommand();
-				testprecommand = papcf.GetTestPreCommand();
-				testpostcommand = papcf.GetTestPostCommand();
+				papcf.ShowDialog();
 
-				prepostcommandsmodified = true;
+				if (papcf.DialogResult == DialogResult.OK)
+				{
+					reloadresourceprecommand = papcf.GetReloadResourcePreCommand();
+					reloadresourcepostcommand = papcf.GetReloadResourcePostCommand();
+					testprecommand = papcf.GetTestPreCommand();
+					testpostcommand = papcf.GetTestPostCommand();
+
+					prepostcommandsmodified = true;
+				}
 			}
 		}
 

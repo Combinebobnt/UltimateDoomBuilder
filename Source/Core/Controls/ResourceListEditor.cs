@@ -600,45 +600,8 @@ namespace CodeImp.DoomBuilder.Controls
 		private void addresource_Click(object sender, EventArgs e)
 		{
 			// Open resource options dialog
-			ResourceOptionsForm resoptions = new ResourceOptionsForm(new DataLocation(), "Add Resource", StartPath);
-			resoptions.GameConfiguration = GameConfiguration;
-			resoptions.StartPosition = FormStartPosition.Manual;
-			Rectangle startposition = new Rectangle(dialogoffset.X, dialogoffset.Y, 1, 1);
-			startposition = this.RectangleToScreen(startposition);
-			Screen screen = Screen.FromPoint(startposition.Location);
-			if(startposition.X + resoptions.Size.Width > screen.WorkingArea.Right)
-				startposition.X = screen.WorkingArea.Right - resoptions.Size.Width;
-			if(startposition.Y + resoptions.Size.Height > screen.WorkingArea.Bottom)
-				startposition.Y = screen.WorkingArea.Bottom - resoptions.Size.Height;
-			resoptions.Location = startposition.Location;
-			if(resoptions.ShowDialog(this) == DialogResult.OK)
+			using(ResourceOptionsForm resoptions = new ResourceOptionsForm(new DataLocation(), "Add Resource", StartPath))
 			{
-				// Add resource
-				if(!AddItem(resoptions.ResourceLocation))
-				{
-					General.Interface.DisplayStatus(StatusType.Warning, "Resource already added!"); //mxd
-					return; //mxd
-				}
-
-				if (loadingrequiredarchives.Count == 0)
-					UpdateWarnings();
-			}
-
-			// Raise content changed event
-			if(OnContentChanged != null) OnContentChanged();
-		}
-
-		// Edit resource
-		private void editresource_Click(object sender, EventArgs e)
-		{
-			// Anything selected?
-			if(resourceitems.SelectedItems.Count == 1)
-			{
-				// Get selected item
-				ListViewItem selecteditem = resourceitems.SelectedItems[0];
-
-				// Open resource options dialog
-				ResourceOptionsForm resoptions = new ResourceOptionsForm((DataLocation)selecteditem.Tag, "Resource Options", StartPath);
 				resoptions.GameConfiguration = GameConfiguration;
 				resoptions.StartPosition = FormStartPosition.Manual;
 				Rectangle startposition = new Rectangle(dialogoffset.X, dialogoffset.Y, 1, 1);
@@ -651,27 +614,68 @@ namespace CodeImp.DoomBuilder.Controls
 				resoptions.Location = startposition.Location;
 				if(resoptions.ShowDialog(this) == DialogResult.OK)
 				{
-					// Start editing list
-					resourceitems.BeginUpdate();
+					// Add resource
+					if(!AddItem(resoptions.ResourceLocation))
+					{
+						General.Interface.DisplayStatus(StatusType.Warning, "Resource already added!"); //mxd
+						return; //mxd
+					}
 
-					// Update item
-					DataLocation rl = resoptions.ResourceLocation;
-					selecteditem.Text = rl.location;
-					selecteditem.Tag = rl;
-					selecteditem.ImageIndex = IsLoading(rl.location) ? GetLoaderIndex() : GetIconIndex(rl.type, false);
-					
-					// Done
-					resourceitems.EndUpdate();
-
-					// Check if resource has no info about membership in Game configuration's requiredarchives
-					// This normally happens if it was imported from old DBS or drag-dropped
-					if (rl.requiredarchives == null)
-						StartRequiredArchivesCheck(rl.location);
-					else if (loadingrequiredarchives.Count == 0)
+					if (loadingrequiredarchives.Count == 0)
 						UpdateWarnings();
+				}
 
-					// Raise content changed event
-					if (OnContentChanged != null) OnContentChanged();
+				// Raise content changed event
+				if(OnContentChanged != null) OnContentChanged();
+			}
+		}
+
+		// Edit resource
+		private void editresource_Click(object sender, EventArgs e)
+		{
+			// Anything selected?
+			if(resourceitems.SelectedItems.Count == 1)
+			{
+				// Get selected item
+				ListViewItem selecteditem = resourceitems.SelectedItems[0];
+
+				// Open resource options dialog
+				using(ResourceOptionsForm resoptions = new ResourceOptionsForm((DataLocation)selecteditem.Tag, "Resource Options", StartPath))
+				{
+					resoptions.GameConfiguration = GameConfiguration;
+					resoptions.StartPosition = FormStartPosition.Manual;
+					Rectangle startposition = new Rectangle(dialogoffset.X, dialogoffset.Y, 1, 1);
+					startposition = this.RectangleToScreen(startposition);
+					Screen screen = Screen.FromPoint(startposition.Location);
+					if(startposition.X + resoptions.Size.Width > screen.WorkingArea.Right)
+						startposition.X = screen.WorkingArea.Right - resoptions.Size.Width;
+					if(startposition.Y + resoptions.Size.Height > screen.WorkingArea.Bottom)
+						startposition.Y = screen.WorkingArea.Bottom - resoptions.Size.Height;
+					resoptions.Location = startposition.Location;
+					if(resoptions.ShowDialog(this) == DialogResult.OK)
+					{
+						// Start editing list
+						resourceitems.BeginUpdate();
+
+						// Update item
+						DataLocation rl = resoptions.ResourceLocation;
+						selecteditem.Text = rl.location;
+						selecteditem.Tag = rl;
+						selecteditem.ImageIndex = IsLoading(rl.location) ? GetLoaderIndex() : GetIconIndex(rl.type, false);
+					
+						// Done
+						resourceitems.EndUpdate();
+
+						// Check if resource has no info about membership in Game configuration's requiredarchives
+						// This normally happens if it was imported from old DBS or drag-dropped
+						if (rl.requiredarchives == null)
+							StartRequiredArchivesCheck(rl.location);
+						else if (loadingrequiredarchives.Count == 0)
+							UpdateWarnings();
+
+						// Raise content changed event
+						if (OnContentChanged != null) OnContentChanged();
+					}
 				}
 			}
 		}

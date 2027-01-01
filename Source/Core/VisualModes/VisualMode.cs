@@ -1629,8 +1629,10 @@ namespace CodeImp.DoomBuilder.VisualModes
 		protected virtual void CenterOnCoordinates() 
 		{
 			// Show form...
-			CenterOnCoordinatesForm form = new CenterOnCoordinatesForm();
-			if(form.ShowDialog() == DialogResult.OK) CenterOnCoordinates(form.Coordinates);
+			using(CenterOnCoordinatesForm form = new CenterOnCoordinatesForm())
+			{
+				if(form.ShowDialog() == DialogResult.OK) CenterOnCoordinates(form.Coordinates);
+			}
 		}
 
 		//mxd

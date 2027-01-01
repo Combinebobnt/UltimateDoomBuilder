@@ -3646,7 +3646,8 @@ namespace CodeImp.DoomBuilder.Windows
 			if (General.Map == null)
 				return;
 
-			new MapStatisticsForm(MapStatisticsTab.Tags).ShowDialog(this);
+			using(MapStatisticsForm form = new MapStatisticsForm(MapStatisticsTab.Tags))
+				form.ShowDialog(this);
 		}
 
 		//mxd
@@ -3656,7 +3657,8 @@ namespace CodeImp.DoomBuilder.Windows
 			if (General.Map == null)
 				return;
 
-			new MapStatisticsForm(MapStatisticsTab.Things).ShowDialog(this);
+			using(MapStatisticsForm form = new MapStatisticsForm(MapStatisticsTab.Things))
+				form.ShowDialog(this);
 		}
 
 		[BeginAction("viewmapstatistics")]
@@ -3665,7 +3667,8 @@ namespace CodeImp.DoomBuilder.Windows
 			if(General.Map == null)
 				return;
 
-			new MapStatisticsForm(null).ShowDialog(this);
+			using(MapStatisticsForm form = new MapStatisticsForm(null))
+				form.ShowDialog(this);
 		}
 
 		//mxd
@@ -4066,8 +4069,10 @@ namespace CodeImp.DoomBuilder.Windows
 		private void itemhelpabout_Click(object sender, EventArgs e)
 		{
 			// Show about dialog
-			AboutForm aboutform = new AboutForm();
-			aboutform.ShowDialog(this);
+			using(AboutForm aboutform = new AboutForm())
+			{
+				aboutform.ShowDialog(this);
+			}
 		}
 
 		// Reference Manual clicked

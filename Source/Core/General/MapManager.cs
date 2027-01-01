@@ -4727,12 +4727,14 @@ namespace CodeImp.DoomBuilder
 			if(!string.IsNullOrWhiteSpace(cmdsettings.WorkingDirectory))
 				startinfo.WorkingDirectory = cmdsettings.WorkingDirectory;
 
-			RunExternalCommandForm f = new RunExternalCommandForm(startinfo, cmdsettings);
-			f.ShowDialog();
+			using(RunExternalCommandForm f = new RunExternalCommandForm(startinfo, cmdsettings))
+			{
+				f.ShowDialog();
 
-			File.Delete(filename);
+				File.Delete(filename);
 
-			return f.DialogResult == DialogResult.OK;
+				return f.DialogResult == DialogResult.OK;
+			}
 		}
 
 		// A map with no script lump to build has nothing for a new compiler to rebuild
@@ -5060,7 +5062,8 @@ namespace CodeImp.DoomBuilder
 		[BeginAction("thingsfilterssetup")]
 		internal void ShowThingsFiltersSetup() 
 		{
-			new ThingsFiltersForm().ShowDialog(General.MainWindow);
+			using(ThingsFiltersForm form = new ThingsFiltersForm())
+				form.ShowDialog(General.MainWindow);
 		}
 
 		// Active filter -> show all -> the filter used last
@@ -5142,7 +5145,8 @@ namespace CodeImp.DoomBuilder
 		internal void ShowLinedefColorsSetup()
 		{
 			// Show things filter dialog
-			new LinedefColorPresetsForm().ShowDialog(General.MainWindow);
+			using(LinedefColorPresetsForm form = new LinedefColorPresetsForm())
+				form.ShowDialog(General.MainWindow);
 		}
 
 		// This returns true is the given type matches

@@ -155,7 +155,10 @@ namespace CodeImp.DoomBuilder.Windows
 				tabs.TabPages.Remove(tabcustom);
 			if(!General.Map.FormatInterface.HasThingAction && !General.Map.FormatInterface.HasThingTag)
 				tabs.TabPages.Remove(tabaction);
-			
+
+			// Removed pages aren't disposed with the form, and their argument tooltips would keep it alive
+			Disposed += delegate { tabcustom.Dispose(); tabaction.Dispose(); };
+
 			// Done
 			settingup = false;
 		}
@@ -596,10 +599,12 @@ namespace CodeImp.DoomBuilder.Windows
 		
 		private void browseangle_Click(object sender, EventArgs e)
 		{
-			AngleForm af = new AngleForm();
-			af.Setup(filterangle.GetResult(-1));
-			if(af.ShowDialog() == DialogResult.OK)
-				filterangle.Text = af.Value.ToString();
+			using(AngleForm af = new AngleForm())
+			{
+				af.Setup(filterangle.GetResult(-1));
+				if(af.ShowDialog() == DialogResult.OK)
+					filterangle.Text = af.Value.ToString();
+			}
 		}
 		
 		private void filterzheight_WhenTextChanged(object sender, EventArgs e)

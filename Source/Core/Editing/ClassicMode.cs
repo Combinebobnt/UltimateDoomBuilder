@@ -1047,12 +1047,14 @@ namespace CodeImp.DoomBuilder.Editing
 		protected virtual void CenterOnCoordinates() 
 		{
 			//show form...
-			CenterOnCoordinatesForm form = new CenterOnCoordinatesForm();
-			if(form.ShowDialog() == DialogResult.OK) 
+			using(CenterOnCoordinatesForm form = new CenterOnCoordinatesForm())
 			{
-				//center view
-				renderer2d.PositionView((float)form.Coordinates.x, (float)form.Coordinates.y);
-				General.Interface.RedrawDisplay();
+				if(form.ShowDialog() == DialogResult.OK) 
+				{
+					//center view
+					renderer2d.PositionView((float)form.Coordinates.x, (float)form.Coordinates.y);
+					General.Interface.RedrawDisplay();
+				}
 			}
 		}
 

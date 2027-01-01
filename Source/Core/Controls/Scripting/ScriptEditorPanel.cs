@@ -570,10 +570,12 @@ namespace CodeImp.DoomBuilder.Controls
 		{
 			if(ActiveTab == null) return;
 
-			var form = new ScriptGoToLineForm { LineNumber = ActiveTab.Editor.Scintilla.CurrentLine };
-			if(form.ShowDialog(this.parentform) == DialogResult.OK)
+			using(var form = new ScriptGoToLineForm { LineNumber = ActiveTab.Editor.Scintilla.CurrentLine })
 			{
-				ActiveTab.MoveToLine(form.LineNumber - 1);
+				if(form.ShowDialog(this.parentform) == DialogResult.OK)
+				{
+					ActiveTab.MoveToLine(form.LineNumber - 1);
+				}
 			}
 		}
 

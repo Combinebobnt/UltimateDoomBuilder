@@ -637,18 +637,20 @@ namespace CodeImp.DoomBuilder.Windows
 		private void addtextureset_Click(object sender, EventArgs e)
 		{
 			DefinedTextureSet s = new DefinedTextureSet("New Texture Set");
-			TextureSetForm form = new TextureSetForm();
-			form.Setup(s);
-			if(form.ShowDialog(this) == DialogResult.OK)
+			using(TextureSetForm form = new TextureSetForm())
 			{
-				// Add to texture sets
-				configinfo.TextureSets.Add(s);
-				configinfo.Changed = true; //mxd
-				ListViewItem item = listtextures.Items.Add(s.Name);
-				item.Tag = s;
-				item.ImageIndex = 0;
-				listtextures.Sort();
-				reloadresources = true;
+				form.Setup(s);
+				if(form.ShowDialog(this) == DialogResult.OK)
+				{
+					// Add to texture sets
+					configinfo.TextureSets.Add(s);
+					configinfo.Changed = true; //mxd
+					ListViewItem item = listtextures.Items.Add(s.Name);
+					item.Tag = s;
+					item.ImageIndex = 0;
+					listtextures.Sort();
+					reloadresources = true;
+				}
 			}
 		}
 
@@ -659,12 +661,14 @@ namespace CodeImp.DoomBuilder.Windows
 			if(listtextures.SelectedItems.Count > 0)
 			{
 				DefinedTextureSet s = (listtextures.SelectedItems[0].Tag as DefinedTextureSet);
-				TextureSetForm form = new TextureSetForm();
-				form.Setup(s);
-				form.ShowDialog(this);
-				listtextures.SelectedItems[0].Text = s.Name;
-				listtextures.Sort();
-				reloadresources = true;
+				using(TextureSetForm form = new TextureSetForm())
+				{
+					form.Setup(s);
+					form.ShowDialog(this);
+					listtextures.SelectedItems[0].Text = s.Name;
+					listtextures.Sort();
+					reloadresources = true;
+				}
 			}
 		}
 		

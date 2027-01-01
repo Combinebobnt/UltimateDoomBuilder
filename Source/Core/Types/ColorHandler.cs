@@ -54,14 +54,16 @@ namespace CodeImp.DoomBuilder.Types
 
 		public override void Browse(IWin32Window parent)
 		{
-			ColorDialog dialog = new ColorDialog();
-			dialog.AllowFullOpen = true;
-			dialog.AnyColor = true;
-			dialog.Color = Color.FromArgb((value >> 16) & 0xFF, (value >> 8) & 0xFF, value & 0xFF);
-			dialog.FullOpen = true;
-			if(dialog.ShowDialog(parent) == DialogResult.OK)
+			using(ColorDialog dialog = new ColorDialog())
 			{
-				value = dialog.Color.ToArgb() & 0x00FFFFFF;
+				dialog.AllowFullOpen = true;
+				dialog.AnyColor = true;
+				dialog.Color = Color.FromArgb((value >> 16) & 0xFF, (value >> 8) & 0xFF, value & 0xFF);
+				dialog.FullOpen = true;
+				if(dialog.ShowDialog(parent) == DialogResult.OK)
+				{
+					value = dialog.Color.ToArgb() & 0x00FFFFFF;
+				}
 			}
 		}
 

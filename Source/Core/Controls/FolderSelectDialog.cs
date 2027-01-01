@@ -315,18 +315,20 @@ namespace CodeImp.DoomBuilder.Controls
             else
             {
 #endif
-                var fbd = new FolderBrowserDialog();
-                fbd.Description = this.Title;
-                fbd.SelectedPath = this.InitialDirectory;
-                fbd.ShowNewFolderButton = false;
+                using (var fbd = new FolderBrowserDialog())
+                {
+                    fbd.Description = this.Title;
+                    fbd.SelectedPath = this.InitialDirectory;
+                    fbd.ShowNewFolderButton = false;
 #if MONO_WINFORMS
-                IWin32Window owner = (IWin32Window)Control.FromHandle(hWndOwner) ?? new WindowWrapper(hWndOwner);
-                if (CodeImp.DoomBuilder.Windows.NativeFileDialogs.Show(fbd, owner) != DialogResult.OK) return false;
+                    IWin32Window owner = (IWin32Window)Control.FromHandle(hWndOwner) ?? new WindowWrapper(hWndOwner);
+                    if (CodeImp.DoomBuilder.Windows.NativeFileDialogs.Show(fbd, owner) != DialogResult.OK) return false;
 #else
-                if (fbd.ShowDialog(new WindowWrapper(hWndOwner)) != DialogResult.OK) return false;
+                    if (fbd.ShowDialog(new WindowWrapper(hWndOwner)) != DialogResult.OK) return false;
 #endif
-                ofd.FileName = fbd.SelectedPath;
-                flag = true;
+                    ofd.FileName = fbd.SelectedPath;
+                    flag = true;
+                }
 #if !MONO_WINFORMS
             }
 #endif

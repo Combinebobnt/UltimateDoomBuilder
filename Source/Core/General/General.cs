@@ -1319,68 +1319,70 @@ namespace CodeImp.DoomBuilder
 			if(AskSaveMap())
 			{
 				// Open map options dialog
-				MapOptionsForm optionswindow = new MapOptionsForm(newoptions, true);
-				if(optionswindow.ShowDialog(mainwindow) == DialogResult.OK)
+				using(MapOptionsForm optionswindow = new MapOptionsForm(newoptions, true))
 				{
-					// Display status
-					mainwindow.DisplayStatus(StatusType.Busy, "Creating new map...");
-					Cursor.Current = Cursors.WaitCursor;
-					
-					// Clear the display
-					mainwindow.ClearDisplay();
-					mainwindow.RemoveHintsDocker(); //mxd
-
-					// Trash the current map, if any
-					if(map != null) map.Dispose();
-					
-					// Let the plugins know
-					plugins.OnMapNewBegin();
-
-					// Clear old errors (mxd)
-					errorlogger.Clear();
-					
-					// Create map manager with given options
-					map = new MapManager();
-					if(map.InitializeNewMap(newoptions))
+					if(optionswindow.ShowDialog(mainwindow) == DialogResult.OK)
 					{
-						settings.FindDefaultDrawSettings(); //mxd
+						// Display status
+						mainwindow.DisplayStatus(StatusType.Busy, "Creating new map...");
+						Cursor.Current = Cursors.WaitCursor;
+					
+						// Clear the display
+						mainwindow.ClearDisplay();
+						mainwindow.RemoveHintsDocker(); //mxd
 
+						// Trash the current map, if any
+						if(map != null) map.Dispose();
+					
 						// Let the plugins know
-						plugins.OnMapNewEnd();
+						plugins.OnMapNewBegin();
 
-						// All done
-						mainwindow.SetupInterface();
-						mainwindow.RedrawDisplay();
-						mainwindow.UpdateThingsFilters();
-						mainwindow.UpdateLinedefColorPresets(); //mxd
-						mainwindow.UpdateInterface();
-						mainwindow.AddHintsDocker(); //mxd
-						mainwindow.UpdateGZDoomPanel(); //mxd
-						mainwindow.HideInfo(); //mxd
+						// Clear old errors (mxd)
+						errorlogger.Clear();
+					
+						// Create map manager with given options
+						map = new MapManager();
+						if(map.InitializeNewMap(newoptions))
+						{
+							settings.FindDefaultDrawSettings(); //mxd
+
+							// Let the plugins know
+							plugins.OnMapNewEnd();
+
+							// All done
+							mainwindow.SetupInterface();
+							mainwindow.RedrawDisplay();
+							mainwindow.UpdateThingsFilters();
+							mainwindow.UpdateLinedefColorPresets(); //mxd
+							mainwindow.UpdateInterface();
+							mainwindow.AddHintsDocker(); //mxd
+							mainwindow.UpdateGZDoomPanel(); //mxd
+							mainwindow.HideInfo(); //mxd
+						}
+						else
+						{
+							// Unable to create map manager
+							map.Dispose();
+							map = null;
+
+							// Show splash logo on display
+							mainwindow.ShowSplashDisplay();
+						}
+
+						if(errorlogger.IsErrorAdded)
+						{
+							// Show any errors if preferred
+							mainwindow.DisplayStatus(StatusType.Warning, "There were errors during loading!");
+							if(!delaymainwindow && settings.ShowErrorsWindow) mainwindow.ShowErrors();
+						}
+						else
+							mainwindow.DisplayReady();
+
+						//mxd. Also reset the clock...
+						MainWindow.ResetClock();
+
+						Cursor.Current = Cursors.Default;
 					}
-					else
-					{
-						// Unable to create map manager
-						map.Dispose();
-						map = null;
-
-						// Show splash logo on display
-						mainwindow.ShowSplashDisplay();
-					}
-
-					if(errorlogger.IsErrorAdded)
-					{
-						// Show any errors if preferred
-						mainwindow.DisplayStatus(StatusType.Warning, "There were errors during loading!");
-						if(!delaymainwindow && settings.ShowErrorsWindow) mainwindow.ShowErrors();
-					}
-					else
-						mainwindow.DisplayReady();
-
-					//mxd. Also reset the clock...
-					MainWindow.ResetClock();
-
-					Cursor.Current = Cursors.Default;
 				}
 			}
 		}
@@ -1521,67 +1523,69 @@ namespace CodeImp.DoomBuilder
 			if(!AskSaveMap()) return;
 
 			// Open map options dialog
-			ChangeMapForm changemapwindow = new ChangeMapForm(map.FilePathName, map.Options);
-			if(changemapwindow.ShowDialog(mainwindow) != DialogResult.OK) return;
+			using(ChangeMapForm changemapwindow = new ChangeMapForm(map.FilePathName, map.Options))
+			{
+				if(changemapwindow.ShowDialog(mainwindow) != DialogResult.OK) return;
 
-			// Display status
-			mainwindow.DisplayStatus(StatusType.Busy, "Switching to map \"" + changemapwindow.Options.CurrentName + "\"...");
-			WriteLogLine("Switching to map \"" + changemapwindow.Options.CurrentName + "\"...");
+				// Display status
+				mainwindow.DisplayStatus(StatusType.Busy, "Switching to map \"" + changemapwindow.Options.CurrentName + "\"...");
+				WriteLogLine("Switching to map \"" + changemapwindow.Options.CurrentName + "\"...");
 			
-			Cursor.Current = Cursors.WaitCursor;
+				Cursor.Current = Cursors.WaitCursor;
 
-			// Let the plugins know
-			plugins.OnMapCloseBegin();
-			macros.OnMapClosing();
+				// Let the plugins know
+				plugins.OnMapCloseBegin();
+				macros.OnMapClosing();
 
-			// Clear the display
-			mainwindow.ClearDisplay();
-			mainwindow.RemoveHintsDocker(); //mxd
+				// Clear the display
+				mainwindow.ClearDisplay();
+				mainwindow.RemoveHintsDocker(); //mxd
 
-			//mxd. Close the script editor; the map data stays, so material previews revert
-			map.CloseScriptEditor(false, true);
+				//mxd. Close the script editor; the map data stays, so material previews revert
+				map.CloseScriptEditor(false, true);
 
-			// Let the plugins know
-			plugins.OnMapCloseEnd();
-			plugins.OnMapOpenBegin();
+				// Let the plugins know
+				plugins.OnMapCloseEnd();
+				plugins.OnMapOpenBegin();
 
-			// Clear old errors
-			ErrorLogger.Clear();
+				// Clear old errors
+				ErrorLogger.Clear();
 
-			if(!map.InitializeSwitchMap(changemapwindow.Options)) return;
+				if(!map.InitializeSwitchMap(changemapwindow.Options)) return;
 
-			// Clear undo history
-			map.UndoRedo.ClearAllUndos();
-			map.UndoRedo.ClearAllRedosAndBranch();
+				// Clear undo history
+				map.UndoRedo.ClearAllUndos();
+				map.UndoRedo.ClearAllRedosAndBranch();
 
-			settings.FindDefaultDrawSettings(); //mxd
+				settings.FindDefaultDrawSettings(); //mxd
 
-			// Let the plugins know
-			plugins.OnMapOpenEnd();
+				// Let the plugins know
+				plugins.OnMapOpenEnd();
 
-			// All done
-			mainwindow.SetupInterface();
-			mainwindow.RedrawDisplay();
-			mainwindow.UpdateThingsFilters();
-			mainwindow.UpdateLinedefColorPresets(); //mxd
-			mainwindow.UpdateInterface();
-			mainwindow.HideInfo();
-			mainwindow.AddHintsDocker(); //mxd
-			mainwindow.UpdateGZDoomPanel(); //mxd
+				// All done
+				mainwindow.SetupInterface();
+				mainwindow.RedrawDisplay();
+				mainwindow.UpdateThingsFilters();
+				mainwindow.UpdateLinedefColorPresets(); //mxd
+				mainwindow.UpdateInterface();
+				mainwindow.HideInfo();
+				mainwindow.AddHintsDocker(); //mxd
+				mainwindow.UpdateGZDoomPanel(); //mxd
 
-			if(errorlogger.IsErrorAdded)
-			{
-				// Show any errors if preferred
-				mainwindow.DisplayStatus(StatusType.Warning, "There were errors during loading!");
-				if(!delaymainwindow && Settings.ShowErrorsWindow)
-					mainwindow.ShowErrors();
-			} 
-			else 
-			{
-				DisplayReadyAfterLoad();
+				if(errorlogger.IsErrorAdded)
+				{
+					// Show any errors if preferred
+					mainwindow.DisplayStatus(StatusType.Warning, "There were errors during loading!");
+					if(!delaymainwindow && Settings.ShowErrorsWindow)
+						mainwindow.ShowErrors();
+				} 
+				else 
+				{
+					DisplayReadyAfterLoad();
+				}
+
+				Cursor.Current = Cursors.Default;
 			}
-
-			Cursor.Current = Cursors.Default;
 		}
 
 		// This opens the specified file
@@ -1600,10 +1604,12 @@ namespace CodeImp.DoomBuilder
 				}
 
 				// Open map options dialog
-				OpenMapOptionsForm openmapwindow = (options != null ? new OpenMapOptionsForm(filename, options) : new OpenMapOptionsForm(filename));
+				using(OpenMapOptionsForm openmapwindow = (options != null ? new OpenMapOptionsForm(filename, options) : new OpenMapOptionsForm(filename)))
+				{
 
-				if(openmapwindow.ShowDialog(mainwindow) == DialogResult.OK)
-					OpenMapFileWithOptions(filename, openmapwindow.Options);
+					if(openmapwindow.ShowDialog(mainwindow) == DialogResult.OK)
+						OpenMapFileWithOptions(filename, openmapwindow.Options);
+				}
 			}
 		}
 
