@@ -14,15 +14,48 @@ namespace Builder.Tests
 		{
 			LightCurve gl = LightCurves.ZandronumGl;
 			for(int level = gl.MinimumLevel; level < 256; level++) Assert.Equal(gl.At(level), LightCurves.ZandronumGlShown(level, 0));
-			// Above 192 the remap is the identity, so contrast moves by levels; below it, by remapped light: 200 - 16 is level 188's 184
-			Assert.Equal(gl.At(216), LightCurves.ZandronumGlShown(200, 16));
+			// Contrast scales the sector level's light by the ratio of light values: identity remap above 192
+			AssertNear(gl.At(200) * 216f / 200, LightCurves.ZandronumGlShown(200, 16), 1e-6f);
+			AssertNear(gl.At(200) * 184f / 200, LightCurves.ZandronumGlShown(200, -16), 1e-6f);
 			Assert.Equal(LightCurves.ZandronumGlRemap(188), 184);
-			Assert.Equal(gl.At(188), LightCurves.ZandronumGlShown(200, -16));
-			// 180 remaps to 169, plus 16 is 185, between levels 188 (184) and 189 (186)
-			float between = LightCurves.ZandronumGlShown(180, 16);
-			Assert.InRange(between, gl.At(188), gl.At(189));
+			// 180 remaps to 169, plus 16 is 185
+			Assert.Equal(LightCurves.ZandronumGlRemap(180), 169);
+			AssertNear(gl.At(180) * 185f / 169, LightCurves.ZandronumGlShown(180, 16), 1e-6f);
 			Assert.Equal(gl.At(254), LightCurves.ZandronumGlShown(254, -16));
 			Assert.True(LightCurves.ZandronumGlShown(160, -16) < gl.At(160));
+		}
+
+		[Fact]
+		public void ZandronumGlWallsUseTheSectorLevelsFog()
+		{
+			float worst = 0f;
+			string at = "";
+			foreach(int rel in new[] { -16, -8, 8, 16 })
+				for(int level = 1; level < 256; level++)
+				{
+					float error = Math.Abs(LightCurves.ZandronumGlShown(level, rel) - EngineShown(level, rel)) * 255f;
+					if(error > worst) { worst = error; at = level + " rel " + rel; }
+				}
+			Assert.True(worst <= 1.5f, "worst " + worst + "/255 at level " + at);
+			// The 128 fog step: a darker wall at 128 keeps 128's light fog, a brighter one at 120 keeps 120's heavy fog
+			Assert.InRange(LightCurves.ZandronumGlShown(128, -16) * 255f, 48.5f, 50.5f);
+			Assert.InRange(LightCurves.ZandronumGlShown(120, 16) * 255f, 54f, 56.5f);
+		}
+
+		// Zandronum GL mode 3 from source alone: gl_CalcLightLevel, then black fog (distfogtable[1], gl_distfog 70) by the sector level at 256 units
+		private static float EngineShown(int level, int rel)
+		{
+			int rellight = level >= 253 ? 0 : level - rel > 256 ? 256 - level + rel : rel;
+			int light = level < 192 ? (int)Math.Round(192f - (192 - level) * 1.95f, MidpointRounding.ToEven) : level;
+			if(light < 20 && rellight < 0) rellight >>= 1;
+			int final = Math.Max(0, Math.Min(255, Math.Max(light, 20) + rellight));
+			float density = level < 128 ? 6 + 35 + 70 * (128 - level) / 48 : level < 216 ? (216f - level) / 88f * 70 / 10 : 0;
+			return final / 255f * (float)Math.Exp(-density * 256.0 / 64000);
+		}
+
+		private static void AssertNear(float expected, float actual, float tolerance)
+		{
+			Assert.InRange(actual, expected - tolerance, expected + tolerance);
 		}
 
 		private void CloneableMap()
