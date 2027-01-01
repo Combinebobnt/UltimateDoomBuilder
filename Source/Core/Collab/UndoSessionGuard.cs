@@ -158,12 +158,41 @@ namespace CodeImp.DoomBuilder.Collab
 			{
 				Need(info, l.Start);
 				Need(info, l.End);
+				Repoint(info, key, RefSlot.Start, l.Start);
+				Repoint(info, key, RefSlot.End, l.End);
 			}
 			else if(sd != null)
 			{
 				Change(info, sd.Line);
 				Need(info, sd.Sector);
+				Repoint(info, key, RefSlot.Start, sd.Sector);
 			}
+		}
+
+		// The first record of a reference in a level is the last one played, so its target is the one that stands
+		private void Repoint(UndoLevelInfo info, ElementKey key, RefSlot slot, MapElement oldtarget)
+		{
+			if(info.Repoints == null) info.Repoints = new Dictionary<ElementKey, OldRefs>();
+			OldRefs refs;
+			info.Repoints.TryGetValue(key, out refs);
+			if(slot == RefSlot.Start && !refs.HasStart)
+			{
+				refs.Start = IdOf(oldtarget);
+				refs.HasStart = true;
+			}
+			else if(slot == RefSlot.End && !refs.HasEnd)
+			{
+				refs.End = IdOf(oldtarget);
+				refs.HasEnd = true;
+			}
+			else return;
+			info.Repoints[key] = refs;
+		}
+
+		private long IdOf(MapElement e)
+		{
+			long id;
+			return (e != null && registry.TryGetId(e, out id)) ? id : ElementId.None;
 		}
 
 		internal void NoteProps(UndoSnapshot level, MapElement e)
@@ -172,15 +201,15 @@ namespace CodeImp.DoomBuilder.Collab
 			if(info != null) Change(info, e);
 		}
 
-		// Playing the level points the element at its old target again; onto says the target is what the element stands on
-		internal void NoteRef(UndoSnapshot level, MapElement e, MapElement oldtarget, bool onto)
+		// Playing the level points the element at its old target again; the slot is set when the target is what the element stands on
+		internal void NoteRef(UndoSnapshot level, MapElement e, MapElement oldtarget, RefSlot slot)
 		{
 			UndoLevelInfo info = Info(level);
 			if(info == null) return;
 			Change(info, e);
 			Need(info, oldtarget);
 			ElementKey key;
-			if(onto && KeyOf(e, out key)) info.Repoints.Add(key);
+			if(slot != RefSlot.None && KeyOf(e, out key)) Repoint(info, key, slot, oldtarget);
 		}
 
 		// What the wire saw of the edits a level recorded is the level's too
@@ -389,8 +418,9 @@ namespace CodeImp.DoomBuilder.Collab
 			this.verb = verb;
 			// What the levels checked so far will have removed (false) and brought back (true)
 			Dictionary<ElementKey, bool> played = new Dictionary<ElementKey, bool>();
-			// The lines and sides their records remove or point elsewhere: these may come off an element before it goes
-			HashSet<ElementKey> handled = new HashSet<ElementKey>();
+			// Where they will have left the references of lines and sides, and the lines and sides they may have put on an element
+			Dictionary<ElementKey, OldRefs> refs = new Dictionary<ElementKey, OldRefs>();
+			Dictionary<ElementKey, List<ElementKey>> users = new Dictionary<ElementKey, List<ElementKey>>();
 			foreach(UndoSnapshot s in levels)
 			{
 				UndoLevelInfo info = s.Session;
@@ -411,23 +441,52 @@ namespace CodeImp.DoomBuilder.Collab
 				foreach(ElementKey key in creates)
 					if(!info.Removes.Contains(key) && Live(played, key)) missing.Add(key);
 
-				// A vertex or sector the level removes must not take along a line or side no played level handles
-				List<ElementKey> stood = new List<ElementKey>();
-				foreach(ElementKey key in gone) handled.Add(key);
-				foreach(ElementKey key in info.Repoints.ToArray()) handled.Add(key);
-				if(missing.Count == 0)
-					foreach(ElementKey key in gone)
-						if(!played.ContainsKey(key) && StoodOn(key, handled)) stood.Add(key);
-
-				info.Missing = missing.Count > 0 || stood.Count > 0;
+				info.Missing = missing.Count > 0;
 				if(missing.Count > 0) return Refuse(levels, s, redo, UndoRefusalCause.Missing, null, missing.ToArray());
-				if(stood.Count > 0) return Refuse(levels, s, redo, UndoRefusalCause.Standing, null, stood.ToArray());
 
 				foreach(ElementKey key in gone) played[key] = false;
 				foreach(ElementKey key in creates)
 					if(!info.Removes.Contains(key)) played[key] = true;
+				if(info.Repoints != null)
+					foreach(KeyValuePair<ElementKey, OldRefs> set in info.Repoints) Repointed(refs, users, set.Key, set.Value);
+
+				// A vertex or sector the level removes must have no line or side left on it once the level has played
+				List<ElementKey> stood = new List<ElementKey>();
+				foreach(ElementKey key in gone)
+					if(StoodOn(key, played, refs, users)) stood.Add(key);
+				info.Missing = stood.Count > 0;
+				if(stood.Count > 0) return Refuse(levels, s, redo, UndoRefusalCause.Standing, null, stood.ToArray());
 			}
 			return null;
+		}
+
+		// One level's references of a line or side laid over those of the levels played before it
+		private static void Repointed(Dictionary<ElementKey, OldRefs> refs, Dictionary<ElementKey, List<ElementKey>> users, ElementKey on, OldRefs set)
+		{
+			RecordType target = on.Type == RecordType.Linedef ? RecordType.Vertex : RecordType.Sector;
+			OldRefs all;
+			refs.TryGetValue(on, out all);
+			if(set.HasStart)
+			{
+				all.Start = set.Start;
+				all.HasStart = true;
+				PutOn(users, new ElementKey(target, set.Start), on);
+			}
+			if(set.HasEnd)
+			{
+				all.End = set.End;
+				all.HasEnd = true;
+				PutOn(users, new ElementKey(target, set.End), on);
+			}
+			refs[on] = all;
+		}
+
+		private static void PutOn(Dictionary<ElementKey, List<ElementKey>> users, ElementKey target, ElementKey on)
+		{
+			if(target.Id == ElementId.None) return;
+			List<ElementKey> list;
+			if(!users.TryGetValue(target, out list)) users.Add(target, list = new List<ElementKey>(1));
+			list.Add(on);
 		}
 
 		private bool Live(Dictionary<ElementKey, bool> played, ElementKey key)
@@ -438,28 +497,49 @@ namespace CodeImp.DoomBuilder.Collab
 			return e != null && !e.IsDisposed;
 		}
 
-		// True when a line on the vertex, or a side of the sector, is none of the given elements. The map as it is now
-		// answers and a line counts as handled whichever end is pointed elsewhere, so three cases pass here and stop at
-		// the playback's own check: a line an earlier level of the action brings back or points onto the element, and
-		// a line whose other end the level points elsewhere.
-		private bool StoodOn(ElementKey key, HashSet<ElementKey> handled)
+		// True when a line is on the vertex, or a side on the sector, as the levels checked so far leave the map: the
+		// lines and sides on it now and those the levels put there, each read where the levels leave its references
+		private bool StoodOn(ElementKey key, Dictionary<ElementKey, bool> played, Dictionary<ElementKey, OldRefs> refs, Dictionary<ElementKey, List<ElementKey>> users)
 		{
+			if(key.Type != RecordType.Vertex && key.Type != RecordType.Sector) return false;
 			MapElement e = registry.Find(key.Type, key.Id);
-			if(e == null || e.IsDisposed) return false;
-			ElementKey on;
-			Vertex v = e as Vertex;
-			Sector sc = e as Sector;
-			if(v != null)
+			if(e != null && !e.IsDisposed)
 			{
-				foreach(Linedef l in v.Linedefs)
-					if(!KeyOf(l, out on) || !handled.Contains(on)) return true;
+				ElementKey on;
+				Vertex v = e as Vertex;
+				Sector sc = e as Sector;
+				if(v != null)
+				{
+					foreach(Linedef l in v.Linedefs)
+						if(!KeyOf(l, out on) || Uses(on, l, key, played, refs)) return true;
+				}
+				else if(sc != null)
+				{
+					foreach(Sidedef sd in sc.Sidedefs)
+						if(!KeyOf(sd, out on) || Uses(on, sd, key, played, refs)) return true;
+				}
 			}
-			else if(sc != null)
-			{
-				foreach(Sidedef sd in sc.Sidedefs)
-					if(!KeyOf(sd, out on) || !handled.Contains(on)) return true;
-			}
+
+			List<ElementKey> put;
+			if(users.TryGetValue(key, out put))
+				foreach(ElementKey on in put)
+					if(Uses(on, registry.Find(on.Type, on.Id), key, played, refs)) return true;
 			return false;
+		}
+
+		// True when the levels checked so far leave the line or side in the map and on the element
+		private bool Uses(ElementKey on, MapElement user, ElementKey target, Dictionary<ElementKey, bool> played, Dictionary<ElementKey, OldRefs> refs)
+		{
+			if(user != null && user.IsDisposed) user = null;
+			bool live;
+			if(played.TryGetValue(on, out live) ? !live : user == null) return false;
+			OldRefs set;
+			refs.TryGetValue(on, out set);
+			Linedef l = user as Linedef;
+			Sidedef sd = user as Sidedef;
+			long start = set.HasStart ? set.Start : IdOf(l != null ? (MapElement)l.Start : (sd != null ? sd.Sector : null));
+			long end = set.HasEnd ? set.End : IdOf(l != null ? l.End : null);
+			return start == target.Id || end == target.Id;
 		}
 
 		private UndoRefusal Refuse(IList<UndoSnapshot> levels, UndoSnapshot at, bool redo, UndoRefusalCause cause, LevelBlock block, ElementKey[] elements)

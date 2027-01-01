@@ -65,6 +65,9 @@ namespace Builder.Tests
 			public readonly HashSet<long> SkippedOnly = new HashSet<long>();
 			public long MaxStamp;
 
+			// What the mapper had heard when a level was first seen: no write before that can have blocked it
+			public readonly Dictionary<long, long> SeenAt = new Dictionary<long, long>();
+
 			// Levels made inside a call that may also end them there: a refused withdraw or rollback brings one back unseen
 			public readonly HashSet<long> Born = new HashSet<long>();
 			public readonly HashSet<UndoSnapshot> Walked = new HashSet<UndoSnapshot>();
@@ -652,16 +655,18 @@ namespace Builder.Tests
 
 						// The block is from the write that attached it; that mapper may have moved or removed the element since
 						bool attached = false;
+						long first;
+						p.SeenAt.TryGetValue(r.Level.Stamp, out first);
 						foreach(Write write in writes[key])
 						{
 							RecordHeader h;
 							Hash128 hash;
-							if(write.Seq > p.Session.LastSeq || write.Peer != r.Peer || write.Change.Kind == ChangeKind.Remove || write.Change.HeaderError(out h, out hash) != null) continue;
+							if(write.Seq <= first || write.Seq > p.Session.LastSeq || write.Peer != r.Peer || write.Change.Kind == ChangeKind.Remove || write.Change.HeaderError(out h, out hash) != null) continue;
 							attached |= own.Contains(new ElementKey(RecordType.Vertex, h.Start)) || own.Contains(new ElementKey(RecordType.Vertex, h.End))
 								|| own.Contains(new ElementKey(RecordType.Sidedef, h.Front)) || own.Contains(new ElementKey(RecordType.Sidedef, h.Back))
 								|| own.Contains(new ElementKey(RecordType.Sector, h.Sector));
 						}
-						if(!attached) throw new SimFailure("U6", who + "names " + key + ", which mapper " + r.Peer + " attached to none of the level's elements");
+						if(!attached) throw new SimFailure("U6", who + "names " + key + ", which mapper " + r.Peer + " attached to none of the level's elements after the level was made");
 					}
 					break;
 
@@ -700,11 +705,12 @@ namespace Builder.Tests
 				case UndoRefusalCause.Standing:
 					Counters.Values[SimCounters.RefusedStanding]++;
 					if(r.Elements.Length == 0) throw new SimFailure("U5", who + "names nothing");
+					List<ElementKey> left = LeftOn(p, r);
 					foreach(ElementKey key in r.Elements)
 					{
 						if(!own.Contains(key)) throw new SimFailure("U6", who + "names " + key + ", which is none of the level's elements");
-						if(!StoodOn(p, key).Any(on => HasCause(p, on)))
-							throw new SimFailure("U6", who + "names " + key + ", and nothing but the level put a line or side on it (on it: "
+						if(!left.Any(on => HasCause(p, on) && Ends(p, on).Contains(key)))
+							throw new SimFailure("U6", who + "names " + key + ", and its records leave on it no line or side that anything else touched (on it now: "
 								+ string.Join(", ", StoodOn(p, key).Select(on => on + (own.Contains(on) ? " of the level" : ""))) + ")");
 					}
 					break;
@@ -717,17 +723,58 @@ namespace Builder.Tests
 					break;
 
 				case UndoRefusalCause.Fault:
-					// Only the playback's own stop before a vertex or sector that is still in use, and only for a line or side something else touched
-					Counters.RefusedExact++;
-					if(!r.TakenBack || !(r.Thrown is InvalidOperationException) || !r.Thrown.Message.StartsWith("An undo record removes "))
-						throw new SimFailure("U6", who + "has no cause the simulation made");
-					if(!own.Any(key => StoodOn(p, key).Any(on => HasCause(p, on))))
-						throw new SimFailure("U6", who + "and nothing but the level touched a line or side on its elements");
-					break;
+					// The check before playback models every line and side the levels leave, so no playback may stop halfway
+					throw new SimFailure("U6", who + "is a playback that failed" + (r.Thrown != null ? ": " + Frames(r.Thrown) : ""));
 
 				default:
 					throw new SimFailure("U6", who + "has no cause the simulation made");
 			}
+		}
+
+		// The vertices a line is on, or the sector of a side, as the refused action's levels would have left it (LeftOn fills leaves)
+		private readonly Dictionary<ElementKey, long[]> leaves = new Dictionary<ElementKey, long[]>();
+
+		private List<ElementKey> Ends(Peer p, ElementKey on)
+		{
+			List<ElementKey> ends = new List<ElementKey>();
+			RecordType target = on.Type == RecordType.Linedef ? RecordType.Vertex : RecordType.Sector;
+			foreach(long id in leaves[on])
+				if(id != ElementId.None) ends.Add(new ElementKey(target, id));
+			return ends;
+		}
+
+		// The lines and sides in the map once the refused level and those before it in its action had played, by their records alone
+		private List<ElementKey> LeftOn(Peer p, UndoRefusal r)
+		{
+			List<UndoSnapshot> stack = r.Redo ? p.Undo.GetRedoList() : p.Undo.GetUndoList(), action = new List<UndoSnapshot>();
+			int at = stack.IndexOf(r.Level.Level);
+			if(at >= 0) action.AddRange(stack.Take(at + 1)); else action.Add(r.Level.Level);
+
+			leaves.Clear();
+			HashSet<ElementKey> removed = new HashSet<ElementKey>();
+			foreach(Linedef l in p.Map.Linedefs) leaves[KeyIn(p, l)] = new[] { IdIn(p, l.Start), IdIn(p, l.End) };
+			foreach(Sidedef sd in p.Map.Sidedefs) leaves[KeyIn(p, sd)] = new[] { IdIn(p, sd.Sector), ElementId.None };
+			foreach(UndoSnapshot level in action)
+			{
+				foreach(RefRecord rec in WalkRefs(level))
+				{
+					long[]? ends;
+					if(rec.Removes) { removed.Add(rec.On); continue; }
+					if(!leaves.TryGetValue(rec.On, out ends)) leaves.Add(rec.On, ends = new long[2]);
+					if(rec.Start.HasValue) ends[0] = rec.Start.Value;
+					if(rec.End.HasValue) ends[1] = rec.End.Value;
+					if(rec.Returns) removed.Remove(rec.On);
+				}
+			}
+			return leaves.Keys.Where(on => !removed.Contains(on)).ToList();
+		}
+
+		private static ElementKey KeyIn(Peer p, MapElement e) { return new ElementKey(ElementRegistry.RecordTypeOf(e.ElementType), IdIn(p, e)); }
+
+		private static long IdIn(Peer p, MapElement? e)
+		{
+			long id;
+			return (e != null && p.Registry.TryGetId(e, out id)) ? id : ElementId.None;
 		}
 
 		// The lines on a vertex, or the sides of a sector, in this mapper's map
@@ -795,6 +842,46 @@ namespace Builder.Tests
 				pos = first;
 			}
 			return ids;
+		}
+
+		// What playing one record does to where a line or side stands
+		private sealed class RefRecord
+		{
+			public ElementKey On;
+			public bool Removes, Returns;
+			public long? Start, End;
+		}
+
+		// The records of a level that remove, bring back or re-point a line or side, in the order playback meets them
+		private static List<RefRecord> WalkRefs(UndoSnapshot level)
+		{
+			List<RefRecord> recs = new List<RefRecord>();
+			byte[]? data = level.CopyData();
+			if(data == null || data.Length <= 4) return recs;
+			int end = BitConverter.ToInt32(data, 0);
+			int pos = end == 0 ? data.Length : end - 4;
+			while(pos > 4)
+			{
+				int len = BitConverter.ToInt32(data, pos - 4);
+				int first = pos - 4 - len;
+				if(len < 1 || first < 4) throw new SimFailure("U7", "the stream of \"" + level.Description + "\" does not walk back to its start");
+				byte code = data[first];
+				long a = len >= 9 ? BitConverter.ToInt64(data, first + 1) : 0, b = len >= 17 ? BitConverter.ToInt64(data, first + 9) : 0;
+				long c = len >= 25 ? BitConverter.ToInt64(data, first + 17) : 0;
+				ElementKey line = new ElementKey(RecordType.Linedef, a), side = new ElementKey(RecordType.Sidedef, a);
+				switch(code)
+				{
+					case 3: recs.Add(new RefRecord { On = line, Removes = true }); break;
+					case 4: recs.Add(new RefRecord { On = line, Returns = true, Start = b, End = c }); break;
+					case 6: recs.Add(new RefRecord { On = line, Start = b }); break;
+					case 7: recs.Add(new RefRecord { On = line, End = b }); break;
+					case 10: recs.Add(new RefRecord { On = side, Removes = true }); break;
+					case 11: recs.Add(new RefRecord { On = side, Returns = true, Start = BitConverter.ToInt64(data, first + 18) }); break;
+					case 13: recs.Add(new RefRecord { On = side, Start = b }); break;
+				}
+				pos = first;
+			}
+			return recs;
 		}
 
 		private static List<UndoSnapshot> BranchOf(UndoManager undo)
@@ -875,7 +962,11 @@ namespace Builder.Tests
 				{
 					if(was != level.Value) moved = true;
 				}
-				else if(p.EverLive.Add(level.Key)) fresh.Add(level.Key);
+				else if(p.EverLive.Add(level.Key))
+				{
+					fresh.Add(level.Key);
+					if(!drain) p.SeenAt[level.Key] = p.Session.LastSeq;
+				}
 				else if(!drain) throw new SimFailure("U4", "peer " + p.Number + ": level " + level.Key + " came back in a call of the mapper's own");
 				else moved = true;
 				if(p.LastRefused && !drain && (!p.Live.TryGetValue(level.Key, out was) || was != level.Value))

@@ -525,5 +525,62 @@ namespace Builder.Tests
 			rig.Settle();
 			rig.AssertConverged();
 		}
+
+		[Fact]
+		public void ALineTurnedRoundOutsideAnyLevelRefusesTheUndoThatPointsItsOtherEndAway()
+		{
+			SyncRig rig = new SyncRig(1, undo: true);
+			Thing a = rig[1].Map.Things.First();
+			long line = rig[1].IdOf(rig[1].Map.Linedefs.First());
+			long middle = 0;
+			Level(rig, 1, "Split", map =>
+			{
+				Linedef l = rig[1].Find<Linedef>(line);
+				Vertex v = map.CreateVertex(l.GetCenterPoint());
+				Assert.NotNull(l.Split(v));
+				middle = rig[1].IdOf(v);
+			});
+			Level(rig, 1, "Move", map => a.Move(new Vector3D(40, 48, 0)));
+			rig.Settle();
+			Act(rig, 1, m => m.PerformUndo());
+			rig.Settle();
+
+			// In no level: the split line now starts on the new vertex, and the level only knows to take its end off it
+			rig.Edit(1, map => rig[1].Find<Linedef>(line).FlipVertices());
+			rig.Settle();
+			UndoRefusal refusal = Refused(rig, 1, m => m.PerformUndo());
+			Assert.Equal(UndoRefusalCause.Standing, refusal.Cause);
+			Assert.Equal(new[] { Key(RecordType.Vertex, middle) }, refusal.Elements);
+			Assert.False(refusal.TakenBack);
+			Assert.True(refusal.CanSkip);
+			rig.Settle();
+			rig.AssertConverged();
+		}
+
+		[Fact]
+		public void ALineAnEarlierLevelOfTheActionBringsBackOntoAVertexRefusesTheWholeUndo()
+		{
+			SyncRig rig = new SyncRig(1, undo: true);
+			Thing a = rig[1].Map.Things.First();
+			long corner = 0, line = 0;
+			Level(rig, 1, "Vertex", map => corner = rig[1].IdOf(map.CreateVertex(new Vector2D(704, 704))));
+			Level(rig, 1, "Move", map => a.Move(new Vector3D(40, 48, 0)));
+			rig.Settle();
+			Act(rig, 1, m => m.PerformUndo());
+			rig.Settle();
+
+			// The line is made in no level and removed in one, so only the removal can be undone
+			rig.Edit(1, map => line = rig[1].IdOf(map.CreateLinedef(rig[1].Find<Vertex>(corner), map.CreateVertex(new Vector2D(768, 768)))));
+			rig.Settle();
+			Level(rig, 1, "Delete", map => rig[1].Find<Linedef>(line).Dispose());
+			rig.Settle();
+			UndoRefusal refusal = Refused(rig, 1, m => m.PerformUndo(2));
+			Assert.Equal(UndoRefusalCause.Standing, refusal.Cause);
+			Assert.Equal(new[] { Key(RecordType.Vertex, corner) }, refusal.Elements);
+			Assert.False(refusal.TakenBack);
+			Assert.Equal("Vertex", refusal.Level.Description);
+			rig.Settle();
+			rig.AssertConverged();
+		}
 	}
 }

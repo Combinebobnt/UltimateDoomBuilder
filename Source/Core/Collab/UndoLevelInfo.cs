@@ -86,6 +86,16 @@ namespace CodeImp.DoomBuilder.Collab
 		}
 	}
 
+	// Which reference of a line or side a record sets; a side's sector is its start
+	internal enum RefSlot { None, Start, End }
+
+	// Where playing a level leaves a line's start and end, or a side's sector; a reference it does not set is not held
+	internal struct OldRefs
+	{
+		public long Start, End;
+		public bool HasStart, HasEnd;
+	}
+
 	// What a shared session keeps beside one undo level
 	internal sealed class UndoLevelInfo
 	{
@@ -107,8 +117,8 @@ namespace CodeImp.DoomBuilder.Collab
 		public readonly KeySet Creates = new KeySet();
 		public readonly KeySet Needed = new KeySet();
 
-		// Lines whose start or end, and sides whose sector, playing the level sets back
-		public readonly KeySet Repoints = new KeySet();
+		// Lines whose start or end, and sides whose sector, playing the level sets, with the targets they get; null until the first
+		public Dictionary<ElementKey, OldRefs> Repoints;
 
 		// Elements the level's deltas changed that none of its records names. Changed like the others, but playback
 		// does not look them up: after several levels played, the last one holds the delta of all of them.
@@ -151,7 +161,6 @@ namespace CodeImp.DoomBuilder.Collab
 			Removes.Freeze();
 			Creates.Freeze();
 			Needed.Freeze();
-			Repoints.Freeze();
 			Wire.Freeze();
 		}
 

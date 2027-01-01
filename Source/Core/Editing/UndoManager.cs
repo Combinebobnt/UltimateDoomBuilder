@@ -2396,7 +2396,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRefLinedefStart(Linedef l)
 		{
 			if(!BeginRecordData(StreamCodes.RefLinedefStart)) return;
-			if(session != null) session.NoteRef(snapshot, l, l.Start, true);
+			if(session != null) session.NoteRef(snapshot, l, l.Start, RefSlot.Start);
 			WriteRef(l);
 			WriteRefOrNone(l.Start);
 			EndRecordData();
@@ -2418,7 +2418,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRefLinedefEnd(Linedef l)
 		{
 			if(!BeginRecordData(StreamCodes.RefLinedefEnd)) return;
-			if(session != null) session.NoteRef(snapshot, l, l.End, true);
+			if(session != null) session.NoteRef(snapshot, l, l.End, RefSlot.End);
 			WriteRef(l);
 			WriteRefOrNone(l.End);
 			EndRecordData();
@@ -2440,7 +2440,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRefLinedefFront(Linedef l)
 		{
 			if(!BeginRecordData(StreamCodes.RefLinedefFront)) return;
-			if(session != null) session.NoteRef(snapshot, l, l.Front, false);
+			if(session != null) session.NoteRef(snapshot, l, l.Front, RefSlot.None);
 			WriteRef(l);
 			WriteRefOrNone(l.Front);
 			EndRecordData();
@@ -2466,7 +2466,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRefLinedefBack(Linedef l)
 		{
 			if(!BeginRecordData(StreamCodes.RefLinedefBack)) return;
-			if(session != null) session.NoteRef(snapshot, l, l.Back, false);
+			if(session != null) session.NoteRef(snapshot, l, l.Back, RefSlot.None);
 			WriteRef(l);
 			WriteRefOrNone(l.Back);
 			EndRecordData();
@@ -2561,7 +2561,7 @@ namespace CodeImp.DoomBuilder.Editing
 		internal void RecRefSidedefSector(Sidedef s)
 		{
 			if(!BeginRecordData(StreamCodes.RefSidedefSector)) return;
-			if(session != null) session.NoteRef(snapshot, s, s.Sector, true);
+			if(session != null) session.NoteRef(snapshot, s, s.Sector, RefSlot.Start);
 			WriteRef(s);
 			WriteRefOrNone(s.Sector);
 			EndRecordData();
