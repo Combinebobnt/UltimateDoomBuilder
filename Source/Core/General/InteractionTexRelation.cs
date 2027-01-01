@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using CodeImp.DoomBuilder.Geometry;
 using CodeImp.DoomBuilder.Map;
 
 #endregion
@@ -16,7 +17,7 @@ namespace CodeImp.DoomBuilder
 
 		internal const string SELF = "self";
 		internal const string FAR = "far";
-		private const int CONTROL_ACTION = 160; // Sector_Set3DFloor
+		private const int CONTROL_ACTION = 160; // Sector_Set3DFloor, used when no game configuration can say
 		private static readonly double STRAIGHT_COS = Math.Cos(15.0 * Math.PI / 180.0);
 		private static readonly double PARALLEL_SIN = Math.Sin(15.0 * Math.PI / 180.0);
 
@@ -71,25 +72,76 @@ namespace CodeImp.DoomBuilder
 		// holds the brush is left out, except the batch's own target, which held another name before the edit.
 		internal static int Count(MapElement s, int spart, string token, int part, string brush, MapElement target, int targetpart)
 		{
-			int count = 0;
+			return Candidates(s, spart, token, part, brush, target, targetpart).Count;
+		}
+
+		internal static List<MapElement> Candidates(MapElement s, int spart, string token, int part, string brush, MapElement target, int targetpart)
+		{
+			List<MapElement> found = new List<MapElement>();
 			foreach(MapElement x in Around(s, part <= InteractionTexBatch.LOWER))
 			{
 				if(x == null || x.IsDisposed || Fine(s, spart, x, part) != token) continue;
-				if((ReferenceEquals(x, target) && part == targetpart) || Eligible(x, part, brush)) count++;
+				if((ReferenceEquals(x, target) && part == targetpart) || Eligible(x, part, brush)) found.Add(x);
 			}
-			return count;
+			return found;
+		}
+
+		// Degrees from the view direction to the nearest of a few points on a surface part, slopes ignored: a wall's
+		// ends and middle at the part's mid height, a flat's line middles and the spot above or below the camera
+		internal static double? ViewAngle(MapElement x, int part, InteractionTexBatch.View cam)
+		{
+			if(x == null || x.IsDisposed) return null;
+			List<Vector3D> points = new List<Vector3D>();
+			Sidedef sd = x as Sidedef;
+			Sector sector = x as Sector;
+			if(sd != null && part <= InteractionTexBatch.LOWER && sd.Line != null && sd.Sector != null)
+			{
+				Sidedef other = Other(sd);
+				Sector near = sd.Sector, across = other != null && other.Sector != null ? other.Sector : sd.Sector;
+				double z;
+				if(part == InteractionTexBatch.UPPER) z = (near.CeilHeight + across.CeilHeight) / 2.0;
+				else if(part == InteractionTexBatch.LOWER) z = (near.FloorHeight + across.FloorHeight) / 2.0;
+				else z = (Math.Max(near.FloorHeight, across.FloorHeight) + Math.Min(near.CeilHeight, across.CeilHeight)) / 2.0;
+				Vector2D a = sd.Line.Start.Position, b = sd.Line.End.Position;
+				points.Add(new Vector3D(a, z));
+				points.Add(new Vector3D((a + b) / 2.0, z));
+				points.Add(new Vector3D(b, z));
+			}
+			else if(sector != null && part > InteractionTexBatch.LOWER)
+			{
+				double z = part == InteractionTexBatch.FLOOR ? sector.FloorHeight : sector.CeilHeight;
+				foreach(Sidedef side in sector.Sidedefs)
+					if(side.Line != null) points.Add(new Vector3D((side.Line.Start.Position + side.Line.End.Position) / 2.0, z));
+				if(sector.Intersect(new Vector2D(cam.X, cam.Y))) points.Add(new Vector3D(cam.X, cam.Y, z));
+			}
+			if(points.Count == 0) return null;
+			double best = -1.0;
+			foreach(Vector3D p in points)
+			{
+				double dx = p.x - cam.X, dy = p.y - cam.Y, dz = p.z - cam.Z;
+				double len = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+				best = Math.Max(best, len > 0 ? (dx * cam.DX + dy * cam.DY + dz * cam.DZ) / len : 1.0);
+			}
+			return Math.Acos(Math.Max(-1.0, Math.Min(1.0, best))) * 180.0 / Math.PI;
 		}
 
 		// A 3D floor's control surface: a paste on it changes the floor in view somewhere else
 		internal static bool IsControl(MapElement owner)
 		{
 			Sidedef sd = owner as Sidedef;
-			if(sd != null && sd.Line != null && sd.Line.Action == CONTROL_ACTION) return true;
+			if(sd != null && sd.Line != null && IsControlAction(sd.Line.Action)) return true;
 			Sector sector = sd != null ? sd.Sector : owner as Sector;
 			if(sector == null || sector.IsDisposed) return false;
 			foreach(Sidedef s in sector.Sidedefs)
-				if(s.Line != null && s.Line.Action == CONTROL_ACTION) return true;
+				if(s.Line != null && IsControlAction(s.Line.Action)) return true;
 			return false;
+		}
+
+		private static bool IsControlAction(int action)
+		{
+			if(action == 0) return false;
+			try { return General.Map.Config.GetLinedefActionInfo(action).IsExtraFloor; }
+			catch(Exception) { return action == CONTROL_ACTION; }
 		}
 
 		// Every surface owner a token other than far can reach from the source

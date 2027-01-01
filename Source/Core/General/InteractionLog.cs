@@ -566,7 +566,7 @@ namespace CodeImp.DoomBuilder
 			TextureCopied(owner, part, null, false);
 		}
 
-		// brush is the name the copy put on the clipboard; extra marks a 3D floor's side
+		// brush is the name the copy put on the clipboard; extra marks a 3D floor's side or flat
 		internal static void TextureCopied(MapElement owner, int part, string brush, bool extra)
 		{
 			if(!enabled || owner == null) return;

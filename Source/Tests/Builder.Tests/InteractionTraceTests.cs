@@ -431,6 +431,8 @@ namespace Builder.Tests
 			Assert.Equal(new[] { "o1", "o2", "o3" }, copies.Select(c => c["own"]).ToArray());
 			Assert.Equal(new[] { "k1", "k2", "k2" }, copies.Select(c => c["name"]).ToArray());
 			Assert.Equal(new[] { false, false, true }, copies.Select(c => c.ContainsKey("ext")).ToArray());
+			// No pattern yet; a one-sided wall shows no lower; a batch is open
+			Assert.Equal(new[] { "-", "0", "-" }, copies.Select(c => Field(c, "offercands")).ToArray());
 
 			var tex = Tex();
 			Assert.Equal(6, tex.Count);
@@ -455,6 +457,42 @@ namespace Builder.Tests
 			string text = File.ReadAllText(path).ToUpperInvariant();
 			Assert.False(text.Contains("SECRET"));
 			Assert.False(text.Contains("LONGNAME"));
+		}
+
+		private static string Field(Dictionary<string, string> line, string key)
+		{
+			return line.ContainsKey(key) ? line[key] : "-";
+		}
+
+		[Fact]
+		public void ACopySaysWhereThePatternOfThePasteBeforeWouldSendIt()
+		{
+			var m = Walls();
+			Sidedef window = m.shared.Front;
+			double z = (m.west.FloorHeight + m.east.FloorHeight) / 2.0;
+			var view = new InteractionTexBatch.View { X = 0, Y = 64, Z = z, DX = 1 };
+			InteractionLog.LiveCamera = () => view;
+			Assert.True(InteractionLog.Open(path));
+
+			InteractionLog.TextureCopied(window, UP, "OFFER1", false);
+			Paste(() => window.SetTextureLow("OFFER1"));
+			// The window's lower, straight ahead; then with the view turned north, its nearer end 63.4 degrees off
+			InteractionLog.TextureCopied(window, UP, "OFFER2", false);
+			view = new InteractionTexBatch.View { X = 0, Y = 64, Z = z, DY = 1 };
+			InteractionLog.TextureCopied(window, UP, "OFFER2", false);
+			// The lower already holds this name; another source part than the pattern's
+			InteractionLog.TextureCopied(window, UP, "OFFER1", false);
+			InteractionLog.TextureCopied(window, MID, "OFFER2", false);
+			InteractionLog.TextureCopied(m.west, FLOOR, "OFFER3", false);
+			Paste(() => m.north.Front.SetTextureMid("OFFER3"));
+			// Five middles in the west room fit, so no one surface to measure
+			InteractionLog.TextureCopied(m.west, FLOOR, "OFFER4", false);
+			InteractionLog.Stop();
+
+			var copies = Lines().Where(l => l["ev"] == "texcopy").ToList();
+			Assert.Equal(new[] { "-", "1", "1", "0", "0", "0", "5" }, copies.Select(c => Field(c, "offercands")).ToArray());
+			Assert.Equal(new[] { "-", "0.0", "63.4", "-", "-", "-", "-" }, copies.Select(c => Field(c, "offerdeg")).ToArray());
+			Assert.Equal("1", Tex()[0]["srccands"]);
 		}
 
 		[Fact]
@@ -492,6 +530,8 @@ namespace Builder.Tests
 			Assert.True(target.IsDisposed);
 			InteractionLog.Write("mapload", "ms", "1");
 			Assert.True(InteractionLog.Enabled);
+			// Surface numbers go with the map
+			InteractionLog.TextureCopied(m.westwall.Front, MID, "GONE1", false);
 			InteractionLog.Write("focus", "state", "on");
 			InteractionLog.Stop();
 
@@ -499,7 +539,8 @@ namespace Builder.Tests
 			Assert.Single(tex);
 			Assert.Equal("1", tex[0]["n"]);
 			Assert.False(new[] { "own", "old", "new", "vsel", "srcfine", "srcown", "srccands" }.Any(k => tex[0].ContainsKey(k)));
-			Assert.Equal(new[] { "tex", "mapload", "focus", "end" }, Lines().Skip(Lines().Count - 4).Select(l => l["ev"]).ToArray());
+			Assert.Equal(new[] { "tex", "mapload", "texcopy", "focus", "end" }, Lines().Skip(Lines().Count - 5).Select(l => l["ev"]).ToArray());
+			Assert.Equal(new[] { "o1", "o1" }, Lines().Where(l => l["ev"] == "texcopy").Select(l => l["own"]).ToArray());
 		}
 
 		[Fact]

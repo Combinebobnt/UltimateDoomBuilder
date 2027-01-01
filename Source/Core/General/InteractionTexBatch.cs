@@ -153,7 +153,24 @@ namespace CodeImp.DoomBuilder
 			List<string> f = new List<string>();
 			Numbered(f, "own", "o", s.Own);
 			Numbered(f, "name", "k", s.Name);
+			// These read the live map: a failure leaves them out and keeps the line
+			try { f.AddRange(Offer(s)); }
+			catch(Exception) { }
 			return f.ToArray();
+		}
+
+		// Where the pattern of the last batch that wrote srcfine points from this copy: how many surfaces fit and,
+		// for exactly one, how far it is off the view axis. Left out while a batch is open (the pattern is stale).
+		private List<string> Offer(Source s)
+		{
+			List<string> o = new List<string>();
+			if(!IsEmpty || lasttoken == null || !Locates(lasttoken) || s.Owner.IsDisposed) return o;
+			List<MapElement> fits = s.Part != lastsrcpart ? new List<MapElement>()
+				: InteractionTexRelation.Candidates(s.Owner, s.Part, lasttoken, lasttargetpart, s.Brush, null, -1);
+			o.Add("offercands"); o.Add(Num(fits.Count));
+			double? deg = fits.Count == 1 && s.Cam != null ? InteractionTexRelation.ViewAngle(fits[0], lasttargetpart, s.Cam.Value) : null;
+			if(deg != null) { o.Add("offerdeg"); o.Add(deg.Value.ToString("0.0", CultureInfo.InvariantCulture)); }
+			return o;
 		}
 
 		// A paste is about to run under this action; the batch it starts carries the selection count

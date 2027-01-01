@@ -18,9 +18,9 @@ namespace CodeImp.DoomBuilder
 
 		/// <summary>
 		/// Notes the surface a texture was copied from and the name the copy took, so the next texture change can
-		/// say how it relates to it. The name is logged only as a number.
+		/// say how it relates to it. The name is logged only as a number. extrafloor: the surface belongs to a 3D floor.
 		/// </summary>
-		public static void NoteTextureCopy(VisualGeometry g, string name)
+		public static void NoteTextureCopy(VisualGeometry g, string name, bool extrafloor)
 		{
 			if(!InteractionLog.Enabled || g == null) return;
 			try
@@ -37,7 +37,7 @@ namespace CodeImp.DoomBuilder
 					case VisualGeometryType.CEILING: owner = g.Sector != null ? g.Sector.Sector : null; part = InteractionTexBatch.CEIL; break;
 					default: return;
 				}
-				InteractionLog.TextureCopied(owner, part, name, g.GeometryType == VisualGeometryType.WALL_MIDDLE_3D);
+				InteractionLog.TextureCopied(owner, part, name, extrafloor || g.GeometryType == VisualGeometryType.WALL_MIDDLE_3D);
 			}
 			catch(Exception) { }
 		}
