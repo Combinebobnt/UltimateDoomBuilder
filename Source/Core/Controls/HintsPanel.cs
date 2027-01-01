@@ -22,6 +22,10 @@ namespace CodeImp.DoomBuilder.Controls
 			reapplypending = !hints.IsHandleCreated;
 			hints.Clear();
 			hints.SelectedRtf = hintsText;
+#if MONO_WINFORMS
+			hints.Select(0, 0);
+			if(hints.IsHandleCreated) hints.ScrollToCaret();
+#endif
 		}
 
 		internal void ClearHints() 

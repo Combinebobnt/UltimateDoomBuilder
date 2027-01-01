@@ -62,6 +62,21 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			UpdateColumnSizes();
 		}
 
+#if MONO_WINFORMS
+		// The list survives a map change, but Mono can leave its header blank after relayout.
+		internal void RestoreHeader()
+		{
+			if(!list.IsHandleCreated) return;
+			list.BeginInvoke(new MethodInvoker(() =>
+			{
+				if(!list.Visible || list.IsDisposed) return;
+				ColumnHeaderStyle style = list.HeaderStyle;
+				list.HeaderStyle = ColumnHeaderStyle.None;
+				list.HeaderStyle = style;
+			}));
+		}
+#endif
+
 		private void UpdateColumnSizes()
 		{
 			if(list == null || colcopied == null || !list.IsHandleCreated) return;

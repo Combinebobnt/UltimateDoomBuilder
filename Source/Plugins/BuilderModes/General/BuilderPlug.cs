@@ -603,6 +603,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public override void OnMapOpenEnd()
 		{
 			base.OnMapOpenEnd();
+#if MONO_WINFORMS
+			clipboardhistorypanel.RestoreHeader();
+#endif
 			texturehistorypanel.WatchHistory(General.Map.TextureHistory);
 			texturestrippanel.WatchHistory(General.Map.TextureHistory);
 			undoredopanel.SetBeginDescription("Opened Map");
