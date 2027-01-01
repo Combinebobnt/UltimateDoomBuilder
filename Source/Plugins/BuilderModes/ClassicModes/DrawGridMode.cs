@@ -388,176 +388,28 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		private List<Vector2D[]> GetShapes(Vector2D s, Vector2D e) 
 		{
-			// No shape
-			if(s == e) return new List<Vector2D[]>();
+			GridSetup grid = General.Map.Grid;
+			return DrawShapes.Grid(s, e, width, height, ShapeOptions(), grid.GridSize, grid.GridSizeY, grid.GridSizeF, grid.GridSizeYF, grid.IsSquare,
+				out slicesH, out slicesV);
+		}
 
-			// Setup slices. Need to do some extra mathy stuff the make sure the rotated grid is taken into account
-			switch(gridlockmode)
-			{
-				case GridLockMode.NONE:
-					slicesH = horizontalslices;
-					slicesV = verticalslices;
-					break;
-
-				case GridLockMode.HORIZONTAL:
-					slicesH = Convert.ToInt32(Math.Ceiling(Math.Abs(width) / (double)General.Map.Grid.GridSize));
-					slicesV = verticalslices;
-					break;
-
-				case GridLockMode.VERTICAL:
-					slicesH = horizontalslices;
-					slicesV = Convert.ToInt32(Math.Ceiling(Math.Abs(height) / (double)General.Map.Grid.GridSizeY));
-					break;
-
-				case GridLockMode.BOTH:
-					slicesH = Convert.ToInt32(Math.Ceiling(Math.Abs(width) / (double)General.Map.Grid.GridSize));
-					slicesV = Convert.ToInt32(Math.Ceiling(Math.Abs(height) / (double)General.Map.Grid.GridSizeY));
-					break;
-			}
-
-			// Create a segmented line
-			List<Vector2D[]> shapes;
-			if(width == 0 || height == 0)
-			{
-				if(slicesH > 0 && width > 0)
-				{
-					shapes = new List<Vector2D[]>();
-					int step = width / slicesH;
-					for(int w = 0; w < slicesH; w++)
-					{
-						shapes.Add(new[] { new Vector2D(s.x + step * w, s.y), 
-										   new Vector2D(s.x + step * w + step, s.y) });
-					}
-					return shapes;
-				}
-
-				if(slicesV > 0 && height > 0)
-				{
-					shapes = new List<Vector2D[]>();
-					int step = height / slicesV;
-					for(int h = 0; h < slicesV; h++)
-					{
-						shapes.Add(new[] { new Vector2D(s.x, s.y + step * h), 
-										   new Vector2D(s.x, s.y + step * h + step) });
-					}
-					return shapes;
-				}
-
-				// Create a line
-				return new List<Vector2D[]> {new[] {s, e}};
-			}
-
-			// Create grid shape
-			List<Vector2D> rect = new List<Vector2D> { s, new Vector2D(s.x, e.y), e, new Vector2D(e.x, s.y), s };
-			if(slicesH == 1 && slicesV == 1) 
-			{
-				if(triangulate) rect.AddRange(new[] { s, e });
-				return new List<Vector2D[]> { rect.ToArray() };
-			}
-
-			// Create blocks
-			shapes = new List<Vector2D[]> { rect.ToArray() };
-			RectangleF[,] blocks = new RectangleF[slicesH, slicesV];
-			for(int w = 0; w < slicesH; w++) 
-			{
-				for(int h = 0; h < slicesV; h++)
-				{
-					double left = (InterpolationTools.Interpolate(s.x, e.x, (double)w / slicesH, horizontalinterpolation));
-					double top = (InterpolationTools.Interpolate(s.y, e.y, (double)h / slicesV, verticalinterpolation));
-					double right = (InterpolationTools.Interpolate(s.x, e.x, (w + 1.0f) / slicesH, horizontalinterpolation));
-					double bottom = (InterpolationTools.Interpolate(s.y, e.y, (h + 1.0f) / slicesV, verticalinterpolation));
-					blocks[w, h] = RectangleF.FromLTRB((float)left, (float)top, (float)right, (float)bottom);
-				}
-			}
-
-			// Add subdivisions
-			if(slicesH > 1) 
-			{
-				for(int w = 1; w < slicesH; w++) 
-				{
-					float px = blocks[w, 0].X;
-					shapes.Add(new[] { new Vector2D(px, s.y), new Vector2D(px, e.y) });
-				}
-			}
-			if(slicesV > 1) 
-			{
-				for(int h = 1; h < slicesV; h++) 
-				{
-					float py = blocks[0, h].Y;
-					shapes.Add(new[] { new Vector2D(s.x, py), new Vector2D(e.x, py) });
-				}
-			}
-
-			// Triangulate?
-			if(triangulate) 
-			{
-				GridSetup grid = General.Map.Grid;
-				double cells = (grid.IsSquare ? (s.x + e.y) / grid.GridSizeF : s.x / grid.GridSizeF + e.y / grid.GridSizeYF);
-				bool startflip = ((int)Math.Round(cells % 2) == 0);
-				bool flip = startflip;
-
-				for(int w = 0; w < slicesH; w++) 
-				{
-					for(int h = slicesV - 1; h > -1; h--) 
-					{
-						if(flip)
-							shapes.Add(new[] { new Vector2D(blocks[w, h].X, blocks[w, h].Y), new Vector2D(blocks[w, h].Right, blocks[w, h].Bottom) });
-						else
-							shapes.Add(new[] { new Vector2D(blocks[w, h].Right, blocks[w, h].Y), new Vector2D(blocks[w, h].X, blocks[w, h].Bottom) });
-
-						flip = !flip;
-					}
-
-					startflip = !startflip;
-					flip = startflip;
-				}
-			}
-
-			return shapes;
+		private GridShapeOptions ShapeOptions()
+		{
+			return new GridShapeOptions { Triangulate = triangulate, LockMode = gridlockmode, HorizontalSlices = horizontalslices,
+				VerticalSlices = verticalslices, RelativeInterpolation = relativeinterpolation,
+				HorizontalInterpolation = horizontalinterpolation, VerticalInterpolation = verticalinterpolation };
 		}
 
 		// Update bottom-left and top-right points, which define drawing shape
 		private void UpdateReferencePoints(DrawnVertex p1, DrawnVertex p2) 
 		{
-			if(!p1.pos.IsFinite() || !p2.pos.IsFinite()) return;
-
-			// If relative interpolation is enabled the interpolation will use the point where the drawing
-			// started as the origin, not always the top left corner
-			if (relativeinterpolation)
-			{
-				start.x = p1.pos.x;
-				start.y = p1.pos.y;
-				end.x = p2.pos.x;
-				end.y = p2.pos.y;
-			}
-			else
-			{
-				if (p1.pos.x < p2.pos.x)
-				{
-					start.x = p1.pos.x;
-					end.x = p2.pos.x;
-				}
-				else
-				{
-					start.x = p2.pos.x;
-					end.x = p1.pos.x;
-				}
-
-				if (p1.pos.y < p2.pos.y)
-				{
-					start.y = p1.pos.y;
-					end.y = p2.pos.y;
-				}
-				else
-				{
-					start.y = p2.pos.y;
-					end.y = p1.pos.y;
-				}
-			}
-
-
-			width = (int)(end.x - start.x);
-			height = (int)(end.y - start.y);
+			Vector2D s, e;
+			int w, h;
+			if(!DrawShapes.GridCorners(p1.pos, p2.pos, relativeinterpolation, out s, out e, out w, out h)) return;
+			start = s;
+			end = e;
+			width = w;
+			height = h;
 		}
 
 		#endregion

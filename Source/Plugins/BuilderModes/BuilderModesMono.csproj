@@ -449,6 +449,7 @@
     <Compile Include="General\HintLabel.cs" />
     <Compile Include="General\BuilderModesTools.cs" />
     <Compile Include="General\DrawingSymmetry.cs" />
+    <Compile Include="General\DrawShapes.cs" />
     <Compile Include="General\ThingPlacementCheck.cs" />
     <Compile Include="General\PlacementAngles.cs" />
     <Compile Include="General\BrushCells.cs" />

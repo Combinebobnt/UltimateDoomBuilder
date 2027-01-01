@@ -243,75 +243,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		protected virtual Vector2D[] GetShape(Vector2D pStart, Vector2D pEnd) 
 		{
-			//no shape
-			if(pStart == pEnd) 
-			{
-				currentbevelwidth = 0;
-				return new Vector2D[0];
-			}
-
-			//line
-			if(pEnd.x == pStart.x || pEnd.y == pStart.y) 
-			{
-				currentbevelwidth = 0;
-				return new[] { pStart, pEnd };
-			}
-
-			//no corners
-			if(bevelwidth == 0) 
-			{
-				currentbevelwidth = 0;
-				return new[] { pStart, new Vector2D(pStart.x, pEnd.y), pEnd, new Vector2D(pEnd.x, pStart.y), pStart };
-			}
-
-			//got corners. TODO: check point order
-			bool reverse = false;
-			currentbevelwidth = Math.Min(Math.Abs(bevelwidth), Math.Min(width, height) / 2);
-			
-			if(bevelwidth < 0) 
-			{
-				currentbevelwidth *= -1;
-				reverse = true;
-			}
-
-			List<Vector2D> shape = new List<Vector2D>();
-
-			//top-left corner
-			shape.AddRange(GetCornerPoints(pStart, currentbevelwidth, currentbevelwidth, !reverse));
-
-			//top-right corner
-			shape.AddRange(GetCornerPoints(new Vector2D(pEnd.x, pStart.y), -currentbevelwidth, currentbevelwidth, reverse));
-
-			//bottom-right corner
-			shape.AddRange(GetCornerPoints(pEnd, -currentbevelwidth, -currentbevelwidth, !reverse));
-
-			//bottom-left corner
-			shape.AddRange(GetCornerPoints(new Vector2D(pStart.x, pEnd.y), currentbevelwidth, -currentbevelwidth, reverse));
-
-			//closing point
-			shape.Add(shape[0]);
-
-			return shape.ToArray();
-		}
-
-		private Vector2D[] GetCornerPoints(Vector2D startPoint, int bevel_width, int bevel_height, bool reverse) 
-		{
-			Vector2D[] points;
-			Vector2D center = (bevelwidth > 0 ? new Vector2D(startPoint.x + bevel_width, startPoint.y + bevel_height) : startPoint);
-			double curAngle = Angle2D.PI;
-
-			int steps = subdivisions + 2;
-			points = new Vector2D[steps];
-			double stepAngle = Angle2D.PIHALF / (subdivisions + 1);
-
-			for(int i = 0; i < steps; i++) 
-			{
-				points[i] = new Vector2D(center.x + Math.Sin(curAngle) * bevel_width, center.y + Math.Cos(curAngle) * bevel_height);
-				curAngle += stepAngle;
-			}
-
-			if(reverse) Array.Reverse(points);
-			return points;
+			return DrawShapes.Rectangle(pStart, pEnd, width, height, bevelwidth, subdivisions, out currentbevelwidth);
 		}
 
 		protected virtual string GetHintText()
@@ -326,40 +258,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		// Update top-left and bottom-right points, which define drawing shape
 		private void UpdateReferencePoints(DrawnVertex p1, DrawnVertex p2) 
 		{
-			if(!p1.pos.IsFinite() || !p2.pos.IsFinite()) return;
-
-			if (radialdrawing)
-			{
-				Vector2D delta = p2.pos - p1.pos;
-				p1.pos -= delta;
-			}
-
-			// Make sure start always stays at left and up from the end
-			if (p1.pos.x < p2.pos.x) 
-			{
-				start.x = p1.pos.x;
-				end.x = p2.pos.x;
-			} 
-			else 
-			{
-				start.x = p2.pos.x;
-				end.x = p1.pos.x;
-			}
-
-			if(p1.pos.y < p2.pos.y) 
-			{
-				start.y = p1.pos.y;
-				end.y = p2.pos.y;
-			} 
-			else 
-			{
-				start.y = p2.pos.y;
-				end.y = p1.pos.y;
-			}
-
-			// Update size
-			width = (int)Math.Round(end.x - start.x);
-			height = (int)Math.Round(end.y - start.y);
+			Vector2D s, e;
+			int w, h;
+			if(!DrawShapes.RectangleCorners(p1.pos, p2.pos, radialdrawing, out s, out e, out w, out h)) return;
+			start = s;
+			end = e;
+			width = w;
+			height = h;
 		}
 
 		// This draws a point at a specific location
