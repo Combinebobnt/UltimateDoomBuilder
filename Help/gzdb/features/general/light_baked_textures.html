@@ -228,13 +228,22 @@
 	<ul>
 		<li>any of its surfaces can't take a light texture (a refused, animated or masked middle surface);</li>
 		<li>it gives its light to others: the control sector of a Transfer_FloorLight or Transfer_CeilingLight line, or the front sector of a Transfer_WallLight line;</li>
-		<li>it borders a sector with a 3D floor: the 3D floor's sides show the light of the sector they are seen from;</li>
+		<li>it sees the sides of a 3D floor whose side texture can't be darkened (see <a href="#hexen3dfloors">3D floor sides</a> below), or of one whose darkened copy would drift too far from its look before the bake;</li>
 		<li>it has a light special, or borders a sector with a flicker, strobe, glow or fire light special (those take their low level from the darkest neighbour);</li>
 		<li>a polyobject can be in it: polyobject walls show the light of the sector the polyobject sits in, so the sectors around each polyobject's start spot, and along the path a move special on a line gives it, keep their level. Moves made by ACS scripts, and repeated activations, aren't seen: leave such areas out of the bake;</li>
 		<li>a selection bake leaves some of its surfaces out.</li>
 	</ul>
 	<p>
 		Below level 145 such a sector shows almost none of the baked light, so it looks much as it did before the bake and can be much darker than a UDMF bake of the same map. Bake the map as UDMF where that matters.
+	</p>
+	<p id="hexen3dfloors">
+		<b>3D floor sides.</b> Zandronum's OpenGL renderer lights a 3D floor's sides with the light of the sector they are seen from, so raising that sector would brighten them. Instead the bake gives the 3D floor's side texture (its control line's middle texture) a darkened copy, so the sides look as they did before the bake. One copy serves every sector the sides are seen from: when they are seen at different fake contrasts (a box seen on both horizontal and vertical lines) or from sectors raised by different amounts, the copy is a compromise, and a side may end up up to 25% brighter or darker than before. When that would be more, the sectors that see the sides keep their level. A 3D floor seen only along parallel lines from sectors raised alike, such as a bridge across one room, keeps its look exactly. The summary says <i>3D floor sides darkened to match raised neighbours: N.</i>
+	</p>
+	<p>
+		The darkened copy is used for solid and non-solid 3D floors (Sector_Set3DFloor types 1 and 3, opaque or translucent) whose control sector is closed (no two-sided lines) and whose side texture can take a light texture. Fog, thin and fully transparent 3D floors, and those with no side texture, have no visible sides and don't hold their neighbours' levels. Every other kind (Vavoom, sides drawn from inside, side textures taken from the upper or lower texture, fading sides, an open, sloped or inverted control sector) keeps the old rule: the sectors that see its sides keep their level. A side seen across a Transfer_WallLight line is matched at the transferred level.
+	</p>
+	<p>
+		With a selection, the bake and Restore Baked Textures take each such 3D floor whole: selecting a sector that sees its sides, its control line or a line facing it adds the 3D floor's control line and every sector that sees it, so its sides never get out of step with those sectors' levels. The status bar and summary say <i>Selection extended to N sector(s) beside 3D floors.</i> If an earlier bake raised such sectors and the 3D floor's side can no longer be darkened (for example its control line was changed to another kind), the bake refuses: <i>A 3D floor's side texture can't be darkened for the sectors an earlier bake raised beside it: restore them first.</i>
 	</p>
 	<p>
 		On a Hexen-format map a refused surface that was baked before goes back to its base texture, since its earlier bake assumed a level the sector may no longer have.
