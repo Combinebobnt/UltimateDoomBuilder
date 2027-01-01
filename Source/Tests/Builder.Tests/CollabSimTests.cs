@@ -155,6 +155,9 @@ namespace Builder.Tests
 		private readonly bool trace;
 		private readonly byte[]? textmap;
 		private readonly Xorshift64 rng;
+
+		// Every link message goes through the wire codec with this seed's chunk size
+		private readonly TransportLimits wire;
 		private readonly List<Peer> peers = new List<Peer>();
 		private readonly Queue<Delta> authorityinbox = new Queue<Delta>();
 		private Authority authority = null!;
@@ -178,6 +181,7 @@ namespace Builder.Tests
 			this.trace = trace;
 			this.textmap = textmap;
 			rng = new Xorshift64(seed * 0x9E3779B97F4A7C15UL + 1);
+			wire = WireKit.ForSeed(seed);
 		}
 
 		private void Note(string text)
@@ -344,7 +348,7 @@ namespace Builder.Tests
 			// Each link keeps its order; every message waits a random time of its own
 			long due = Math.Max(p.LastUp, time + rng.Next(p.UpDelay + 1));
 			p.LastUp = due;
-			p.Up.Enqueue(new Timed<Delta> { Due = due, Item = d.Copy() });
+			p.Up.Enqueue(new Timed<Delta> { Due = due, Item = WireKit.RoundTrip(d, wire) });
 			Note("peer " + p.Number + " sends delta " + d.Number + ": " + string.Join(", ", d.Changes.Select(c => c.Kind + " " + c.Key)) + (d.Reads.Count > 0 ? " reads " + d.Reads.Count : ""));
 		}
 
@@ -385,7 +389,7 @@ namespace Builder.Tests
 		{
 			long due = Math.Max(p.LastDown, time + rng.Next(p.DownDelay + 1));
 			p.LastDown = due;
-			p.Down.Enqueue(new Timed<Answer> { Due = due, Item = a.Copy() });
+			p.Down.Enqueue(new Timed<Answer> { Due = due, Item = WireKit.RoundTrip(a, wire) });
 		}
 
 		private bool DeliverDown(Peer p, bool now)

@@ -84,6 +84,17 @@ namespace CodeImp.DoomBuilder.Collab
 
 		public double F64(string what) { return BitConverter.Int64BitsToDouble(I64(what)); }
 
+		// A copy of the next count bytes, checked against what is left first
+		public byte[] Take(int count, string what)
+		{
+			if(count < 0) throw Refuse(Offset, what + ": negative length");
+			Need(count, what);
+			byte[] b = new byte[count];
+			Buffer.BlockCopy(data, pos, b, 0, count);
+			pos += count;
+			return b;
+		}
+
 		// A u32 count, refused before anything is allocated when the entries cannot fit in the bytes left
 		public int Count(string what, int minentrybytes)
 		{

@@ -152,7 +152,12 @@
     <Compile Include="Collab\ImageParser.cs" />
     <Compile Include="Collab\ImageState.cs" />
     <Compile Include="Collab\ImageTable.cs" />
+    <Compile Include="Collab\Net\FrameBuffers.cs" />
+    <Compile Include="Collab\Net\FrameCipher.cs" />
+    <Compile Include="Collab\Net\MessageChunker.cs" />
     <Compile Include="Collab\Net\RoomCode.cs" />
+    <Compile Include="Collab\Net\TransportLimits.cs" />
+    <Compile Include="Collab\Net\WireCodec.cs" />
     <Compile Include="Collab\PeerSession.cs" />
     <Compile Include="Collab\SessionApply.cs" />
     <Compile Include="Collab\SessionAudit.cs" />
