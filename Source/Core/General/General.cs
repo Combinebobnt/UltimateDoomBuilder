@@ -1841,7 +1841,7 @@ namespace CodeImp.DoomBuilder
 			//mxd. Also reset the clock...
 			MainWindow.ResetClock();
 
-			// Logged after the map save's own lines, which open the save group in the perf tools
+			// Logged last, so a save's stage lines start with the map save's own
 			if(beforesave >= 0)
 			{
 				WriteLogLine(StageTimer.FormatLine("Save", "before map save", beforesave));
