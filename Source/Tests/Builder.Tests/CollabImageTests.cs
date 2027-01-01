@@ -500,7 +500,7 @@ thing { x = 64.0; y = 100.0; type = 3004; angle = 0; dormant = true; }
 			Assert.True(refusals.Count == 0, name + ":\n" + string.Join("\n", refusals.Take(40)));
 
 			// Capture, encode and hash of every record: the cost a whole-map audit pays
-			Stopwatch sw = Stopwatch.StartNew();
+			Stopwatch sw = Stopwatch.StartNew(), hashing = new Stopwatch();
 			int bytes = 0;
 			ImageWriter w = new ImageWriter(4096);
 			foreach(MapElement e in all)
@@ -509,13 +509,16 @@ thing { x = 64.0; y = 100.0; type = 3004; angle = 0; dormant = true; }
 				ElementRecord.Capture(e, reg).Encode(w);
 				byte[] record = w.ToArray();
 				bytes += record.Length;
+				hashing.Start();
 				ElementRecord.Hash(record);
+				hashing.Stop();
 			}
 			sw.Stop();
 			Console.WriteLine("collab real map " + name + ": " + map.Vertices.Count + " vertices, " + map.Linedefs.Count + " linedefs, " + map.Sidedefs.Count + " sidedefs, "
 				+ map.Sectors.Count + " sectors, " + map.Things.Count + " things; " + all.Count + " records, " + bytes + " bytes; capture+encode+hash "
 				+ sw.Elapsed.TotalMilliseconds.ToString("0.0", CultureInfo.InvariantCulture) + " ms ("
-				+ (sw.Elapsed.TotalMilliseconds * 100000 / all.Count).ToString("0", CultureInfo.InvariantCulture) + " ms per 100,000)");
+				+ (sw.Elapsed.TotalMilliseconds * 100000 / all.Count).ToString("0", CultureInfo.InvariantCulture) + " ms per 100,000), of which hash "
+				+ hashing.Elapsed.TotalMilliseconds.ToString("0.0", CultureInfo.InvariantCulture) + " ms");
 		}
 
 		#endregion
