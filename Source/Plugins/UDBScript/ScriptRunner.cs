@@ -66,13 +66,16 @@ namespace CodeImp.DoomBuilder.UDBScript
 		#region ================== Methods
 
 		/// <summary>
-		/// Stops the timer, pausing the script's runtime constraint
+		/// Disposes the form when the script run ends (PostRun)
 		/// </summary>
 		public void AddOwnedForm(Form form)
 		{
 			lock(ownedforms) ownedforms.Add(form);
 		}
 
+		/// <summary>
+		/// Stops the timer, pausing the script's runtime constraint
+		/// </summary>
 		public void StopTimer()
 		{
 			stopwatch.Stop();

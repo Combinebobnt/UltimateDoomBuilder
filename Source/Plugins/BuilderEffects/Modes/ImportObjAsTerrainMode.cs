@@ -77,17 +77,22 @@ namespace CodeImp.DoomBuilder.BuilderEffects
 			General.Map.Map.ClearAllSelected();
 
 			//show interface
-			if(form.ShowDialog() == DialogResult.OK && File.Exists(form.FilePath)) 
+			try
 			{
-				OnAccept();
-			} 
-			else
-			{
-				OnCancel();
+				if(form.ShowDialog() == DialogResult.OK && File.Exists(form.FilePath))
+				{
+					OnAccept();
+				}
+				else
+				{
+					OnCancel();
+				}
 			}
-
-			// OnAccept has read the settings and left this mode by now
-			form.Dispose();
+			finally
+			{
+				// OnAccept has read the settings and left this mode by now
+				form.Dispose();
+			}
 		}
 
 		public override void OnAccept() 
