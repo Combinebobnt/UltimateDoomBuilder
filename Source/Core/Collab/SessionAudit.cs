@@ -25,7 +25,7 @@ namespace CodeImp.DoomBuilder.Collab
 			return found;
 		}
 
-		// Compares up to budget live elements with the expected table. True when this call ended a pass.
+		// Compares live elements with the expected table until their cost passes the budget. True when this call ended a pass.
 		public bool AuditStep(int budget)
 		{
 			int found;
@@ -39,7 +39,7 @@ namespace CodeImp.DoomBuilder.Collab
 			found = 0;
 			bool passended = false;
 			KeyList missing = null;
-			int done = 0;
+			long done = 0;
 			while(done < budget)
 			{
 				if(audittype >= AuditOrder.Length)
@@ -62,7 +62,7 @@ namespace CodeImp.DoomBuilder.Collab
 				}
 
 				MapElement e = LiveAt(type, auditindex++);
-				done++;
+				done += AuditElementCost;
 				long id;
 				if(!registry.TryGetId(e, out id))
 				{
@@ -73,6 +73,7 @@ namespace CodeImp.DoomBuilder.Collab
 				else
 				{
 					TableEntry entry = expected.Get(type, id);
+					if(entry != null) done += entry.Record.Length;
 					if(entry != null && LiveRecord.Same(e, registry, scratch, entry.Record)) continue;
 				}
 				taps.Mark(e);

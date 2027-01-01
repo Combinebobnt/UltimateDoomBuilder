@@ -140,6 +140,7 @@ namespace Builder.Tests
 		public static void Grid(SimStandIn peer, int columns, int rows, int things)
 		{
 			MapSet map = peer.Map;
+			map.BeginAddRemove();
 			Vertex[,] v = new Vertex[columns + 1, rows + 1];
 			for(int y = 0; y <= rows; y++)
 				for(int x = 0; x <= columns; x++)
@@ -196,6 +197,63 @@ namespace Builder.Tests
 					new Dictionary<string, bool>(StringComparer.Ordinal) { { peer.Udmf ? "skill1" : "1", true } }, 0, 0, 0, new int[Thing.NUM_ARGS]);
 			}
 
+			map.EndAddRemove();
+			peer.Refresh();
+		}
+
+		// Reads a UDMF TEXTMAP into the stand-in's map under the Zandronum UDMF configuration's field types.
+		// A float the reader stored on an integer field is rounded, as a mapper would have to before a session starts.
+		public static void FromTextmap(SimStandIn peer, byte[] textmap)
+		{
+			const BindingFlags Static = BindingFlags.Static | BindingFlags.NonPublic;
+			string[] statics = { "thisasm", "scriptconfigs", "settings", "errorlogger" };
+			object?[] previous = statics.Select(name => typeof(General).GetField(name, Static)!.GetValue(null)).ToArray();
+			try
+			{
+				typeof(General).GetField("thisasm", Static)!.SetValue(null, typeof(General).Assembly);
+				typeof(General).GetField("scriptconfigs", Static)!.SetValue(null, new Dictionary<string, ScriptConfiguration>());
+				typeof(General).GetField("settings", Static)!.SetValue(null, new ProgramConfiguration());
+				typeof(General).GetField("errorlogger", Static)!.SetValue(null, new ErrorLogger());
+				string dir = Path.Combine(Path.GetDirectoryName(typeof(Configuration).Assembly.Location)!, "Configurations");
+				Configuration cfg = new Configuration(Path.Combine(dir, "Zandronum_DoomUDMF.cfg"), true);
+				if(cfg.ErrorResult) throw new InvalidOperationException(cfg.ErrorDescription);
+				GameConfiguration config = new GameConfiguration(cfg);
+
+				var uifields = new Dictionary<MapElementType, Dictionary<string, UniversalType>>();
+				foreach(var (type, data) in new[] { (MapElementType.LINEDEF, config.LinedefFields), (MapElementType.SECTOR, config.SectorFields),
+					(MapElementType.SIDEDEF, config.SidedefFields), (MapElementType.THING, config.ThingFields), (MapElementType.VERTEX, config.VertexFields) })
+				{
+					uifields[type] = new Dictionary<string, UniversalType>(StringComparer.Ordinal);
+					foreach(UniversalFieldInfo ufi in data.Where(o => o.Managed)) uifields[type][ufi.Name] = (UniversalType)ufi.Type;
+				}
+
+				// The reader asks the map's configuration about fields; the stand-in's own comes back afterwards
+				object? shell = CollabTest.Get(peer.Manager, "config");
+				CollabTest.Set(peer.Manager, "config", config);
+				try
+				{
+					peer.Map.BeginAddRemove();
+					new UniversalStreamReader(uifields).Read(peer.Map, new MemoryStream(textmap));
+					peer.Map.EndAddRemove();
+				}
+				finally
+				{
+					CollabTest.Set(peer.Manager, "config", shell);
+				}
+			}
+			finally
+			{
+				for(int i = 0; i < statics.Length; i++) typeof(General).GetField(statics[i], Static)!.SetValue(null, previous[i]);
+			}
+
+			foreach(MapElement e in peer.Map.Vertices.Cast<MapElement>().Concat(peer.Map.Linedefs).Concat(peer.Map.Sidedefs).Concat(peer.Map.Sectors).Concat(peer.Map.Things))
+			{
+				foreach(string key in e.Fields.Keys.ToList())
+				{
+					UniValue f = e.Fields[key];
+					if(f.Type == (int)UniversalType.Integer && f.Value is double) e.Fields[key] = new UniValue(UniversalType.Integer, (int)Math.Round((double)f.Value));
+				}
+			}
 			peer.Refresh();
 		}
 

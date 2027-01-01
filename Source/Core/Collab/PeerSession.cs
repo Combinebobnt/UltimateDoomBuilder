@@ -95,8 +95,9 @@ namespace CodeImp.DoomBuilder.Collab
 		public ElementRegistry Registry { get { return registry; } }
 		public SessionTaps Taps { get { return taps; } }
 
-		// Elements checked per idle tick
-		public int AuditSlice = 256;
+		// Audit work per idle tick, in record bytes compared; each element counts AuditElementCost more
+		public int AuditSlice = 96 * 1024;
+		public const int AuditElementCost = 64;
 
 		// Joins the map to the session's start: a host's map already holds it, an empty map is filled from it
 		public PeerSession(MapSet map, ElementRegistry registry, int peer, IList<TableEntry> start, ImageLimits limits, ISessionSink sink, Action<Delta> send, Action afterapply)
