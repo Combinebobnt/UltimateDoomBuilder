@@ -2015,27 +2015,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				// The base doesn't know anything about slobe handles, so we have to clear them up ourself
 				if (General.Map.UDMF)
 				{
-					List<Sector> removedsectors = new List<Sector>();
-
-					// Get the sectors that were disposed...
-					foreach(Sector s in allslopehandles.Keys)
-					{
-						if (s.IsDisposed)
-							removedsectors.Add(s);
-					}
-
-					// ... so that we can remove their slope handles
-					foreach(Sector s in removedsectors)
-					{
-						allslopehandles[s].Clear();
-						allslopehandles.Remove(s);
-
-						sidedefslopehandles[s].Clear();
-						sidedefslopehandles.Remove(s);
-
-						vertexslopehandles[s].Clear();
-						vertexslopehandles.Remove(s);
-					}
+					RemoveDisposedSlopeHandles();
 
 					// Rebuild slope handles for the changed sectors
 					BuildSlopeHandles(General.Map.Map.GetMarkedSectors(true));
@@ -4315,6 +4295,22 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		#region ================== Line drawing
 
+		// The core's reload knows nothing about slope handles: drops those of sectors that no longer exist
+		private void RemoveDisposedSlopeHandles()
+		{
+			List<Sector> removedsectors = new List<Sector>();
+			foreach(Sector s in allslopehandles.Keys)
+				if(s.IsDisposed) removedsectors.Add(s);
+
+			// A sector has a list in the sidedef or the vertex dictionary only once it got such a handle
+			foreach(Sector s in removedsectors)
+			{
+				allslopehandles.Remove(s);
+				sidedefslopehandles.Remove(s);
+				vertexslopehandles.Remove(s);
+			}
+		}
+
 		[BeginAction("visualdrawlines")]
 		public void StartVisualDraw()
 		{
@@ -4373,11 +4369,17 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			bool drawn;
 
 			// A failed draw withdraws its undo, which runs the undo handlers here: the drawing stays through them
+			General.Map.UndoRedo.CreateUndo("Line draw (visual mode)");
 			toolcommitting = true;
 			try
 			{
-				General.Map.UndoRedo.CreateUndo("Line draw (visual mode)");
 				drawn = DrawingSymmetry.DrawPaths(new List<List<DrawnVertex>> { points }, BuilderPlug.Me.AutoAlignTextureOffsetsOnCreate, out newsectors);
+			}
+			catch
+			{
+				// Take back whatever the draw wrote before it threw, so the map and the view agree again
+				General.Map.UndoRedo.WithdrawUndo();
+				throw;
 			}
 			finally { toolcommitting = false; }
 
@@ -4434,6 +4436,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 			// The core's reload, not the override here, which branches on what the last undo or redo changed
 			base.ResourcesReloadedPartial();
+			RemoveDisposedSlopeHandles();
 			RebuildElementData();
 			RebuildVisibleSectorsAndThings();
 			RebuildSelectedObjectsList();

@@ -172,7 +172,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 						{
 							// Intersection is on nearestline?
 							double u = Line2D.GetNearestOnLine(nearestline.v1, nearestline.v2, intersection);
-							if(u >= 0.0 && u <= 1.0)
+							if(!(u < 0.0 || u > 1.0))
 							{
 								p.pos = new Vector2D(Math.Round(intersection.x, source.VertexDecimals),
 													 Math.Round(intersection.y, source.VertexDecimals));

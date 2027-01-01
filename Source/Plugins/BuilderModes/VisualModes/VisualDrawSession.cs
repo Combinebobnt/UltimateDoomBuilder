@@ -26,8 +26,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		private readonly BaseVisualMode mode;
 		private readonly List<DrawnVertex> points = new List<DrawnVertex>();
-		private Plane plane;        // locked by the first point
-		private Plane cursorplane;  // the locked plane, or the surface aimed at before the first point
+		private SectorLevel level;        // locked by the first point; its plane is read live, since heights can change mid-draw
+		private SectorLevel cursorlevel;  // the locked level, or the surface aimed at before the first point
 		private DrawnVertex cursor;
 		private bool hascursor;
 		private string nocursor;    // why there is no cursor
@@ -80,7 +80,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public void AddOverlay(List<Line3D> lines)
 		{
 			if(points.Count == 0 && !hascursor) return;
-			Plane p = (points.Count > 0) ? plane : cursorplane;
+			Plane p = ((points.Count > 0) ? level : cursorlevel).plane;
 			VisualDrawing.PreviewLines(points, hascursor, cursor.pos, p, General.Colors.Selection, General.Colors.Highlight, lines);
 			if(hascursor) VisualDrawing.CursorCross(cursor.pos, p, CROSS_PIXELS * unitsperpixel, General.Colors.Highlight, lines);
 		}
@@ -109,7 +109,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 			if(rule == DrawPointResult.Skip) return false;
 
-			if(points.Count == 0) plane = cursorplane;
+			if(points.Count == 0) level = cursorlevel;
 			points.Add(cursor);
 			if(rule == DrawPointResult.Close) return true;
 			ShowPointStatus();
@@ -152,8 +152,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private void UpdateCursor()
 		{
 			hascursor = false;
-			Plane p = plane;
-			if(points.Count == 0 && !AimedPlane(out p)) return;
+			SectorLevel l = level;
+			if(points.Count == 0 && !AimedLevel(out l)) return;
+			Plane p = l.plane;
 
 			Vector3D from = General.Map.VisualCamera.Position;
 			Vector3D hit = VisualDrawing.RayPlanePoint(from, mode.PickingDir, p, mode.PickRangeForTool);
@@ -166,20 +167,20 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			unitsperpixel = UnitsPerPixel((hit - from).GetLength());
 			cursor = DrawSnap.Position(hit, BuilderPlug.Me.StitchRange * unitsperpixel, General.Interface.AutoMerge, General.Interface.SnapToGrid,
 				false, false, points, new MapDrawSnapSource(null));
-			cursorplane = p;
+			cursorlevel = l;
 			hascursor = true;
 		}
 
-		// The plane of the surface aimed at; a thing stands in for the floor under it
-		private bool AimedPlane(out Plane p)
+		// The level of the surface aimed at; a thing stands in for the floor under it
+		private bool AimedLevel(out SectorLevel l)
 		{
-			p = new Plane();
+			l = null;
 			object picked = mode.PickResult.picked;
 
 			BaseVisualGeometrySector surface = picked as BaseVisualGeometrySector;
 			if(surface != null && surface.Level != null)
 			{
-				p = surface.Level.plane;
+				l = surface.Level;
 				return true;
 			}
 
@@ -190,7 +191,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				{
 					SectorData sd = mode.GetSectorData(s);
 					if(!sd.Updated) sd.Update();
-					p = sd.Floor.plane;
+					l = sd.Floor;
 					return true;
 				}
 			}
