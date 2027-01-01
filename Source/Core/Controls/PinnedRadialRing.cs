@@ -23,6 +23,9 @@ namespace CodeImp.DoomBuilder.Controls
 		private readonly System.Action close;
 		private readonly Action<RadialTargetKind> warnempty;
 		private readonly Func<RadialSlice, string> labelof;
+		// Byte alphas of the wedges and the hole, read at each paint
+		private readonly Func<int> fillalpha;
+		private readonly Func<int> centrealpha;
 		private readonly Font font;
 		private readonly int outerradius;
 		private readonly int innerradius;
@@ -59,11 +62,14 @@ namespace CodeImp.DoomBuilder.Controls
 		#region ================== Constructor
 
 		// slicesfor: the shown slices of a kind's ring; highlightedobject: the mode's highlight, read each frame;
-		// pick: runs an action on the object recorded at the press; warnempty: once per change to an empty ring
+		// pick: runs an action on the object recorded at the press; warnempty: once per change to an empty ring;
+		// fillalpha, centrealpha: default to the Gadget opacity and Radial centre opacity settings
 		internal PinnedRadialRing(Point centre, int outerradius, Font font, Func<RadialTargetKind, IList<RadialSlice>> slicesfor,
 			Func<object> highlightedobject, Action<string, object> pick, System.Action close, Action<RadialTargetKind> warnempty,
-			Func<RadialSlice, string> labelof = null)
+			Func<RadialSlice, string> labelof = null, Func<int> fillalpha = null, Func<int> centrealpha = null)
 		{
+			this.fillalpha = fillalpha ?? (() => PopupBackdrop.Alpha(General.Settings != null ? General.Settings.GadgetOpacity : ProgramConfiguration.MAX_OPACITY));
+			this.centrealpha = centrealpha ?? (() => PopupBackdrop.Alpha(General.Settings != null ? General.Settings.RadialCentreOpacity : ProgramConfiguration.MAX_OPACITY));
 			this.slicesfor = slicesfor;
 			this.highlightedobject = highlightedobject;
 			this.pick = pick;
@@ -188,7 +194,8 @@ namespace CodeImp.DoomBuilder.Controls
 
 		internal override void Paint(Graphics g)
 		{
-			RadialMenuLayout.Draw(g, new Rectangle(Point.Empty, Bounds.Size), labels, hover, RadialMenuSettings.DisplayName(kind), font, false);
+			RadialMenuLayout.Draw(g, new Rectangle(Point.Empty, Bounds.Size), labels, hover, RadialMenuSettings.DisplayName(kind), font, false,
+				Clamp(fillalpha()), Clamp(centrealpha()));
 		}
 
 		internal override void OnMouseMove(Point p)
@@ -231,7 +238,14 @@ namespace CodeImp.DoomBuilder.Controls
 			pick(pressaction, presstarget);
 		}
 
-		internal override void OnSettingsChanged() { Invalidate(); }
+		private static int Clamp(int alpha) { return Math.Max(0, Math.Min(255, alpha)); }
+
+		// Ring edits re-read the slices; an opacity change only needs the repaint
+		internal override void OnSettingsChanged()
+		{
+			Invalidate();
+			Dirty = true;
+		}
 
 		internal override void OnHidden()
 		{

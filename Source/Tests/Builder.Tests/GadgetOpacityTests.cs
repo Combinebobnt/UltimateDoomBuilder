@@ -167,6 +167,56 @@ namespace Builder.Tests
 			}
 		}
 
+		private static Bitmap PaintPinned(PinnedRadialRing ring)
+		{
+			Bitmap bmp = new Bitmap(ring.Bounds.Width, ring.Bounds.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+			using(Graphics g = Graphics.FromImage(bmp))
+			{
+				g.Clear(Color.Transparent);
+				ring.Paint(g);
+			}
+			return bmp;
+		}
+
+		// The gadget's bitmap is transparent under the ring, so each fill's alpha is what the 3D view shows through
+		[Fact]
+		public void PinnedRingPaintsWithBothOpacitySettingsAndRepaintsOnAChange()
+		{
+			FieldInfo settings = typeof(General).GetField("settings", BindingFlags.NonPublic | BindingFlags.Static);
+			object previous = settings.GetValue(null);
+			ProgramConfiguration config = new ProgramConfiguration();
+			config.GadgetOpacity = 50;
+			config.RadialCentreOpacity = 0;
+			settings.SetValue(null, config);
+			try
+			{
+				List<RadialSlice> slices = Enumerable.Range(0, 6).Select(i => new RadialSlice("a" + i, "L" + i)).ToList();
+				Size size = RadialMenuLayout.WindowSize(150);
+				PinnedRadialRing ring = new PinnedRadialRing(new Point(500, 400), 150, SystemFonts.DefaultFont, kind => slices, () => null,
+					(action, target) => { }, () => { }, kind => { }, s => s.Label);
+				ring.OnFrame();
+				Assert.Equal(size, ring.Bounds.Size);
+				Point hole = HolePoint(), wedge = WedgePoint(4);
+				using(Bitmap bmp = PaintPinned(ring))
+				{
+					Assert.Equal(0, bmp.GetPixel(hole.X, hole.Y).A);
+					Assert.True(Math.Abs(PopupBackdrop.Alpha(50) - bmp.GetPixel(wedge.X, wedge.Y).A) <= 1, "wedge " + bmp.GetPixel(wedge.X, wedge.Y));
+				}
+
+				ring.Dirty = false;
+				config.GadgetOpacity = 100;
+				config.RadialCentreOpacity = 50;
+				ring.OnSettingsChanged();
+				Assert.True(ring.Dirty);
+				using(Bitmap bmp = PaintPinned(ring))
+				{
+					Assert.True(Math.Abs(PopupBackdrop.Alpha(50) - bmp.GetPixel(hole.X, hole.Y).A) <= 1, "hole " + bmp.GetPixel(hole.X, hole.Y));
+					Assert.Equal(255, bmp.GetPixel(wedge.X, wedge.Y).A);
+				}
+			}
+			finally { settings.SetValue(null, previous); }
+		}
+
 		private sealed class TestImage : ImageData
 		{
 			internal TestImage(string text, Bitmap preview)
