@@ -36,6 +36,11 @@ namespace Builder.Tests
 				ToolStripDropDown made = MadeDropDown(leaf);
 				Assert.True(made == null || !made.IsHandleCreated, "leaf drop-down window made");
 				Assert.Same(leaf, sub.DropDownItems[0]);
+
+				// The walkers still go into a submenu: only the leaf is skipped
+				MethodInfo hassub = typeof(MainForm).GetMethod("HasSubItems", Statics);
+				Assert.True((bool)hassub.Invoke(null, new object[] { sub }), "submenu skipped");
+				Assert.False((bool)hassub.Invoke(null, new object[] { leaf }), "leaf walked");
 			}
 			finally
 			{
