@@ -143,7 +143,7 @@ namespace CodeImp.DoomBuilder.Windows
 			Point client = display.PointToClient(Cursor.Position);
 			if(!display.ClientRectangle.Contains(client)) return;
 			// On the quick menu strip the pointer counts as off the view, as outside it
-			if(PointerOnLeavingGadget(client)) return;
+			if(PointerOnLeavingGadget(client)) { mouseinside = true; return; }
 			display_MouseEnter(display, EventArgs.Empty);
 			display_MouseMove(display, new MouseEventArgs(MouseButtons.None, 0, client.X, client.Y, 0));
 

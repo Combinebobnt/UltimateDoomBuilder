@@ -53,7 +53,6 @@ namespace CodeImp.DoomBuilder.Controls
 		internal override bool LeavesView { get { return true; } }
 		internal override bool TakesWheel { get { return true; } }
 
-		internal IList<Control> Sections { get { return sections.AsReadOnly(); } }
 		internal Rectangle[] SectionRects { get { return (Rectangle[])rects.Clone(); } }
 
 		#endregion

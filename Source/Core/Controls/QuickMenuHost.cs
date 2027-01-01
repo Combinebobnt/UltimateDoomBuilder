@@ -7,7 +7,7 @@ using CodeImp.DoomBuilder.Editing;
 
 namespace CodeImp.DoomBuilder.Controls
 {
-	// The strip docked under the 3D view in Visual mode; plugins add sections, laid out left to right and centered.
+	// The Visual mode strip, docked under the 3D view or hidden while QuickMenuOverlay draws it over the view; plugins add sections, laid out left to right and centered.
 	// Drawn over the view instead (QuickMenuOverlay), it stays hidden and keeps owning the section controls
 	internal sealed class QuickMenuHost : Panel
 	{

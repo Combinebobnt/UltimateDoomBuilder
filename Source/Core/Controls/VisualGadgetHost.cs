@@ -137,14 +137,6 @@ namespace CodeImp.DoomBuilder.Controls
 			owners.Clear();
 		}
 
-		// A press of one of these buttons went to a gadget and its release is still to come
-		internal bool HoldsPress(MouseButtons down)
-		{
-			foreach(KeyValuePair<MouseButtons, VisualGadget> pair in owners)
-				if(pair.Value != null && (down & pair.Key) != 0) return true;
-			return false;
-		}
-
 		private void Forget(VisualGadget gadget)
 		{
 			if(hovered == gadget)
@@ -261,9 +253,18 @@ namespace CodeImp.DoomBuilder.Controls
 			return true;
 		}
 
-		internal bool MouseDown(MouseButtons button, Point p)
+		internal bool MouseDown(MouseButtons button, Point p, MouseButtons held = MouseButtons.None)
 		{
 			VisualGadget over = At(p);
+			VisualGadget holder = over == null ? PressHolder(button, held) : null;
+			if(holder != null)
+			{
+				// A gadget holding another button's press keeps this one too, as a control's mouse capture would
+				owners[button] = holder;
+				gadgetclicks |= button;
+				holder.OnMouseDown(button, p);
+				return true;
+			}
 			owners[button] = over;
 			if(over == null)
 			{
@@ -280,6 +281,13 @@ namespace CodeImp.DoomBuilder.Controls
 			NoteGadgetEntered(over);
 			over.OnMouseDown(button, p);
 			return true;
+		}
+
+		private VisualGadget PressHolder(MouseButtons button, MouseButtons held)
+		{
+			foreach(KeyValuePair<MouseButtons, VisualGadget> pair in owners)
+				if(pair.Key != button && (held & pair.Key) != 0 && pair.Value != null && gadgets.Contains(pair.Value)) return pair.Value;
+			return null;
 		}
 
 		// Goes to whoever got the press; a release with no recorded press goes to the view

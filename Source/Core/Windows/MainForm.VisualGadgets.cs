@@ -28,17 +28,13 @@ namespace CodeImp.DoomBuilder.Windows
 
 		internal VisualGadgetHost VisualGadgets { get { return visualgadgets; } }
 
-		// In mouse look only a gadget's held press still routes, for its release; a persistent gadget stays up there
+		// Gadgets take the mouse only with the cursor free; a persistent gadget stays drawn in mouse look (relock drops held presses)
 		private bool GadgetRouting
 		{
-			get
-			{
-				return General.Map != null && General.Editing.Mode is VisualMode && visualgadgets.Active
-					&& (VisualCursorFree || visualgadgets.HoldsPress(Control.MouseButtons));
-			}
+			get { return General.Map != null && General.Editing.Mode is VisualMode && visualgadgets.Active && VisualCursorFree; }
 		}
 
-		private bool RouteGadgetDown(MouseEventArgs e) { return GadgetRouting && visualgadgets.MouseDown(e.Button, e.Location); }
+		private bool RouteGadgetDown(MouseEventArgs e) { return GadgetRouting && visualgadgets.MouseDown(e.Button, e.Location, Control.MouseButtons); }
 
 		private bool RouteGadgetUp(MouseEventArgs e) { return GadgetRouting && visualgadgets.MouseUp(e.Button, e.Location); }
 

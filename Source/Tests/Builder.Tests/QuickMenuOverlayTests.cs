@@ -264,7 +264,6 @@ namespace Builder.Tests
 			Assert.Equal("leave", strip.Log.Last());
 			Assert.Null(host.Hovered);
 			Assert.False(host.OffView);
-			Assert.False(host.HoldsPress(MouseButtons.Left));
 			// The dropped press's release goes to the view
 			Assert.False(host.MouseUp(MouseButtons.Left, new Point(400, 550)));
 
@@ -324,12 +323,26 @@ namespace Builder.Tests
 			log.Clear();
 			host.MouseMove(new Point(300, 550), MouseButtons.None);
 			host.MouseDown(MouseButtons.Left, new Point(300, 550));
-			Assert.True(host.HoldsPress(MouseButtons.Left));
-			Assert.False(host.HoldsPress(MouseButtons.Right));
 			Assert.True(host.MouseMove(new Point(300, 300), MouseButtons.Left));
 			Assert.True(host.MouseUp(MouseButtons.Left, new Point(300, 300)));
-			Assert.False(host.HoldsPress(MouseButtons.Left));
+			Assert.False(host.MouseUp(MouseButtons.Left, new Point(300, 300)));
 			Assert.Equal(new[] { "left" }, log.ToArray());
+			host.MouseMove(new Point(301, 300), MouseButtons.None);
+			Assert.Equal(new[] { "left", "returned" }, log.ToArray());
+
+			// While the strip holds a press, a second button pressed on the view goes to the strip too
+			log.Clear();
+			host.MouseMove(new Point(300, 550), MouseButtons.None);
+			host.MouseDown(MouseButtons.Left, new Point(300, 550), MouseButtons.Left);
+			host.MouseMove(new Point(300, 300), MouseButtons.Left);
+			strip.Log.Clear();
+			Assert.True(host.MouseDown(MouseButtons.Right, new Point(300, 300), MouseButtons.Left | MouseButtons.Right));
+			Assert.True(host.MouseUp(MouseButtons.Right, new Point(300, 300)));
+			Assert.Equal(new[] { "down", "up" }, strip.Log.ToArray());
+			Assert.True(host.MouseUp(MouseButtons.Left, new Point(300, 300)));
+			// With no button held there is nothing to keep: the press is the view's
+			Assert.False(host.MouseDown(MouseButtons.Right, new Point(300, 300), MouseButtons.Right));
+			host.MouseUp(MouseButtons.Right, new Point(300, 300));
 			host.MouseMove(new Point(301, 300), MouseButtons.None);
 			Assert.Equal(new[] { "left", "returned" }, log.ToArray());
 
@@ -649,7 +662,7 @@ namespace Builder.Tests
 			Assert.DoesNotContain(CallsOf(typeof(TextureHistoryView), "ShowEntryMenu"), call => call.Value.Name == "PointToClient");
 			var prefs = CallsOf(typeof(MainForm), "ShowPreferences");
 			Assert.True(Offset(prefs, "UpdateQuickMenu") < Offset(prefs, "OnSettingsChanged"));
-			Assert.Contains(CallsOf(typeof(MainForm), "get_GadgetRouting"), call => call.Value.Name == "HoldsPress");
+			Assert.Contains(CallsOf(typeof(MainForm), "get_GadgetRouting"), call => call.Value.Name == "get_VisualCursorFree");
 			Assert.Contains(CallsOf(typeof(MainForm), "UpdateQuickMenu"), call => call.Value.Name == "CanOverlay");
 		}
 
