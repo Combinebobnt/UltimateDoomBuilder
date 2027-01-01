@@ -17,18 +17,18 @@ namespace Builder.Tests
 			return peer;
 		}
 
-		private static Vertex At(MapSet map, double x, double y)
+		internal static Vertex At(MapSet map, double x, double y)
 		{
 			return map.Vertices.Single(v => v.Position == new Vector2D(x, y));
 		}
 
-		private static Linedef Between(MapSet map, double x0, double y0, double x1, double y1)
+		internal static Linedef Between(MapSet map, double x0, double y0, double x1, double y1)
 		{
 			Vector2D a = new Vector2D(x0, y0), b = new Vector2D(x1, y1);
 			return map.Linedefs.Single(l => (l.Start.Position == a && l.End.Position == b) || (l.Start.Position == b && l.End.Position == a));
 		}
 
-		private static List<DrawnVertex> Points(params double[] xy)
+		internal static List<DrawnVertex> Points(params double[] xy)
 		{
 			List<DrawnVertex> points = new List<DrawnVertex>();
 			for(int i = 0; i < xy.Length; i += 2)

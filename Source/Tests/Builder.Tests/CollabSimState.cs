@@ -83,7 +83,8 @@ namespace Builder.Tests
 			return h == 0 ? 1 : h;
 		}
 
-		// Leaves out the index and what other elements say about this one, so a neighbour's edit is not this element's
+		// Leaves out the index and what other elements say about this one, so a neighbour's edit is not this element's.
+		// With no registry, other elements are named by index.
 		private static void Describe(MapElement e, ElementRegistry registry, StringBuilder sb)
 		{
 			if(e is Vertex v)
@@ -174,6 +175,7 @@ namespace Builder.Tests
 		{
 			long id;
 			if(e == null) sb.Append("- ");
+			else if(registry == null) sb.Append('#').Append(e.Index).Append(' ');
 			else if(registry.TryGetId(e, out id)) sb.Append(ElementId.PeerOf(id)).Append(':').Append(ElementId.CounterOf(id)).Append(' ');
 			else sb.Append("(no ID) ");
 		}

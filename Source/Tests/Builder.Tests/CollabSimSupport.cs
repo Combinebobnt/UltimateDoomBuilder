@@ -12,7 +12,7 @@ using System.Runtime.CompilerServices;
 
 namespace Builder.Tests
 {
-	// One mapper's General.Map stand-in: a real MapSet inside a map manager shell with no data, undo stream or window
+	// One mapper's General.Map stand-in: a real MapSet inside a map manager shell with no data or window, and no undo stream unless asked for
 	internal sealed class SimStandIn
 	{
 		private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -25,9 +25,15 @@ namespace Builder.Tests
 		public readonly MapSetIO IO;
 		public readonly bool Udmf;
 
+		// Set when the stand-in was made with a working undo manager
+		public readonly UndoManager? Undo;
+		public readonly HeadlessUndoHost? UndoHost;
+
 		public SimStandIn() : this(typeof(UniversalMapSetIO)) { }
 
-		public SimStandIn(Type io)
+		public SimStandIn(Type io) : this(io, false) { }
+
+		public SimStandIn(Type io, bool undo)
 		{
 			Udmf = io == typeof(UniversalMapSetIO);
 			Manager = Shell<MapManager>();
@@ -39,8 +45,17 @@ namespace Builder.Tests
 			// Keeps IsChanged from reaching for the main window
 			Set(Manager, "maploading", true);
 
-			// Uninitialized, so every Rec* call returns before it records
-			Set(Manager, "undoredo", Shell<UndoManager>());
+			if(undo)
+			{
+				UndoHost = new HeadlessUndoHost(this);
+				Undo = new UndoManager(UndoHost, false);
+				Set(Manager, "undoredo", Undo);
+			}
+			else
+			{
+				// Uninitialized, so every Rec* call returns before it records
+				Set(Manager, "undoredo", Shell<UndoManager>());
+			}
 
 			ConfigurationInfo info = Shell<ConfigurationInfo>();
 			Set(info, "linedefColorPresets", new LinedefColorPreset[0]);

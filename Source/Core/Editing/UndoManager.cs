@@ -125,6 +125,10 @@ namespace CodeImp.DoomBuilder.Editing
 		private UndoChangedBaseline baseline;
 		private readonly UndoWithdrawSelection withdrawselection = new UndoWithdrawSelection();
 
+		// The editor around this manager, or a stand-in for it
+		private readonly IUndoHost host;
+		private readonly bool actionsbound;
+
 		// Background thread
 		private volatile bool dobackgroundwork;
 		private Thread backgroundthread;
@@ -221,9 +225,18 @@ namespace CodeImp.DoomBuilder.Editing
 		#region ================== Constructor / Disposer
 
 		// Constructor
-		internal UndoManager()
+		internal UndoManager() : this(new EditorUndoHost(), true)
+		{
+			// Bind any methods
+			General.Actions.BindMethods(this);
+			actionsbound = true;
+		}
+
+		// Without background, no thread moves older levels to disk
+		internal UndoManager(IUndoHost host, bool background)
 		{
 			// Initialize
+			this.host = host;
 			ticketid = 1;
 			undos = new List<UndoSnapshot>(MAX_UNDO_LEVELS + 1);
 			redos = new List<UndoSnapshot>(MAX_UNDO_LEVELS + 1);
@@ -231,16 +244,16 @@ namespace CodeImp.DoomBuilder.Editing
 			compound = new UndoCompound();
 			baseline = new UndoChangedBaseline();
 
-			// Bind any methods
-			General.Actions.BindMethods(this);
-
 			// Start background thread
-			backgroundthread = new Thread(BackgroundThread);
-			backgroundthread.Name = "Snapshot Compressor";
-			backgroundthread.Priority = ThreadPriority.Lowest;
-			backgroundthread.IsBackground = true;
-			backgroundthread.Start();
-			
+			if(background)
+			{
+				backgroundthread = new Thread(BackgroundThread);
+				backgroundthread.Name = "Snapshot Compressor";
+				backgroundthread.Priority = ThreadPriority.Lowest;
+				backgroundthread.IsBackground = true;
+				backgroundthread.Start();
+			}
+
 			// We have no destructor
 			GC.SuppressFinalize(this);
 		}
@@ -252,12 +265,15 @@ namespace CodeImp.DoomBuilder.Editing
 			if(!isdisposed)
 			{
 				// Unbind any methods
-				General.Actions.UnbindMethods(this);
+				if(actionsbound) General.Actions.UnbindMethods(this);
 
 				// Stop the thread and wait for it to end
-				backgroundthread.Interrupt();
-				backgroundthread.Join();
-				backgroundthread = null;
+				if(backgroundthread != null)
+				{
+					backgroundthread.Interrupt();
+					backgroundthread.Join();
+					backgroundthread = null;
+				}
 				
 				// Clean up
 				ClearUndos();
@@ -364,7 +380,7 @@ namespace CodeImp.DoomBuilder.Editing
 				if(discarded.Count > 1)
 				{
 					string dropnotice = discarded.Count + " undone changes dropped; " + branch.Count + " older ones still restorable.";
-					General.MainWindow.BeginInvoke(new MethodInvoker(() => General.Interface.DisplayStatus(StatusType.Warning, dropnotice)));
+					host.PostStatus(StatusType.Warning, dropnotice);
 				}
 				return changed;
 			}
@@ -381,7 +397,7 @@ namespace CodeImp.DoomBuilder.Editing
 			if(discarded.Count > 1)
 			{
 				string notice = discarded.Count + " undone changes kept: Edit > Restore Discarded Changes.";
-				General.MainWindow.BeginInvoke(new MethodInvoker(() => General.Interface.DisplayStatus(StatusType.Info, notice)));
+				host.PostStatus(StatusType.Info, notice);
 			}
 			return true;
 		}
@@ -692,7 +708,7 @@ namespace CodeImp.DoomBuilder.Editing
 			// A run stashes the redos when it ends with changes, and must leave them alone when it ends without
 			if(compound.Active) return;
 			if(StashRedos()) RaiseBranchChanged();
-			General.MainWindow.UpdateInterface();
+			host.UpdateInterface();
 		}
 
 		// This clears all undos (mxd)
@@ -703,7 +719,7 @@ namespace CodeImp.DoomBuilder.Editing
 			withdrawselection.Invalidate();
 			ClearUndos();
 			if(DropBranch("undo history cleared")) RaiseBranchChanged();
-			General.MainWindow.UpdateInterface();
+			host.UpdateInterface();
 		}
 
 		// Clears the redos without stashing them and drops the branch, which belongs to the previous map
@@ -714,7 +730,7 @@ namespace CodeImp.DoomBuilder.Editing
 			withdrawselection.Invalidate();
 			ClearRedos();
 			if(DropBranch("undo history cleared")) RaiseBranchChanged();
-			General.MainWindow.UpdateInterface();
+			host.UpdateInterface();
 		}
 
 		// After a save, or a change no undo level holds, a withdraw no longer leaves the map unchanged
@@ -761,7 +777,7 @@ namespace CodeImp.DoomBuilder.Editing
 			// Figure out the source plugin
 			if(groupsource != null)
 			{
-				p = General.Plugins.FindPluginByAssembly(groupsource.GetType().Assembly);
+				p = host.FindGroupPlugin(groupsource);
 				if(p != null) groupsourcename = p.Name;
 			}
 
@@ -813,8 +829,8 @@ namespace CodeImp.DoomBuilder.Editing
 				// Update
 				dobackgroundwork = true;
 				if(branchchanged) RaiseBranchChanged();
-				General.Plugins.OnUndoCreated();
-				General.MainWindow.UpdateInterface();
+				host.UndoCreated();
+				host.UpdateInterface();
 
 				if(InteractionLog.Enabled) InteractionLog.UndoCreated(description, false);
 
@@ -879,9 +895,9 @@ namespace CodeImp.DoomBuilder.Editing
 			{
 				RaiseBranchChanged();
 			}
-			General.MainWindow.UpdateInterface();
+			host.UpdateInterface();
 
-			General.Plugins.OnUndoWithdrawn();
+			host.UndoWithdrawn();
 		}
 		
 		// Opens one undo level that every CreateUndo records into until the run ends. The redos are
@@ -929,7 +945,7 @@ namespace CodeImp.DoomBuilder.Editing
 				General.Map.IsChanged = compoundpreviouschanged;
 				compound.End();
 				General.WriteLogLine("Compound undo level recorded nothing; discarded.");
-				General.MainWindow.UpdateInterface();
+				host.UpdateInterface();
 				return;
 			}
 
@@ -942,8 +958,8 @@ namespace CodeImp.DoomBuilder.Editing
 
 			dobackgroundwork = true;
 			if(branchchanged) RaiseBranchChanged();
-			General.Plugins.OnUndoCreated();
-			General.MainWindow.UpdateInterface();
+			host.UndoCreated();
+			host.UpdateInterface();
 		}
 
 		// Plays the run's level back and forgets it, leaving the history as it was before the run.
@@ -974,8 +990,8 @@ namespace CodeImp.DoomBuilder.Editing
 			General.WriteLogLine("Compound undo level rolled back.");
 
 			// PerformUndo's OnUndoEnd listed the run's redo; refresh lists now that it is gone
-			General.Plugins.OnUndoWithdrawn();
-			General.MainWindow.UpdateInterface();
+			host.UndoWithdrawn();
+			host.UpdateInterface();
 			return true;
 		}
 
@@ -986,7 +1002,7 @@ namespace CodeImp.DoomBuilder.Editing
 			if(!isundosnapshot) { EndCompound(); return; }
 			CommitParked();
 			compound.End();
-			General.MainWindow.UpdateInterface();
+			host.UpdateInterface();
 		}
 
 		// A history clear under a run ends it with nothing to keep or roll back
@@ -1078,8 +1094,7 @@ namespace CodeImp.DoomBuilder.Editing
 
 			changeversion++;
 			UndoSnapshot u = null;
-			Cursor oldcursor = Cursor.Current;
-			Cursor.Current = Cursors.WaitCursor;
+			object oldcursor = host.BeginWait();
 			int levelsundone = 0;
 			int undoneticket = 0;
 			double ilogstart = InteractionLog.Enabled ? InteractionLog.Now : 0;
@@ -1087,161 +1102,143 @@ namespace CodeImp.DoomBuilder.Editing
 			// Anything to undo?
 			if((undos.Count > 0) || ((snapshot != null) && !isundosnapshot))
 			{
-				// Let the plugins know
-				if(General.Plugins.OnUndoBegin())
+				// Plugins or the mode may refuse; a volatile mode is cancelled
+				if(host.BeginUndo())
 				{
-					// Call UndoBegin event
-					if(General.Editing.Mode.OnUndoBegin())
+					geometrychanged = false;
+					populationchanged = false;
+					General.Map.Map.ClearAllMarks(false);
+					General.Map.Map.BeginAddRemove();
+						
+					// Go for all levels to undo
+					for(int lvl = 0; lvl < levels; lvl++)
 					{
-						// biwa. Previously being in a volatile mode simply switch back the the previous
-						// stable mode without actually performing the undo. This causes problems when the
-						// volatile mode create undo snapshots. EditSelectionMode does this, and removing
-						// it's undo snapshot only works because the mode's OnCancel is called twice.
-						// Maybe the logic of CancelVolatileMode is just wrong.
-						General.Editing.CancelVolatileMode();
-
-						geometrychanged = false;
-						populationchanged = false;
-						General.Map.Map.ClearAllMarks(false);
-						General.Map.Map.BeginAddRemove();
+						FinishRecording();
 							
-						// Go for all levels to undo
-						for(int lvl = 0; lvl < levels; lvl++)
+						if(isundosnapshot)
 						{
-							FinishRecording();
-								
-							if(isundosnapshot)
+							if(snapshot != null)
 							{
-								if(snapshot != null)
+								// This snapshot was made by a previous call to this
+								// function and should go on the redo list
+								lock(redos)
 								{
-									// This snapshot was made by a previous call to this
-									// function and should go on the redo list
-									lock(redos)
-									{
-										// The current top of the stack can now be written to disk
-										// because it is no longer the next immediate redo level
-										if(redos.Count > 0) redos[0].StoreOnDisk = true;
-											
-										// Put it on the stack
-										redos.Insert(0, snapshot);
-										LimitUndoRedoLevel(redos);
-									}
+									// The current top of the stack can now be written to disk
+									// because it is no longer the next immediate redo level
+									if(redos.Count > 0) redos[0].StoreOnDisk = true;
+										
+									// Put it on the stack
+									redos.Insert(0, snapshot);
+									LimitUndoRedoLevel(redos);
 								}
 							}
-							else
+						}
+						else
+						{
+							// The snapshot can be undone immediately and it will
+							// be recorded for the redo list
+							if(snapshot != null)
+								u = snapshot;
+						}
+							
+						// No immediate snapshot to undo? Then get the next one from the stack
+						if(u == null)
+						{
+							lock(undos)
 							{
-								// The snapshot can be undone immediately and it will
-								// be recorded for the redo list
-								if(snapshot != null)
-									u = snapshot;
-							}
-								
-							// No immediate snapshot to undo? Then get the next one from the stack
-							if(u == null)
-							{
-								lock(undos)
+								if(undos.Count > 0)
 								{
-									if(undos.Count > 0)
-									{
-										// Get undo snapshot
-										u = undos[0];
-										undos.RemoveAt(0);
-											
-										// Make the current top of the stack load into memory
-										// because it just became the next immediate undo level
-										if(undos.Count > 0) undos[0].StoreOnDisk = false;
-									}
-									else
-									{
-										// Nothing more to undo
-										u = null;
-										break;
-									}
+									// Get undo snapshot
+									u = undos[0];
+									undos.RemoveAt(0);
+										
+									// Make the current top of the stack load into memory
+									// because it just became the next immediate undo level
+									if(undos.Count > 0) undos[0].StoreOnDisk = false;
+								}
+								else
+								{
+									// Nothing more to undo
+									u = null;
+									break;
 								}
 							}
-								
-							General.WriteLogLine("Performing undo \"" + u.Description + "\", Ticket ID " + u.TicketID + "...");
-								
-							if((levels == 1) && showmessage)
-								General.Interface.DisplayStatus(StatusType.Action, u.Description + " undone.");
-								
-							// Make a snapshot for redo
-							StartRecording(u.Description);
-							isundosnapshot = true;
-								
-							// Reset grouping
-							lastgroupplugin = null;
+						}
+							
+						General.WriteLogLine("Performing undo \"" + u.Description + "\", Ticket ID " + u.TicketID + "...");
+							
+						if((levels == 1) && showmessage)
+							host.DisplayStatus(StatusType.Action, u.Description + " undone.");
+							
+						// Make a snapshot for redo
+						StartRecording(u.Description);
+						isundosnapshot = true;
+							
+						// Reset grouping
+						lastgroupplugin = null;
 
-							// Play back the stream in reverse
-							MemoryStream data = u.GetStream();
-							PlaybackStream(data);
-							data.Dispose();
-								
-							// Done with this snapshot
-							undoneticket = u.TicketID;
-							u = null;
-							levelsundone++;
-							if(!compoundrollback) lock(branch) branch.LevelUndone();
-						}
+						// Play back the stream in reverse
+						MemoryStream data = u.GetStream();
+						PlaybackStream(data);
+						data.Dispose();
 							
-						General.Map.Map.EndAddRemove();
-							
-						if((levels > 1) && showmessage)
-							General.Interface.DisplayStatus(StatusType.Action, "Undone " + levelsundone + " changes.");
-							
-						// Remove selection
-						General.Map.Map.ClearAllSelected();
-						// Cancelling a volatile mode can withdraw a level itself, changing which ticket we played.
-						bool restored = false;
-						if(keep != null)
-						{
-							if(levelsundone != 1 || undoneticket != keep.Ticket)
-								General.WriteLogLine("Withdrawn undo selection skipped: playback did not match the recorded level.");
-							else if(!(General.Editing.Mode is ClassicMode))
-								General.WriteLogLine("Withdrawn undo selection skipped outside classic mode.");
-							else
-							{
-								MapSet map = General.Map.Map;
-								int skipped = keep.Apply(map);
-								restored = true;
-								General.WriteLogLine("Withdrawn undo kept the selection: v" + map.SelectedVertices.Count
-									+ ",l" + map.SelectedLinedefs.Count + ",s" + map.SelectedSectors.Count + ",t" + map.SelectedThings.Count
-									+ (skipped == 0 ? "" : ", skipped " + skipped));
-							}
-						}
-							
-						// Update map
-						General.Map.Map.Update();
-						foreach(Thing t in General.Map.Map.Things) if(t.Marked) t.UpdateConfiguration();
-						General.Map.ThingsFilter.Update();
-						General.Map.Data.UpdateUsedTextures();
-						General.MainWindow.RefreshInfo();
-						//General.MainWindow.RedrawDisplay();
-							
-						// Map changed!
-						General.Map.IsChanged = true;
-							
-						// Done
-						RestoringSelection = restored;
-						try
-						{
-							General.Editing.Mode.OnUndoEnd();
-							General.Plugins.OnUndoEnd();
-						}
-						finally { RestoringSelection = false; }
-
-						// Update interface
-						General.Editing.Mode.UpdateSelectionInfo(); //mxd
-						General.MainWindow.RedrawDisplay(); //mxd
-						dobackgroundwork = true;
-						if(ValidateBranch()) RaiseBranchChanged();
-						General.MainWindow.UpdateInterface();
+						// Done with this snapshot
+						undoneticket = u.TicketID;
+						u = null;
+						levelsundone++;
+						if(!compoundrollback) lock(branch) branch.LevelUndone();
 					}
+						
+					General.Map.Map.EndAddRemove();
+						
+					if((levels > 1) && showmessage)
+						host.DisplayStatus(StatusType.Action, "Undone " + levelsundone + " changes.");
+						
+					// Remove selection
+					General.Map.Map.ClearAllSelected();
+					// Cancelling a volatile mode can withdraw a level itself, changing which ticket we played.
+					bool restored = false;
+					if(keep != null)
+					{
+						if(levelsundone != 1 || undoneticket != keep.Ticket)
+							General.WriteLogLine("Withdrawn undo selection skipped: playback did not match the recorded level.");
+						else if(!host.IsClassicMode)
+							General.WriteLogLine("Withdrawn undo selection skipped outside classic mode.");
+						else
+						{
+							MapSet map = General.Map.Map;
+							int skipped = keep.Apply(map);
+							restored = true;
+							General.WriteLogLine("Withdrawn undo kept the selection: v" + map.SelectedVertices.Count
+								+ ",l" + map.SelectedLinedefs.Count + ",s" + map.SelectedSectors.Count + ",t" + map.SelectedThings.Count
+								+ (skipped == 0 ? "" : ", skipped " + skipped));
+						}
+					}
+						
+					// Update map
+					host.UpdateMapAfterPlayback();
+						
+					// Map changed!
+					General.Map.IsChanged = true;
+						
+					// Done
+					RestoringSelection = restored;
+					try
+					{
+						host.UndoEnded();
+					}
+					finally { RestoringSelection = false; }
+
+					// Update interface
+					host.RefreshAfterUndo();
+					dobackgroundwork = true;
+					if(ValidateBranch()) RaiseBranchChanged();
+					host.UpdateInterface();
 				}
 			}
 			
 			if(InteractionLog.Enabled) InteractionLog.UndoPerformed(false, levels, levelsundone, !showmessage, ilogstart);
-			Cursor.Current = oldcursor;
+			host.EndWait(oldcursor);
 		}
 		
 		// This performs a redo
@@ -1264,142 +1261,125 @@ namespace CodeImp.DoomBuilder.Editing
 
 			changeversion++;
 			UndoSnapshot r = null;
-			Cursor oldcursor = Cursor.Current;
-			Cursor.Current = Cursors.WaitCursor;
+			object oldcursor = host.BeginWait();
 			int levelsundone = 0;
 			double ilogstart = InteractionLog.Enabled ? InteractionLog.Now : 0;
 			
 			// Anything to redo?
 			if((redos.Count > 0) || ((snapshot != null) && isundosnapshot))
 			{
-				// Let the plugins know
-				if(General.Plugins.OnRedoBegin())
+				// Plugins or the mode may refuse, and so does a volatile mode that was cancelled
+				if(host.BeginRedo())
 				{
-					// Call RedoBegin event
-					if(General.Editing.Mode.OnRedoBegin())
+					geometrychanged = false;
+					populationchanged = false;
+					General.Map.Map.ClearAllMarks(false);
+					General.Map.Map.BeginAddRemove();
+					
+					// Go for all levels to redo
+					for(int lvl = 0; lvl < levels; lvl++)
 					{
-						// Cancel volatile mode, if any
-						// This returns false when mode was not volatile, or stayed engaged after the cancel
-						if(!General.Editing.CancelVolatileMode())
+						FinishRecording();
+						
+						if(isundosnapshot)
 						{
-							geometrychanged = false;
-							populationchanged = false;
-							General.Map.Map.ClearAllMarks(false);
-							General.Map.Map.BeginAddRemove();
-							
-							// Go for all levels to redo
-							for(int lvl = 0; lvl < levels; lvl++)
+							// This snapshot was started by PerformUndo, which means
+							// it can directly be used to redo to previous undo
+							if(snapshot != null)
+								r = snapshot;
+						}
+						else
+						{
+							if(snapshot != null)
 							{
-								FinishRecording();
-								
-								if(isundosnapshot)
+								// This snapshot was made by a previous call to this
+								// function and should go on the undo list
+								lock(undos)
 								{
-									// This snapshot was started by PerformUndo, which means
-									// it can directly be used to redo to previous undo
-									if(snapshot != null)
-										r = snapshot;
+									// The current top of the stack can now be written to disk
+									// because it is no longer the next immediate undo level
+									if(undos.Count > 0) undos[0].StoreOnDisk = true;
+
+									// Put it on the stack
+									undos.Insert(0, snapshot);
+									LimitUndoRedoLevel(undos);
+								}
+							}
+						}
+						
+						// No immediate snapshot to redo? Then get the next one from the stack
+						if(r == null)
+						{
+							lock(redos)
+							{
+								if(redos.Count > 0)
+								{
+									// Get redo snapshot
+									r = redos[0];
+									redos.RemoveAt(0);
+									
+									// Make the current top of the stack load into memory
+									// because it just became the next immediate undo level
+									if(redos.Count > 0) redos[0].StoreOnDisk = false;
 								}
 								else
 								{
-									if(snapshot != null)
-									{
-										// This snapshot was made by a previous call to this
-										// function and should go on the undo list
-										lock(undos)
-										{
-											// The current top of the stack can now be written to disk
-											// because it is no longer the next immediate undo level
-											if(undos.Count > 0) undos[0].StoreOnDisk = true;
-
-											// Put it on the stack
-											undos.Insert(0, snapshot);
-											LimitUndoRedoLevel(undos);
-										}
-									}
+									// Nothing more to redo
+									r = null;
+									break;
 								}
-								
-								// No immediate snapshot to redo? Then get the next one from the stack
-								if(r == null)
-								{
-									lock(redos)
-									{
-										if(redos.Count > 0)
-										{
-											// Get redo snapshot
-											r = redos[0];
-											redos.RemoveAt(0);
-											
-											// Make the current top of the stack load into memory
-											// because it just became the next immediate undo level
-											if(redos.Count > 0) redos[0].StoreOnDisk = false;
-										}
-										else
-										{
-											// Nothing more to redo
-											r = null;
-											break;
-										}
-									}
-								}
-
-								General.WriteLogLine("Performing redo \"" + r.Description + "\", Ticket ID " + r.TicketID + "...");
-
-								if((levels == 1) && showmessage)
-									General.Interface.DisplayStatus(StatusType.Action, r.Description + " redone.");
-
-								StartRecording(r.Description);
-								isundosnapshot = false;
-								
-								// Reset grouping
-								lastgroupplugin = null;
-
-								// Play back the stream in reverse
-								MemoryStream data = r.GetStream();
-								PlaybackStream(data);
-								data.Dispose();
-								
-								// Done with this snapshot
-								r = null;
-								levelsundone++;
-								lock(branch) branch.LevelRedone();
 							}
-
-							General.Map.Map.EndAddRemove();
-
-							if((levels > 1) && showmessage)
-								General.Interface.DisplayStatus(StatusType.Action, "Redone " + levelsundone + " changes.");
-							
-							// Remove selection
-							General.Map.Map.ClearAllSelected();
-
-							// Update map
-							General.Map.Map.Update();
-							foreach(Thing t in General.Map.Map.Things) if(t.Marked) t.UpdateConfiguration();
-							General.Map.ThingsFilter.Update();
-							General.Map.Data.UpdateUsedTextures();
-							General.MainWindow.RefreshInfo();
-							//General.MainWindow.RedrawDisplay();
-							
-							// Map changed!
-							General.Map.IsChanged = true;
-							
-							// Done
-							General.Editing.Mode.OnRedoEnd();
-							General.Plugins.OnRedoEnd();
-
-							// Update interface
-							General.MainWindow.RedrawDisplay(); //mxd
-							General.Editing.Mode.UpdateSelectionInfo(); //mxd
-							dobackgroundwork = true;
-							if(ValidateBranch()) RaiseBranchChanged();
-							General.MainWindow.UpdateInterface();
 						}
+
+						General.WriteLogLine("Performing redo \"" + r.Description + "\", Ticket ID " + r.TicketID + "...");
+
+						if((levels == 1) && showmessage)
+							host.DisplayStatus(StatusType.Action, r.Description + " redone.");
+
+						StartRecording(r.Description);
+						isundosnapshot = false;
+						
+						// Reset grouping
+						lastgroupplugin = null;
+
+						// Play back the stream in reverse
+						MemoryStream data = r.GetStream();
+						PlaybackStream(data);
+						data.Dispose();
+						
+						// Done with this snapshot
+						r = null;
+						levelsundone++;
+						lock(branch) branch.LevelRedone();
 					}
+
+					General.Map.Map.EndAddRemove();
+
+					if((levels > 1) && showmessage)
+						host.DisplayStatus(StatusType.Action, "Redone " + levelsundone + " changes.");
+					
+					// Remove selection
+					General.Map.Map.ClearAllSelected();
+
+					// Update map
+					host.UpdateMapAfterPlayback();
+					
+					// Map changed!
+					General.Map.IsChanged = true;
+					
+					// Done
+					host.RedoEnded();
+
+					// Update interface
+					host.RefreshAfterRedo();
+					dobackgroundwork = true;
+					if(ValidateBranch()) RaiseBranchChanged();
+					host.UpdateInterface();
 				}
 			}
 
 			if(InteractionLog.Enabled) InteractionLog.UndoPerformed(true, levels, levelsundone, !showmessage, ilogstart);
-			Cursor.Current = oldcursor;
+			host.EndWait(oldcursor);
 		}
 
 		/// <summary>
@@ -1412,12 +1392,12 @@ namespace CodeImp.DoomBuilder.Editing
 			if(ValidateBranch()) RaiseBranchChanged();
 			if(!branch.HasBranch)
 			{
-				General.Interface.DisplayStatus(StatusType.Warning, "There are no discarded changes to restore.");
+				host.DisplayStatus(StatusType.Warning, "There are no discarded changes to restore.");
 				return;
 			}
 
 			// Undo would cancel it anyway, and redo refuses to run at all while one is active
-			General.Editing.CancelVolatileMode();
+			host.CancelVolatileMode();
 
 			// Return to the branch point
 			int depth = branch.Depth;
@@ -1427,7 +1407,7 @@ namespace CodeImp.DoomBuilder.Editing
 			if(!branch.HasBranch || (branch.Depth != 0))
 			{
 				General.WriteLogLine("Restoring the discarded undo branch stopped: depth " + depth + " became " + branch.Depth + ".");
-				General.Interface.DisplayStatus(StatusType.Warning, "Could not reach the branch point. Nothing restored.");
+				host.DisplayStatus(StatusType.Warning, "Could not reach the branch point. Nothing restored.");
 				return;
 			}
 
@@ -1467,22 +1447,20 @@ namespace CodeImp.DoomBuilder.Editing
 
 			if(redone < older.Count)
 			{
-				General.Interface.DisplayStatus(StatusType.Warning, "Restored " + older.Count + " changes as redo levels only.");
+				host.DisplayStatus(StatusType.Warning, "Restored " + older.Count + " changes as redo levels only.");
 			}
 			else if(newer.Count > 0)
 			{
 				// Short: the status label clips early in a narrow (~1000 px) window
-				string back = "Restore again";
-				if(General.Actions.Exists("builder_undobranchrestore") && (General.Actions.GetActionByName("builder_undobranchrestore").ShortcutKey != 0))
-					back = CodeImp.DoomBuilder.Actions.Action.GetShortcutKeyDesc("builder_undobranchrestore");
-				General.Interface.DisplayStatus(StatusType.Action, "Restored " + older.Count + " changes. " + back + " to switch back.");
+				string back = host.BranchRestoreShortcut ?? "Restore again";
+				host.DisplayStatus(StatusType.Action, "Restored " + older.Count + " changes. " + back + " to switch back.");
 			}
 			else
 			{
-				General.Interface.DisplayStatus(StatusType.Action, "Restored " + older.Count + " changes.");
+				host.DisplayStatus(StatusType.Action, "Restored " + older.Count + " changes.");
 			}
 
-			General.MainWindow.UpdateInterface();
+			host.UpdateInterface();
 		}
 
 		#endregion

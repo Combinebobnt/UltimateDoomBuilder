@@ -370,6 +370,7 @@
     <Compile Include="Macros\MacroManager.cs" />
     <Compile Include="Macros\MacroRecording.cs" />
     <Compile Include="Macros\MacroStore.cs" />
+    <Compile Include="Editing\IUndoHost.cs" />
     <Compile Include="Editing\UndoManager.cs" />
     <Compile Include="Editing\UndoSnapshot.cs" />
     <Compile Include="Editing\ClassicMode.cs" />
