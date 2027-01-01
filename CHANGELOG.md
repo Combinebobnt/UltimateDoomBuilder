@@ -90,6 +90,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 - **Parsers:** DECORATE, TEXTURES, SNDINFO, TERRAIN and DEHACKED fixes, including things moved to another editor number and `replaces` actors keeping their lights and models.
 - **TEXTURES layers:** top-level `graphic` definitions and `Graphic`/`Sprite` layers draw, with blending that matches the engines exactly, and a layer that can't be found is left out with a warning instead of failing the whole texture. Existing blended textures may shift by one colour level (classic generated composites using them show Stale once), and the composite editor now writes tint amounts the engines read back unchanged.
 - **Game configurations:** Zandronum 3.3 and Death and Decay configurations, `requiredarchives` checks, `filter/` folders and `forceheight`/`forcewidth` thing properties.
+- **Map opening:** maps open faster because the editor parses built-in shader definitions only once per session.
 - **Resource loading and reload:** faster PK3 lookups and reloads, and a broken image no longer stops the background loader.
 
 ### Linux and Mono

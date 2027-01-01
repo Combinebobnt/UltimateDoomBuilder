@@ -217,14 +217,16 @@ namespace CodeImp.DoomBuilder.Rendering
 		}
 
         // save precompiled shaders -- don't build from scratch every time
-        private static Dictionary<string, ShaderGroup> precompiledGroups = new Dictionary<string, ShaderGroup>();
+        private static readonly Dictionary<string, ShaderGroup> precompiledGroups = new Dictionary<string, ShaderGroup>();
         public void CompileShader(ShaderName internalName, string groupName, string shaderName)
         {
             ShaderGroup sg;
 
-            if (precompiledGroups.ContainsKey(groupName))
-                sg = precompiledGroups[groupName];
-            else sg = ShaderCompiler.Compile(GetResourceText(groupName));
+            if (!precompiledGroups.TryGetValue(groupName, out sg))
+            {
+                sg = ShaderCompiler.Compile(GetResourceText(groupName));
+                precompiledGroups.Add(groupName, sg);
+            }
 
             Shader s = sg.GetShader(shaderName);
 
