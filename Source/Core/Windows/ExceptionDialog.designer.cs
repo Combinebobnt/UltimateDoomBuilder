@@ -30,7 +30,7 @@
 		{
             this.bQuit = new System.Windows.Forms.Button();
             this.bContinue = new System.Windows.Forms.Button();
-            this.errorMessage = new System.Windows.Forms.TextBox();
+            this.errorMessage = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
             this.pictureBox1 = new System.Windows.Forms.PictureBox();
             this.reportlink = new System.Windows.Forms.LinkLabel();
             this.newissue = new System.Windows.Forms.LinkLabel();
@@ -172,7 +172,7 @@
 		private System.Windows.Forms.Button bQuit;
 		private System.Windows.Forms.Button bContinue;
 		private System.Windows.Forms.PictureBox pictureBox1;
-		private System.Windows.Forms.TextBox errorMessage;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox errorMessage;
 		private System.Windows.Forms.LinkLabel reportlink;
 		private System.Windows.Forms.LinkLabel newissue;
 		private System.Windows.Forms.Button bToClipboard;

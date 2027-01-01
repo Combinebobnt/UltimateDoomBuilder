@@ -28,7 +28,7 @@
 		/// </summary>
 		private void InitializeComponent()
 		{
-            this.gui_ModPath = new System.Windows.Forms.TextBox();
+            this.gui_ModPath = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
             this.label1 = new System.Windows.Forms.Label();
             this.gui_FolderBtn = new System.Windows.Forms.Button();
             this.groupBox1 = new System.Windows.Forms.GroupBox();
@@ -47,7 +47,7 @@
             this.gui_ExportBtn = new System.Windows.Forms.Button();
             this.gui_fileTree = new System.Windows.Forms.TreeView();
             this.label8 = new System.Windows.Forms.Label();
-            this.gui_MapName = new System.Windows.Forms.TextBox();
+            this.gui_MapName = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
             this.label5 = new System.Windows.Forms.Label();
             this.label9 = new System.Windows.Forms.Label();
             this.gui_ExpMapTextures = new System.Windows.Forms.RadioButton();
@@ -425,7 +425,7 @@
 
 		#endregion
 
-		private System.Windows.Forms.TextBox gui_ModPath;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox gui_ModPath;
 		private System.Windows.Forms.Label label1;
 		private System.Windows.Forms.Button gui_FolderBtn;
 		private System.Windows.Forms.GroupBox groupBox1;
@@ -441,7 +441,7 @@
 		private System.Windows.Forms.Button gui_ExportBtn;
 		private System.Windows.Forms.TreeView gui_fileTree;
 		private System.Windows.Forms.Label label8;
-		private System.Windows.Forms.TextBox gui_MapName;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox gui_MapName;
 		private System.Windows.Forms.NumericUpDown gui_zShift;
 		private System.Windows.Forms.Label label2;
 		private System.Windows.Forms.Label label3;

@@ -62,10 +62,10 @@ namespace CodeImp.DoomBuilder.Windows
             this.skill = new CodeImp.DoomBuilder.Controls.ActionSelectorControl();
             this.browsetestprogram = new System.Windows.Forms.Button();
             this.noresultlabel = new System.Windows.Forms.Label();
-            this.testresult = new System.Windows.Forms.TextBox();
+            this.testresult = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
             this.labelresult = new System.Windows.Forms.Label();
-            this.testparameters = new System.Windows.Forms.TextBox();
-            this.testapplication = new System.Windows.Forms.TextBox();
+            this.testparameters = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
+            this.testapplication = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
             this.tabtextures = new System.Windows.Forms.TabPage();
             this.exporttexturesets = new System.Windows.Forms.Button();
             this.importtexturesets = new System.Windows.Forms.Button();
@@ -930,9 +930,9 @@ namespace CodeImp.DoomBuilder.Windows
 		private System.Windows.Forms.Label defaultscriptcompilerlabel;
 		private System.Windows.Forms.ComboBox defaultscriptcompiler;
 		private System.Windows.Forms.ComboBox nodebuildersave;
-		private System.Windows.Forms.TextBox testparameters;
-		private System.Windows.Forms.TextBox testapplication;
-		private System.Windows.Forms.TextBox testresult;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox testparameters;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox testapplication;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox testresult;
 		private System.Windows.Forms.Label labelresult;
 		private System.Windows.Forms.ListView listconfigs;
 		private System.Windows.Forms.ColumnHeader columnname;

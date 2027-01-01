@@ -29,7 +29,7 @@
 		private void InitializeComponent() 
 		{
 			this.components = new System.ComponentModel.Container();
-			this.tbExportPath = new System.Windows.Forms.TextBox();
+			this.tbExportPath = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.label1 = new System.Windows.Forms.Label();
 			this.cbExportForGZDoom = new System.Windows.Forms.CheckBox();
 			this.export = new System.Windows.Forms.Button();
@@ -45,23 +45,23 @@
 			this.rbZScript = new System.Windows.Forms.RadioButton();
 			this.rbDecorate = new System.Windows.Forms.RadioButton();
 			this.gbActorSettings = new System.Windows.Forms.GroupBox();
-			this.tbSprite = new System.Windows.Forms.TextBox();
+			this.tbSprite = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.label7 = new System.Windows.Forms.Label();
 			this.cbSolid = new System.Windows.Forms.CheckBox();
 			this.cbSpawnOnCeiling = new System.Windows.Forms.CheckBox();
 			this.cbNoGravity = new System.Windows.Forms.CheckBox();
 			this.bResetPaths = new System.Windows.Forms.Button();
-			this.tbActorName = new System.Windows.Forms.TextBox();
+			this.tbActorName = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.label6 = new System.Windows.Forms.Label();
 			this.label5 = new System.Windows.Forms.Label();
 			this.bBrowseModelPath = new System.Windows.Forms.Button();
-			this.tbModelPath = new System.Windows.Forms.TextBox();
+			this.tbModelPath = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.bBrowseActorPath = new System.Windows.Forms.Button();
-			this.tbActorPath = new System.Windows.Forms.TextBox();
+			this.tbActorPath = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.label4 = new System.Windows.Forms.Label();
 			this.bBrowseBasePath = new System.Windows.Forms.Button();
 			this.label3 = new System.Windows.Forms.Label();
-			this.tbBasePath = new System.Windows.Forms.TextBox();
+			this.tbBasePath = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.groupBox1 = new System.Windows.Forms.GroupBox();
 			this.bRemoveTexture = new System.Windows.Forms.Button();
 			this.bAddFlat = new System.Windows.Forms.Button();
@@ -589,7 +589,7 @@
 
 		#endregion
 
-		private System.Windows.Forms.TextBox tbExportPath;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox tbExportPath;
 		private System.Windows.Forms.Button browse;
 		private System.Windows.Forms.Label label1;
 		private System.Windows.Forms.CheckBox cbExportForGZDoom;
@@ -606,14 +606,14 @@
 		private System.Windows.Forms.Button bAddTexture;
 		private System.Windows.Forms.Button bBrowseBasePath;
 		private System.Windows.Forms.Label label3;
-		private System.Windows.Forms.TextBox tbBasePath;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox tbBasePath;
 		private System.Windows.Forms.FolderBrowserDialog folderBrowserDialog;
 		private System.Windows.Forms.Button bBrowseActorPath;
-		private System.Windows.Forms.TextBox tbActorPath;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox tbActorPath;
 		private System.Windows.Forms.Label label4;
 		private System.Windows.Forms.Button bBrowseModelPath;
-		private System.Windows.Forms.TextBox tbModelPath;
-		private System.Windows.Forms.TextBox tbActorName;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox tbModelPath;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox tbActorName;
 		private System.Windows.Forms.Label label6;
 		private System.Windows.Forms.Label label5;
 		private System.Windows.Forms.Button bResetPaths;
@@ -624,7 +624,7 @@
 		private System.Windows.Forms.RadioButton rbDecorate;
 		private System.Windows.Forms.RadioButton rbZScript;
 		private System.Windows.Forms.GroupBox gbActorFormat;
-		private System.Windows.Forms.TextBox tbSprite;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox tbSprite;
 		private System.Windows.Forms.Label label7;
 		private System.Windows.Forms.GroupBox groupBox4;
 		private System.Windows.Forms.CheckBox cbNormalizeLowestVertex;

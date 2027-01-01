@@ -34,7 +34,7 @@ namespace CodeImp.DoomBuilder.CommentsPanel
 			this.removecommentsitem = new System.Windows.Forms.ToolStripMenuItem();
 			this.addcomment = new System.Windows.Forms.Button();
 			this.addcommentgroup = new System.Windows.Forms.GroupBox();
-			this.addcommenttext = new System.Windows.Forms.TextBox();
+			this.addcommenttext = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.enabledtimer = new GuardedTimer(this.components);
 			this.optionsgroup.SuspendLayout();
 			((System.ComponentModel.ISupportInitialize)(this.grid)).BeginInit();
@@ -268,7 +268,7 @@ namespace CodeImp.DoomBuilder.CommentsPanel
 		private System.Windows.Forms.CheckBox clickselects;
 		private System.Windows.Forms.Button addcomment;
 		private System.Windows.Forms.GroupBox addcommentgroup;
-		private System.Windows.Forms.TextBox addcommenttext;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox addcommenttext;
 		private System.Windows.Forms.Timer enabledtimer;
 	}
 }

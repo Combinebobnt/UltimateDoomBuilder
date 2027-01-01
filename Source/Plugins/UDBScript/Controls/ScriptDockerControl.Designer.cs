@@ -34,9 +34,9 @@
 			this.splitContainer1 = new System.Windows.Forms.SplitContainer();
 			this.label5 = new System.Windows.Forms.Label();
 			this.btnClearFilter = new System.Windows.Forms.Button();
-			this.tbFilter = new System.Windows.Forms.TextBox();
+			this.tbFilter = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.filetree = new CodeImp.DoomBuilder.Controls.MultiSelectTreeview();
-			this.tbDescription = new System.Windows.Forms.TextBox();
+			this.tbDescription = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.label3 = new System.Windows.Forms.Label();
 			this.label4 = new System.Windows.Forms.Label();
 			this.label1 = new System.Windows.Forms.Label();
@@ -260,11 +260,11 @@
 		private ScriptOptionsControl scriptoptions;
 		private System.Windows.Forms.Label label1;
 		private System.Windows.Forms.Label label2;
-		private System.Windows.Forms.TextBox tbDescription;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox tbDescription;
 		private System.Windows.Forms.Label label3;
 		private System.Windows.Forms.Label label4;
 		private System.Windows.Forms.Label label5;
 		private System.Windows.Forms.Button btnClearFilter;
-		private System.Windows.Forms.TextBox tbFilter;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox tbFilter;
 	}
 }

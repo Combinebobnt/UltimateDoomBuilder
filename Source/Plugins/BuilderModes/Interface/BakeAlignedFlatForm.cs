@@ -108,7 +108,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			y += 34;
 
 			Controls.Add(new Label { Text = "Name:", Location = new Point(12, y + 3), AutoSize = true });
-			namebox = new TextBox { Location = new Point(100, y), Width = 100, CharacterCasing = CharacterCasing.Upper, MaxLength = 8 };
+			namebox = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox { Location = new Point(100, y), Width = 100, CharacterCasing = CharacterCasing.Upper, MaxLength = 8 };
 			autoname = new Label { Location = new Point(100, y + 24), AutoSize = true, ForeColor = SystemColors.GrayText };
 			y += 50;
 

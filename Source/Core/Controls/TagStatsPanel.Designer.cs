@@ -40,7 +40,7 @@ namespace CodeImp.DoomBuilder.Controls
 			this.Sectors = new System.Windows.Forms.DataGridViewTextBoxColumn();
 			this.Linedefs = new System.Windows.Forms.DataGridViewTextBoxColumn();
 			this.Things = new System.Windows.Forms.DataGridViewTextBoxColumn();
-			this.hint = new System.Windows.Forms.TextBox();
+			this.hint = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			((System.ComponentModel.ISupportInitialize)(this.dataGridView)).BeginInit();
 			this.SuspendLayout();
 			//
@@ -165,6 +165,6 @@ namespace CodeImp.DoomBuilder.Controls
 		private System.Windows.Forms.DataGridViewTextBoxColumn Sectors;
 		private System.Windows.Forms.DataGridViewTextBoxColumn Linedefs;
 		private System.Windows.Forms.DataGridViewTextBoxColumn Things;
-		private System.Windows.Forms.TextBox hint;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox hint;
 	}
 }

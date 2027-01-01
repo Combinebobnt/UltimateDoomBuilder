@@ -30,7 +30,7 @@
 		{
 			this.tabPage1 = new System.Windows.Forms.TabPage();
 			this.btnSelectExe = new System.Windows.Forms.Button();
-			this.exepath = new System.Windows.Forms.TextBox();
+			this.exepath = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.label1 = new System.Windows.Forms.Label();
 			this.tabs = new System.Windows.Forms.TabControl();
 			this.tabPage1.SuspendLayout();
@@ -107,7 +107,7 @@
 
 		private System.Windows.Forms.TabPage tabPage1;
 		private System.Windows.Forms.TabControl tabs;
-		private System.Windows.Forms.TextBox exepath;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox exepath;
 		private System.Windows.Forms.Label label1;
 		private System.Windows.Forms.Button btnSelectExe;
 	}

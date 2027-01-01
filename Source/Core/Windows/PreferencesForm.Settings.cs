@@ -66,9 +66,9 @@ namespace CodeImp.DoomBuilder.Windows
 			compilerremove.Click += compilerremove_Click;
 
 			Label defaultlabel = new Label { Text = "Default program:", AutoSize = true, Location = new Point(8, 351) };
-			compilerdefault = new TextBox { ReadOnly = true, Location = new Point(110, 348), Size = new Size(562, 20) };
+			compilerdefault = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox { ReadOnly = true, Location = new Point(110, 348), Size = new Size(562, 20) };
 			Label overridelabel = new Label { Text = "Override:", AutoSize = true, Location = new Point(8, 379) };
-			compileroverride = new TextBox { Location = new Point(110, 376), Size = new Size(400, 20) };
+			compileroverride = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox { Location = new Point(110, 376), Size = new Size(400, 20) };
 			compileroverride.TextChanged += compileroverride_TextChanged;
 			compilerbrowse = new Button { Text = "Browse...", Location = new Point(516, 374), Size = new Size(75, 24), UseVisualStyleBackColor = true };
 			compilerbrowse.Click += compilerbrowse_Click;

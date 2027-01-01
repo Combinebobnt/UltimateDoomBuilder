@@ -13,7 +13,7 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 		private System.Windows.Forms.Label opacitylabel;
 		private System.Windows.Forms.NumericUpDown opacity;
 		private System.Windows.Forms.Button swap;
-		private System.Windows.Forms.TextBox result;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox result;
 		private System.Windows.Forms.Button apply;
 		private System.Windows.Forms.Button cancel;
 		private System.Windows.Forms.ToolTip tooltip;
@@ -37,7 +37,7 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 			this.opacitylabel = new System.Windows.Forms.Label();
 			this.opacity = new System.Windows.Forms.NumericUpDown();
 			this.swap = new System.Windows.Forms.Button();
-			this.result = new System.Windows.Forms.TextBox();
+			this.result = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.apply = new System.Windows.Forms.Button();
 			this.cancel = new System.Windows.Forms.Button();
 			this.tooltip = new System.Windows.Forms.ToolTip(this.components);

@@ -327,7 +327,7 @@ namespace ScintillaNET
 			Markers = new MarkerCollection();
 			Indicators = new IndicatorCollection();
 
-			textbox = new TextBox();
+			textbox = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			textbox.Location = new Point(0, 0);
 			textbox.Multiline = true;
 			textbox.WordWrap = false;

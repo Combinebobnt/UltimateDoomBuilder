@@ -175,7 +175,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 				case LightmapOptionType.Colour:
 				{
-					TextBox text = new TextBox { Width = 100, Anchor = AnchorStyles.Left, MaxLength = 7 };
+					TextBox text = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox { Width = 100, Anchor = AnchorStyles.Left, MaxLength = 7 };
 					text.TextChanged += delegate
 					{
 						string colour = LightmapLighting.NormalizeColour(text.Text);
@@ -204,7 +204,7 @@ namespace CodeImp.DoomBuilder.Windows
 				default:
 				{
 					// The baker path
-					TextBox text = new TextBox { Dock = DockStyle.Fill };
+					TextBox text = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox { Dock = DockStyle.Fill };
 					text.TextChanged += delegate { Changed(o, text.Text.Trim()); };
 					r.Extra = new Button { Text = "Browse...", AutoSize = true };
 					r.Extra.Click += delegate { BrowseBaker(text); };

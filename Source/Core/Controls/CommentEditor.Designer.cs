@@ -25,7 +25,7 @@
 		/// the contents of this method with the code editor.
 		/// </summary>
 		private void InitializeComponent() {
-			this.textbox = new System.Windows.Forms.TextBox();
+			this.textbox = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.clear = new System.Windows.Forms.Button();
 			this.label1 = new System.Windows.Forms.Label();
 			this.radioButton1 = new System.Windows.Forms.RadioButton();
@@ -169,7 +169,7 @@
 
 		#endregion
 
-		private System.Windows.Forms.TextBox textbox;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox textbox;
 		private System.Windows.Forms.Button clear;
 		private System.Windows.Forms.Label label1;
 		private System.Windows.Forms.RadioButton radioButton1;

@@ -25,7 +25,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private readonly LightmapOptionRows rows;
 		private readonly LightmapLightingEdit lighting = new LightmapLightingEdit(LightmapBakePurpose.Lightmap);
 		private readonly LightmapFeatureProbe probe;
-		private readonly TextBox output = new TextBox();
+		private readonly TextBox output = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 		private readonly Label stats = new Label();
 		private readonly Button copylog = new Button();
 		private readonly Button savelog = new Button();

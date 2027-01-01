@@ -38,7 +38,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.examplelabel = new System.Windows.Forms.Label();
 			this.scriptcompiler = new System.Windows.Forms.ComboBox();
 			this.scriptcompilerlabel = new System.Windows.Forms.Label();
-			this.levelname = new System.Windows.Forms.TextBox();
+			this.levelname = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.config = new System.Windows.Forms.ComboBox();
 			this.apply = new System.Windows.Forms.Button();
 			this.cancel = new System.Windows.Forms.Button();
@@ -50,7 +50,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.label5 = new System.Windows.Forms.Label();
 			this.prepostcommands = new System.Windows.Forms.Button();
 			this.filepathlabel = new System.Windows.Forms.Label();
-			this.filepath = new System.Windows.Forms.TextBox();
+			this.filepath = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			label3 = new System.Windows.Forms.Label();
 			label2 = new System.Windows.Forms.Label();
 			label1 = new System.Windows.Forms.Label();
@@ -317,7 +317,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 		#endregion
 
-		private System.Windows.Forms.TextBox levelname;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox levelname;
 		private System.Windows.Forms.ComboBox config;
 		private System.Windows.Forms.Button apply;
 		private System.Windows.Forms.Button cancel;
@@ -332,6 +332,6 @@ namespace CodeImp.DoomBuilder.Windows
 		private System.Windows.Forms.Label label5;
 		private System.Windows.Forms.Button prepostcommands;
 		private System.Windows.Forms.Label filepathlabel;
-		private System.Windows.Forms.TextBox filepath;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox filepath;
 	}
 }

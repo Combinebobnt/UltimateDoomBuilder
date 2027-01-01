@@ -31,7 +31,7 @@
 			this.btnButton1 = new System.Windows.Forms.Button();
 			this.btnButton2 = new System.Windows.Forms.Button();
 			this.btnAbortScript = new System.Windows.Forms.Button();
-			this.tbMessage = new System.Windows.Forms.TextBox();
+			this.tbMessage = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.SuspendLayout();
 			// 
 			// btnButton1
@@ -105,6 +105,6 @@
 		private System.Windows.Forms.Button btnButton1;
 		private System.Windows.Forms.Button btnButton2;
 		private System.Windows.Forms.Button btnAbortScript;
-		private System.Windows.Forms.TextBox tbMessage;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox tbMessage;
 	}
 }

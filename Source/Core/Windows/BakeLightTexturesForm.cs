@@ -122,7 +122,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 			status = new Label { Location = new Point(12, 388), Size = new Size(616, 18), AutoEllipsis = true, Anchor = across };
 			progress = new ProgressBar { Location = new Point(12, 410), Size = new Size(616, 16), Anchor = across };
-			output = new TextBox
+			output = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox
 			{
 				Location = new Point(12, 434), Size = new Size(616, 206), Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
 				WordWrap = false, Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,

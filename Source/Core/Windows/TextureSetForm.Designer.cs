@@ -29,7 +29,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private void InitializeComponent()
 		{
             this.components = new System.ComponentModel.Container();
-            this.name = new System.Windows.Forms.TextBox();
+            this.name = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
             this.filters = new System.Windows.Forms.ListView();
             this.filtercolumn = ((System.Windows.Forms.ColumnHeader)(new System.Windows.Forms.ColumnHeader()));
             this.label2 = new System.Windows.Forms.Label();
@@ -303,7 +303,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 		#endregion
 
-		private System.Windows.Forms.TextBox name;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox name;
 		private System.Windows.Forms.ListView filters;
 		private System.Windows.Forms.Label label2;
 		private System.Windows.Forms.Label label3;

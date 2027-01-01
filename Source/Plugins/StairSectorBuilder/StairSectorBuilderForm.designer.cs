@@ -107,7 +107,7 @@
 			this.prefabload = new System.Windows.Forms.Button();
 			this.prefabdelete = new System.Windows.Forms.Button();
 			this.prefabsave = new System.Windows.Forms.Button();
-			this.prefabname = new System.Windows.Forms.TextBox();
+			this.prefabname = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.prefabs = new System.Windows.Forms.ListView();
 			this.columnHeader1 = ((System.Windows.Forms.ColumnHeader)(new System.Windows.Forms.ColumnHeader()));
 			this.columnHeader2 = ((System.Windows.Forms.ColumnHeader)(new System.Windows.Forms.ColumnHeader()));
@@ -1233,7 +1233,7 @@
         private System.Windows.Forms.Button prefabload;
         private System.Windows.Forms.Button prefabdelete;
         private System.Windows.Forms.Button prefabsave;
-        private System.Windows.Forms.TextBox prefabname;
+        private CodeImp.DoomBuilder.Controls.MenuSafeTextBox prefabname;
         private System.Windows.Forms.ListView prefabs;
         private System.Windows.Forms.ColumnHeader columnHeader1;
         private System.Windows.Forms.ColumnHeader columnHeader2;

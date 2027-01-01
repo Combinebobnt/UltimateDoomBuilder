@@ -28,7 +28,7 @@
 			this.cbSelectOnClick = new System.Windows.Forms.CheckBox();
 			this.labelSearch = new System.Windows.Forms.Label();
 			this.btnClearSearch = new System.Windows.Forms.Button();
-			this.tbSearch = new System.Windows.Forms.TextBox();
+			this.tbSearch = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.toolTip1 = new System.Windows.Forms.ToolTip(this.components);
 			this.bExportToFile = new System.Windows.Forms.Button();
 			this.updatetimer = new GuardedTimer(this.components);
@@ -249,7 +249,7 @@
 		private System.Windows.Forms.ToolTip toolTip1;
 		private System.Windows.Forms.Label labelSearch;
 		private System.Windows.Forms.Button btnClearSearch;
-		private System.Windows.Forms.TextBox tbSearch;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox tbSearch;
 		private System.Windows.Forms.CheckBox cbSelectOnClick;
 		private System.Windows.Forms.CheckBox cbCommentsOnly;
 		private System.Windows.Forms.Timer updatetimer;

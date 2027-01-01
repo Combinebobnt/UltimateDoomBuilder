@@ -71,7 +71,7 @@ namespace CodeImp.DoomBuilder.Windows
 			toolTip1.SetToolTip(radialreset, "Go back to the slices the editor ships for this ring");
 
 			Label labellabel = MakeLabel("Label:", 8, 274, false);
-			radiallabel = new TextBox { Location = new Point(48, 270), Size = new Size(290, 20) };
+			radiallabel = new MenuSafeTextBox { Location = new Point(48, 270), Size = new Size(290, 20) };
 			toolTip1.SetToolTip(radiallabel, "Short text shown on the slice; blank shows the action's title");
 
 			radialpreview = new RadialPreview { Location = new Point(8, 298), Size = new Size(330, 140) };
@@ -93,7 +93,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 			// Right: the action pool
 			Label searchlabel = MakeLabel("Search:", 346, 12, false);
-			radialsearch = new TextBox { Location = new Point(398, 8), Size = new Size(274, 20) };
+			radialsearch = new MenuSafeTextBox { Location = new Point(398, 8), Size = new Size(274, 20) };
 			toolTip1.SetToolTip(radialsearch, "Enter adds the first match to the ring");
 			radialpool = new ListView { Location = new Point(346, 36), Size = new Size(326, 340), View = View.Details, FullRowSelect = true,
 				HideSelection = false, MultiSelect = false, HeaderStyle = ColumnHeaderStyle.None, ShowItemToolTips = true };

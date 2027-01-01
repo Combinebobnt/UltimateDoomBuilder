@@ -30,7 +30,7 @@ namespace CodeImp.DoomBuilder.Controls
 		/// </summary>
 		private void InitializeComponent()
 		{
-			this.commandsearch = new System.Windows.Forms.TextBox();
+			this.commandsearch = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.commandlist = new System.Windows.Forms.ListBox();
 			this.SuspendLayout();
 			//
@@ -75,6 +75,6 @@ namespace CodeImp.DoomBuilder.Controls
 		#endregion
 
 		private System.Windows.Forms.ListBox commandlist;
-		private System.Windows.Forms.TextBox commandsearch;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox commandsearch;
 	}
 }

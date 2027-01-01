@@ -33,7 +33,7 @@
 			System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle3 = new System.Windows.Forms.DataGridViewCellStyle();
 			this.cancel = new System.Windows.Forms.Button();
 			this.apply = new System.Windows.Forms.Button();
-			this.textBox1 = new System.Windows.Forms.TextBox();
+			this.textBox1 = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.dataGridView = new System.Windows.Forms.DataGridView();
 			this.ThingType = new System.Windows.Forms.DataGridViewTextBoxColumn();
 			this.ThingTitle = new System.Windows.Forms.DataGridViewTextBoxColumn();
@@ -167,7 +167,7 @@
 
 		private System.Windows.Forms.Button cancel;
 		private System.Windows.Forms.Button apply;
-		private System.Windows.Forms.TextBox textBox1;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox textBox1;
 		private System.Windows.Forms.DataGridView dataGridView;
 		private System.Windows.Forms.DataGridViewTextBoxColumn ThingType;
 		private System.Windows.Forms.DataGridViewTextBoxColumn ThingTitle;

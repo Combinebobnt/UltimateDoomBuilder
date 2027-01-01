@@ -85,7 +85,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			skippedbutton.Click += skippedbutton_Click;
 			Controls.Add(skippedbutton);
 
-			skippedbox = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, Size = new Size(396, 110), Visible = false };
+			skippedbox = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, Size = new Size(396, 110), Visible = false };
 			skippedbox.Text = string.Join(Environment.NewLine, skipped.ToArray());
 			Controls.Add(skippedbox);
 

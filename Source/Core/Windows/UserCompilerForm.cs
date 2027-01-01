@@ -65,11 +65,11 @@ namespace CodeImp.DoomBuilder.Windows
 			layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 			layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
-			name = new TextBox { Dock = DockStyle.Fill };
+			name = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox { Dock = DockStyle.Fill };
 			name.TextChanged += delegate { UpdateTargets(); };
 			AddRow(layout, 0, "Name:", name, null);
 
-			program = new TextBox { Dock = DockStyle.Fill };
+			program = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox { Dock = DockStyle.Fill };
 			Button programbrowse = new Button { Text = "Browse...", Width = 80 };
 			programbrowse.Click += programbrowse_Click;
 			AddRow(layout, 1, "Program:", program, programbrowse);
@@ -85,7 +85,7 @@ namespace CodeImp.DoomBuilder.Windows
 			iface.Items.AddRange(UserCompilers.InterfaceLabels);
 			AddRow(layout, 3, "Interface:", iface, null);
 
-			includedir = new TextBox { Dock = DockStyle.Fill };
+			includedir = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox { Dock = DockStyle.Fill };
 			Button includebrowse = new Button { Text = "Browse...", Width = 80 };
 			includebrowse.Click += includebrowse_Click;
 			AddRow(layout, 4, "Include folder:", includedir, includebrowse);

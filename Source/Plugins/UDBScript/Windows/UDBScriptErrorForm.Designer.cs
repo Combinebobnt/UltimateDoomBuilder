@@ -33,8 +33,8 @@
 			this.tabControl1 = new System.Windows.Forms.TabControl();
 			this.tabPage1 = new System.Windows.Forms.TabPage();
 			this.tabPage2 = new System.Windows.Forms.TabPage();
-			this.tbStackTrace = new System.Windows.Forms.TextBox();
-			this.tbInternalStackTrace = new System.Windows.Forms.TextBox();
+			this.tbStackTrace = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
+			this.tbInternalStackTrace = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.tabControl1.SuspendLayout();
 			this.tabPage1.SuspendLayout();
 			this.tabPage2.SuspendLayout();
@@ -148,8 +148,8 @@
 		private System.Windows.Forms.Label label1;
 		private System.Windows.Forms.TabControl tabControl1;
 		private System.Windows.Forms.TabPage tabPage1;
-		private System.Windows.Forms.TextBox tbStackTrace;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox tbStackTrace;
 		private System.Windows.Forms.TabPage tabPage2;
-		private System.Windows.Forms.TextBox tbInternalStackTrace;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox tbInternalStackTrace;
 	}
 }

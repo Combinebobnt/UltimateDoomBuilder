@@ -45,7 +45,7 @@ namespace CodeImp.DoomBuilder.Controls
 			this.labelclassname = new System.Windows.Forms.Label();
 			this.typeid = new CodeImp.DoomBuilder.Controls.NumericTextbox();
 			this.label1 = new System.Windows.Forms.Label();
-			this.tbFilter = new System.Windows.Forms.TextBox();
+			this.tbFilter = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.bClear = new System.Windows.Forms.Button();
 			this.updatetimer = new GuardedTimer(this.components);
 			this.typelist = new CodeImp.DoomBuilder.Controls.MultiSelectTreeview();
@@ -357,7 +357,7 @@ namespace CodeImp.DoomBuilder.Controls
 		private System.Windows.Forms.Label positioncaption;
 		private System.Windows.Forms.Label typecaption;
 		private System.Windows.Forms.Label label1;
-		private System.Windows.Forms.TextBox tbFilter;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox tbFilter;
 		private System.Windows.Forms.Button bClear;
 		private CodeImp.DoomBuilder.Controls.MultiSelectTreeview typelist;
 		private System.Windows.Forms.Panel spritepanel;

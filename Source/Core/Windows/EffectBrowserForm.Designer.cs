@@ -50,7 +50,7 @@ namespace CodeImp.DoomBuilder.Windows
             this.tabs = new System.Windows.Forms.TabControl();
             this.tabeffects = new System.Windows.Forms.TabPage();
             this.filterPanel = new System.Windows.Forms.Panel();
-            this.tbFilter = new System.Windows.Forms.TextBox();
+            this.tbFilter = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
             this.btnClearFilter = new System.Windows.Forms.Button();
             this.labelFilter = new System.Windows.Forms.Label();
             this.effects = new System.Windows.Forms.ListView();
@@ -441,7 +441,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private System.Windows.Forms.ColumnHeader colnumber;
 		private System.Windows.Forms.ColumnHeader colname;
 		private System.Windows.Forms.Panel filterPanel;
-		private System.Windows.Forms.TextBox tbFilter;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox tbFilter;
 		private System.Windows.Forms.Button btnClearFilter;
 		private System.Windows.Forms.Label labelFilter;
 	}

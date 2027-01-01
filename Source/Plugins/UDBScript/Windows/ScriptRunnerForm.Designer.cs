@@ -31,7 +31,7 @@
 			this.progressbar = new System.Windows.Forms.ProgressBar();
 			this.lbStatus = new System.Windows.Forms.Label();
 			this.btnAction = new System.Windows.Forms.Button();
-			this.tbLog = new System.Windows.Forms.TextBox();
+			this.tbLog = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.SuspendLayout();
 			// 
 			// progressbar
@@ -105,6 +105,6 @@
 		private System.Windows.Forms.ProgressBar progressbar;
 		private System.Windows.Forms.Label lbStatus;
 		private System.Windows.Forms.Button btnAction;
-		private System.Windows.Forms.TextBox tbLog;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox tbLog;
 	}
 }

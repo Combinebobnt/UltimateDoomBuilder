@@ -30,7 +30,7 @@
 			this.tooltip = new System.Windows.Forms.ToolTip(this.components);
 			this.panel1 = new System.Windows.Forms.Panel();
 			this.panel2 = new System.Windows.Forms.Panel();
-			this.arg0str = new System.Windows.Forms.TextBox();
+			this.arg0str = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.cbuseargstr = new System.Windows.Forms.CheckBox();
 			this.arg0label = new System.Windows.Forms.Label();
 			this.arg1label = new System.Windows.Forms.Label();
@@ -274,7 +274,7 @@
 		private System.Windows.Forms.ToolTip tooltip;
 		private System.Windows.Forms.Panel panel1;
 		private System.Windows.Forms.Panel panel2;
-		private System.Windows.Forms.TextBox arg0str;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox arg0str;
 		private System.Windows.Forms.CheckBox cbuseargstr;
 		private ColoredComboBox arg0named;
 		private ColoredComboBox arg0int;

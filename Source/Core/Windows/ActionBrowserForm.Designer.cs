@@ -60,7 +60,7 @@ namespace CodeImp.DoomBuilder.Windows
             this.tabs = new System.Windows.Forms.TabControl();
             this.tabactions = new System.Windows.Forms.TabPage();
             this.filterPanel = new System.Windows.Forms.Panel();
-            this.tbFilter = new System.Windows.Forms.TextBox();
+            this.tbFilter = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
             this.btnClearFilter = new System.Windows.Forms.Button();
             this.labelFilter = new System.Windows.Forms.Label();
             this.prefixespanel = new System.Windows.Forms.Panel();
@@ -549,7 +549,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private System.Windows.Forms.Panel prefixespanel;
 		private System.Windows.Forms.Button btnClearFilter;
 		private System.Windows.Forms.Label labelFilter;
-		private System.Windows.Forms.TextBox tbFilter;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox tbFilter;
 		private System.Windows.Forms.Panel filterPanel;
 	}
 }

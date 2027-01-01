@@ -25,7 +25,7 @@
 		/// the contents of this method with the code editor.
 		/// </summary>
 		private void InitializeComponent() {
-			this.tbExportPath = new System.Windows.Forms.TextBox();
+			this.tbExportPath = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.browse = new System.Windows.Forms.Button();
 			this.label1 = new System.Windows.Forms.Label();
 			this.cbFixScale = new System.Windows.Forms.CheckBox();
@@ -126,7 +126,7 @@
 
 		#endregion
 
-		private System.Windows.Forms.TextBox tbExportPath;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox tbExportPath;
 		private System.Windows.Forms.Button browse;
 		private System.Windows.Forms.Label label1;
 		private System.Windows.Forms.CheckBox cbFixScale;

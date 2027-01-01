@@ -29,7 +29,7 @@
 		private void InitializeComponent()
 		{
 			this.components = new System.ComponentModel.Container();
-			this.tbExportPath = new System.Windows.Forms.TextBox();
+			this.tbExportPath = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.browse = new System.Windows.Forms.Button();
 			this.label1 = new System.Windows.Forms.Label();
 			this.close = new System.Windows.Forms.Button();
@@ -309,7 +309,7 @@
 		#endregion
 
 		private System.Windows.Forms.Button browse;
-		private System.Windows.Forms.TextBox tbExportPath;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox tbExportPath;
 		private System.Windows.Forms.Label label1;
 		private System.Windows.Forms.Button close;
 		private System.Windows.Forms.Button export;

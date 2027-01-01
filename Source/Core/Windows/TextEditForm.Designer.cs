@@ -33,7 +33,7 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			this.cancel = new System.Windows.Forms.Button();
 			this.apply = new System.Windows.Forms.Button();
-			this.textbox = new System.Windows.Forms.TextBox();
+			this.textbox = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.SuspendLayout();
 			// 
 			// cancel
@@ -105,6 +105,6 @@ namespace CodeImp.DoomBuilder.Windows
 
 		private System.Windows.Forms.Button cancel;
 		private System.Windows.Forms.Button apply;
-		private System.Windows.Forms.TextBox textbox;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox textbox;
 	}
 }

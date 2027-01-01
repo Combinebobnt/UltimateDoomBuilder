@@ -94,13 +94,13 @@ namespace CodeImp.DoomBuilder.Windows
 			this.labelrulevalue = new System.Windows.Forms.Label();
 			this.rulesubject = new System.Windows.Forms.ComboBox();
 			this.rulekeylist = new System.Windows.Forms.ComboBox();
-			this.rulekeytext = new System.Windows.Forms.TextBox();
+			this.rulekeytext = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.ruleoperator = new System.Windows.Forms.ComboBox();
-			this.rulevaluetext = new System.Windows.Forms.TextBox();
+			this.rulevaluetext = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.rulevaluecategory = new System.Windows.Forms.ComboBox();
 			this.rulesubcategories = new System.Windows.Forms.CheckBox();
 			this.ruleerror = new System.Windows.Forms.Label();
-			this.filtername = new System.Windows.Forms.TextBox();
+			this.filtername = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.label1 = new System.Windows.Forms.Label();
 			this.cancel = new System.Windows.Forms.Button();
 			this.apply = new System.Windows.Forms.Button();
@@ -1034,7 +1034,7 @@ namespace CodeImp.DoomBuilder.Windows
 		private System.Windows.Forms.GroupBox filtergroup;
 		private System.Windows.Forms.Button cancel;
 		private System.Windows.Forms.Button apply;
-		private System.Windows.Forms.TextBox filtername;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox filtername;
 		private System.Windows.Forms.Label label1;
 		private System.Windows.Forms.Label label2;
 		private System.Windows.Forms.ComboBox filtercategory;
@@ -1095,9 +1095,9 @@ namespace CodeImp.DoomBuilder.Windows
 		private System.Windows.Forms.Label labelrulevalue;
 		private System.Windows.Forms.ComboBox rulesubject;
 		private System.Windows.Forms.ComboBox rulekeylist;
-		private System.Windows.Forms.TextBox rulekeytext;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox rulekeytext;
 		private System.Windows.Forms.ComboBox ruleoperator;
-		private System.Windows.Forms.TextBox rulevaluetext;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox rulevaluetext;
 		private System.Windows.Forms.ComboBox rulevaluecategory;
 		private System.Windows.Forms.CheckBox rulesubcategories;
 		private System.Windows.Forms.Label ruleerror;

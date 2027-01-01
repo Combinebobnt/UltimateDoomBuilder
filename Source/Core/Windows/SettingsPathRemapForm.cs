@@ -83,7 +83,7 @@ namespace CodeImp.DoomBuilder.Windows
 			foreach(Row row in rows)
 			{
 				Label old = new Label { AutoSize = true, Anchor = AnchorStyles.Left, Text = row.OldFolder + " (" + row.Entries.Count + (row.Entries.Count == 1 ? " path)" : " paths)") };
-				row.NewFolder = new TextBox { Dock = DockStyle.Fill, Text = SettingsTransfer.SuggestFolder(row.OldFolder, sourcehome, localhome) ?? "" };
+				row.NewFolder = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox { Dock = DockStyle.Fill, Text = SettingsTransfer.SuggestFolder(row.OldFolder, sourcehome, localhome) ?? "" };
 				Button browse = new Button { Text = "Browse...", AutoSize = true };
 				row.Found = new Label { AutoSize = true, Anchor = AnchorStyles.Left };
 				Row captured = row;

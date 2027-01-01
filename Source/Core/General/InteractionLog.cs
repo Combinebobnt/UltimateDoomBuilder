@@ -763,7 +763,7 @@ namespace CodeImp.DoomBuilder
 				form.ClientSize = new Size(420, 64);
 
 				Label label = new Label { Text = "What felt slow or tedious? (Enter saves, Esc skips)", AutoSize = true, Location = new Point(8, 8) };
-				TextBox box = new TextBox { Location = new Point(8, 30), Width = 404 };
+				TextBox box = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox { Location = new Point(8, 30), Width = 404 };
 				Button ok = new Button { DialogResult = DialogResult.OK, Location = new Point(-100, -100) };
 				Button cancel = new Button { DialogResult = DialogResult.Cancel, Location = new Point(-100, -100) };
 				form.Controls.AddRange(new Control[] { label, box, ok, cancel });

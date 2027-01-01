@@ -42,7 +42,7 @@
 			this.tabActivation = new System.Windows.Forms.TabPage();
 			this.activation = new System.Windows.Forms.ComboBox();
 			this.useactivation = new System.Windows.Forms.CheckBox();
-			this.presetname = new System.Windows.Forms.TextBox();
+			this.presetname = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.label1 = new System.Windows.Forms.Label();
 			this.flags = new CodeImp.DoomBuilder.Controls.CheckboxArrayControl();
 			this.action = new CodeImp.DoomBuilder.Controls.ActionSelectorControl();
@@ -387,7 +387,7 @@
 		private System.Windows.Forms.Button addpreset;
 		private System.Windows.Forms.GroupBox curpresetgroup;
 		private CodeImp.DoomBuilder.Controls.ColorControl presetcolor;
-		private System.Windows.Forms.TextBox presetname;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox presetname;
 		private System.Windows.Forms.Label label1;
 		private System.Windows.Forms.TabControl presetsettings;
 		private System.Windows.Forms.TabPage tabFlags;

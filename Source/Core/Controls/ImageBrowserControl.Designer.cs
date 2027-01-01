@@ -46,7 +46,7 @@ namespace CodeImp.DoomBuilder.Controls
 			this.filterwidthlabel = new System.Windows.Forms.Label();
 			this.filterWidth = new CodeImp.DoomBuilder.Controls.ButtonsNumericTextbox();
 			this.texturetypecombo = new System.Windows.Forms.ComboBox();
-			this.objectname = new System.Windows.Forms.TextBox();
+			this.objectname = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.refreshtimer = new GuardedTimer(this.components);
 			this.statstimer = new GuardedTimer(this.components);
 			this.filtertimer = new GuardedTimer(this.components);
@@ -407,7 +407,7 @@ namespace CodeImp.DoomBuilder.Controls
 		private System.Windows.Forms.SplitContainer splitter;
 		private CodeImp.DoomBuilder.Controls.ImageSelectorPanel list;
 		private System.Windows.Forms.Timer refreshtimer;
-		private System.Windows.Forms.TextBox objectname;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox objectname;
 		private System.Windows.Forms.ComboBox texturetypecombo;
 		private System.Windows.Forms.Label label;
 		private System.Windows.Forms.Label labelMixMode;

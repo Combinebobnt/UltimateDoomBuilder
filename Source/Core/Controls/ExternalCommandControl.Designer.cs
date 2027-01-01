@@ -28,8 +28,8 @@
 		/// </summary>
 		private void InitializeComponent()
 		{
-			this.tbFolder = new System.Windows.Forms.TextBox();
-			this.tbCommand = new System.Windows.Forms.TextBox();
+			this.tbFolder = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
+			this.tbCommand = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.label1 = new System.Windows.Forms.Label();
 			this.label2 = new System.Windows.Forms.Label();
 			this.btnBrowseFolder = new System.Windows.Forms.Button();
@@ -135,8 +135,8 @@
 
 		#endregion
 
-		private System.Windows.Forms.TextBox tbFolder;
-		private System.Windows.Forms.TextBox tbCommand;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox tbFolder;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox tbCommand;
 		private System.Windows.Forms.Label label1;
 		private System.Windows.Forms.Label label2;
 		private System.Windows.Forms.Button btnBrowseFolder;

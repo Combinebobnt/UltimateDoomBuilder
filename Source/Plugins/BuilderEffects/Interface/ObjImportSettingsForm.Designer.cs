@@ -30,7 +30,7 @@
 			this.cancel = new System.Windows.Forms.Button();
 			this.import = new System.Windows.Forms.Button();
 			this.label1 = new System.Windows.Forms.Label();
-			this.tbImportPath = new System.Windows.Forms.TextBox();
+			this.tbImportPath = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox();
 			this.label3 = new System.Windows.Forms.Label();
 			this.axisx = new System.Windows.Forms.RadioButton();
 			this.axisy = new System.Windows.Forms.RadioButton();
@@ -226,7 +226,7 @@
 		private System.Windows.Forms.Button import;
 		private System.Windows.Forms.Label label1;
 		private System.Windows.Forms.Button browse;
-		private System.Windows.Forms.TextBox tbImportPath;
+		private CodeImp.DoomBuilder.Controls.MenuSafeTextBox tbImportPath;
 		private System.Windows.Forms.Label label3;
 		private System.Windows.Forms.RadioButton axisx;
 		private System.Windows.Forms.RadioButton axisy;

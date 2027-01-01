@@ -59,7 +59,7 @@ namespace CodeImp.DoomBuilder.Windows
 			layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
 			layout.Controls.Add(new Label { Text = "Name:", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 0);
-			name = new TextBox { Dock = DockStyle.Fill, Text = macro.Name };
+			name = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox { Dock = DockStyle.Fill, Text = macro.Name };
 			layout.Controls.Add(name, 1, 0);
 
 			layout.Controls.Add(new Label { Text = "Key slot:", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 1);
