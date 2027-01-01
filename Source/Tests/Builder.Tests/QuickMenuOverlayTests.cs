@@ -562,6 +562,28 @@ namespace Builder.Tests
 			Assert.False(host.IsShown(overlay));
 		}
 
+		// One short entry under a long group title: the strip was one cell wide and clipped the title
+		[Fact]
+		public void OneEntryStripIsWideEnoughForItsGroupTitle()
+		{
+			WithSettings(() =>
+			{
+				using(TextureHistoryView view = new TextureHistoryView { Compact = true, ImageSize = 16 })
+				{
+					TextureHistory history = new TextureHistory(8, true);
+					history.Record("A", TextureHistoryKind.Texture);
+					Field<ImageSelectorPanel>(view, "list").ClassicView = true;
+					view.SetEntries(history, true, true);
+
+					string title = TextureHistoryView.BuildCompactGroups(history, null, 8).Single().Title;
+					int titlewidth = TextureHistoryView.TitleWidth(new[] { title });
+					Assert.True(titlewidth > 16 + 26 + SystemInformation.VerticalScrollBarWidth, "title fits one cell anyway: " + titlewidth);
+					Assert.True(view.GetStripSize(2000).Width >= titlewidth, view.GetStripSize(2000) + " < " + titlewidth);
+					Assert.True(view.GetPaletteSize(6).Width >= titlewidth, view.GetPaletteSize(6) + " < " + titlewidth);
+				}
+			});
+		}
+
 		#endregion
 
 		#region ================== Painting

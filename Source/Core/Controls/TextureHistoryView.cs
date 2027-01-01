@@ -339,8 +339,20 @@ namespace CodeImp.DoomBuilder.Controls
 			int rowheight = ImageSize + 4 + font + (General.Settings.ShowTextureSizes && General.Settings.TextureSizesBelow ? font : 0);
 			int height = PaletteHeight(entrygroups.Select(group => group.Entries.Count), columns, int.MaxValue, rowheight, font + 18);
 			int widest = entrygroups.Count == 0 ? 1 : entrygroups.Max(group => group.Entries.Count);
-			return new Size(Math.Min(columns, Math.Max(1, widest)) * (width + padding) + SystemInformation.VerticalScrollBarWidth,
-				Math.Max(rowheight, height));
+			int cells = Math.Min(columns, Math.Max(1, widest)) * (width + padding) + SystemInformation.VerticalScrollBarWidth;
+			return new Size(Math.Max(cells, list.ClassicView ? TitleWidth(entrygroups.Select(group => group.Title)) : 0), Math.Max(rowheight, height));
+		}
+
+		// Classic view draws "Title:" with DrawString in bold from x 2, 2 px spare, the scrollbar's width kept clear
+		internal static int TitleWidth(IEnumerable<string> titles)
+		{
+			using(Bitmap bmp = new Bitmap(1, 1))
+			using(Graphics g = Graphics.FromImage(bmp))
+			using(Font bold = new Font(SystemFonts.MessageBoxFont, FontStyle.Bold))
+			{
+				float widest = titles.Select(t => g.MeasureString(t + ":", bold).Width).DefaultIfEmpty(0f).Max();
+				return (int)Math.Ceiling(widest) + 4 + SystemInformation.VerticalScrollBarWidth;
+			}
 		}
 
 		internal static int CellWidth(IEnumerable<int> namewidths, int imagesize)
