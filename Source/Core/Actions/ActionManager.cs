@@ -677,6 +677,12 @@ namespace CodeImp.DoomBuilder.Actions
             finally { userscope--; }
         }
 
+        // True while the key's press, modifiers ignored, is still unreleased
+        internal bool IsKeyHeld(int key)
+        {
+            return pressedkeys.Contains(key & ~((int)Keys.Alt | (int)Keys.Shift | (int)Keys.Control));
+        }
+
         // This releases all pressed keys
         internal void ReleaseAllKeys()
         {

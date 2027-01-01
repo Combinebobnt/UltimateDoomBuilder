@@ -1988,6 +1988,18 @@ namespace CodeImp.DoomBuilder.Windows
 		// When a key is released
 		private void MainForm_KeyUp(object sender, KeyEventArgs e)
 		{
+			HandleEditorKeyUp(e, false);
+		}
+
+		// The release of a key pressed here that an owned form received instead
+		internal void ForwardHeldKeyRelease(KeyEventArgs e)
+		{
+			OwnedFormKeyRelease.Forward(e, General.Actions.IsKeyHeld, copy => HandleEditorKeyUp(copy, true));
+		}
+
+		// A forwarded release skips the focus test: its press already passed it
+		private void HandleEditorKeyUp(KeyEventArgs e, bool forwarded)
+		{
 #if MONO_WINFORMS
 			if(e.KeyCode == suppresscharkey) suppresscharkey = Keys.None;
 #endif
@@ -2014,7 +2026,7 @@ namespace CodeImp.DoomBuilder.Windows
 			if(ctrl) mod |= (int)Keys.Control;
 			
 			// Don't process any keys when they are meant for other input controls
-			if((ActiveControl == null) || (ActiveControl == display))
+			if(forwarded || (ActiveControl == null) || (ActiveControl == display))
 			{
 				// Invoke any actions associated with this key
 				UpdateModifiersForcedEnd(mod);

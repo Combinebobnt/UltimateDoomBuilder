@@ -587,6 +587,9 @@ namespace CodeImp.DoomBuilder.Windows
 		//which inherits form DelayedForm and either doesn't override OnKeyUp, or calls base.OnKeyUp
 		private void OnKeyUp(object sender, KeyEventArgs e)
 		{
+#if MONO_WINFORMS
+			if(General.MainWindow != null) General.MainWindow.ForwardHeldKeyRelease(e);
+#endif
 			e.Handled = (Form.ActiveForm == this && ProcessSaveScreenshotAction((int)e.KeyData));
 			if(e.Handled) e.SuppressKeyPress = true;
 		}

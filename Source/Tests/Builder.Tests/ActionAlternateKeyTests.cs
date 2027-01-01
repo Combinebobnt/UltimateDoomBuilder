@@ -256,6 +256,67 @@ namespace Builder.Tests
 			});
 		}
 
+		private static HashSet<UdbAction> Begun(ActionManager manager)
+		{
+			return (HashSet<UdbAction>)typeof(ActionManager)
+				.GetField("begunactions", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(manager);
+		}
+
+		// An owned form that never took activation got the release: the begin-only action must end so F4 reopens
+		[Fact]
+		public void ReleaseForwardedFromAnOwnedFormEndsTheActionAndAllowsReopen()
+		{
+			UdbAction action = Create(X, 0);
+			WithManager(new[] { action }, manager =>
+			{
+				int begins = 0, forwarded = 0;
+				action.BindBegin(() => begins++);
+				for(int press = 1; press <= 2; press++)
+				{
+					manager.KeyPressed(X);
+					Assert.Equal(press, begins);
+					KeyEventArgs e = new KeyEventArgs((Keys)X);
+					Assert.True(OwnedFormKeyRelease.Forward(e, manager.IsKeyHeld,
+						copy => { forwarded++; Assert.NotSame(e, copy); manager.KeyReleased((int)copy.KeyData); }));
+					Assert.Equal(press, forwarded);
+					Assert.Empty(Begun(manager));
+					Assert.False(manager.IsKeyHeld(X));
+				}
+			});
+		}
+
+		[Fact]
+		public void KeyTypedInsideTheFormIsNotForwarded()
+		{
+			UdbAction action = Create(X, 0);
+			WithManager(new[] { action }, manager =>
+			{
+				int forwarded = 0;
+				Assert.False(OwnedFormKeyRelease.Forward(new KeyEventArgs((Keys)X), manager.IsKeyHeld, copy => forwarded++));
+				Assert.False(OwnedFormKeyRelease.Forward(new KeyEventArgs((Keys)(Shift | Y)), manager.IsKeyHeld, copy => forwarded++));
+				Assert.Equal(0, forwarded);
+			});
+		}
+
+		[Fact]
+		public void HeldShiftReleasedOnTheFormEndsTheShiftAction()
+		{
+			const int shiftkey = (int)Keys.ShiftKey;
+			UdbAction action = Create(shiftkey, 0);
+			WithManager(new[] { action }, manager =>
+			{
+				int begins = 0, ends = 0;
+				action.BindBegin(() => begins++);
+				action.BindEnd(() => ends++);
+				manager.KeyPressed(shiftkey | Shift);
+				Assert.Equal(1, begins);
+				Assert.True(OwnedFormKeyRelease.Forward(new KeyEventArgs((Keys)shiftkey), manager.IsKeyHeld,
+					copy => manager.KeyReleased((int)copy.KeyData)));
+				Assert.Equal(1, ends);
+				Assert.Empty(Begun(manager));
+			});
+		}
+
 		[Fact]
 		public void ModifierChangesEndAndRestartOnlyOnMatchingBindings()
 		{
