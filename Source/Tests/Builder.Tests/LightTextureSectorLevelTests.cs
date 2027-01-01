@@ -170,6 +170,29 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void ANeighbourOfA3DFloorTargetKeepsItsLevel()
+		{
+			CloneableMap();
+			foreach(bool ffloor in new[] { false, true })
+			{
+				// B level with A, so the shared line has no wall part a 3D floor refusal could reach
+				var r = new Rooms(0, 128);
+				r.Rules.SectorLevels = true;
+				r.Source.Square(r.A, false, 0, 0, 128, 128);
+				r.Source.Light = (layer, uv) => new Vector3f(0.3f * (float)uv.x, 0.3f * (float)uv.x, 0.3f * (float)uv.x);
+				if(ffloor)
+				{
+					Set(r.B, "tags", new List<int> { 7 });
+					Linedef east = r.Map.Linedefs.First(l => l.Back == null && l.Front.Sector == r.B);
+					Set(east, "action", 160);
+					Set(east, "args", new[] { 7, 1, 0, 255, 0 });
+				}
+				LightTextureBakePlan plan = SectorLevelBake(r, TempPack("ffloor"), new GeneratedManifest(), new GeneratedUser("/maps/m.wad", "MAP01"), new LightBakeScope(), false);
+				Assert.Equal(!ffloor, plan.Levels[r.A.Index].Raised);
+			}
+		}
+
+		[Fact]
 		public void APartialRebakeOfARaisedSectorKeepsItsLevelAndTheOldAmbient()
 		{
 			CloneableMap();

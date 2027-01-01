@@ -228,6 +228,7 @@
 	<ul>
 		<li>any of its surfaces can't take a light texture (a refused, animated or masked middle surface);</li>
 		<li>it gives its light to others: the control sector of a Transfer_FloorLight or Transfer_CeilingLight line, or the front sector of a Transfer_WallLight line;</li>
+		<li>it borders a sector with a 3D floor: the 3D floor's sides show the light of the sector they are seen from;</li>
 		<li>it has a light special, or borders a sector with a flicker, strobe, glow or fire light special (those take their low level from the darkest neighbour);</li>
 		<li>a polyobject can be in it: polyobject walls show the light of the sector the polyobject sits in, so the sectors around each polyobject's start spot, and along the path a move special on a line gives it, keep their level. Moves made by ACS scripts, and repeated activations, aren't seen: leave such areas out of the bake;</li>
 		<li>a selection bake leaves some of its surfaces out.</li>

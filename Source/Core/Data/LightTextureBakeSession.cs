@@ -268,17 +268,20 @@ namespace CodeImp.DoomBuilder.Data
 		private static readonly HashSet<int> neighbourlightspecials = new HashSet<int> { 65, 66, 67, 68, 72, 76, 77, 81 };
 
 		// Sectors a bake keeps at their level: one with a surface that can't take a patch (a sky plane shows no sector light),
-		// a masked middle, a light special or a neighbour's that reads it, a surface out of scope, or that is a light transfer source
+		// a masked middle, a light special or a neighbour's that reads it, a surface out of scope, a 3D floor target's neighbour,
+		// or that is a light transfer source
 		internal static HashSet<Sector> Unraisable(LightTextureBakePlan plan)
 		{
 			HashSet<Sector> result = new HashSet<Sector>();
 			foreach(LightBakeGroup g in plan.Groups)
 				if(g.Refusal != null && g.Refusal != LightTexturePlanner.Sky) result.Add(g.Sector);
 			// Transfer_FloorLight and Transfer_CeilingLight take the control sector's level, Transfer_WallLight the front sector's
+			HashSet<int> ffloortags = new HashSet<int>();
 			foreach(Linedef l in plan.Planned.Linedefs)
 			{
 				int action = plan.Rules.Action(l);
 				if((action == 210 || action == 211 || action == 16) && l.Front != null) result.Add(l.Front.Sector);
+				if(action == 160 && plan.Rules.Args(l)[0] != 0) ffloortags.Add(plan.Rules.Args(l)[0]);
 				if(l.Front == null || l.Back == null) continue;
 				if(neighbourlightspecials.Contains(l.Front.Sector.Effect & 0xff)) result.Add(l.Back.Sector);
 				if(neighbourlightspecials.Contains(l.Back.Sector.Effect & 0xff)) result.Add(l.Front.Sector);
@@ -286,6 +289,9 @@ namespace CodeImp.DoomBuilder.Data
 			result.UnionWith(PolyobjectSectors(plan.Planned, plan.Rules));
 			foreach(Sector s in plan.Planned.Sectors)
 			{
+				// A 3D floor's sides show the level of the sector they're seen from (gl_walls.cpp BuildFFBlock)
+				if(s.Tags.Any(ffloortags.Contains))
+					foreach(Sidedef sd in s.Sidedefs) if(sd.Other != null) result.Add(sd.Other.Sector);
 				if(LightTexturePlanner.IsLightSpecial(s.Effect) || !Covered(s, false, plan) || !Covered(s, true, plan)) { result.Add(s); continue; }
 				foreach(Sidedef sd in s.Sidedefs)
 					if(!plan.Scope.Side(sd) || (sd.Other != null && !string.IsNullOrEmpty(sd.MiddleTexture) && sd.MiddleTexture != "-")) { result.Add(s); break; }
