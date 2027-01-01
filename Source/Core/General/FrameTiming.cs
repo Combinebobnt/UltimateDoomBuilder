@@ -111,8 +111,16 @@ namespace CodeImp.DoomBuilder
 		internal const double WINDOW_MS = 1000.0;
 		internal const double BREAK_MS = 1000.0; // a longer pause between ticks starts a new window
 		internal const int CAPACITY = 512;
+		internal const double STALL_GAP_MS = 50.0; // a stall: a longer gap, over half of it the previous tick's CPU buckets
+		internal const int MIN_MOVING_TICKS = 5; // fewer moving ticks in a window give no move_resid
 		private static readonly int BUCKETS = Enum.GetValues(typeof(FrameBucket)).Length;
 		private static readonly string[] BUCKETNAMES = BuildBucketNames();
+
+		// The buckets that hold no GL work, so their sum is CPU time even where the driver blocks in a render bucket
+		internal static readonly FrameBucket[] CPUBUCKETS = {
+			FrameBucket.Input, FrameBucket.Move, FrameBucket.Cull, FrameBucket.Occlude, FrameBucket.Ui, FrameBucket.Post,
+			FrameBucket.Pick, FrameBucket.Info, FrameBucket.PtrGet, FrameBucket.PtrRect, FrameBucket.PtrWarp, FrameBucket.PtrReget,
+		};
 
 		private readonly Func<double> clock;
 		private readonly Action<string, string[]> emit;
@@ -123,9 +131,12 @@ namespace CodeImp.DoomBuilder
 		private readonly double[] idles = new double[CAPACITY];
 		private readonly double[] busy = new double[CAPACITY];
 		private readonly double[] nativems = new double[CAPACITY];
+		private readonly double[] steps = new double[CAPACITY];
+		private readonly double[] cpus = new double[CAPACITY];
 		private int count;
 		private int gapcount;
 		private int picks;
+		private int stalls;
 		private int chained;
 		private int idlepasses, blockpaints, blockinactive, blockother;
 		private string mode;
@@ -138,6 +149,8 @@ namespace CodeImp.DoomBuilder
 		private double prevtickend = -1;
 		private readonly double[] current;
 		private double currentnative;
+		private double currentstep;
+		private double prevcpu;
 
 		// Camera and culling, per window
 		private bool hascamera;
@@ -190,6 +203,8 @@ namespace CodeImp.DoomBuilder
 				gaps[count] = now - prevtickstart;
 				idles[count] = Math.Max(0.0, now - prevtickend);
 				gapcount++;
+				// A gap is the previous tick's length plus its wait, so the previous tick's CPU time is what stalled it
+				if(gaps[count] > STALL_GAP_MS && prevcpu > gaps[count] / 2) stalls++;
 			}
 			else
 			{
@@ -201,6 +216,7 @@ namespace CodeImp.DoomBuilder
 			lastlap = now;
 			Array.Clear(current, 0, BUCKETS);
 			currentnative = double.NaN;
+			currentstep = double.NaN;
 		}
 
 		internal void Lap(FrameBucket bucket)
@@ -216,6 +232,11 @@ namespace CodeImp.DoomBuilder
 			double now = lastlap;
 			for(int i = 0; i < BUCKETS; i++) buckets[i][count] = current[i];
 			nativems[count] = currentnative;
+			steps[count] = currentstep;
+			double cpu = 0;
+			foreach(FrameBucket b in CPUBUCKETS) cpu += current[(int)b];
+			cpus[count] = cpu;
+			prevcpu = cpu;
 			if(current[(int)FrameBucket.Pick] > 0) picks++;
 			busy[count] = now - tickstart;
 			count++;
@@ -228,7 +249,9 @@ namespace CodeImp.DoomBuilder
 		{
 			if(hascamera)
 			{
-				distance += (position - lastpos).GetLength();
+				double step = (position - lastpos).GetLength();
+				distance += step;
+				currentstep = (double.IsNaN(currentstep) ? 0.0 : currentstep) + step;
 				turn += Math.Abs(Angle2D.Difference(anglexy, lastanglexy)) + Math.Abs(anglez - lastanglez);
 			}
 			hascamera = true;
@@ -301,6 +324,8 @@ namespace CodeImp.DoomBuilder
 			AddStats(f, "busy", busy);
 			AddStats(f, "idle", idles);
 			for(int i = 0; i < BUCKETS; i++) AddStats(f, BUCKETNAMES[i], buckets[i]);
+			AddStats(f, "cpu", cpus);
+			f.Add("stalls"); f.Add(Num(stalls));
 			f.Add("picks"); f.Add(Num(picks));
 			f.Add("chained"); f.Add(Num(chained));
 			f.Add("idle_passes"); f.Add(Num(idlepasses));
@@ -337,11 +362,25 @@ namespace CodeImp.DoomBuilder
 				f.Add("cam_dist"); f.Add(distance.ToString("0.0", CultureInfo.InvariantCulture));
 				f.Add("cam_turn_deg"); f.Add(Angle2D.RadToDeg(turn).ToString("0.0", CultureInfo.InvariantCulture));
 			}
+			double[] moving = MovingSteps(steps, count);
+			if(moving.Length > 0)
+			{
+				f.Add("step_p50"); f.Add(Fine(Percentile(moving, 0.5)));
+				f.Add("step_p95"); f.Add(Fine(Percentile(moving, 0.95)));
+				f.Add("step_max"); f.Add(Fine(moving[moving.Length - 1]));
+			}
+			double[] resid = MoveResiduals(steps, gaps, count);
+			if(resid.Length > 0)
+			{
+				f.Add("move_resid_p95"); f.Add(Fine(Percentile(resid, 0.95)));
+				f.Add("move_resid_max"); f.Add(Fine(resid[resid.Length - 1]));
+			}
 			emit("frames", f.ToArray());
 
 			count = 0;
 			gapcount = 0;
 			picks = 0;
+			stalls = 0;
 			chained = 0;
 			idlepasses = blockpaints = blockinactive = blockother = 0;
 			distance = 0;
@@ -383,7 +422,35 @@ namespace CodeImp.DoomBuilder
 			return sorted[Math.Min(sorted.Length, Math.Max(1, rank)) - 1];
 		}
 
+		// The camera steps of the first n ticks that moved, sorted ascending
+		internal static double[] MovingSteps(double[] steps, int n)
+		{
+			List<double> kept = new List<double>(n);
+			for(int i = 0; i < n; i++) if(steps[i] > 0) kept.Add(steps[i]);
+			double[] result = kept.ToArray();
+			Array.Sort(result);
+			return result;
+		}
+
+		// Per moving tick with a gap, how many ms its step strays from the window's median speed times its gap, sorted.
+		// Even motion gives 0 at any frame rate; empty below MIN_MOVING_TICKS.
+		internal static double[] MoveResiduals(double[] steps, double[] gaps, int n)
+		{
+			List<int> ticks = new List<int>(n);
+			for(int i = 0; i < n; i++) if(steps[i] > 0 && gaps[i] > 0) ticks.Add(i);
+			if(ticks.Count < MIN_MOVING_TICKS) return new double[0];
+			double[] speeds = new double[ticks.Count];
+			for(int k = 0; k < ticks.Count; k++) speeds[k] = steps[ticks[k]] / gaps[ticks[k]];
+			Array.Sort(speeds);
+			double v = Percentile(speeds, 0.5);
+			double[] result = new double[ticks.Count];
+			for(int k = 0; k < ticks.Count; k++) result[k] = Math.Abs(steps[ticks[k]] / v - gaps[ticks[k]]);
+			Array.Sort(result);
+			return result;
+		}
+
 		private static string Ms(double ms) { return InteractionLog.Ms(ms); }
+		private static string Fine(double v) { return v.ToString("0.00", CultureInfo.InvariantCulture); }
 		private static string Num(int n) { return n.ToString(CultureInfo.InvariantCulture); }
 	}
 }

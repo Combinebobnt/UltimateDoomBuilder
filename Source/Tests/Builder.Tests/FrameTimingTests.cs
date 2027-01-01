@@ -246,6 +246,122 @@ namespace Builder.Tests
 			Assert.False(r.Lines[2].ContainsKey("draws"));
 		}
 
+		// One tick moving the camera along x to x, then the clock advanced by gap
+		private static void MoveTick(Rig r, double x, double gap)
+		{
+			double start = r.Time;
+			r.Timer.TickBegin("VisualMode");
+			r.Timer.NoteCamera(new Vector3D(x, 0, 0), 0, 0);
+			r.Time += 1; r.Timer.Lap(FrameBucket.Move);
+			r.Timer.TickEnd();
+			r.Time = start + gap;
+		}
+
+		[Fact]
+		public void EvenStepsGiveNoMoveResidualAtUnevenGaps()
+		{
+			Rig r = new Rig();
+			double x = 0;
+			for(int i = 0; i < 80; i++)
+			{
+				double gap = i % 3 == 0 ? 40.0 : 10.0;
+				MoveTick(r, x, gap);
+				x += 0.5 * gap; // the next tick's step covers this gap at 0.5 units per ms
+			}
+			Dictionary<string, string> first = r.Lines[0];
+			Assert.Equal("0.00", first["move_resid_p95"]);
+			Assert.Equal("0.00", first["move_resid_max"]);
+			Assert.Equal("5.00", first["step_p50"]);
+			Assert.Equal("20.00", first["step_max"]);
+		}
+
+		[Fact]
+		public void WholeMsDeltaGivesItsRoundingAsResidual()
+		{
+			// 16.5 ms ticks moved by a whole-ms delta: steps alternate 16 and 17 ms of travel
+			Rig r = new Rig();
+			double x = 0;
+			for(int i = 0; i < 80; i++)
+			{
+				MoveTick(r, x, 16.5);
+				double t = r.Time;
+				x += 0.5 * (Math.Floor(t) - Math.Floor(t - 16.5));
+			}
+			// The median speed is the 16 ms step's, so each 17 ms step strays 17 * 16.5 / 16 - 16.5 = 1.03 ms
+			Dictionary<string, string> first = r.Lines[0];
+			Assert.Equal("1.03", first["move_resid_p95"]);
+			Assert.Equal("1.03", first["move_resid_max"]);
+			double[] resid = FrameTimer.MoveResiduals(new[] { 8.0, 8.5, 8.0, 8.5, 8.0 }, new[] { 16.5, 16.5, 16.5, 16.5, 16.5 }, 5);
+			Assert.Equal(0.0, resid[0]);
+			Assert.Equal(16.5 / 16.0, resid[4], 9);
+		}
+
+		[Fact]
+		public void StillOrBarelyMovingWindowsHaveNoMoveResidual()
+		{
+			Rig r = new Rig();
+			for(int i = 0; i < 70; i++) MoveTick(r, 100.0, 16); // camera noted but never moved
+			for(int i = 0; i < 70; i++) MoveTick(r, 100.0 + (i >= 66 ? i : 0), 16); // four moving ticks at the end
+			r.Timer.TickBegin("ClassicMode"); // flushes the window holding them
+			Assert.False(r.Lines[0].ContainsKey("step_p50"));
+			Assert.False(r.Lines[0].ContainsKey("move_resid_p95"));
+			Dictionary<string, string> second = r.Lines[r.Lines.Count - 1];
+			Assert.True(second.ContainsKey("step_p50"));
+			Assert.False(second.ContainsKey("move_resid_p95"));
+		}
+
+		[Fact]
+		public void CpuIsTheSumOfTheNonRenderBuckets()
+		{
+			Rig r = new Rig();
+			for(int i = 0; i < 70; i++)
+			{
+				double start = r.Time;
+				r.Timer.TickBegin("VisualMode");
+				r.Time += 1; r.Timer.Lap(FrameBucket.Input);
+				r.Time += 0.5; r.Timer.Lap(FrameBucket.PtrWarp);
+				r.Time += 2; r.Timer.Lap(FrameBucket.Move);
+				r.Time += 7; r.Timer.Lap(FrameBucket.Geometry);
+				r.Time += 3; r.Timer.Lap(FrameBucket.Cull);
+				r.Time += 4; r.Timer.Lap(FrameBucket.Draw);
+				r.Time += 0.25; r.Timer.Lap(FrameBucket.Ui);
+				r.Time += 0.25; r.Timer.Lap(FrameBucket.Info);
+				r.Time += 0.5;
+				r.Timer.TickEnd(); // the rest is Post
+				r.Time = start + 30;
+			}
+			Assert.Equal("7.5", r.Lines[0]["cpu_p50"]);
+			Assert.Equal("7.5", r.Lines[0]["cpu_max"]);
+			Assert.Equal("0", r.Lines[0]["stalls"]);
+		}
+
+		[Fact]
+		public void StallsCountOnlyLongCpuHeavyTicks()
+		{
+			Rig r = new Rig();
+			r.Tick("VisualMode", 16);
+			// 60 ms of CPU, then the next tick after an 80 ms gap: a stall
+			r.Timer.TickBegin("VisualMode");
+			r.Time += 60; r.Timer.Lap(FrameBucket.Cull);
+			r.Timer.TickEnd();
+			r.Time += 20;
+			// 70 ms in a render bucket, 80 ms gap: not a stall
+			r.Timer.TickBegin("VisualMode");
+			r.Time += 5; r.Timer.Lap(FrameBucket.Move);
+			r.Time += 70; r.Timer.Lap(FrameBucket.Present);
+			r.Timer.TickEnd();
+			r.Time += 5;
+			// 35 ms of CPU, 40 ms gap: too short to count
+			r.Timer.TickBegin("VisualMode");
+			r.Time += 35; r.Timer.Lap(FrameBucket.Input);
+			r.Timer.TickEnd();
+			r.Time += 5;
+			for(int i = 0; i < 70; i++) r.Tick("VisualMode", 16);
+			r.Timer.TickBegin("ClassicMode");
+			Assert.Equal("1", r.Lines[0]["stalls"]);
+			Assert.Equal("0", r.Lines[1]["stalls"]);
+		}
+
 		[Fact]
 		public void GLFieldsFillMissingParts()
 		{
