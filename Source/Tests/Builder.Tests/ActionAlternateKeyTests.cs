@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.Serialization;
+using System.Windows.Forms;
+using CodeImp.DoomBuilder.Windows;
 using CodeImp.DoomBuilder;
 using CodeImp.DoomBuilder.Actions;
 using CodeImp.DoomBuilder.IO;
@@ -185,6 +187,51 @@ namespace Builder.Tests
 		public void EndOnlyActionsStillEndOnLastRelease()
 		{
 			Dispatch(false, false, false, true);
+		}
+
+		private static void ShowModal(Form owner, bool nested)
+		{
+			using(Form dialog = new Form())
+			using(var timeout = new System.Windows.Forms.Timer { Interval = 5000 })
+			{
+				timeout.Tick += (s, e) => dialog.Close();
+				dialog.Load += (s, e) => dialog.BeginInvoke(new MethodInvoker(() =>
+				{
+					if(nested) ShowModal(dialog, false);
+					dialog.DialogResult = DialogResult.OK;
+				}));
+				timeout.Start();
+				Assert.Equal(DialogResult.OK, dialog.ShowDialog(owner));
+			}
+		}
+
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void ModalFromAKeyReleasesTwicePerOuterDialogAndAllowsReopen(bool nested)
+		{
+			if(Type.GetType("Mono.Runtime") == null) return;
+			UdbAction action = Create(X, 0);
+			WithManager(new[] { action }, manager =>
+			{
+				using(Form owner = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual })
+				{
+					owner.Show();
+					int begins = 0, ends = 0, releases = 0;
+					ModalKeyRelease.Attach(owner, () => { releases++; manager.ReleaseAllKeys(); });
+					action.BindBegin(() => { begins++; ShowModal(owner, nested); });
+					action.BindEnd(() => ends++);
+					for(int press = 1; press <= 2; press++)
+					{
+						manager.KeyPressed(X);
+						Assert.Equal(press, begins);
+						Assert.Equal(press, ends);
+						Assert.Equal(2 * press, releases);
+						Assert.Empty((HashSet<UdbAction>)typeof(ActionManager)
+							.GetField("begunactions", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(manager));
+					}
+				}
+			});
 		}
 
 		[Fact]

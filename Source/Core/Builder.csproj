@@ -546,6 +546,7 @@
       <DependentUpon>FieldsEditorControl.cs</DependentUpon>
     </Compile>
     <Compile Include="Windows\ResourceWarningResize.cs" />
+    <Compile Include="Windows\ModalKeyRelease.cs" />
     <Compile Include="Windows\DelayedForm.cs">
       <SubType>Form</SubType>
     </Compile>

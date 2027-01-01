@@ -232,6 +232,7 @@ namespace CodeImp.DoomBuilder.Windows
 			
 			// Setup controls
 			InitializeComponent();
+			ModalKeyRelease.Attach(this, ReleaseAllKeys);
 			SetupMenuGroups();
 			// StatusStrip defaults to the system renderer, which draws a white top edge
 			if(UITheme.IsThemed) statusbar.RenderMode = ToolStripRenderMode.ManagerRenderMode;
@@ -811,6 +812,9 @@ namespace CodeImp.DoomBuilder.Windows
 		// Window loses focus
 		private void MainForm_Deactivate(object sender, EventArgs e)
 		{
+#if MONO_WINFORMS
+			suppresscharkey = Keys.None;
+#endif
 			windowactive = false;
 			if(popupwatchkey == Keys.None) popupheldkey = Keys.None;
 
@@ -1729,8 +1733,25 @@ namespace CodeImp.DoomBuilder.Windows
 				e.IsInputKey = true;
 		}
 
-		// When a key is pressed
+#if MONO_WINFORMS
+		private Keys suppresscharkey;
+
+		// Mono runs menu mnemonics for WM_SYSCHAR even after SuppressKeyPress.
+		protected override bool ProcessDialogChar(char charCode)
+		{
+			return suppresscharkey != Keys.None || base.ProcessDialogChar(charCode);
+		}
+#endif
+
 		private void MainForm_KeyDown(object sender, KeyEventArgs e)
+		{
+			HandleEditorKeyDown(e);
+#if MONO_WINFORMS
+			suppresscharkey = e.SuppressKeyPress ? e.KeyCode : Keys.None;
+#endif
+		}
+
+		private void HandleEditorKeyDown(KeyEventArgs e)
 		{
 			if(toolbardrag != null && toolbardrag.HandleKeyDown(e)) return;
 			// Auto-repeat of a key that opened a popup and is still held: not a new press
@@ -1814,6 +1835,9 @@ namespace CodeImp.DoomBuilder.Windows
 		// When a key is released
 		private void MainForm_KeyUp(object sender, KeyEventArgs e)
 		{
+#if MONO_WINFORMS
+			if(e.KeyCode == suppresscharkey) suppresscharkey = Keys.None;
+#endif
 			if(popupwatchkey != Keys.None && e.KeyCode == popupwatchkey) popupwatchreleased = true;
 			if(popupheldkey != Keys.None && e.KeyCode == popupheldkey) popupheldkey = Keys.None;
 			if(toolbardrag != null && toolbardrag.HandleKeyUp(e)) return;
