@@ -648,6 +648,11 @@ namespace CodeImp.DoomBuilder.Actions
             // Add action to active list
             Action[] acts = GetActionsByKey(key);
             bool absorbed = acts.Length > 0;
+#if MONO_WINFORMS
+            // A shortcut from an inactive mode must not suppress the menu mnemonic.
+            if (absorbed && (key & (int)Keys.Alt) != 0)
+                absorbed = Array.Exists(acts, a => a.BeginBound || a.EndBound);
+#endif
             foreach (Action a in acts) if (!activeactions.Contains(a)) { activeactions.Add(a); TriggerKeys[a] = key; }
             if (InteractionLog.Enabled) foreach (Action a in acts) if (!a.BeginBound) InteractionLog.KeyTrigger(a, key);
 

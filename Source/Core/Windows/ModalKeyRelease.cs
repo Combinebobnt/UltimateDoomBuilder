@@ -11,7 +11,12 @@ namespace CodeImp.DoomBuilder.Windows
 
 		internal static void Attach(Form form, System.Action release)
 		{
-			if(Enabled) form.EnabledChanged += (s, e) => release();
+			if(!Enabled) return;
+			form.EnabledChanged += (s, e) =>
+			{
+				// The external chooser releases keys itself after removing its input filter.
+				if(InputBlocker.Active == 0) release();
+			};
 		}
 	}
 }
