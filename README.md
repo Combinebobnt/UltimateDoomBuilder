@@ -16,7 +16,7 @@ Highlights below; the full list is in [CHANGELOG.md](CHANGELOG.md).
 - **New modes:** Place Things, Measure, Extrude, Roughen, Inset Outline, Array Duplicate
 - **Map tools:** format conversion, Simplify Geometry, Find and Replace, Map Statistics
 - **Visual mode:** UZDoom lighting, materials, terrain sculpting, minimap
-- **Lightmaps:** bake with ZDRay and preview the result in Visual mode
+- **Lightmaps:** bake with ZDRay (stock, or the [fork](https://github.com/Combinebobnt/ZDRay) with bounces, sky light and glowing surfaces) and preview the result in Visual mode
 - **Workflow:** radial menu, macros, bookmarks, clipboard and texture history
 - **Interface:** dark themes, movable toolbars, menu entries for key-only actions
 

@@ -29,7 +29,7 @@
 	<ul>
 		<li><b>Game configuration:</b> one of the UZDoom UDMF configurations (Doom, Heretic or Hexen). In other configurations the menu item is hidden.</li>
 		<li><b>Map format:</b> UDMF. UZDoom doesn't apply the LIGHTMAP lump of a Doom- or Hexen-format map, so such a map would be refused; convert it to UDMF (Edit &gt; Convert Map Format) first.</li>
-		<li><b>A ZDRay executable.</b> The editor does not include one. Build or download ZDRay and select it in the bake window.</li>
+		<li><b>A ZDRay executable.</b> A package of the editor that includes the ZDRay fork's build lists it as <b>Bundled ZDRay fork</b>, and nothing needs setting up. Otherwise download the fork's build from <a href="https://github.com/Combinebobnt/ZDRay/releases">its releases page</a>, or build ZDRay yourself, and add the executable to the bake window's <a href="#bakers">baker list</a>. Upstream ZDRay works too, with fewer features.</li>
 	</ul>
 
 	<h2>Placing lights</h2>
@@ -96,7 +96,7 @@ LAVA1                 color ff6020  intensity 1.0  distance 192  on flats
 	<p>
 		A name matches however the map refers to the image: a long name, its short name or a path. Every frame of the texture's ANIMATED or ANIMDEFS animation glows with the same values, and a line for a frame of its own wins. Resources merge in load order: a later line for the same image and kind replaces an earlier one, and a line with <b>intensity 0</b> removes it. Surface light fields on a side or sector win over the table for that surface. Two-sided middle textures, 3D floor sides and sky never glow. An unknown keyword is ignored and a line with a bad value is skipped, each with a warning in the <a href="../../../w_errorsandwarnings.html">Errors and Warnings</a> window.<br>
 		<br>
-		The bake's status line adds "Emissive textures: N entries, M used by this map." Only ZDRay builds that support emissive textures accept the table; with upstream ZDRay the bake fails and says so. Editing EMITDEFS and reloading resources makes an earlier bake out of date, like a map change does.
+		The bake's status line adds "Emissive textures: N entries, M used by this map." Only ZDRay builds that support emissive textures read the table. Any other build, upstream ZDRay included, is not given it: the bake runs without that light, and the line ends "which this baker ignores". Editing EMITDEFS and reloading resources makes an earlier bake out of date, like a map change does.
 	</p>
 	<p>
 		Things to know about the baker:
@@ -110,26 +110,43 @@ LAVA1                 color ff6020  intensity 1.0  distance 192  on flats
 	<h2>Baking</h2>
 	<ol>
 		<li>Choose <b>Tools -&gt; Bake Lightmaps...</b></li>
-		<li>The first time, set the <b>ZDRay executable</b> on the <b>Run</b> tab (use <b>Browse...</b>). <b>Bake</b> and <b>Quick bake</b> stay disabled until the file exists and the game configuration and map qualify; the status line says why.</li>
+		<li>The first time, look at <b>Baker</b> on the <b>Run</b> tab. If the list is empty, click <b>Add...</b> and select a ZDRay executable (see <a href="#bakers">The baker list</a>). <b>Bake</b> and <b>Quick bake</b> stay disabled until the active baker's file exists and the game configuration and map qualify; the status line says why.</li>
 		<li>Set the options on the tabs below.</li>
 		<li>Click <b>Bake</b>, or <b>Quick bake</b> for a fast low-resolution look. The window switches to the <b>Output</b> tab and shows the current stage, a progress bar, the elapsed seconds and the baker's output as it runs. <b>Cancel</b> (or Escape) stops the baker. The bake itself changes nothing in the map, but Lighting tab values not yet applied are applied when the bake starts, as the "Edit lightmap lighting" undo step.</li>
-		<li>On success the status line reads "Baked in N s: ... Save or Test to use it." and the map is marked as changed. A bake that lights nothing fails with "the bake lit no surfaces (does the map have static light things or surface lights?)".</li>
+		<li>On success the status line reads "Baked in N s with &lt;baker&gt;: ... Save or Test to use it." and the map is marked as changed. A bake that lights nothing fails with "the bake lit no surfaces (does the map have static light things or surface lights?)", followed by what the baker ignores on this map when that is anything.</li>
 	</ol>
 	<p>
 		Baking never writes to the map file. The result is kept until the map is saved or tested.
 	</p>
 	<h3>The dialog's tabs</h3>
 	<p>
-		The editor asks the ZDRay executable which of the forked build's features it has when the window opens and whenever the path changes. An option the configured baker can't use stays visible but disabled, marked "needs ZDRay fork", and its tooltip names the feature; with upstream ZDRay every bake runs at the Final quality.
+		The editor asks every ZDRay build on the <a href="#bakers">baker list</a> which of the forked build's features it has when the window opens and when one is added. An option the active baker can't use stays visible but disabled, marked "needs ZDRay fork", and its tooltip names the feature; with upstream ZDRay every bake runs at the Final quality.
 	</p>
 	<ul>
 		<li><b>Lighting</b> edits the map's ZDRayInfo thing (see above): sun on or off, sun colour and intensity, sun angle and elevation (degrees above the horizon, stored as the thing's angle and pitch), default sample distance, light probe grid size, light bounces, ambient occlusion and sky light colour and intensity, plus a read-only list of the EMITDEFS entries and whether the map uses each. Changes go to the map when you click <b>Apply</b>, <b>Bake</b> or <b>Quick bake</b>, as one undo step named "Edit lightmap lighting"; closing the window with changes not yet applied asks first. A value equal to the field's default removes the field, as the thing's own properties do. When the map has no ZDRayInfo thing the tab shows the baker's defaults, and applying a change adds one at the map's centre facing the default sun (angle 214, elevation 59); its first bake differs slightly from a bake without the thing. With several ZDRayInfo things the last one is used and edited. Turning the sun off needs a ZDRay build with the <b>sunintensity</b> feature; upstream ZDRay always bakes a sun.</li>
 		<li><b>Quality</b> is kept per map, in its .dbs file; a map without its own setting uses the last values set in this dialog, and gets its own from its first change or Bake on. <b>Quality preset</b>: Draft, Normal or Final (the baker's own defaults) set the <b>Sample distance scale</b> (a multiplier on every sample distance, so 4 is four times coarser), <b>Shadow samples</b> and <b>Bounce samples</b>; changing one of these makes it Custom. Bounce samples only change anything once the baker bounces light. The presets need a ZDRay build with the <b>samples</b> feature. <b>Sky samples</b> is the map's <b>lm_skysamples</b> field, written with the Lighting values. <b>Lightmap texture size</b>: 128 to 4096, default 1024, the size of each lightmap texture page. Sizes above 1024 need a ZDRay build with <b>size4096</b>: other builds bake at 1024, and the status line says so. (Before the forked build gained that feature, 2048 and 4096 silently baked at 1024.)</li>
-		<li><b>Run</b> holds the settings of this computer, kept for every map: the ZDRay executable, <b>Threads (0 = automatic)</b> (automatic uses the number of processor cores, at most 4) and <b>CPU ray tracing only</b>, which tells the baker to skip its Vulkan GPU tracer. The GPU tracer ignores the shadow and bounce sample counts and bakes at its own. <b>Estimate</b> shows roughly how many surface texels the bake will light and, once this computer has baked at the same quality preset (for a custom quality, the same sample counts) with the CPU tracer, roughly how long it will take; the status line repeats it. Each CPU bake refines the timing, so the first estimate after a hardware change may be off. The count comes from the map's walls, floors and ceilings, and the timing doesn't weigh lights, bounces, sky light or 3D floors, so a map much heavier in those than the ones baked before runs longer than estimated. GPU-traced bakes aren't timed. A bake estimated at more than a minute asks before it starts and before anything is written to the map; once you agree, the window doesn't ask again until it is reopened. <b>Rebake automatically when stale</b> is kept per map in its <code>.dbs</code> and is <b>Off</b> by default. <b>On Test</b> makes Test Map bake again without asking when it would run without a bake the map no longer matches, then test. <b>On Save and Test</b> also does this after a Save, Save As or Save Into: when the save had to leave the lightmap out, or the saved bake is below the map's quality preset (after a Quick bake, for example), the window bakes at the map's quality, closes itself and the map is saved again with the new bake. Autosaves and the save when closing the map never bake. Only a map that already has a bake is rebaked. If an automatic bake fails or is cancelled, the window stays open to show why; the map keeps what the save wrote (with the "Lightmap dropped" warning) or the test runs without the lightmap, and the editor doesn't try again until the next bake.</li>
+		<li><b>Run</b> holds the settings of this computer, kept for every map: the <a href="#bakers">baker list</a>, <b>Threads (0 = automatic)</b> (automatic uses the number of processor cores, at most 4) and <b>CPU ray tracing only</b>, which tells the baker to skip its Vulkan GPU tracer. The GPU tracer ignores the shadow and bounce sample counts and bakes at its own. <b>Estimate</b> shows roughly how many surface texels the bake will light and, once this computer has baked at the same quality preset (for a custom quality, the same sample counts) with the CPU tracer, roughly how long it will take; the status line repeats it. Each CPU bake refines the timing, so the first estimate after a hardware change may be off. The count comes from the map's walls, floors and ceilings, and the timing doesn't weigh lights, bounces, sky light or 3D floors, so a map much heavier in those than the ones baked before runs longer than estimated. GPU-traced bakes aren't timed. A bake estimated at more than a minute asks before it starts and before anything is written to the map; once you agree, the window doesn't ask again until it is reopened. <b>Rebake automatically when stale</b> is kept per map in its <code>.dbs</code> and is <b>Off</b> by default. <b>On Test</b> makes Test Map bake again without asking when it would run without a bake the map no longer matches, then test. <b>On Save and Test</b> also does this after a Save, Save As or Save Into: when the save had to leave the lightmap out, or the saved bake is below the map's quality preset (after a Quick bake, for example), the window bakes at the map's quality, closes itself and the map is saved again with the new bake. Autosaves and the save when closing the map never bake. Only a map that already has a bake is rebaked. If an automatic bake fails or is cancelled, the window stays open to show why; the map keeps what the save wrote (with the "Lightmap dropped" warning) or the test runs without the lightmap, and the editor doesn't try again until the next bake.</li>
 		<li><b>Output</b> describes the map's current bake: how long it took (for a bake made since the map was opened), its quality ("unknown" for a lightmap saved by another tool or changed outside the editor), the number and size of its texture pages, the texels its surfaces cover and what share of the pages that is (the baker's padding around each surface not counted), its surfaces and light probes, and the compressed size of its LIGHTMAP lump. When the bake is too large for the Visual-mode preview, it says so. Below that is the baker's full output for the running or last bake (the last 5000 lines), with <b>Copy log</b> and <b>Save log...</b>. <b>Export atlas...</b> writes each texture page as a PNG image (name_0.png, name_1.png and so on when there are several), with light brighter than full brightness clamped to white. When a bake fails, the status line gives the baker's own reason, such as a LIGHTMAP lump that would be too large for UZDoom.</li>
 	</ul>
 	<p>
 		<b>Quick bake</b> bakes at the Draft quality with texture pages of at most 512, without changing the map's quality setting. Its result is a normal bake that Save and Test use.
+	</p>
+	<h3 id="bakers">The baker list</h3>
+	<p>
+		<b>Baker</b>, at the top of the Run tab, lists the ZDRay builds this computer can bake with; the selected one is the active baker. <a href="light_baked_textures.html">Bake Light into Textures</a> shows the same list, and a change in one window applies to the other. The list is kept in the editor's settings, not in the map.
+	</p>
+	<ul>
+		<li><b>Add...</b> selects a ZDRay executable, adds it under its file name (a second <i>zdray</i> becomes <i>zdray 2</i>) and makes it active. <b>Remove</b> takes the selected build off the list; the file stays. The list's tooltip shows the active build's path.</li>
+		<li>Each line ends with what the build is: <i>(stock ZDRay)</i> for upstream ZDRay, <i>(fork, N features)</i> for a build of the fork made from source, the release's label such as <i>(fork.60)</i> for one of its release builds, <i>(not found)</i> when the file is gone and <i>(did not answer)</i> when the executable did not respond.</li>
+		<li><b>Bundled ZDRay fork</b> is first on the list when the editor's folder has a <b>Baker</b> folder holding the build. It is the active baker until you pick another, and it can't be removed.</li>
+		<li>An executable set in an earlier version of the editor becomes the list's first entry and stays the active baker.</li>
+	</ul>
+	<p>
+		A build that lacks a feature still bakes. Under the list, <b>This baker ignores on this map:</b> names what this map uses that the active baker will leave out: the sun turned off or its intensity, light bounces, ambient occlusion, sky light, and counts of surface lights, soft-shadow lights, lights with a falloff mode and EMITDEFS entries. The same line is the first line of the Output tab's log and is written to the editor's log file. Nothing shows when the baker bakes everything the map uses. <b>Get the fork build...</b> opens the fork's releases page; it shows while the line does, and while no baker can be used.<br>
+		<br>
+		Upstream ZDRay has no ambient occlusion setting: its GPU tracer always bakes it and its CPU tracer never does, so the line depends on <b>CPU ray tracing only</b>.<br>
+		<br>
+		Switching bakers does not make a bake out of date. The status line of each bake names the baker that made it.
 	</p>
 
 	<h2>What keeps a bake valid</h2>
@@ -181,11 +198,15 @@ LAVA1                 color ff6020  intensity 1.0  distance 192  on flats
 		</tr>
 		<tr>
 			<td>Bake disabled, "No ZDRay executable is set." or "The ZDRay executable was not found"</td>
-			<td>Set the ZDRay executable path in the bake window.</td>
+			<td>The <a href="#bakers">baker list</a> on the Run tab is empty, or its active build's file is gone. Add a ZDRay executable or pick another one.</td>
 		</tr>
 		<tr>
 			<td>"Bake failed: the bake lit no surfaces"</td>
-			<td>No Lightmap Point Light or Lightmap Spotlight things, or a ZDRayInfo sun that cannot reach any sky surface.</td>
+			<td>No Lightmap Point Light or Lightmap Spotlight things, or a ZDRayInfo sun that cannot reach any sky surface. When the message goes on with "This baker ignores on this map", the map's light may be all of a kind the active baker leaves out, such as surface lights or EMITDEFS textures on upstream ZDRay.</td>
+		</tr>
+		<tr>
+			<td>The bake has no bounced light, sky light, surface lights or glowing textures, or the sun won't turn off</td>
+			<td>The active baker is upstream ZDRay or an older build of the fork. The line under the <a href="#bakers">baker list</a> names what it ignores on this map; bake with the fork's current build.</td>
 		</tr>
 		<tr>
 			<td>The saved file has no LIGHTMAP lump, with a warning in Errors and Warnings</td>
@@ -201,7 +222,7 @@ LAVA1                 color ff6020  intensity 1.0  distance 192  on flats
 		</tr>
 	</table>
 	<p>
-		The baker's command line and the result are written to the editor's log file ("Running lightmap baker:", "Lightmap bake done:", "Removed the baked LIGHTMAP").
+		The baker's command line and the result are written to the editor's log file ("Lightmap baker:" with the active baker and what it ignores, "Running lightmap baker:", "Lightmap bake done:", "Removed the baked LIGHTMAP").
 	</p>
 </div>
 </body>

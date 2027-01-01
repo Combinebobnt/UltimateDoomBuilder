@@ -66,6 +66,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 ### Lightmaps
 
 - **Baked lightmaps:** in the UZDoom UDMF configurations, Tools > Bake Lightmaps runs ZDRay with sun, sky, bounce, ambient occlusion and quality settings, keeps the bake through edits that don't affect it, and previews it in Visual mode. Surface lights and EMITDEFS glowing textures need a ZDRay build that supports them.
+- **Baker list:** Bake Lightmaps and Bake Light into Textures pick the ZDRay build from a list with Add and Remove, labelled as stock ZDRay or the [ZDRay fork](https://github.com/Combinebobnt/ZDRay). A build that lacks a feature still bakes, and a line names what it ignores on the open map (bounces, sky light, surface lights, EMITDEFS and so on), with a link to the fork's releases.
 
 ### Interface
 

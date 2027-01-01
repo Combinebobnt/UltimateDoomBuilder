@@ -29,7 +29,7 @@
 		Zandronum has no lightmaps. This tool runs the ZDRay light baker on the map and turns its result into ordinary textures: each lit floor, ceiling and wall gets a copy of its texture with the baked light drawn into it. The copies are TEXTURES definitions written to the map's <a href="generated_textures.html">generated texture pack</a>, so the map looks close to a lightmapped one in an engine that can't read lightmaps.
 	</p>
 	<p>
-		<a href="lightmap_baking.html">Baking lightmaps</a> is the UZDoom counterpart: it writes a LIGHTMAP lump that only UZDoom reads, and changes no textures. Both use the same ZDRay executable and the same light things.
+		<a href="lightmap_baking.html">Baking lightmaps</a> is the UZDoom counterpart: it writes a LIGHTMAP lump that only UZDoom reads, and changes no textures. Both use the same list of ZDRay builds and the same light things.
 	</p>
 
 	<h2>Which configurations have it</h2>
@@ -43,7 +43,7 @@
 		<li><i>The map can't be baked as UDMF: ...</i> A Hexen-format map is baked through its game's Zandronum UDMF configuration (see <a href="#hexenformat">Hexen-format maps</a>), and the message says why that failed, for example <i>no UDMF configuration for this game to bake it as</i>. The UDMF configuration may be disabled in the Game Configurations window, but it must be installed.</li>
 	</ul>
 	<p>
-		Using either action from a key in such a configuration shows the same message in the status bar. You also need a ZDRay executable; the editor does not include one.
+		Using either action from a key in such a configuration shows the same message in the status bar. You also need a ZDRay executable on the window's <b>Baker</b> list. A package of the editor that includes the ZDRay fork's build lists it as <b>Bundled ZDRay fork</b>; otherwise see <a href="lightmap_baking.html#bakers">The baker list</a> for where to get one.
 	</p>
 
 	<h2>Placing light sources</h2>
@@ -66,7 +66,7 @@
 	<ol>
 		<li>Optionally select the sectors or linedefs to bake. Without a selection the whole map is baked.</li>
 		<li>Choose <b>Tools -&gt; Bake Light into Textures...</b></li>
-		<li>If the status line says <i>No ZDRay executable is set.</i>, click <b>ZDRay...</b> and select the executable. It is the same setting Bake Lightmaps uses.</li>
+		<li>If the status line says <i>No ZDRay executable is set.</i>, click <b>Add...</b> beside <b>Baker</b> and select a ZDRay executable. The list is the one Bake Lightmaps uses (see <a href="lightmap_baking.html#bakers">The baker list</a>), and the line under it names what the active baker ignores on this map.</li>
 		<li>Set the options (below) and click <b>Bake</b>. The first bake of a map asks where to save the generated texture pack.</li>
 		<li>The baker runs; its output shows in the log box, with a progress bar. Then the editor plans and bakes each surface and shows a summary. The map and the pack are untouched so far.</li>
 		<li>Read the summary and click <b>Apply</b>. The pack is written and the baked surfaces are retextured, as one undo step named <i>Bake light into textures</i>.</li>
@@ -275,11 +275,11 @@
 		</tr>
 		<tr>
 			<td><i>No ZDRay executable is set.</i> or <i>The ZDRay executable was not found: &lt;path&gt;</i></td>
-			<td>Click <b>ZDRay...</b> and select the executable.</td>
+			<td>The <b>Baker</b> list is empty, or its active build's file is gone. Click <b>Add...</b> and select a ZDRay executable, or pick another build.</td>
 		</tr>
 		<tr>
 			<td><i>Bake failed: the baker exited with code N: ...</i> or <i>Bake failed: the baker wrote no output file</i></td>
-			<td>ZDRay itself failed; the log box shows its output. With an emissive texture table, the message adds that the table needs a ZDRay build that supports it.</td>
+			<td>ZDRay itself failed; the log box shows its output.</td>
 		</tr>
 		<tr>
 			<td><i>Bake failed: The map uses the light-baked texture LB..., which the generated texture pack doesn't list, so its base is unknown.</i></td>
