@@ -264,14 +264,14 @@ namespace CodeImp.DoomBuilder.ZDoom
 		}
 
 		// This makes a HighResImage texture for this texture
-		internal TEXTURESImage MakeImage()
+		internal TEXTURESImage MakeImage(bool measurenames = true)
 		{
 			// Determine scale for texture
 			float scalex = ((xscale == 0.0f) ? General.Map.Config.DefaultTextureScale : 1f / xscale);
 			float scaley = ((yscale == 0.0f) ? General.Map.Config.DefaultTextureScale : 1f / yscale);
 
 			// Make texture
-			TEXTURESImage tex = new TEXTURESImage(name, virtualpath, width, height, xoffset, yoffset, scalex, scaley, worldpanning, texturenamespace, optional, nulltexture);
+			TEXTURESImage tex = new TEXTURESImage(name, virtualpath, width, height, xoffset, yoffset, scalex, scaley, worldpanning, texturenamespace, optional, nulltexture, measurenames);
 			tex.DefinitionSource = definitionsource;
 
 			// Add patches

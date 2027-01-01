@@ -576,7 +576,8 @@ namespace CodeImp.DoomBuilder.Data
 			TexturesStageTiming timing = TexturesStageTiming.Active;
 			long start = timing != null ? timing.Enter(part) : 0;
 			int before = images.Count;
-			foreach(TextureStructure t in structures) images.Add(t.MakeImage());
+			bool definitions = part == TexturesStageTiming.Part.GraphicDefinitions || part == TexturesStageTiming.Part.SpriteDefinitions;
+			foreach(TextureStructure t in structures) images.Add(t.MakeImage(!definitions));
 			timing?.Leave(part, start, images.Count - before);
 		}
 

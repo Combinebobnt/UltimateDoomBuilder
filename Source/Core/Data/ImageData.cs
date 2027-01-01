@@ -175,8 +175,8 @@ namespace CodeImp.DoomBuilder.Data
 		public virtual float ScaledHeight { get { return (float)(height * scale.y); } }
 		public virtual Vector2D Scale { get { return scale; } }
 		public bool WorldPanning { get { return worldpanning; } }
-		public int NameWidth {  get { return namewidth; } } // biwa
-		public int ShortNameWidth { get { return shortnamewidth; } } // biwa
+		public int NameWidth {  get { if(namewidth < 0) ComputeNamesWidth(); return namewidth; } } // biwa
+		public int ShortNameWidth { get { if(shortnamewidth < 0) ComputeNamesWidth(); return shortnamewidth; } } // biwa
 
 		#endregion
 
@@ -233,25 +233,42 @@ namespace CodeImp.DoomBuilder.Data
 		// This sets the name
 		protected virtual void SetName(string name)
 		{
+			SetNameFields(name);
+			ComputeNamesWidth(); // biwa
+		}
+
+		// SetName's name fields, without measuring the label widths
+		protected void SetNameFields(string name)
+		{
 			this.name = name;
 			this.filepathname = name; //mxd
 			this.shortname = name; //mxd
 			this.virtualname = name; //mxd
 			this.displayname = name; //mxd
 			this.longname = Lump.MakeLongName(name); //mxd
-
-			ComputeNamesWidth(); // biwa
 		}
-		
+
+		// Label widths are measured on their first read instead
+		protected void DeferNamesWidth()
+		{
+			namewidth = -1;
+			shortnamewidth = -1;
+		}
+
+		// SystemFonts builds a new Font on every read
+		private static Font namefont;
+
 		// biwa. Computing the widths in the constructor of ImageBrowserItem accumulates to taking forever when loading many images,
 		// like when showing the texture browser of huge texture sets like OTEX
 		internal void ComputeNamesWidth()
 		{
 			TexturesStageTiming timing = TexturesStageTiming.Active;
 			long start = timing != null ? Stopwatch.GetTimestamp() : 0;
+			Font font = namefont ?? (namefont = SystemFonts.MessageBoxFont);
 			//mxd. Calculate names width
-			namewidth = (int)Math.Ceiling(General.Interface.MeasureString(name, SystemFonts.MessageBoxFont, 10000, StringFormat.GenericTypographic).Width) + 6;
-			shortnamewidth = (int)Math.Ceiling(General.Interface.MeasureString(shortname, SystemFonts.MessageBoxFont, 10000, StringFormat.GenericTypographic).Width) + 6;
+			int width = (int)Math.Ceiling(General.Interface.MeasureString(name, font, 10000, StringFormat.GenericTypographic).Width) + 6;
+			shortnamewidth = shortname == name ? width : (int)Math.Ceiling(General.Interface.MeasureString(shortname, font, 10000, StringFormat.GenericTypographic).Width) + 6;
+			namewidth = width;
 			timing?.AddNameWidths(start);
 		}
 

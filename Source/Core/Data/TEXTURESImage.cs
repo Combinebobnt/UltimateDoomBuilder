@@ -48,6 +48,7 @@ namespace CodeImp.DoomBuilder.Data
 		private readonly List<TexturePatch> patches; //mxd
 		private readonly bool optional; //mxd
 		private readonly bool nulltexture; //mxd
+		private readonly bool measurenames;
 		internal ScriptResource DefinitionSource { get; set; }
 		internal string DefinitionName { get; private set; }
 		internal CompositeLayerSource[] FlatteningSources { get; set; }
@@ -63,8 +64,9 @@ namespace CodeImp.DoomBuilder.Data
 
 		// Constructor
 		public TEXTURESImage(string name, string virtualpath, int width, int height, int offsetx, int offsety, float scalex, float scaley, 
-			bool worldpanning, TextureNamespace texturenamespace, bool optional, bool nulltexture)
+			bool worldpanning, TextureNamespace texturenamespace, bool optional, bool nulltexture, bool measurenames = true)
 		{
+			this.measurenames = measurenames;
 			// Initialize
 			this.width = width;
 			this.height = height;
@@ -101,15 +103,17 @@ namespace CodeImp.DoomBuilder.Data
 				name = name.ToUpperInvariant();
 			}
 			
-			base.SetName(name);
+			SetNameFields(name);
 
 			this.shortname = this.displayname.ToUpperInvariant();
-			if(this.shortname.Length > DataManager.CLASIC_IMAGE_NAME_LENGTH) 
+			if(this.shortname.Length > DataManager.CLASIC_IMAGE_NAME_LENGTH)
 			{
 				this.shortname = this.shortname.Substring(0, DataManager.CLASIC_IMAGE_NAME_LENGTH);
 			}
 
-			ComputeNamesWidth(); // biwa
+			// Layer definitions never reach a browser unless something reads their widths
+			if(measurenames) ComputeNamesWidth(); // biwa
+			else DeferNamesWidth();
 		}
 
 		// This adds a patch to the texture
