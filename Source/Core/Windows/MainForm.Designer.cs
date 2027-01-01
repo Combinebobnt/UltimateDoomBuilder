@@ -170,7 +170,7 @@ namespace CodeImp.DoomBuilder.Windows
 			this.seperatorhelpmanual = new System.Windows.Forms.ToolStripSeparator();
 			this.itemhelpissues = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemhelpabout = new System.Windows.Forms.ToolStripMenuItem();
-			this.toolbar = new System.Windows.Forms.ToolStrip();
+			this.toolbar = new MainToolStrip();
 			this.toolbarContextMenu = new System.Windows.Forms.ContextMenuStrip();
 			this.components.Add(this.toolbarContextMenu);
 			this.toggleFile = new System.Windows.Forms.ToolStripMenuItem();
@@ -325,11 +325,11 @@ namespace CodeImp.DoomBuilder.Windows
 			this.statusflasher = new GuardedTimer(this.components);
 			this.statusresetter = new GuardedTimer(this.components);
 			this.dockersspace = new System.Windows.Forms.Panel();
-			this.modestoolbar = new System.Windows.Forms.ToolStrip();
+			this.modestoolbar = new MainToolStrip();
 			this.dockerspanel = new CodeImp.DoomBuilder.Controls.DockersControl();
 			this.dockerscollapser = new GuardedTimer(this.components);
 			this.flowLayoutPanel = new System.Windows.Forms.FlowLayoutPanel();
-			this.modecontrolsloolbar = new System.Windows.Forms.ToolStrip();
+			this.modecontrolsloolbar = new MainToolStrip();
 			this.itemtogglecomments = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemtogglefixedthingsscale = new System.Windows.Forms.ToolStripMenuItem();
 			this.itemtogglealwaysshowvertices = new System.Windows.Forms.ToolStripMenuItem();

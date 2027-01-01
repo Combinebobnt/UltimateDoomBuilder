@@ -110,7 +110,7 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			if(strip == null)
 			{
-				strip = new ToolStrip();
+				strip = new MainToolStrip();
 				strip.Name = "toolbar" + id;
 				strip.Text = text;
 				strip.ImageScalingSize = MainForm.ScaledIconSize;
