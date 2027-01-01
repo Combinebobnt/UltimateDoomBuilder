@@ -2286,9 +2286,6 @@ namespace CodeImp.DoomBuilder.Map
 
 		#region ================== Stitching
 
-		/// <summary>
-		/// Stitches marked geometry with non-marked geometry. Returns false when the operation failed.
-		/// </summary>
 		// Milliseconds per named stitch phase, summed across calls until cleared (read by profiling tools)
 		internal static readonly Dictionary<string, double> StitchPhaseMs = new Dictionary<string, double>();
 		private static long stitchmark;
@@ -2302,6 +2299,9 @@ namespace CodeImp.DoomBuilder.Map
 			stitchmark = now;
 		}
 
+		/// <summary>
+		/// Stitches marked geometry with non-marked geometry. Returns false when the operation failed.
+		/// </summary>
 		public bool StitchGeometry() { return StitchGeometry(MergeGeometryMode.CLASSIC); } //mxd. Compatibility
 		public bool StitchGeometry(MergeGeometryMode mergemode)
 		{
@@ -2539,12 +2539,14 @@ namespace CodeImp.DoomBuilder.Map
 			}
 
 			// Build sectors (no vertex or line moves, appears or goes away while they are built)
-			SectorBuilder builder = new SectorBuilder(new Tools.TraceIndex(General.Map.Map));
+			// (the index pays off only over many traces; small edits scan the map as before)
+			bool indexed = (edgeCount >= 64);
+			SectorBuilder builder = indexed ? new SectorBuilder(new Tools.TraceIndex(General.Map.Map)) : new SectorBuilder();
 			List<Sector> sectors_reused = new List<Sector>();
 			StitchPhase("csrsetup");
 
-			// Arrays grow in steps instead of once per new sector and sidedef
-			General.Map.Map.BeginAddRemove();
+			// Arrays grow in steps instead of once per new sector and sidedef (frozen arrays can't be enumerated, so only with the index)
+			if(indexed) General.Map.Map.BeginAddRemove();
 			try
 			{
 
@@ -2644,7 +2646,7 @@ namespace CodeImp.DoomBuilder.Map
 				builder.CreateSector(sector, null);
 			}
 			}
-			finally { General.Map.Map.EndAddRemove(); }
+			finally { if(indexed) General.Map.Map.EndAddRemove(); }
 			StitchPhase("create");
 
             // Remove any sides that weren't part of a sector
