@@ -2289,9 +2289,25 @@ namespace CodeImp.DoomBuilder.Map
 		/// <summary>
 		/// Stitches marked geometry with non-marked geometry. Returns false when the operation failed.
 		/// </summary>
+		// Milliseconds per named stitch phase, summed across calls until cleared (read by profiling tools)
+		internal static readonly Dictionary<string, double> StitchPhaseMs = new Dictionary<string, double>();
+		private static long stitchmark;
+
+		private static void StitchPhase(string name)
+		{
+			long now = Stopwatch.GetTimestamp();
+			double ms;
+			StitchPhaseMs.TryGetValue(name, out ms);
+			StitchPhaseMs[name] = ms + (now - stitchmark) * 1000.0 / Stopwatch.Frequency;
+			stitchmark = now;
+		}
+
 		public bool StitchGeometry() { return StitchGeometry(MergeGeometryMode.CLASSIC); } //mxd. Compatibility
 		public bool StitchGeometry(MergeGeometryMode mergemode)
 		{
+			long stitchstart = Stopwatch.GetTimestamp();
+			stitchmark = stitchstart;
+
 			// Find vertices
 			HashSet<Vertex> movingverts = new HashSet<Vertex>(General.Map.Map.GetMarkedVertices(true));
 			HashSet<Vertex> fixedverts = new HashSet<Vertex>(General.Map.Map.GetMarkedVertices(false));
@@ -2306,14 +2322,17 @@ namespace CodeImp.DoomBuilder.Map
 			RectangleF editarea = CreateArea(movinglines);
 			editarea = IncreaseArea(editarea, movingverts);
 			editarea.Inflate(1.0f, 1.0f);
+			StitchPhase("sets");
 			
 			// Join nearby vertices
 			BeginAddRemove();
 			JoinVertices(fixedverts, movingverts, true, STITCH_DISTANCE);
 			EndAddRemove();
+			StitchPhase("joinverts");
 			
 			// Update cached values of lines because we need their length/angle
 			Update(true, false);
+			StitchPhase("update1");
 
 			BeginAddRemove();
 			
@@ -2324,6 +2343,7 @@ namespace CodeImp.DoomBuilder.Map
 				EndAddRemove(); // Unfreeze arrays before returning
 				return false;
 			}
+			StitchPhase("splitmoving");
 
             // Split non-moving lines with selected vertices
             fixedlines = new HashSet<Linedef>(fixedlines.Where(fixedline => !fixedline.IsDisposed));
@@ -2332,6 +2352,7 @@ namespace CodeImp.DoomBuilder.Map
 				EndAddRemove(); // Unfreeze arrays before returning
 				return false;
 			}
+			StitchPhase("splitfixed");
 
 			//mxd. Split moving lines with fixed lines
 			if (!SplitLinesByLines(fixedlines, movinglines, mergemode))
@@ -2339,9 +2360,11 @@ namespace CodeImp.DoomBuilder.Map
 				EndAddRemove(); // Unfreeze arrays before returning
 				return false;
 			}
+			StitchPhase("splitlines");
 			
 			// Remove looped linedefs
 			RemoveLoopedLinedefs(movinglines);
+			StitchPhase("loops");
 
 			// Join overlapping lines
 			if (!JoinOverlappingLines(movinglines))
@@ -2349,6 +2372,7 @@ namespace CodeImp.DoomBuilder.Map
 				EndAddRemove(); // Unfreeze arrays before returning
 				return false;
 			}
+			StitchPhase("overlap");
 
 			//mxd. Remove remaining new verts from dragged shape if possible
 			if(mergemode == MergeGeometryMode.REPLACE)
@@ -2379,6 +2403,7 @@ namespace CodeImp.DoomBuilder.Map
 			}
 
 			EndAddRemove();
+			StitchPhase("replace");
 
 			// Collect changed lines... We need those in by-vertex-index order
 			// (otherwise SectorBuilder logic in some cases will incorrectly assign sector propertes)
@@ -2396,12 +2421,14 @@ namespace CodeImp.DoomBuilder.Map
 					}
 				}
 			}
+			StitchPhase("changed");
 
 			//mxd. Correct sector references
 			if(mergemode != MergeGeometryMode.CLASSIC)
 			{
 				// Linedefs cache needs to be up to date...
 				Update(true, false);
+				StitchPhase("update2");
 				
 				// Fix stuff... (the default textures this gives are not texture edits)
 				InteractionLog.BeginSuppressTex();
@@ -2409,6 +2436,7 @@ namespace CodeImp.DoomBuilder.Map
 				{
 					CorrectSectorReferences(changedlines, true);
 					CorrectOuterSides(new HashSet<Linedef>(changedlines));
+					StitchPhase("outersides");
 				}
 				finally { InteractionLog.EndSuppressTex(); }
 
@@ -2421,6 +2449,9 @@ namespace CodeImp.DoomBuilder.Map
 			{
 				FlipBackwardLinedefs(changedlines);
 			}
+			StitchPhase("marksectors");
+			stitchmark = stitchstart;
+			StitchPhase("total");
 			
 			return true;
 		}
@@ -2485,6 +2516,7 @@ namespace CodeImp.DoomBuilder.Map
 			// Build sectors
 			SectorBuilder builder = new SectorBuilder();
 			List<Sector> sectors_reused = new List<Sector>();
+			StitchPhase("csrsetup");
 
             for (int i = 0; i < edgeCount; i++)
             {
@@ -2494,9 +2526,12 @@ namespace CodeImp.DoomBuilder.Map
                 if (ls.Ignore) continue;
 
                 // Run sector builder on current edge
+                StitchPhase("create");
                 Stopwatch watch = new Stopwatch();
                 watch.Start();
-                if (!builder.TraceSector(ls.Line, ls.Front))
+                bool traced = builder.TraceSector(ls.Line, ls.Front);
+                StitchPhase("trace");
+                if (!traced)
                 {
                     //General.ErrorLogger.Add(ErrorType.Warning, string.Format("TraceSector: took {0}ms, failed!", watch.ElapsedMilliseconds));
                     continue; // Don't create sector if trace failed
@@ -2545,6 +2580,7 @@ namespace CodeImp.DoomBuilder.Map
 						has_existing_sides |= side_exists; //mxd
 					}
 				}
+				StitchPhase("match");
 
 				// Pasting or moving a two-sided line into an enclosed void should NOT
 				// create a new sector out of the entire void.
@@ -2587,6 +2623,7 @@ namespace CodeImp.DoomBuilder.Map
 				// Create sector
 				builder.CreateSector(sector, null);
 			}
+			StitchPhase("create");
 
             // Remove any sides that weren't part of a sector
             for (int i = 0; i < edgeCount; i++)
@@ -2696,6 +2733,7 @@ namespace CodeImp.DoomBuilder.Map
 
 			// Remove any extra sectors
 			General.Map.Map.RemoveUnusedSectors(false);
+			StitchPhase("tail");
 		}
 
 		//mxd. Try to create outer sidedefs if needed
