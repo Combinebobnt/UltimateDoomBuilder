@@ -823,6 +823,7 @@ namespace CodeImp.DoomBuilder.Windows
 			suppresscharkey = Keys.None;
 			DisarmDisplayRecheck();
 			RememberDockerInput();
+			if(Enabled) dialoginput = null;
 #endif
 			windowactive = false;
 			if(popupwatchkey == Keys.None) popupheldkey = Keys.None;
@@ -832,14 +833,35 @@ namespace CodeImp.DoomBuilder.Windows
 		}
 
 #if MONO_WINFORMS
-		// A dialog closed before its first idle can leave Mono with no focus window, so no key reaches the map.
-		// Rechecked once at the first idle after activation, or after a modal dialog re-enables this window.
+		// A dialog closed before its first idle can leave Mono with no focus window, so no key reaches the map, and a
+		// modal dialog's close can park it on a docker's split container. Rechecked at the first idle after activation;
+		// after a modal dialog re-enables this window, until it is active again (at most RECHECK_MS).
+		private const long RECHECK_MS = 500;
 		private bool displayrecheck;
+		private bool recheckposted;
+		private readonly Stopwatch recheckdeadline = new Stopwatch();
+		private Control dialoginput; // the docker input that had the keyboard when a modal dialog disabled this window
 
 		protected override void OnEnabledChanged(EventArgs e)
 		{
 			base.OnEnabledChanged(e);
-			if(Enabled) ArmDisplayRecheck(); else DisarmDisplayRecheck();
+			if(Enabled)
+			{
+				ArmDisplayRecheck();
+				recheckdeadline.Restart();
+				// Idle may not come again before the next key, so also check once from the queue
+				if(!recheckposted && IsHandleCreated && !IsDisposed)
+				{
+					recheckposted = true;
+					BeginInvoke((System.Action)PostedDisplayRecheck);
+				}
+			}
+			else
+			{
+				DisarmDisplayRecheck();
+				recheckdeadline.Reset();
+				dialoginput = (dockerspanel != null) ? dockerspanel.FocusedInput : null;
+			}
 		}
 
 		private void ArmDisplayRecheck()
@@ -856,10 +878,39 @@ namespace CodeImp.DoomBuilder.Windows
 			Application.Idle -= DisplayRecheckIdle;
 		}
 
-		private void DisplayRecheckIdle(object sender, EventArgs e)
+		private void DisplayRecheckIdle(object sender, EventArgs e) { DisplayRecheck(true); }
+
+		// Mono may still move its focus window after this runs (onto a docker's split container), so the idle check stays armed
+		private void PostedDisplayRecheck()
 		{
-			DisarmDisplayRecheck();
+			recheckposted = false;
+			if(displayrecheck) DisplayRecheck(false);
+		}
+
+		private void DisplayRecheck(bool last)
+		{
+			// Re-enabled by a dialog's close but not active yet: stay armed for the next idle until the deadline
+			if(!IsDisposed && Enabled && Visible && (Form.ActiveForm != this) && recheckdeadline.IsRunning
+			   && (recheckdeadline.ElapsedMilliseconds < RECHECK_MS)) return;
+			Control c = dialoginput;
+			if(last)
+			{
+				DisarmDisplayRecheck();
+				recheckdeadline.Reset();
+				dialoginput = null;
+			}
+			if(IsDisposed || Disposing) return;
+			if(KeyFocusLost() && FocusDockerInput(c)) return;
 			if(DisplayFocusLost()) FocusDisplay();
+		}
+
+		// No focus window in this form, or Mono left it on a container (the end of the active control chain), which takes no keys
+		private bool KeyFocusLost()
+		{
+			if(!ContainsFocus) return true;
+			Control c = ActiveControl;
+			while((c is IContainerControl) && (((IContainerControl)c).ActiveControl != null)) c = ((IContainerControl)c).ActiveControl;
+			return (c is IContainerControl) && c.Focused;
 		}
 
 		// The map view is still the form's active control but has no keyboard focus, and nothing else claims it
@@ -938,6 +989,11 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			Control c = dockerinput;
 			ForgetDockerInput();
+			return FocusDockerInput(c);
+		}
+
+		private bool FocusDockerInput(Control c)
+		{
 			if(!IsDockerInput(c) || !c.CanFocus || dockerspanel.IsCollpased) return false;
 			if((Form.ActiveForm != this) || (InputBlocker.Active != 0) || MainMenuOpen()) return false;
 			if((commandpalette != null) && commandpalette.Visible) return false;
@@ -947,6 +1003,7 @@ namespace CodeImp.DoomBuilder.Windows
 		protected override void OnFormClosed(FormClosedEventArgs e)
 		{
 			ForgetDockerInput();
+			dialoginput = null;
 			base.OnFormClosed(e);
 		}
 #endif
