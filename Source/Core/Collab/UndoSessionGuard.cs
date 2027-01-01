@@ -140,6 +140,11 @@ namespace CodeImp.DoomBuilder.Collab
 			if(info == null || !KeyOf(e, out key)) return;
 			Change(info, key);
 			if(info.Removes.Add(key)) removes.Add(key, info);
+			if(key.Type != RecordType.Thing)
+			{
+				if(info.MadeAt == null) info.MadeAt = new Dictionary<ElementKey, int>();
+				info.MadeAt[key] = ++info.Records;
+			}
 			Sidedef sd = e as Sidedef;
 			if(sd != null) Change(info, sd.Line);
 		}
@@ -175,17 +180,18 @@ namespace CodeImp.DoomBuilder.Collab
 			if(info.Repoints == null) info.Repoints = new Dictionary<ElementKey, OldRefs>();
 			OldRefs refs;
 			info.Repoints.TryGetValue(key, out refs);
-			if(slot == RefSlot.Start && !refs.HasStart)
+			if(slot == RefSlot.Start)
 			{
-				refs.Start = IdOf(oldtarget);
+				if(!refs.HasStart) refs.Start = IdOf(oldtarget);
 				refs.HasStart = true;
+				refs.StartAt = ++info.Records;
 			}
-			else if(slot == RefSlot.End && !refs.HasEnd)
+			else
 			{
-				refs.End = IdOf(oldtarget);
+				if(!refs.HasEnd) refs.End = IdOf(oldtarget);
 				refs.HasEnd = true;
+				refs.EndAt = ++info.Records;
 			}
-			else return;
 			info.Repoints[key] = refs;
 		}
 
@@ -444,18 +450,18 @@ namespace CodeImp.DoomBuilder.Collab
 				info.Missing = missing.Count > 0;
 				if(missing.Count > 0) return Refuse(levels, s, redo, UndoRefusalCause.Missing, null, missing.ToArray());
 
+				// A vertex or sector the level removes must have no line or side on it when its record plays
+				List<ElementKey> stood = new List<ElementKey>();
+				foreach(ElementKey key in gone)
+					if(StoodOn(info, key, played, refs, users)) stood.Add(key);
+				info.Missing = stood.Count > 0;
+				if(stood.Count > 0) return Refuse(levels, s, redo, UndoRefusalCause.Standing, null, stood.ToArray());
+
 				foreach(ElementKey key in gone) played[key] = false;
 				foreach(ElementKey key in creates)
 					if(!info.Removes.Contains(key)) played[key] = true;
 				if(info.Repoints != null)
 					foreach(KeyValuePair<ElementKey, OldRefs> set in info.Repoints) Repointed(refs, users, set.Key, set.Value);
-
-				// A vertex or sector the level removes must have no line or side left on it once the level has played
-				List<ElementKey> stood = new List<ElementKey>();
-				foreach(ElementKey key in gone)
-					if(StoodOn(key, played, refs, users)) stood.Add(key);
-				info.Missing = stood.Count > 0;
-				if(stood.Count > 0) return Refuse(levels, s, redo, UndoRefusalCause.Standing, null, stood.ToArray());
 			}
 			return null;
 		}
@@ -497,11 +503,12 @@ namespace CodeImp.DoomBuilder.Collab
 			return e != null && !e.IsDisposed;
 		}
 
-		// True when a line is on the vertex, or a side on the sector, as the levels checked so far leave the map: the
-		// lines and sides on it now and those the levels put there, each read where the levels leave its references
-		private bool StoodOn(ElementKey key, Dictionary<ElementKey, bool> played, Dictionary<ElementKey, OldRefs> refs, Dictionary<ElementKey, List<ElementKey>> users)
+		// True when a line will be on the vertex, or a side on the sector, as the level's playback comes to remove it.
+		// Asked of the lines and sides on it now and of those the levels checked before put there.
+		private bool StoodOn(UndoLevelInfo info, ElementKey key, Dictionary<ElementKey, bool> played, Dictionary<ElementKey, OldRefs> refs, Dictionary<ElementKey, List<ElementKey>> users)
 		{
-			if(key.Type != RecordType.Vertex && key.Type != RecordType.Sector) return false;
+			int made;
+			if(info.MadeAt == null || !info.MadeAt.TryGetValue(key, out made)) return false;
 			MapElement e = registry.Find(key.Type, key.Id);
 			if(e != null && !e.IsDisposed)
 			{
@@ -511,35 +518,40 @@ namespace CodeImp.DoomBuilder.Collab
 				if(v != null)
 				{
 					foreach(Linedef l in v.Linedefs)
-						if(!KeyOf(l, out on) || Uses(on, l, key, played, refs)) return true;
+						if(!KeyOf(l, out on) || Uses(info, made, on, l, key, played, refs)) return true;
 				}
 				else if(sc != null)
 				{
 					foreach(Sidedef sd in sc.Sidedefs)
-						if(!KeyOf(sd, out on) || Uses(on, sd, key, played, refs)) return true;
+						if(!KeyOf(sd, out on) || Uses(info, made, on, sd, key, played, refs)) return true;
 				}
 			}
 
 			List<ElementKey> put;
 			if(users.TryGetValue(key, out put))
 				foreach(ElementKey on in put)
-					if(Uses(on, registry.Find(on.Type, on.Id), key, played, refs)) return true;
+					if(Uses(info, made, on, registry.Find(on.Type, on.Id), key, played, refs)) return true;
 			return false;
 		}
 
-		// True when the levels checked so far leave the line or side in the map and on the element
-		private bool Uses(ElementKey on, MapElement user, ElementKey target, Dictionary<ElementKey, bool> played, Dictionary<ElementKey, OldRefs> refs)
+		// True when the levels checked before leave the line or side in the map with a reference on the element, and
+		// the level does not take it off in time. Records play newest first, so a line or side the level made after the
+		// element, or a reference it set after that, is off the element before it goes; one set only earlier, or never, stays.
+		private bool Uses(UndoLevelInfo info, int made, ElementKey on, MapElement user, ElementKey target, Dictionary<ElementKey, bool> played, Dictionary<ElementKey, OldRefs> refs)
 		{
 			if(user != null && user.IsDisposed) user = null;
 			bool live;
 			if(played.TryGetValue(on, out live) ? !live : user == null) return false;
-			OldRefs set;
-			refs.TryGetValue(on, out set);
+			int usermade;
+			if(info.MadeAt.TryGetValue(on, out usermade) && usermade > made) return false;
+			OldRefs before, own = new OldRefs();
+			refs.TryGetValue(on, out before);
+			if(info.Repoints != null) info.Repoints.TryGetValue(on, out own);
 			Linedef l = user as Linedef;
 			Sidedef sd = user as Sidedef;
-			long start = set.HasStart ? set.Start : IdOf(l != null ? (MapElement)l.Start : (sd != null ? sd.Sector : null));
-			long end = set.HasEnd ? set.End : IdOf(l != null ? l.End : null);
-			return start == target.Id || end == target.Id;
+			long start = before.HasStart ? before.Start : IdOf(l != null ? (MapElement)l.Start : (sd != null ? sd.Sector : null));
+			long end = before.HasEnd ? before.End : IdOf(l != null ? l.End : null);
+			return (start == target.Id && !(own.HasStart && own.StartAt > made)) || (end == target.Id && !(own.HasEnd && own.EndAt > made));
 		}
 
 		private UndoRefusal Refuse(IList<UndoSnapshot> levels, UndoSnapshot at, bool redo, UndoRefusalCause cause, LevelBlock block, ElementKey[] elements)

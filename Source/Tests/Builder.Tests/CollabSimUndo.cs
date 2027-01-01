@@ -705,12 +705,13 @@ namespace Builder.Tests
 				case UndoRefusalCause.Standing:
 					Counters.Values[SimCounters.RefusedStanding]++;
 					if(r.Elements.Length == 0) throw new SimFailure("U5", who + "names nothing");
-					List<ElementKey> left = LeftOn(p, r);
+					Dictionary<ElementKey, List<ElementKey>> met = MetStanding(p, r);
 					foreach(ElementKey key in r.Elements)
 					{
+						List<ElementKey>? users;
 						if(!own.Contains(key)) throw new SimFailure("U6", who + "names " + key + ", which is none of the level's elements");
-						if(!left.Any(on => HasCause(p, on) && Ends(p, on).Contains(key)))
-							throw new SimFailure("U6", who + "names " + key + ", and its records leave on it no line or side that anything else touched (on it now: "
+						if(!met.TryGetValue(key, out users) || !users.Any(on => HasCause(p, on)))
+							throw new SimFailure("U6", who + "names " + key + ", and played record by record it goes with no line or side on it that anything else touched (on it now: "
 								+ string.Join(", ", StoodOn(p, key).Select(on => on + (own.Contains(on) ? " of the level" : ""))) + ")");
 					}
 					break;
@@ -731,26 +732,16 @@ namespace Builder.Tests
 			}
 		}
 
-		// The vertices a line is on, or the sector of a side, as the refused action's levels would have left it (LeftOn fills leaves)
-		private readonly Dictionary<ElementKey, long[]> leaves = new Dictionary<ElementKey, long[]>();
-
-		private List<ElementKey> Ends(Peer p, ElementKey on)
-		{
-			List<ElementKey> ends = new List<ElementKey>();
-			RecordType target = on.Type == RecordType.Linedef ? RecordType.Vertex : RecordType.Sector;
-			foreach(long id in leaves[on])
-				if(id != ElementId.None) ends.Add(new ElementKey(target, id));
-			return ends;
-		}
-
-		// The lines and sides in the map once the refused level and those before it in its action had played, by their records alone
-		private List<ElementKey> LeftOn(Peer p, UndoRefusal r)
+		// The refused level and those before it in its action played record by record on a copy of the references alone:
+		// each vertex and sector whose removal met lines or sides still on it, with those lines and sides
+		private Dictionary<ElementKey, List<ElementKey>> MetStanding(Peer p, UndoRefusal r)
 		{
 			List<UndoSnapshot> stack = r.Redo ? p.Undo.GetRedoList() : p.Undo.GetUndoList(), action = new List<UndoSnapshot>();
 			int at = stack.IndexOf(r.Level.Level);
 			if(at >= 0) action.AddRange(stack.Take(at + 1)); else action.Add(r.Level.Level);
 
-			leaves.Clear();
+			Dictionary<ElementKey, long[]> leaves = new Dictionary<ElementKey, long[]>();
+			Dictionary<ElementKey, List<ElementKey>> met = new Dictionary<ElementKey, List<ElementKey>>();
 			HashSet<ElementKey> removed = new HashSet<ElementKey>();
 			foreach(Linedef l in p.Map.Linedefs) leaves[KeyIn(p, l)] = new[] { IdIn(p, l.Start), IdIn(p, l.End) };
 			foreach(Sidedef sd in p.Map.Sidedefs) leaves[KeyIn(p, sd)] = new[] { IdIn(p, sd.Sector), ElementId.None };
@@ -759,6 +750,13 @@ namespace Builder.Tests
 				foreach(RefRecord rec in WalkRefs(level))
 				{
 					long[]? ends;
+					if(rec.Goes)
+					{
+						RecordType user = rec.On.Type == RecordType.Vertex ? RecordType.Linedef : RecordType.Sidedef;
+						List<ElementKey> users = leaves.Where(l => l.Key.Type == user && !removed.Contains(l.Key) && Array.IndexOf(l.Value, rec.On.Id) >= 0).Select(l => l.Key).ToList();
+						if(users.Count > 0) met[rec.On] = users;
+						continue;
+					}
 					if(rec.Removes) { removed.Add(rec.On); continue; }
 					if(!leaves.TryGetValue(rec.On, out ends)) leaves.Add(rec.On, ends = new long[2]);
 					if(rec.Start.HasValue) ends[0] = rec.Start.Value;
@@ -766,7 +764,7 @@ namespace Builder.Tests
 					if(rec.Returns) removed.Remove(rec.On);
 				}
 			}
-			return leaves.Keys.Where(on => !removed.Contains(on)).ToList();
+			return met;
 		}
 
 		private static ElementKey KeyIn(Peer p, MapElement e) { return new ElementKey(ElementRegistry.RecordTypeOf(e.ElementType), IdIn(p, e)); }
@@ -848,11 +846,13 @@ namespace Builder.Tests
 		private sealed class RefRecord
 		{
 			public ElementKey On;
-			public bool Removes, Returns;
+
+			// Goes: a vertex or sector is removed. Removes and Returns: a line or side is removed or brought back.
+			public bool Goes, Removes, Returns;
 			public long? Start, End;
 		}
 
-		// The records of a level that remove, bring back or re-point a line or side, in the order playback meets them
+		// The records of a level that remove a vertex or sector, or remove, bring back or re-point a line or side, in the order playback meets them
 		private static List<RefRecord> WalkRefs(UndoSnapshot level)
 		{
 			List<RefRecord> recs = new List<RefRecord>();
@@ -871,6 +871,8 @@ namespace Builder.Tests
 				ElementKey line = new ElementKey(RecordType.Linedef, a), side = new ElementKey(RecordType.Sidedef, a);
 				switch(code)
 				{
+					case 0: recs.Add(new RefRecord { On = new ElementKey(RecordType.Vertex, a), Goes = true }); break;
+					case 14: recs.Add(new RefRecord { On = new ElementKey(RecordType.Sector, a), Goes = true }); break;
 					case 3: recs.Add(new RefRecord { On = line, Removes = true }); break;
 					case 4: recs.Add(new RefRecord { On = line, Returns = true, Start = b, End = c }); break;
 					case 6: recs.Add(new RefRecord { On = line, Start = b }); break;

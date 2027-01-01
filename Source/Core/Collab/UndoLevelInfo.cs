@@ -94,6 +94,9 @@ namespace CodeImp.DoomBuilder.Collab
 	{
 		public long Start, End;
 		public bool HasStart, HasEnd;
+
+		// The place among the level's records of the last one that set the reference
+		public int StartAt, EndAt;
 	}
 
 	// What a shared session keeps beside one undo level
@@ -119,6 +122,10 @@ namespace CodeImp.DoomBuilder.Collab
 
 		// Lines whose start or end, and sides whose sector, playing the level sets, with the targets they get; null until the first
 		public Dictionary<ElementKey, OldRefs> Repoints;
+
+		// The vertices, lines, sides and sectors the level made, by the place of that record among those counted in Records
+		public Dictionary<ElementKey, int> MadeAt;
+		public int Records;
 
 		// Elements the level's deltas changed that none of its records names. Changed like the others, but playback
 		// does not look them up: after several levels played, the last one holds the delta of all of them.

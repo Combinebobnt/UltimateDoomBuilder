@@ -526,8 +526,11 @@ namespace Builder.Tests
 			rig.AssertConverged();
 		}
 
-		[Fact]
-		public void ALineTurnedRoundOutsideAnyLevelRefusesTheUndoThatPointsItsOtherEndAway()
+		// With the start moved first, the level sets both ends back, but the start only after the new vertex has gone
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void ALineTurnedRoundOutsideAnyLevelRefusesTheUndoThatPointsItsOtherEndAway(bool startmovedfirst)
 		{
 			SyncRig rig = new SyncRig(1, undo: true);
 			Thing a = rig[1].Map.Things.First();
@@ -536,6 +539,7 @@ namespace Builder.Tests
 			Level(rig, 1, "Split", map =>
 			{
 				Linedef l = rig[1].Find<Linedef>(line);
+				if(startmovedfirst) l.SetStartVertex(map.CreateVertex(new Vector2D(704, 704)));
 				Vertex v = map.CreateVertex(l.GetCenterPoint());
 				Assert.NotNull(l.Split(v));
 				middle = rig[1].IdOf(v);
