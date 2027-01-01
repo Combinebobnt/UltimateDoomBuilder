@@ -1464,6 +1464,7 @@
       <DependentUpon>MainForm.cs</DependentUpon>
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Windows\MenuItemRelease.cs" />
     <Compile Include="Windows\MenuOverflowGuard.cs" />
     <Compile Include="Windows\MenuReopenGuard.cs" />
     <Compile Include="Windows\MainForm.Macros.cs">

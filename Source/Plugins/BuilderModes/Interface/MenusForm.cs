@@ -637,7 +637,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			combo.EnabledChanged += delegate { submenu.Enabled = combo.Enabled; };
 			submenu.DropDownOpening += delegate
 			{
-				submenu.DropDownItems.Clear();
+				MenuItemRelease.Clear(submenu, (Control)General.Interface);
 				for(int i = 0; i < combo.Items.Count; i++)
 				{
 					int index = i;
@@ -661,7 +661,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 		private static void CopyDropDownItems(ToolStripItemCollection source, ToolStripMenuItem target)
 		{
-			target.DropDownItems.Clear();
+			MenuItemRelease.Clear(target, (Control)General.Interface);
 			foreach(ToolStripItem src in source)
 			{
 				if(src is ToolStripSeparator)
@@ -698,24 +698,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		// Mono keeps any drop-down that got a handle in its static window list, holding the panel through its handlers.
 		internal static void DisposePanelItems(ToolStripMenuItem menu, IEnumerable<ToolStripItem> lentitems)
 		{
-			if(menu != null) DisposeItem(menu);
+			if(menu != null) MenuItemRelease.Dispose(menu);
 			if(lentitems == null) return;
-			foreach(ToolStripItem item in lentitems) DisposeItem(item);
-		}
-
-		// Mono's item Dispose leaves its drop-down and that drop-down's items alive. An item without
-		// sub-items can still have a drop-down with a handle, so its DropDown is disposed too (made if missing).
-		private static void DisposeItem(ToolStripItem item)
-		{
-			ToolStripDropDownItem dropdownitem = item as ToolStripDropDownItem;
-			if(dropdownitem != null)
-			{
-				ToolStripItem[] children = new ToolStripItem[dropdownitem.DropDownItems.Count];
-				dropdownitem.DropDownItems.CopyTo(children, 0);
-				foreach(ToolStripItem child in children) DisposeItem(child);
-				dropdownitem.DropDown.Dispose();
-			}
-			item.Dispose();
+			foreach(ToolStripItem item in lentitems) MenuItemRelease.Dispose(item);
 		}
 
 		// A menu click doesn't toggle the button, so flip it before the shared handler reads it

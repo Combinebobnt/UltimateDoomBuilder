@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Windows.Forms;
+using CodeImp.DoomBuilder.Windows;
 
 namespace CodeImp.DoomBuilder.AutomapMode
 {
@@ -32,22 +33,8 @@ namespace CodeImp.DoomBuilder.AutomapMode
 		// Mono keeps any drop-down that got a handle in its static window list, holding this form through its handlers.
 		private void DisposeLentItems()
 		{
-			if(automapmenu != null) DisposeItem(automapmenu);
-			foreach(ToolStripItem item in lentitems) DisposeItem(item);
-		}
-
-		// Mono's item Dispose leaves its drop-down and that drop-down's items alive
-		private static void DisposeItem(ToolStripItem item)
-		{
-			ToolStripDropDownItem dropdownitem = item as ToolStripDropDownItem;
-			if(dropdownitem != null)
-			{
-				ToolStripItem[] children = new ToolStripItem[dropdownitem.DropDownItems.Count];
-				dropdownitem.DropDownItems.CopyTo(children, 0);
-				foreach(ToolStripItem child in children) DisposeItem(child);
-				dropdownitem.DropDown.Dispose();
-			}
-			item.Dispose();
+			if(automapmenu != null) MenuItemRelease.Dispose(automapmenu);
+			foreach(ToolStripItem item in lentitems) MenuItemRelease.Dispose(item);
 		}
 
 		public void Register()

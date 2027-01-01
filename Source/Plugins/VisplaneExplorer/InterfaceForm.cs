@@ -101,7 +101,7 @@ namespace CodeImp.DoomBuilder.Plugins.VisplaneExplorer
 
 		private void FillVisplanesMenu()
 		{
-			visplanesmenu.DropDownItems.Clear();
+			MenuItemRelease.Clear(visplanesmenu, (Control)General.Interface);
 			visplanesmenu.DropDownItems.Add(MirrorDropDown(statsbutton, "&Statistic"));
 			visplanesmenu.DropDownItems.Add(MirrorCheckBox(cbopendoors, cbopendoors_Click));
 			visplanesmenu.DropDownItems.Add(MirrorCheckBox(cbheatmap, cbheatmap_Click));

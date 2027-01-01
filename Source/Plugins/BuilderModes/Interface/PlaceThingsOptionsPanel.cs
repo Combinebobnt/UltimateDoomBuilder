@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
+using CodeImp.DoomBuilder.Windows;
 
 namespace CodeImp.DoomBuilder.BuilderModes
 {
@@ -80,7 +81,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public void SetMix(string templatetitle, IList<string> titles, string note)
 		{
 			mixbutton.Text = (titles.Count > 0) ? "Mi&x (+" + titles.Count + ")" : "Mi&x";
-			mixbutton.DropDownItems.Clear();
+			MenuItemRelease.Clear(mixbutton, (Control)General.Interface);
 			if(templatetitle != null) mixbutton.DropDownItems.Add(new ToolStripMenuItem("Template: " + templatetitle) { Enabled = false });
 			foreach(string title in titles) mixbutton.DropDownItems.Add(new ToolStripMenuItem(title) { Enabled = false });
 			if(note != null) mixbutton.DropDownItems.Add(new ToolStripMenuItem(note) { Enabled = false });

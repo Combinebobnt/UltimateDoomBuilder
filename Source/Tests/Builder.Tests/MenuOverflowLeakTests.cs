@@ -16,7 +16,7 @@ namespace Builder.Tests
 		// Far taller than any test display, so the menu always folds
 		private const int TALL = 200;
 
-		private static void Pump()
+		internal static void Pump()
 		{
 			for(int i = 0; i < 20; i++)
 			{
@@ -25,7 +25,7 @@ namespace Builder.Tests
 			}
 		}
 
-		private static int LiveHwnds()
+		internal static int LiveHwnds()
 		{
 			Type t = typeof(Control).Assembly.GetType("System.Windows.Forms.Hwnd");
 			Hashtable ht = (Hashtable)t.GetField("windows", ANY).GetValue(null);
@@ -35,7 +35,7 @@ namespace Builder.Tests
 			return n;
 		}
 
-		private static void Collect()
+		internal static void Collect()
 		{
 			for(int i = 0; i < 3; i++)
 			{
@@ -45,7 +45,7 @@ namespace Builder.Tests
 			}
 		}
 
-		private static Form MakeForm(out MenuStrip bar)
+		internal static Form MakeForm(out MenuStrip bar)
 		{
 			Form form = new Form { ClientSize = new Size(600, 300), StartPosition = FormStartPosition.Manual, Location = new Point(0, 0), ShowInTaskbar = false };
 			bar = new MenuStrip();
@@ -94,12 +94,11 @@ namespace Builder.Tests
 			menu.HideDropDown();
 			Pump();
 			Remove(bar, menu);
-			menu.Dispose();
+			MenuItemRelease.Dispose(menu);
 			Pump();
 			return more != null;
 		}
 
-		// Mono leaks a removed menu's own dropdown either way; folding may add nothing to that
 		private static int Growth(Form form, MenuStrip bar, int rows, bool folds)
 		{
 			Assert.Equal(folds, Cycle(form, bar, rows));
@@ -111,14 +110,14 @@ namespace Builder.Tests
 		}
 
 		[Fact]
-		public void FoldedMenuRemovedLeavesNoMoreWindowThanAPlainOne()
+		public void RemovedMenuLeavesNoWindowFoldedOrNot()
 		{
 			MenuStrip bar;
 			using(Form form = MakeForm(out bar))
 			{
 				int plain = Growth(form, bar, 5, false);
 				int folded = Growth(form, bar, TALL, true);
-				Assert.True(folded <= plain, "live Hwnd records over 5 removals: folded " + folded + ", plain " + plain);
+				Assert.True(plain == 0 && folded == 0, "live Hwnd records over 5 removals: folded " + folded + ", plain " + plain);
 			}
 			Pump();
 		}
@@ -130,7 +129,7 @@ namespace Builder.Tests
 		}
 
 		// The pointer path a real click takes through the open dropdown, not PerformClick
-		private static void Click(ToolStripItem item)
+		internal static void Click(ToolStripItem item)
 		{
 			ToolStrip strip = item.Owner;
 			Point at = new Point(item.Bounds.Left + item.Bounds.Width / 2, item.Bounds.Top + item.Bounds.Height / 2);

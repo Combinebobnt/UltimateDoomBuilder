@@ -78,6 +78,17 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			gridpoints = new List<DrawnVertex[]>();
 		}
 
+		// EditingManager disposes the mode after disengage, so the &Draw menu is off screen by now
+		public override void Dispose()
+		{
+			if(!isdisposed)
+			{
+				if(drawmenu != null) MenuItemRelease.Dispose(drawmenu);
+				drawmenu = null;
+				base.Dispose();
+			}
+		}
+
 		#endregion
 
 		#region ================== Events
