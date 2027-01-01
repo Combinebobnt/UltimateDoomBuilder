@@ -66,6 +66,11 @@ namespace CodeImp.DoomBuilder.Controls
 			// automatically broken into multiple lines
 			lbText.MaximumSize = new Size(Width - lbText.Location.X - Margin.Right, lbText.MaximumSize.Height);
 
+			// Mono's AutoSize label keeps a one-line height when the text wraps, so size it from the wrapped preferred size
+			Size textsize = lbText.GetPreferredSize(new Size(lbText.MaximumSize.Width, 0));
+			lbText.AutoSize = false;
+			lbText.Size = textsize;
+
 			// Resize the height of the control if the text doesn't fit vertically
 			if (lbText.Location.Y + lbText.Height + Margin.Bottom > Height)
 				Height = lbText.Location.Y + lbText.Height + lbTitle.Location.Y + Margin.Bottom;
