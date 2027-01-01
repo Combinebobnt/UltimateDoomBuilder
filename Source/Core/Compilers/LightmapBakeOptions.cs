@@ -481,16 +481,18 @@ namespace CodeImp.DoomBuilder.Compilers
 
 		// Empty when the baker bakes everything the map uses. lighting is the map's bake lighting, emissiveused
 		// the number of EMITDEFS entries its textures use, cpuonly whether the bake runs with -C.
-		public static List<string> Ignored(LightmapBakerFeatures features, LightmapLighting lighting, Map.MapSet map, int emissiveused, bool cpuonly)
+		// sourcesonly keeps the ignored light sources alone: what can leave a bake with nothing lit.
+		public static List<string> Ignored(LightmapBakerFeatures features, LightmapLighting lighting, Map.MapSet map, int emissiveused, bool cpuonly, bool sourcesonly = false)
 		{
 			List<string> ignored = new List<string>();
-			if(!features.Has(LightmapBakeOptions.FEATURE_SUNINTENSITY))
+			bool all = !sourcesonly;
+			if(all && !features.Has(LightmapBakeOptions.FEATURE_SUNINTENSITY))
 			{
 				if(!(bool)lighting["sun"]) ignored.Add("the sun turned off");
 				else if(Convert.ToDouble(lighting["sunintensity"], CultureInfo.InvariantCulture) != 1.0) ignored.Add("the sun intensity");
 			}
-			if(!features.Has("bounce") && Convert.ToInt32(lighting["bounce"], CultureInfo.InvariantCulture) > 0) ignored.Add("light bounces");
-			if(!features.Has("ao"))
+			if(all && !features.Has("bounce") && Convert.ToInt32(lighting["bounce"], CultureInfo.InvariantCulture) > 0) ignored.Add("light bounces");
+			if(all && !features.Has("ao"))
 			{
 				// Stock ZDRay has no lm_ao: its GPU tracer always bakes ambient occlusion, its CPU tracer never
 				bool ao = (bool)lighting["ao"];
@@ -506,12 +508,12 @@ namespace CodeImp.DoomBuilder.Compilers
 				foreach(Map.Sector s in map.Sectors) count += (Emits(s.Fields, "floor") ? 1 : 0) + (Emits(s.Fields, "ceiling") ? 1 : 0);
 				if(count > 0) ignored.Add(Counted(count, "surface light"));
 			}
-			if(!features.Has("softshadow"))
+			if(all && !features.Has("softshadow"))
 			{
 				int count = map.Things.Count(t => IsLight(t) && Number(t.Fields, "light_softshadowradius", 0) > 0);
 				if(count > 0) ignored.Add(Counted(count, "soft-shadow light"));
 			}
-			if(!features.Has("falloff"))
+			if(all && !features.Has("falloff"))
 			{
 				// The baker takes whole numbers only: 1 inverse, 2 inverse-square, 3 none
 				int count = map.Things.Count(t => IsLight(t) && Array.IndexOf(new[] { 1.0, 2.0, 3.0 }, Number(t.Fields, "lm_falloff", 0)) >= 0);

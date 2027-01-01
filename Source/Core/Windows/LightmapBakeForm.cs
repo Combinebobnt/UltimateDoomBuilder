@@ -42,7 +42,6 @@ namespace CodeImp.DoomBuilder.Windows
 		private readonly LightmapBakeQuality quality;
 
 		private bool showingresult;
-		private string result; // the last bake's status line
 		private bool closing; // a bake finishing as the form closes doesn't close it again
 		private readonly bool autostart;
 		private readonly bool closeonsuccess;
@@ -367,9 +366,12 @@ namespace CodeImp.DoomBuilder.Windows
 			string problem = General.Map.LightmapBakeUnavailable(LightmapBakePurpose.Lightmap) ?? Settings.BakerProblem();
 			bake.Enabled = quickbake.Enabled = (problem == null);
 			string estimated = UpdateEstimate();
-			if(problem != null) status.Text = problem;
-			else if(showingresult) status.Text = result; // back from a problem, e.g. a missing baker taken off the list
-			else
+			if(problem != null)
+			{
+				status.Text = problem;
+				showingresult = false; // or the problem's text would stay once it clears
+			}
+			else if(!showingresult)
 			{
 				string text = "Bakes the open map with ZDRay. Save and Test then write the bake for as long as the map's geometry and lights stay as baked.";
 				LightmapBakerFeatures features = Features(Settings.BakerPath, false);
@@ -434,7 +436,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 		private void SetResult(string text)
 		{
-			status.Text = result = text;
+			status.Text = text;
 			showingresult = true;
 		}
 

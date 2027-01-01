@@ -308,7 +308,7 @@ namespace CodeImp.DoomBuilder.Compilers
 		public readonly LightmapBakeQuality Quality; // what the baker was asked to run at, after its features
 		public LightmapBakerFeatures Features = LightmapBakerFeatures.None; // the baker's, as probed when it started
 		public string BakerLabel;          // the baker's list line, for the result message
-		public string Ignored;             // what the baker ignores on this map, as one sentence; null for nothing
+		public string IgnoredSources;      // the map's light sources the baker ignores, as one sentence; null for none
 		public int Threads = 1;            // the -j the baker ran with
 		public long EstimatedTexels = -1;  // the estimate's texel count for this bake
 		public readonly LightmapBaker Baker = new LightmapBaker();

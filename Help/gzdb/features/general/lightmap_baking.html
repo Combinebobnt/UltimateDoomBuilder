@@ -113,7 +113,7 @@ LAVA1                 color ff6020  intensity 1.0  distance 192  on flats
 		<li>The first time, look at <b>Baker</b> on the <b>Run</b> tab. If the list is empty, click <b>Add...</b> and select a ZDRay executable (see <a href="#bakers">The baker list</a>). <b>Bake</b> and <b>Quick bake</b> stay disabled until the active baker's file exists and the game configuration and map qualify; the status line says why.</li>
 		<li>Set the options on the tabs below.</li>
 		<li>Click <b>Bake</b>, or <b>Quick bake</b> for a fast low-resolution look. The window switches to the <b>Output</b> tab and shows the current stage, a progress bar, the elapsed seconds and the baker's output as it runs. <b>Cancel</b> (or Escape) stops the baker. The bake itself changes nothing in the map, but Lighting tab values not yet applied are applied when the bake starts, as the "Edit lightmap lighting" undo step.</li>
-		<li>On success the status line reads "Baked in N s with &lt;baker&gt;: ... Save or Test to use it." and the map is marked as changed. A bake that lights nothing fails with "the bake lit no surfaces (does the map have static light things or surface lights?)", followed by what the baker ignores on this map when that is anything.</li>
+		<li>On success the status line reads "Baked in N s with &lt;baker&gt;: ... Save or Test to use it." and the map is marked as changed. A bake that lights nothing fails with "the bake lit no surfaces (does the map have static light things or surface lights?)", followed by the light sources on this map that the baker ignores (sky light, surface lights, EMITDEFS entries), when there are any.</li>
 	</ol>
 	<p>
 		Baking never writes to the map file. The result is kept until the map is saved or tested.
@@ -136,10 +136,10 @@ LAVA1                 color ff6020  intensity 1.0  distance 192  on flats
 		<b>Baker</b>, at the top of the Run tab, lists the ZDRay builds this computer can bake with; the selected one is the active baker. <a href="light_baked_textures.html">Bake Light into Textures</a> shows the same list, and a change in one window applies to the other. The list is kept in the editor's settings, not in the map.
 	</p>
 	<ul>
-		<li><b>Add...</b> selects a ZDRay executable, adds it under its file name (a second <i>zdray</i> becomes <i>zdray 2</i>) and makes it active. <b>Remove</b> takes the selected build off the list; the file stays. The list's tooltip shows the active build's path.</li>
+		<li><b>Add...</b> selects a ZDRay executable (the fork's builds are on <a href="https://github.com/Combinebobnt/ZDRay/releases">its releases page</a>), adds it under its file name (a second <i>zdray</i> becomes <i>zdray 2</i>) and makes it active. <b>Remove</b> takes the selected build off the list; the file stays. The list's tooltip shows the active build's path.</li>
 		<li>Each line ends with what the build is: <i>(stock ZDRay)</i> for upstream ZDRay, <i>(fork, N features)</i> for a build of the fork made from source, the release's label such as <i>(fork.60)</i> for one of its release builds, <i>(not found)</i> when the file is gone and <i>(did not answer)</i> when the executable did not respond.</li>
 		<li><b>Bundled ZDRay fork</b> is first on the list when the editor's folder has a <b>Baker</b> folder holding the build. It is the active baker until you pick another, and it can't be removed.</li>
-		<li>An executable set in an earlier version of the editor becomes the list's first entry and stays the active baker.</li>
+		<li>An executable set in an earlier version of the editor is added to the list (after Bundled ZDRay fork, when there is one) and stays the active baker.</li>
 	</ul>
 	<p>
 		A build that lacks a feature still bakes. Under the list, <b>This baker ignores on this map:</b> names what this map uses that the active baker will leave out: the sun turned off or its intensity, light bounces, ambient occlusion, sky light, and counts of surface lights, soft-shadow lights, lights with a falloff mode and EMITDEFS entries. The same line is the first line of the Output tab's log and is written to the editor's log file. Nothing shows when the baker bakes everything the map uses. <b>Get the fork build...</b> opens the fork's releases page; it shows while the line does, and while no baker can be used.<br>
@@ -198,11 +198,11 @@ LAVA1                 color ff6020  intensity 1.0  distance 192  on flats
 		</tr>
 		<tr>
 			<td>Bake disabled, "No ZDRay executable is set." or "The ZDRay executable was not found"</td>
-			<td>The <a href="#bakers">baker list</a> on the Run tab is empty, or its active build's file is gone. Add a ZDRay executable or pick another one.</td>
+			<td>The <a href="#bakers">baker list</a> on the Run tab is empty, none of its builds can be found, or the active build's file is gone. Add a ZDRay executable or pick another one.</td>
 		</tr>
 		<tr>
 			<td>"Bake failed: the bake lit no surfaces"</td>
-			<td>No Lightmap Point Light or Lightmap Spotlight things, or a ZDRayInfo sun that cannot reach any sky surface. When the message goes on with "This baker ignores on this map", the map's light may be all of a kind the active baker leaves out, such as surface lights or EMITDEFS textures on upstream ZDRay.</td>
+			<td>No Lightmap Point Light or Lightmap Spotlight things, or a ZDRayInfo sun that cannot reach any sky surface. When the message goes on with "This baker ignores on this map", it names light sources the active baker leaves out, such as surface lights or EMITDEFS textures on upstream ZDRay; a map lit only by those bakes with the fork's build.</td>
 		</tr>
 		<tr>
 			<td>The bake has no bounced light, sky light, surface lights or glowing textures, or the sun won't turn off</td>

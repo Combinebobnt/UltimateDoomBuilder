@@ -3043,7 +3043,7 @@ namespace CodeImp.DoomBuilder
 			string ignored = LightmapBakeCompat.Line(LightmapBakeCompat.Ignored(settings.Features, ReadLightmapLighting(out infocount), map, used, settings.CpuOnly));
 			General.WriteLogLine("Lightmap baker: " + job.BakerLabel + (ignored != null ? ". " + ignored : ""));
 			if(ignored != null) job.Baker.Note(ignored);
-			job.Ignored = ignored;
+			job.IgnoredSources = LightmapBakeCompat.Line(LightmapBakeCompat.Ignored(settings.Features, ReadLightmapLighting(out infocount), map, used, settings.CpuOnly, true));
 			try { job.Baker.Start(settings, input, output, emissivepath); }
 			catch(Exception e)
 			{
@@ -3069,7 +3069,7 @@ namespace CodeImp.DoomBuilder
 					string error = ValidateBakeOutput(wad, BUILD_MAP_HEADER, out lightmap);
 					if(error == null) lumpsha = LightmapLumpSha(wad, BUILD_MAP_HEADER);
 					// Nothing lit may be the baker's doing: the map's only light can be something it ignores
-					else if(lightmap != null && lightmap.IsEmpty && job.Ignored != null) error += ". " + job.Ignored.TrimEnd('.');
+					else if(lightmap != null && lightmap.IsEmpty && job.IgnoredSources != null) error += ". " + job.IgnoredSources.TrimEnd('.');
 					return error;
 				}
 			}
