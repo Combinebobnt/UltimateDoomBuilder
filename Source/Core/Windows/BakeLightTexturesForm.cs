@@ -592,7 +592,8 @@ namespace CodeImp.DoomBuilder.Windows
 			General.Interface.RefreshInfo();
 
 			int filled = write.FilledPlanes + write.FilledSidedefs;
-			Result = "Baked light into " + (write.Edits.Count - filled) + " plane(s) and sidedef(s)"
+			Result = "Baked light into " + (write.Edits.Count - filled - write.DarkenedSides) + " plane(s) and sidedef(s)"
+				+ (write.DarkenedSides > 0 ? ", darkened " + write.DarkenedSides + " 3D floor side(s)" : "")
 				+ (filled > 0 ? ", filled " + filled + " unlit one(s) at their " + (write.SectorLevels ? "sector's" : "own") + " level" : "") + ", " + write.NewTextures.Count + " new texture(s)"
 				+ (write.ShaderRestored > 0 ? ", restored " + write.ShaderRestored + " to keep their shader" : "")
 				+ (write.SwitchRestored > 0 ? ", restored " + write.SwitchRestored + " so their switch flips" : "")

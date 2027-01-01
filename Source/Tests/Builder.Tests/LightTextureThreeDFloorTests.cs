@@ -79,6 +79,11 @@ namespace Builder.Tests
 				("alpha 0 by a - upper", r => Control(r, 7, alpha: 128), ThreeDFloorKind.NoConstraint),
 				("alpha 0 by #0", r => Control(r, 7, alpha: 128, upper: "#0"), ThreeDFloorKind.NoConstraint),
 				("Vavoom", r => Control(r, 7, type: 0), ThreeDFloorKind.Fixed),
+				// Vavoom ignores flags and alpha, so neither frees its neighbours
+				("Vavoom, alpha 0", r => Control(r, 7, type: 0, alpha: 0), ThreeDFloorKind.Fixed),
+				("Vavoom, fog flag", r => Control(r, 7, type: 0, flags: 4), ThreeDFloorKind.Fixed),
+				("type 4 draws no sides", r => Control(r, 7, type: 4), ThreeDFloorKind.NoConstraint),
+				("signed #N upper", r => Control(r, 7, alpha: 128, upper: "#+64"), ThreeDFloorKind.Darkenable),
 				("swimmable", r => Control(r, 7, type: 2), ThreeDFloorKind.Fixed),
 				("sides drawn from inside", r => Control(r, 7, type: 5), ThreeDFloorKind.Fixed),
 				("upper texture sides", r => Control(r, 7, flags: 16), ThreeDFloorKind.Fixed),
@@ -198,7 +203,7 @@ namespace Builder.Tests
 			foreach(int raised in new[] { 160, 235, 255 })
 			{
 				var levels = new Dictionary<Sector, LightBakeSectorLevel> { { r.A, new LightBakeSectorLevel { Old = 128, New = raised } } };
-				double drift, f = LightTextureBakeSession.ThreeDFloorSideFactor(box, levels, r.Rules, out drift);
+				double drift, f = LightTextureBakeSession.ThreeDFloorSideFactor(box, s => levels.TryGetValue(s, out var l) ? l : null!, r.Rules, out drift);
 				double hi = Math.Max(ratio(16, raised), ratio(-16, raised)), lo = Math.Min(ratio(16, raised), ratio(-16, raised));
 				Assert.Equal((hi - lo) / (hi + lo), drift, 6);
 				Assert.Equal(2 / (hi + lo), f, 6);
@@ -206,13 +211,14 @@ namespace Builder.Tests
 			// The motivating room: 128 raised to 235 drifts under the tolerance
 			var b = new Dictionary<Sector, LightBakeSectorLevel> { { r.A, new LightBakeSectorLevel { Old = 128, New = 235 } } };
 			double d;
-			LightTextureBakeSession.ThreeDFloorSideFactor(box, b, r.Rules, out d);
+			Func<Sector, LightBakeSectorLevel> ofb = s => b.TryGetValue(s, out var l) ? l : null!;
+			LightTextureBakeSession.ThreeDFloorSideFactor(box, ofb, r.Rules, out d);
 			Assert.True(d > 0.1 && d < LightTextureBakeSession.ThreeDFloorSideTolerance, d.ToString());
 			// A viewer the bake leaves at its level holds the factor at 1 for its faces
 			var mixed = new ThreeDFloorSide { Kind = ThreeDFloorKind.Darkenable };
 			mixed.Viewers.Add(r.Shared.Front);
 			mixed.Viewers.Add(r.Shared.Back);
-			LightTextureBakeSession.ThreeDFloorSideFactor(mixed, b, r.Rules, out d);
+			LightTextureBakeSession.ThreeDFloorSideFactor(mixed, ofb, r.Rules, out d);
 			Assert.True(d > LightTextureBakeSession.ThreeDFloorSideTolerance, d.ToString());
 		}
 
@@ -270,6 +276,43 @@ namespace Builder.Tests
 				Assert.Contains(plan.Baked, kv => kv.Key.Sidedef != null && kv.Key.Sidedef.Index == control.Front.Index && kv.Value.ThreeDFloorSide);
 				LightBakeWrite write = LightBakeWriter.Prepare(pack, manifest, r.Map, plan.Planned, plan.Baked, user, "bake", "zandronum-gl", r.Rules, n => false, "", plan.Levels);
 				Assert.Contains("3D floor sides over tolerance, kept for a held level: 1.", LightTextureBakeSession.Summary(write, 0, null, plan.HeldSides));
+			}
+		}
+
+		[Fact]
+		public void AViewerBesideAnOutOfScopeControlSideKeepsItsLevel()
+		{
+			CloneableMap();
+			Rooms r = Bridge();
+			Linedef control = Control(r, 7);
+			LightBakeScope part = new LightBakeScope { Side = sd => sd.Line.Index != control.Index };
+			LightTextureBakePlan plan = SectorLevelBake(r, TempPack("ffuntouched"), new GeneratedManifest(), new GeneratedUser("/maps/m.wad", "MAP01"), part, false);
+			Assert.False(plan.Levels[r.A.Index].Raised);
+			Assert.DoesNotContain(plan.Baked, kv => kv.Value != null && kv.Value.ThreeDFloorSide);
+		}
+
+		[Fact]
+		public void ARebakeOfTheControlSideAloneSeesAViewerHeldRaised()
+		{
+			CloneableMap();
+			foreach(bool fixedkind in new[] { false, true })
+			{
+				Rooms r = Bridge();
+				Linedef control = Control(r, 7);
+				GeneratedPack pack = TempPack("ffcontrolonly");
+				GeneratedManifest manifest = new GeneratedManifest();
+				GeneratedUser user = new GeneratedUser("/maps/m.wad", "MAP01");
+				SectorLevelBake(r, pack, manifest, user, new LightBakeScope());
+				Assert.True(r.A.Brightness > 128);
+				Assert.StartsWith("LB", control.Front.MiddleTexture);
+
+				// Only the control line in scope: A has no planned surface, but the earlier bake still holds it raised
+				if(fixedkind) Set(control, "args", new[] { 7, 0, 0, 255, 0 });
+				LightBakeScope only = new LightBakeScope { Plane = (s, c) => false, Side = sd => sd.Line.Index == control.Index };
+				LightTextureBakePlan plan = SectorLevelBake(r, pack, manifest, user, only, false);
+				Assert.False(plan.Levels.ContainsKey(r.A.Index));
+				if(fixedkind) Assert.Equal(LightTextureBakeSession.ThreeDFloorHeldRefusal, plan.Refusal);
+				else Assert.Contains(plan.Baked, kv => kv.Key.Sidedef != null && kv.Key.Sidedef.Index == control.Front.Index && kv.Value != null && kv.Value.ThreeDFloorSide);
 			}
 		}
 

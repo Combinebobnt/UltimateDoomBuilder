@@ -394,7 +394,9 @@ namespace CodeImp.DoomBuilder.Data
 		private static ThreeDFloorKind ThreeDFloorKindOf(Linedef l, int[] a, bool inscope, LightBakeBaseResolver resolve, out LightBakeBase basetex)
 		{
 			basetex = null;
-			if(l.Front == null) return ThreeDFloorKind.Fixed;
+			// p_3dfloors.cpp: type 0 (Vavoom) ignores flags and alpha; type 4 exactly (FF_FIX) draws no sides
+			if(l.Front == null || a[1] == 0) return ThreeDFloorKind.Fixed;
+			if(a[1] == 4) return ThreeDFloorKind.NoConstraint;
 			string mid = l.Front.MiddleTexture, upper = l.Front.HighTexture;
 			// p_3dfloors.cpp: below 255, a control upper that isn't a texture sets the alpha ("#N" stores N, "-" none); 0 draws no sides
 			int alpha = a[3];
@@ -411,12 +413,14 @@ namespace CodeImp.DoomBuilder.Data
 			return basetex != null ? ThreeDFloorKind.Darkenable : ThreeDFloorKind.Fixed;
 		}
 
-		// strtol's leading decimal digits, 0 when there are none
+		// strtol base 10: leading whitespace, a sign, then digits; 0 when there are none
 		private static int LeadingNumber(string s)
 		{
-			int n = 0, i = 0;
+			int n = 0, i = 0, sign = 1;
+			while(i < s.Length && char.IsWhiteSpace(s[i])) i++;
+			if(i < s.Length && (s[i] == '+' || s[i] == '-')) sign = s[i++] == '-' ? -1 : 1;
 			while(i < s.Length && char.IsDigit(s[i]) && n < 100000) n = n * 10 + (s[i++] - '0');
-			return n;
+			return sign * n;
 		}
 
 		// The control sector's height range overlaps the opening of the line sd is on (highest floor to lowest ceiling)

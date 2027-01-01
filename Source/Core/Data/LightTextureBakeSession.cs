@@ -245,17 +245,17 @@ namespace CodeImp.DoomBuilder.Data
 		internal const double ThreeDFloorSideTolerance = 0.25;
 
 		// The factor f for a darkenable 3D floor's side texture that minimises the worst |f * shown(new) / shown(old) - 1| over
-		// its viewers (the harmonic mean of the extreme per-face factors), and that worst drift. A viewer the bake doesn't
-		// plan shows its own level.
-		internal static double ThreeDFloorSideFactor(ThreeDFloorSide f, IDictionary<Sector, LightBakeSectorLevel> levels, LightBakeMapRules rules, out double drift)
+		// its viewers (the harmonic mean of the extreme per-face factors), and that worst drift. level: a viewer sector's
+		// levels, null when it shows its own.
+		internal static double ThreeDFloorSideFactor(ThreeDFloorSide f, Func<Sector, LightBakeSectorLevel> level, LightBakeMapRules rules, out double drift)
 		{
 			double lo = double.MaxValue, hi = double.MinValue;
 			foreach(Sidedef sd in f.Viewers)
 			{
-				LightBakeSectorLevel level;
-				if(!levels.TryGetValue(sd.Sector, out level) || !level.Raised) { lo = Math.Min(lo, 1); hi = Math.Max(hi, 1); continue; }
+				LightBakeSectorLevel viewer = level(sd.Sector);
+				if(viewer == null || !viewer.Raised) { lo = Math.Min(lo, 1); hi = Math.Max(hi, 1); continue; }
 				int rel = LightTexturePlanner.FakeContrast(sd, rules);
-				double before = LightCurves.ZandronumGlShown(level.Old, rel), after = LightCurves.ZandronumGlShown(level.New, rel);
+				double before = LightCurves.ZandronumGlShown(viewer.Old, rel), after = LightCurves.ZandronumGlShown(viewer.New, rel);
 				double r = before > 0 ? after / before : double.PositiveInfinity;
 				lo = Math.Min(lo, r); hi = Math.Max(hi, r);
 			}
@@ -270,9 +270,10 @@ namespace CodeImp.DoomBuilder.Data
 		private static void CheckThreeDFloors(LightTextureBakePlan plan, Dictionary<Sector, LightBakeSectorLevel> levels, Dictionary<Sector, int> start)
 		{
 			LightBakeSectorLevel level;
+			Func<Sector, LightBakeSectorLevel> of = ViewerLevel(plan, levels);
 			foreach(ThreeDFloorSide f in plan.ThreeDFloors)
 				if(f.Kind == ThreeDFloorKind.Fixed && f.InScope
-					&& f.Targets.SelectMany(t => t.Sidedefs).Any(sd => sd.Other != null && levels.TryGetValue(sd.Other.Sector, out level) && level.Raised))
+					&& f.Targets.SelectMany(t => t.Sidedefs).Any(sd => sd.Other != null && of(sd.Other.Sector) != null && of(sd.Other.Sector).Raised))
 					plan.Refusal = ThreeDFloorHeldRefusal;
 			List<ThreeDFloorSide> dark = plan.ThreeDFloors.Where(f => f.Kind == ThreeDFloorKind.Darkenable).ToList();
 			bool changed = true;
@@ -282,13 +283,26 @@ namespace CodeImp.DoomBuilder.Data
 				foreach(ThreeDFloorSide f in dark)
 				{
 					double drift;
-					ThreeDFloorSideFactor(f, levels, plan.Rules, out drift);
+					ThreeDFloorSideFactor(f, of, plan.Rules, out drift);
 					if(drift <= ThreeDFloorSideTolerance) continue;
 					foreach(Sidedef sd in f.Viewers)
 						if(levels.TryGetValue(sd.Sector, out level) && level.New != start[sd.Sector]) { level.New = start[sd.Sector]; changed = true; }
 				}
 			}
-			plan.HeldSides = dark.Count(f => { double drift; ThreeDFloorSideFactor(f, levels, plan.Rules, out drift); return drift > ThreeDFloorSideTolerance; });
+			plan.HeldSides = dark.Count(f => { double drift; ThreeDFloorSideFactor(f, of, plan.Rules, out drift); return drift > ThreeDFloorSideTolerance; });
+		}
+
+		// A viewer's levels: the bake's, else the level an earlier bake holds it at though none of its surfaces is in scope
+		private static Func<Sector, LightBakeSectorLevel> ViewerLevel(LightTextureBakePlan plan, Dictionary<Sector, LightBakeSectorLevel> levels)
+		{
+			return s =>
+			{
+				LightBakeSectorLevel level;
+				int shown;
+				if(levels.TryGetValue(s, out level)) return level;
+				if(!plan.Shown.TryGetValue(s.Index, out shown)) return null;
+				return new LightBakeSectorLevel { Old = Math.Max(0, Math.Min(255, s.Brightness)), New = shown };
+			};
 		}
 
 		internal const string ThreeDFloorHeldRefusal = "A 3D floor's side texture can't be darkened for the sectors an earlier bake raised beside it: restore them first.";
@@ -297,11 +311,12 @@ namespace CodeImp.DoomBuilder.Data
 		// in place of the control sidedef's refused group. A factor that rounds to white writes nothing.
 		private static void DarkenThreeDFloorSides(LightTextureBakePlan plan, Dictionary<Sector, LightBakeSectorLevel> levels)
 		{
+			Func<Sector, LightBakeSectorLevel> of = ViewerLevel(plan, levels);
 			foreach(ThreeDFloorSide f in plan.ThreeDFloors)
 			{
-				if(f.Kind != ThreeDFloorKind.Darkenable || !f.Viewers.Any(sd => levels.ContainsKey(sd.Sector) && levels[sd.Sector].Raised)) continue;
+				if(f.Kind != ThreeDFloorKind.Darkenable || !f.Viewers.Any(sd => of(sd.Sector) != null && of(sd.Sector).Raised)) continue;
 				double drift;
-				float factor = (float)ThreeDFloorSideFactor(f, levels, plan.Rules, out drift);
+				float factor = (float)ThreeDFloorSideFactor(f, of, plan.Rules, out drift);
 				int[] patch = LightTextureBaker.UniformPatch(f.Base.Width, f.Base.Height, factor, 1f);
 				int i = plan.Baked.FindIndex(kv => kv.Key.Sidedef == f.Control.Front);
 				if(patch == null || i < 0) continue;
