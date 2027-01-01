@@ -4213,7 +4213,9 @@ namespace CodeImp.DoomBuilder
 		//mxd. Update script numbers and names, collect loose ACS files.
 		private void LoadACS()
 		{
+			StageTimer timing = new StageTimer("Acs");
 			LoadLibraryScripts();
+			timing.Mark("LOADACS libraries");
 
 			///////////////////////////////////////////
 			// Step 1: Update script numbers and names
@@ -4311,8 +4313,10 @@ namespace CodeImp.DoomBuilder
 				}
 			}
 
+			timing.Mark("SCRIPTS parse");
+
 			// No scripts in SCRIPTS: a BEHAVIOR compiled elsewhere still names them. A failed parse keeps its empty lists.
-			if(UseBehaviorScriptNames(scriptsfailed, scriptscount)) LoadScriptNamesFromBehavior();
+			if(UseBehaviorScriptNames(scriptsfailed, scriptscount)) LoadScriptNamesFromBehavior(timing);
 
 			///////////////////////////////////////////
 			// Step 2: Try to load unused ACS files
@@ -4350,6 +4354,7 @@ namespace CodeImp.DoomBuilder
 
 			// Add to the main collection
 			General.Map.Data.ScriptResources[ScriptType.ACS].UnionWith(looseacsfiles);
+			timing.Mark("loose ACS files");
 		}
 
 		internal static bool UseBehaviorScriptNames(bool parsefailed, int parsedcount)
@@ -4358,10 +4363,11 @@ namespace CodeImp.DoomBuilder
 		}
 
 		// Script names and numbers from the map's compiled BEHAVIOR, or none when it has no readable one
-		private void LoadScriptNamesFromBehavior()
+		private void LoadScriptNamesFromBehavior(StageTimer timing)
 		{
 			MemoryStream stream = GetLumpData("BEHAVIOR");
 			AcsObjectScripts result = (stream != null && stream.Length > 0) ? AcsObjectReader.Read(stream.ToArray()) : null;
+			timing.Mark("BEHAVIOR names");
 			if(result == null)
 			{
 				SetScriptNames(new List<ScriptItem>(), new List<ScriptItem>());
@@ -4371,6 +4377,7 @@ namespace CodeImp.DoomBuilder
 			// Its compiled #imports, read only here: with a SCRIPTS source, its parsed #import lines are the truth
 			if(result.Libraries.Count > 0)
 				importlibraries = CollectLibraries("BEHAVIOR imports", result.Libraries, new List<string>());
+			timing.Mark("BEHAVIOR imports");
 
 			SetScriptNames(result.Named, result.Numbered);
 			General.WriteLogLine("Script names from compiled BEHAVIOR (" + result.Format + "): " + result.Named.Count + " named, " + result.Numbered.Count + " numbered");
