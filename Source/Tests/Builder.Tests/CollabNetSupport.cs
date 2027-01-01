@@ -354,7 +354,6 @@ namespace Builder.Tests
 					int length;
 					if(!FrameIo.Read(Socket, Limits, Buffers, null, out kind, out body, out length)) return null;
 					if(kind == FrameKind.Clear) return FrameIo.DecodeWhole(body, length, MessageType.Refused, MessageType.ServerHello);
-					LastWasSealed = true;
 					byte[]? plain = Hs!.Receive.Open(body, 0, length);
 					Assert.True(plain != null, "a frame from the host failed its tag");
 					NetMessage m;
@@ -373,8 +372,6 @@ namespace Builder.Tests
 				return null;
 			}
 		}
-
-		public bool LastWasSealed;
 
 		// Reads until the host closes; the messages seen on the way
 		public List<NetMessage> ReadToClose(int ms = 10000)

@@ -283,8 +283,6 @@ namespace CodeImp.DoomBuilder.Collab
 
 				Connection c = new Connection(s, r, tl, buffers) { Peer = r.Welcome.Peer };
 				c.Hook = Accept;
-				Peer = r.Welcome.Peer;
-				Post(new LinkEvent { Kind = LinkEventKind.Welcome, Peer = r.Welcome.Peer, State = r.Welcome.State });
 				lock(socketlock)
 				{
 					if(disposed)
@@ -292,8 +290,13 @@ namespace CodeImp.DoomBuilder.Collab
 						c.Close(CloseReason.Closed, "closed on this side");
 						return;
 					}
+					Peer = r.Welcome.Peer;
 					SetChannel(c);
 				}
+
+				// The channel is set before Welcome is posted, so an owner acting on Welcome can send at once;
+				// nothing is read before Start, so Welcome still comes before any message
+				Post(new LinkEvent { Kind = LinkEventKind.Welcome, Peer = r.Welcome.Peer, State = r.Welcome.State });
 				c.Start();
 			}
 			catch(Exception e)

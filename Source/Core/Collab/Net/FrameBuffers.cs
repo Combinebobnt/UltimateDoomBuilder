@@ -2,14 +2,13 @@ using System.Threading;
 
 namespace CodeImp.DoomBuilder.Collab
 {
-	// The one allocator for frame, chunk and reassembly buffers, so a test can read what a claimed length made a side allocate
+	// The one allocator for buffers sized from the wire (frames, chunks, reassembly), so a test can read what a claimed
+	// length made a side allocate. Copies sized by a buffer already taken here (an opened frame's plaintext) are not.
 	internal sealed class FrameBuffers
 	{
 		private long largest;
-		private long total;
 
 		public long Largest { get { return Interlocked.Read(ref largest); } }
-		public long Total { get { return Interlocked.Read(ref total); } }
 
 		public byte[] Take(int size)
 		{
@@ -20,7 +19,6 @@ namespace CodeImp.DoomBuilder.Collab
 				if(was == seen) break;
 				seen = was;
 			}
-			Interlocked.Add(ref total, size);
 			return new byte[size];
 		}
 	}

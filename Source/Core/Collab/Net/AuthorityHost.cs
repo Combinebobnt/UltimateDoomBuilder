@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using System.Threading;
 
 namespace CodeImp.DoomBuilder.Collab
@@ -17,8 +18,6 @@ namespace CodeImp.DoomBuilder.Collab
 			public string Address;
 			public MessageChannel Channel;
 			public bool Ready;
-			public bool Local;
-			public long Answers;
 		}
 
 		private enum EventKind { Joined, Closed, AttachLocal, Stop }
@@ -43,6 +42,7 @@ namespace CodeImp.DoomBuilder.Collab
 
 		private readonly object eventlock = new object();
 		private readonly Queue<HostEvent> events = new Queue<HostEvent>();
+		private bool eventsclosed;
 		private readonly AutoResetEvent wake = new AutoResetEvent(false);
 		private readonly ManualResetEvent finished = new ManualResetEvent(false);
 
@@ -56,6 +56,7 @@ namespace CodeImp.DoomBuilder.Collab
 		private ImageLimits limits;
 		private byte[] description;
 		private int nextpeer = 1;
+		private long received;
 		private long accepted, rejected;
 
 		// Read by other threads
@@ -89,6 +90,9 @@ namespace CodeImp.DoomBuilder.Collab
 
 		// The peer whose upload holds the slot, 0 for none
 		public int UploadClaim { get { return Volatile.Read(ref uploadclaim); } }
+
+		// Messages the peers' sockets have queued at the host, answered or not
+		public long Received { get { return Interlocked.Read(ref received); } }
 		public bool Running { get { return !finished.WaitOne(0); } }
 
 		// Set when the authority thread stopped on an exception
@@ -211,12 +215,9 @@ namespace CodeImp.DoomBuilder.Collab
 				}
 				if(busy)
 				{
-					Socket refused = s;
-					ThreadPool.QueueUserWorkItem(delegate
-					{
-						try { FrameIo.WriteClear(refused, new RefusedMessage { Reason = RefuseReason.Busy }); } catch(Exception) { }
-						FrameIo.CloseGracefully(refused, Connection.LingerMs);
-					});
+					// A few bytes on a fresh socket never wait on the other side
+					try { FrameIo.WriteClear(s, new RefusedMessage { Reason = RefuseReason.Busy }); } catch(Exception) { }
+					Lingerer.Add(s, Connection.LingerMs);
 					continue;
 				}
 
@@ -244,13 +245,19 @@ namespace CodeImp.DoomBuilder.Collab
 			HandshakeResult r = Handshake.Server(s, code, tl, buffers, () => PeerCount >= tl.MaxPeers);
 			if(r.Outcome != HandshakeOutcome.Ok)
 			{
-				Released(address);
 				if(r.Outcome == HandshakeOutcome.WrongCode) Write("Refused a connection from " + address + ": wrong room code");
+
+				// The slot is held through the linger, so the pending caps bound these threads and sockets too
 				FrameIo.CloseGracefully(s, Connection.LingerMs);
+				Released(address);
 				return;
 			}
 			Connection c = new Connection(s, r, tl, buffers) { Name = r.Name };
-			Post(new HostEvent { Kind = EventKind.Joined, Connection = c, Proof = r.ServerProof, Address = address });
+			if(!Post(new HostEvent { Kind = EventKind.Joined, Connection = c, Proof = r.ServerProof, Address = address }))
+			{
+				Released(address);
+				c.RefuseBeforeStart(RefuseReason.Busy);
+			}
 		}
 
 		#endregion
@@ -271,10 +278,34 @@ namespace CodeImp.DoomBuilder.Collab
 
 		#region ================== The authority thread
 
-		private void Post(HostEvent e)
+		// False once the authority thread has ended
+		private bool Post(HostEvent e)
 		{
-			lock(eventlock) events.Enqueue(e);
+			lock(eventlock)
+			{
+				if(eventsclosed) return false;
+				events.Enqueue(e);
+			}
 			wake.Set();
+			return true;
+		}
+
+		// After the authority thread: a handshake that finished in the meantime is refused, not left open
+		private void CloseEvents()
+		{
+			List<HostEvent> left;
+			lock(eventlock)
+			{
+				eventsclosed = true;
+				left = new List<HostEvent>(events);
+				events.Clear();
+			}
+			foreach(HostEvent e in left)
+			{
+				if(e.Kind != EventKind.Joined) continue;
+				Released(e.Address);
+				e.Connection.RefuseBeforeStart(RefuseReason.Busy);
+			}
 		}
 
 		private HostEvent NextEvent()
@@ -312,6 +343,7 @@ namespace CodeImp.DoomBuilder.Collab
 			{
 				stopping = true;
 				try { listener.Close(); } catch(Exception) { }
+				CloseEvents();
 				finished.Set();
 			}
 		}
@@ -373,7 +405,11 @@ namespace CodeImp.DoomBuilder.Collab
 			// Only the sockets are waited for: the local link drains when its own thread pumps it
 			long until = NetClock.NowMs + tl.StopDrainMs + Connection.LingerMs;
 			foreach(Connection c in sockets) c.WaitClosed((int)(until - NetClock.NowMs));
-			foreach(HostPeer p in peers) p.Channel.Close(reason, text);
+			foreach(HostPeer p in peers)
+			{
+				p.Channel.Close(reason, text);
+				Write(LeftLine(p));
+			}
 			Write("Stopped: " + accepted + " deltas accepted, " + rejected + " rejected, " + (authority == null ? 0 : authority.Log.Count) + " in the log");
 		}
 
@@ -396,7 +432,7 @@ namespace CodeImp.DoomBuilder.Collab
 				c.RefuseBeforeStart(RefuseReason.Busy);
 				return;
 			}
-			if(peers.Count >= tl.MaxPeers)
+			if(peers.Count >= tl.MaxPeers || nextpeer > ElementId.MaxPeer)
 			{
 				c.RefuseBeforeStart(RefuseReason.Full);
 				return;
@@ -404,7 +440,11 @@ namespace CodeImp.DoomBuilder.Collab
 
 			HostPeer p = new HostPeer { Number = nextpeer++, Name = c.Name, Address = e.Address, Channel = c };
 			c.Peer = p.Number;
-			c.Arrived = delegate { wake.Set(); };
+			c.Arrived = delegate
+			{
+				Interlocked.Increment(ref received);
+				wake.Set();
+			};
 			c.Closed = delegate { Post(new HostEvent { Kind = EventKind.Closed, Peer = p }); };
 			c.AdmitFirst = (type, total) => AdmitChunked(p, type, total);
 
@@ -418,9 +458,14 @@ namespace CodeImp.DoomBuilder.Collab
 
 		private void Attach(HostEvent e)
 		{
+			if(nextpeer > ElementId.MaxPeer)
+			{
+				e.Done.Set();
+				return;
+			}
 			LocalEnd hostend, mapperend;
 			LocalEnd.Pair(tl, buffers, out hostend, out mapperend);
-			HostPeer p = new HostPeer { Number = nextpeer++, Name = e.Name, Address = "local", Channel = hostend, Local = true };
+			HostPeer p = new HostPeer { Number = nextpeer++, Name = e.Name, Address = "local", Channel = hostend };
 			hostend.Arrived = delegate { wake.Set(); };
 			hostend.Closed = delegate { Post(new HostEvent { Kind = EventKind.Closed, Peer = p }); };
 			hostend.Send(new WelcomeMessage { Proof = new byte[WireCodec.ProofBytes], Peer = p.Number, State = ready ? RoomState.Ready : RoomState.Empty });
@@ -451,12 +496,23 @@ namespace CodeImp.DoomBuilder.Collab
 			peers.Remove(p);
 			Volatile.Write(ref peercount, peers.Count);
 			Interlocked.CompareExchange(ref uploadclaim, 0, p.Number);
-			string why = p.Channel.Reason.ToString();
-			if(!string.IsNullOrEmpty(p.Channel.Detail)) why += ": " + p.Channel.Detail;
-			Write("Peer " + p.Number + " left (" + why + ")");
+			Write(LeftLine(p));
 		}
 
-		private static string Quote(string name) { return "\"" + (name ?? "") + "\""; }
+		private static string LeftLine(HostPeer p)
+		{
+			string why = p.Channel.Reason.ToString();
+			if(!string.IsNullOrEmpty(p.Channel.Detail)) why += ": " + p.Channel.Detail;
+			return "Peer " + p.Number + " left (" + why + ")";
+		}
+
+		// A name is the peer's own text: control characters could forge log lines
+		private static string Quote(string name)
+		{
+			StringBuilder b = new StringBuilder("\"");
+			foreach(char ch in name ?? "") b.Append(char.IsControl(ch) ? '?' : ch);
+			return b.Append('"').ToString();
+		}
 
 		private void Handle(HostPeer p, NetMessage m)
 		{
@@ -477,7 +533,6 @@ namespace CodeImp.DoomBuilder.Collab
 					}
 					SubmitResult r = authority.Submit(d);
 					p.Channel.Send(new AnswerMessage(r.ToSender));
-					p.Answers++;
 					if(r.ToOthers == null)
 					{
 						if(r.ToSender is Reject) rejected++;

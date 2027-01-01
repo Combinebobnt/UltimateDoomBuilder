@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Sockets;
@@ -12,7 +13,9 @@ namespace CodeImp.DoomBuilder.Collab
 	// Milliseconds from a monotonic clock
 	internal static class NetClock
 	{
-		public static long NowMs { get { return Stopwatch.GetTimestamp() * 1000 / Stopwatch.Frequency; } }
+		private static readonly Stopwatch clock = Stopwatch.StartNew();
+
+		public static long NowMs { get { return clock.ElapsedMilliseconds; } }
 	}
 
 	// A frame is a u32 length (the kind byte and the body), the kind byte, then the body
@@ -43,6 +46,11 @@ namespace CodeImp.DoomBuilder.Collab
 		// False on a close at a frame boundary. The length is checked against its kind's cap before any buffer is taken.
 		public static bool Read(Socket s, TransportLimits tl, FrameBuffers buffers, Action received, out FrameKind kind, out byte[] body, out int length)
 		{
+			return Read(s, tl, tl.MaxSealedBody, buffers, received, out kind, out body, out length);
+		}
+
+		public static bool Read(Socket s, TransportLimits tl, long sealedcap, FrameBuffers buffers, Action received, out FrameKind kind, out byte[] body, out int length)
+		{
 			body = null;
 			length = 0;
 			kind = FrameKind.Clear;
@@ -52,7 +60,7 @@ namespace CodeImp.DoomBuilder.Collab
 			byte k = head[4];
 			if(k != (byte)FrameKind.Clear && k != (byte)FrameKind.Sealed) throw new ProtocolViolation("frame kind " + k + " is unknown");
 			kind = (FrameKind)k;
-			long cap = kind == FrameKind.Clear ? tl.MaxClearFrame : tl.MaxSealedBody;
+			long cap = kind == FrameKind.Clear ? tl.MaxClearFrame : sealedcap;
 			if(n < 2 || n - 1 > cap) throw new ProtocolViolation(kind + " frame of " + (n - 1L) + " bytes is over the cap of " + cap);
 			length = (int)(n - 1);
 			body = buffers.Take(length);
@@ -114,10 +122,82 @@ namespace CodeImp.DoomBuilder.Collab
 			try { s.Close(); } catch(Exception) { }
 		}
 
-		// The same, off the calling thread
-		public static void CloseGracefullyLater(Socket s, int lingerms)
+	}
+
+	// Graceful closes off the calling thread: one thread for all of them, and past its cap a socket closes at once
+	internal static class Lingerer
+	{
+		public const int MaxSockets = 64;
+
+		private static readonly object gate = new object();
+		private static readonly List<KeyValuePair<Socket, long>> lingering = new List<KeyValuePair<Socket, long>>();
+		private static Thread thread;
+
+		public static int Count { get { lock(gate) return lingering.Count; } }
+
+		public static void Add(Socket s, int lingerms)
 		{
-			ThreadPool.QueueUserWorkItem(delegate { CloseGracefully(s, lingerms); });
+			try { s.Shutdown(SocketShutdown.Send); } catch(Exception) { }
+			bool now = false;
+			lock(gate)
+			{
+				if(lingering.Count >= MaxSockets)
+				{
+					now = true;
+				}
+				else
+				{
+					lingering.Add(new KeyValuePair<Socket, long>(s, NetClock.NowMs + lingerms));
+					if(thread == null)
+					{
+						thread = new Thread(Run) { IsBackground = true, Name = "collab linger" };
+						thread.Start();
+					}
+					Monitor.PulseAll(gate);
+				}
+			}
+			if(now) Close(s);
+		}
+
+		private static void Close(Socket s) { try { s.Close(); } catch(Exception) { } }
+
+		private static void Run()
+		{
+			byte[] sink = new byte[4096];
+			while(true)
+			{
+				List<Socket> check = new List<Socket>();
+				lock(gate)
+				{
+					while(lingering.Count == 0) Monitor.Wait(gate);
+					long now = NetClock.NowMs;
+					for(int i = lingering.Count - 1; i >= 0; i--)
+					{
+						if(lingering[i].Value > now) continue;
+						Close(lingering[i].Key);
+						lingering.RemoveAt(i);
+					}
+					foreach(KeyValuePair<Socket, long> e in lingering) check.Add(e.Key);
+				}
+				if(check.Count == 0) continue;
+
+				// Readable means data to discard or the other side's end; either way at most 100 ms passes between expiry checks
+				try { Socket.Select(check, null, null, 100 * 1000); }
+				catch(Exception)
+				{
+					check.Clear();
+					Thread.Sleep(10);
+				}
+				foreach(Socket s in check)
+				{
+					int n;
+					try { n = s.Receive(sink); }
+					catch(Exception) { n = 0; }
+					if(n > 0) continue;
+					lock(gate) lingering.RemoveAll(e => e.Key == s);
+					Close(s);
+				}
+			}
 		}
 	}
 
@@ -152,6 +232,9 @@ namespace CodeImp.DoomBuilder.Collab
 	internal static class Handshake
 	{
 		public const int LingerMs = 1000;
+
+		// A real Join seals to under 400 bytes; a stranger's claim is held to this until its proof is checked
+		public const int MaxJoinFrame = 1024;
 
 		public static byte[] NewNonce()
 		{
@@ -222,7 +305,7 @@ namespace CodeImp.DoomBuilder.Collab
 					ConnectionKeys keys = ConnectionKeys.Derive(normalizedcode, hello.Nonce, servernonce);
 					FrameCipher receive = keys.ClientToServer();
 					FrameCipher send = keys.ServerToClient();
-					if(!FrameIo.Read(s, tl, buffers, null, out kind, out body, out length))
+					if(!FrameIo.Read(s, tl, Math.Min(MaxJoinFrame, tl.MaxSealedBody), buffers, null, out kind, out body, out length))
 						return Dispose(HandshakeResult.Fail(HandshakeOutcome.Failed, "closed before joining"), send, receive);
 					if(kind != FrameKind.Sealed) return Dispose(HandshakeResult.Fail(HandshakeOutcome.Failed, "a clear frame where Join was due"), send, receive);
 

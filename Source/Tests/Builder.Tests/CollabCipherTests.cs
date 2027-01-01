@@ -316,6 +316,43 @@ namespace Builder.Tests
 			}
 		}
 
+		// Before its proof is checked a stranger's Join claim is held to a small cap, not the sealed frame cap
+		[Fact]
+		public void AnOversizedJoinIsRefusedBeforeAllocating()
+		{
+			Socket cs, ss;
+			Pair(out cs, out ss);
+			try
+			{
+				TransportLimits tl = TransportLimits.Default;
+				FrameBuffers fb = new FrameBuffers();
+				HandshakeResult? s = null;
+				Thread t = new Thread(() => { s = Handshake.Server(ss, Code, tl, fb, null); });
+				t.IsBackground = true;
+				t.Start();
+				FrameIo.WriteClear(cs, new ClientHelloMessage { Version = WireCodec.Version, Nonce = Repeat(1, WireCodec.NonceBytes) });
+				FrameKind kind;
+				byte[] body;
+				int length;
+				Assert.True(FrameIo.Read(cs, tl, new FrameBuffers(), null, out kind, out body, out length));
+
+				// Well under the sealed frame cap, over the Join cap
+				int claim = Handshake.MaxJoinFrame * 64;
+				Assert.True(claim < tl.MaxSealedBody);
+				uint n = (uint)(claim + 1);
+				cs.Send(new byte[] { (byte)n, (byte)(n >> 8), (byte)(n >> 16), (byte)(n >> 24), (byte)FrameKind.Sealed });
+				Assert.True(t.Join(10000));
+				Assert.Equal(HandshakeOutcome.Failed, s!.Outcome);
+				Assert.Contains("over the cap", s.Detail);
+				Assert.InRange(fb.Largest, 1L, (long)tl.MaxClearFrame);
+			}
+			finally
+			{
+				cs.Close();
+				ss.Close();
+			}
+		}
+
 		[Fact]
 		public void ASilentStrangerTimesOut()
 		{

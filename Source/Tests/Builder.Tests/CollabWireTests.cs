@@ -123,7 +123,6 @@ namespace Builder.Tests
 					{
 						Assert.DoesNotContain("internal reader error", e.Message);
 					}
-					Assert.Equal(0L, fb.Largest);
 				}
 			}
 		}

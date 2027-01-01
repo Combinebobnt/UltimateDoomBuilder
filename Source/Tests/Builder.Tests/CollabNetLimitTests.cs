@@ -545,6 +545,49 @@ namespace Builder.Tests
 			Assert.Equal("self-test: 3 passed, 0 failed", lines.Last());
 		}
 
+		// A slow record check leaves a backlog queued at the host when Stop comes: every queued delta is still answered
+		[Fact]
+		public void StopAnswersEveryDeltaAlreadyQueued()
+		{
+			const int PerPeer = 300;
+			AuthorityHost host = new AuthorityHost(NetKit.Code, NetKit.Limits());
+			host.RecordCheckFor = limits => record => { SpinMicroseconds(1000); return null; };
+			host.StartWithMap(TableKit.Start(), ImageLimits.Default, new byte[0], System.Net.IPAddress.Loopback, 0);
+			List<ScriptPeer> peers = new List<ScriptPeer>();
+			try
+			{
+				for(int i = 0; i < 3; i++) peers.Add(ScriptPeer.Join(host, "mapper " + i));
+				foreach(ScriptPeer p in peers)
+				{
+					p.StartPumping();
+					for(int k = 1; k <= PerPeer; k++)
+					{
+						Delta d = new Delta(p.Peer, k);
+						d.Changes.Add(NetKit.NewVertex(p.Peer, k));
+						Assert.True(p.Client.Send(d));
+					}
+				}
+				NetKit.Wait(() => host.Received >= 3 * PerPeer, "every delta queued at the host");
+				int answered = peers.Sum(p => p.Answers.Of<Ack>().Count);
+				host.Stop();
+				Assert.True(answered < 3 * PerPeer - 100, "no backlog at the stop: " + answered + " already answered");
+
+				foreach(ScriptPeer p in peers)
+				{
+					LinkEvent closed = p.WaitFor(LinkEventKind.Closed);
+					Assert.Equal(CloseReason.SessionEnd, closed.Reason);
+					List<Ack> acks = p.Answers.Of<Ack>();
+					Assert.Equal(Enumerable.Range(1, PerPeer).Select(x => (long)x).ToList(), acks.Select(x => x.Number).ToList());
+					Assert.Equal(2 * PerPeer, p.Answers.Of<Broadcast>().Count);
+				}
+			}
+			finally
+			{
+				foreach(ScriptPeer p in peers) p.Dispose();
+				host.Stop();
+			}
+		}
+
 		[Fact]
 		public void StopAnswersWhatWasQueuedThenEndsEverySession()
 		{

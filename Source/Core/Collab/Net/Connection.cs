@@ -13,7 +13,6 @@ namespace CodeImp.DoomBuilder.Collab
 		Silent,
 		SlowReader,
 		ProtocolError,
-		WrongCode,
 		SessionEnd,
 		HostStopped
 	}
@@ -44,7 +43,6 @@ namespace CodeImp.DoomBuilder.Collab
 		public bool ReaderPaused { get { return waiting; } }
 
 		public int InboundCount { get { lock(inlock) return inbound.Count; } }
-		public long InboundBytes { get { lock(inlock) return inbytes; } }
 
 		public bool Send(NetMessage m) { return SendPayload(WireCodec.Source(m), !(m is MapMessage)); }
 
@@ -180,6 +178,7 @@ namespace CodeImp.DoomBuilder.Collab
 			public long Cost;
 			public bool Final;
 			public bool Ping;
+			public bool Pong;
 		}
 
 		public const int LingerMs = 1000;
@@ -195,7 +194,6 @@ namespace CodeImp.DoomBuilder.Collab
 		private readonly object sendlock = new object();
 		private readonly Queue<Outgoing> sendqueue = new Queue<Outgoing>();
 		private long sendbytes;
-		private bool writing;
 		private bool finalqueued;
 		private CloseReason intended;
 		private string intendeddetail;
@@ -205,7 +203,8 @@ namespace CodeImp.DoomBuilder.Collab
 		private Thread readthread, writethread;
 		private Timer heartbeat;
 		private long lastreceived, lastsent;
-		private volatile bool pingqueued;
+		private volatile bool pingqueued, pongqueued;
+		private volatile bool handedoff;
 		private volatile bool readerexited;
 		private uint pingcounter;
 		private uint nextmessageid = 1;
@@ -235,10 +234,9 @@ namespace CodeImp.DoomBuilder.Collab
 		// Asked on a chunked message's first chunk; false discards the rest unread
 		public Func<MessageType, long, bool> AdmitFirst { set { reader.AdmitFirst = value; } }
 
-		public long SendQueueBytes { get { lock(sendlock) return sendbytes; } }
-
 		public void Start()
 		{
+			if(IsClosed) return;
 			long now = NetClock.NowMs;
 			lastreceived = now;
 			lastsent = now;
@@ -248,7 +246,11 @@ namespace CodeImp.DoomBuilder.Collab
 			readthread.Start();
 			writethread.Start();
 			int period = Math.Max(10, Math.Min(tl.PingIntervalMs, tl.DeadAfterMs) / 4);
-			heartbeat = new Timer(Beat, null, period, period);
+			Timer t = new Timer(Beat, null, period, period);
+			heartbeat = t;
+
+			// A close that ran before the timer existed could not dispose it
+			if(IsClosed) t.Dispose();
 		}
 
 		// A clear refusal on a connection never started, then a close that lets the other side read it
@@ -256,7 +258,8 @@ namespace CodeImp.DoomBuilder.Collab
 		{
 			if(started) throw new InvalidOperationException("The connection already started");
 			try { FrameIo.WriteClear(socket, new RefusedMessage { Reason = r }); } catch(Exception) { }
-			FrameIo.CloseGracefullyLater(socket, LingerMs);
+			handedoff = true;
+			Lingerer.Add(socket, LingerMs);
 			Close(CloseReason.Closed, "refused: " + r);
 		}
 
@@ -282,12 +285,13 @@ namespace CodeImp.DoomBuilder.Collab
 			return !slow;
 		}
 
+		// Pings and pongs cost nothing against the cap: at most one of each is queued
 		private void SendControl(NetMessage m, bool ping)
 		{
 			lock(sendlock)
 			{
 				if(IsClosed || finalqueued) return;
-				sendqueue.Enqueue(new Outgoing { Source = WireCodec.Source(m), Ping = ping });
+				sendqueue.Enqueue(new Outgoing { Source = WireCodec.Source(m), Ping = ping, Pong = !ping });
 				Monitor.PulseAll(sendlock);
 			}
 		}
@@ -334,8 +338,11 @@ namespace CodeImp.DoomBuilder.Collab
 
 		protected override void OnClose()
 		{
-			try { socket.Shutdown(SocketShutdown.Both); } catch(Exception) { }
-			try { socket.Close(); } catch(Exception) { }
+			if(!handedoff)
+			{
+				try { socket.Shutdown(SocketShutdown.Both); } catch(Exception) { }
+				try { socket.Close(); } catch(Exception) { }
+			}
 			lock(sendlock)
 			{
 				Monitor.PulseAll(sendlock);
@@ -343,22 +350,6 @@ namespace CodeImp.DoomBuilder.Collab
 			}
 			if(heartbeat != null) heartbeat.Dispose();
 			closedevent.Set();
-		}
-
-		// True once everything queued has been written, or the connection closed
-		public bool WaitSent(int ms)
-		{
-			long until = NetClock.NowMs + ms;
-			lock(sendlock)
-			{
-				while(!IsClosed && (sendqueue.Count > 0 || writing))
-				{
-					long left = until - NetClock.NowMs;
-					if(left <= 0) return false;
-					Monitor.Wait(sendlock, (int)left);
-				}
-				return true;
-			}
 		}
 
 		public bool WaitClosed(int ms) { return closedevent.WaitOne(Math.Max(0, ms)); }
@@ -406,7 +397,11 @@ namespace CodeImp.DoomBuilder.Collab
 					switch(m.Type)
 					{
 						case MessageType.Ping:
-							SendControl(new SimpleMessage(MessageType.Pong) { Counter = ((SimpleMessage)m).Counter }, false);
+							if(!pongqueued)
+							{
+								pongqueued = true;
+								SendControl(new SimpleMessage(MessageType.Pong) { Counter = ((SimpleMessage)m).Counter }, false);
+							}
 							continue;
 						case MessageType.Pong:
 							continue;
@@ -451,7 +446,6 @@ namespace CodeImp.DoomBuilder.Collab
 						while(sendqueue.Count == 0 && !IsClosed) Monitor.Wait(sendlock);
 						if(IsClosed) return;
 						item = sendqueue.Dequeue();
-						writing = true;
 					}
 
 					foreach(byte[] plain in MessageChunker.Frames(item.Source, tl, nextmessageid, buffers))
@@ -462,11 +456,11 @@ namespace CodeImp.DoomBuilder.Collab
 					}
 					nextmessageid++;
 					if(item.Ping) pingqueued = false;
+					if(item.Pong) pongqueued = false;
 
 					lock(sendlock)
 					{
 						sendbytes -= item.Cost;
-						writing = false;
 						Monitor.PulseAll(sendlock);
 					}
 					if(item.Final)

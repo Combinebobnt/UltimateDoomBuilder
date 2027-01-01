@@ -144,9 +144,6 @@ namespace CodeImp.DoomBuilder.Collab
 			this.buffers = buffers;
 		}
 
-		public bool Assembling { get { return assembling; } }
-		public MessageType AssemblingType { get { return inner; } }
-
 		// The payload length of the last whole message read
 		public long LastLength { get; private set; }
 
