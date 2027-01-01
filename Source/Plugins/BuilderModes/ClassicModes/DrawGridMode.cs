@@ -78,7 +78,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			gridpoints = new List<DrawnVertex[]>();
 		}
 
-		// EditingManager disposes the mode after disengage, so the &Draw menu is off screen by now
+		// Runs after RemoveInterface; a Finish Drawing click may still be running, as with the panels' menus
 		public override void Dispose()
 		{
 			if(!isdisposed)

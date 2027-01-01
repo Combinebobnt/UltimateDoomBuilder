@@ -11,8 +11,7 @@ namespace CodeImp.DoomBuilder.Windows
 	{
 		#region ================== Methods
 
-		// For an item already off screen. An item without sub-items can still have a drop-down with a handle,
-		// so its DropDown is disposed too (made if missing).
+		// For an item off screen; DropDown is disposed even without sub-items, since it may still hold a handle
 		public static void Dispose(ToolStripItem item)
 		{
 			ToolStripDropDownItem dropdownitem = item as ToolStripDropDownItem;
@@ -26,8 +25,7 @@ namespace CodeImp.DoomBuilder.Windows
 			item.Dispose();
 		}
 
-		// Empties a menu that is about to be refilled. Disposal is deferred, since the click that
-		// triggers the refill may still be running inside one of the discarded submenus.
+		// Empties a menu before a refill, deferring disposal: the click behind the refill may run in a discarded submenu
 		public static void Clear(ToolStripDropDownItem menu, Control owner)
 		{
 			if(menu.DropDownItems.Count == 0) return;
