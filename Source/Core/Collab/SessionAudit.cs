@@ -81,7 +81,8 @@ namespace CodeImp.DoomBuilder.Collab
 				found++;
 			}
 
-			if(taps.Count > 0 || (missing != null && missing.Count > 0)) Flush(missing);
+			// Never null: what the audit found is no tool's marked edit, so the history files it under no undo level
+			if(taps.Count > 0 || (missing != null && missing.Count > 0)) Flush(missing ?? new KeyList());
 			return passended;
 		}
 

@@ -322,9 +322,38 @@ namespace Builder.Tests
 			rig.Settle();
 			Level(rig, 2, "Move it again", map => rig[2].Find<Thing>(aid).Move(new Vector3D(210, 100, 0)));
 			rig.Settle();
+			int withdrawn = rig[1].Stand.UndoHost!.Withdrawn;
 			refusal = Refused(rig, 1, m => m.WithdrawUndo());
 			Assert.False(refusal.Redo);
 			Assert.Equal("W|", Stacks(rig, 1));
+			Assert.Equal(withdrawn, rig[1].Stand.UndoHost!.Withdrawn);
+			rig.Settle();
+			rig.AssertConverged();
+		}
+
+		[Fact]
+		public void AWriteTheAuditFindsBelongsToNoLevel()
+		{
+			SyncRig rig = new SyncRig(2, undo: true);
+			Thing moved = rig[1].Map.Things.ElementAt(0), other = rig[1].Map.Things.ElementAt(1);
+			long otherid = rig[1].IdOf(other);
+			Level(rig, 1, "Move", map => moved.Move(new Vector3D(40, 48, 0)));
+			rig.Settle();
+			UndoSnapshot level = Undo(rig, 1).NextUndo;
+
+			// No tap hears an argument written in place; the audit finds it while the level is still open
+			rig.Edit(1, map => other.Args[0] = 7);
+			using(rig[1].Stand.Enter()) Assert.True(rig[1].Session.AuditAll() > 0);
+			rig.Settle();
+			Assert.Equal(7, rig[2].Find<Thing>(otherid).Args[0]);
+			Assert.False(level.Session.Wire.Contains(Key(RecordType.Thing, otherid)));
+
+			// So another mapper's change to that thing does not stand in the level's way
+			Level(rig, 2, "Change it", map => rig[2].Find<Thing>(otherid).Move(new Vector3D(200, 100, 0)));
+			rig.Settle();
+			Assert.False(Undo(rig, 1).StateOf(level).Blocked);
+			Act(rig, 1, m => m.PerformUndo());
+			Assert.Empty(rig[1].Refusals);
 			rig.Settle();
 			rig.AssertConverged();
 		}

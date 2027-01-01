@@ -133,6 +133,7 @@ namespace CodeImp.DoomBuilder.Editing
 		// A shared session: while set, records name elements by ID instead of index
 		private UndoSessionGuard session;
 		private int sessionwrites;
+		private bool sessionrefused;
 
 		// Background thread
 		private volatile bool dobackgroundwork;
@@ -806,6 +807,7 @@ namespace CodeImp.DoomBuilder.Editing
 			List<UndoSnapshot> list = redo ? GetRedoList() : GetUndoList();
 			if(list.Count > levels) list.RemoveRange(levels, list.Count - levels);
 			UndoRefusal refusal = session.Check(list, redo);
+			sessionrefused = (refusal != null);
 			if(refusal == null) return true;
 			General.WriteLogLine(refusal.Sentence);
 			host.DisplayStatus(StatusType.Warning, refusal.Sentence);
@@ -1003,11 +1005,12 @@ namespace CodeImp.DoomBuilder.Editing
 			UndoWithdrawSelection.Selection keep = top != null ? withdrawselection.Take(top.TicketID) : null;
 
 			if(InteractionLog.Enabled) InteractionLog.BeginWithdraw();
+			sessionrefused = false;
 			try { PerformUndo(1, false, keep); }
 			finally { InteractionLog.EndWithdraw(); }
 
 			// A shared session refused the undo: nothing was played, so there is no redo to discard
-			if((session != null) && (UndoLevelCount != levelsbefore - 1))
+			if((session != null) && sessionrefused)
 			{
 				host.UpdateInterface();
 				return;
@@ -1189,6 +1192,7 @@ namespace CodeImp.DoomBuilder.Editing
 			{
 				parkedss.wInt(parkedcommands);
 				parkedss.End();
+				if(parkedsnapshot.Session != null) parkedsnapshot.Session.Freeze();
 			}
 
 			List<UndoSnapshot> list = parkedisredo ? redos : undos;
