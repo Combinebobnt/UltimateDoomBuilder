@@ -197,6 +197,7 @@ namespace CodeImp.DoomBuilder.Windows
 		public bool SnapToGrid { get { return buttonsnaptogrid.Checked; } }
 		public bool AutoMerge { get { return buttonautomerge.Checked; } }
 		public bool MouseExclusive { get { return mouseexclusive; } }
+		internal bool MouseLocked { get { return mouseexclusive && mouseexclusivebreaklevel == 0; } } // Not during a break (a dialog, an unlocked cursor)
 		new public IntPtr Handle { get { return windowptr; } }
 		public bool IsInfoPanelExpanded { get { return (panelinfo.Height == heightpanel1.Height); } }
 		public string ActiveDockerTabName { get { return dockerspanel.IsCollpased ? "None" : dockerspanel.SelectedTabName; } }

@@ -61,6 +61,10 @@ namespace CodeImp.DoomBuilder.Controls
 			InitializeComponent();
 			scrollbuttons.Value = 0;
 			combobox.MouseWheel += combobox_MouseWheel;
+#if MONO_WINFORMS
+			// Mono's scrollbar ignores the wheel, and the wheel router can send it there
+			scrollbuttons.MouseWheel += combobox_MouseWheel;
+#endif
 		}
 
 		#endregion

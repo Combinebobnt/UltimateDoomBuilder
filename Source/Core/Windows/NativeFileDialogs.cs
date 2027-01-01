@@ -121,6 +121,9 @@ namespace CodeImp.DoomBuilder.Windows
 	// Drops queued keyboard and mouse messages while an external chooser runs; paint, timers and the rest pass
 	internal class InputBlocker : IMessageFilter
 	{
+		// Blockers installed now; earlier filters (the wheel router) stand aside while any is
+		internal static int Active;
+
 		public bool PreFilterMessage(ref Message m)
 		{
 			return IsInput(m.Msg);
@@ -329,6 +332,7 @@ namespace CodeImp.DoomBuilder.Windows
 					// Keys still reach a focused disabled form, so input is dropped in both branches
 					blocker = new InputBlocker();
 					Application.AddMessageFilter(blocker);
+					InputBlocker.Active++;
 					if(blockedmodal != null)
 					{
 						// Mono's Form.WmActivate re-activates the top modal whenever a disabled form gets WM_ACTIVATE,
@@ -377,7 +381,11 @@ namespace CodeImp.DoomBuilder.Windows
 			finally
 			{
 				foreach(Form f in disabled) if(!f.IsDisposed) f.Enabled = true;
-				if(blocker != null) Application.RemoveMessageFilter(blocker);
+				if(blocker != null)
+				{
+					Application.RemoveMessageFilter(blocker);
+					InputBlocker.Active--;
+				}
 				if(blockedmodal != null) blockedmodal.FormClosing -= CancelClose;
 				if(display != IntPtr.Zero) X11TransientHint.Close(display);
 				// The blocker dropped the key-ups of the shortcut that opened the chooser

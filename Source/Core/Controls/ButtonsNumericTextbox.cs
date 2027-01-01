@@ -77,6 +77,10 @@ namespace CodeImp.DoomBuilder.Controls
 			InitializeComponent();
 			buttons.Value = 0;
 			textbox.MouseWheel += textbox_MouseWheel;
+#if MONO_WINFORMS
+			// Mono's scrollbar ignores the wheel, and the wheel router can send it there
+			buttons.MouseWheel += textbox_MouseWheel;
+#endif
 			UpdateButtonsTooltip(); //mxd
 		}
 
