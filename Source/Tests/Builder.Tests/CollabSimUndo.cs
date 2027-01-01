@@ -740,8 +740,7 @@ namespace Builder.Tests
 			if(r.Verb == "Restore")
 			{
 				// A refused restore played nothing: the way to the branch point, then the branch
-				object stash = BranchField.GetValue(p.Undo)!;
-				int depth = (int)stash.GetType().GetProperty("Depth")!.GetValue(stash)!;
+				int depth = ((UndoBranchStash<UndoSnapshot>)BranchField.GetValue(p.Undo)!).Depth;
 				stack = (depth > 0 ? p.Undo.GetUndoList().Take(depth) : p.Undo.GetRedoList().Take(-depth)).ToList();
 				stack.AddRange(BranchOf(p.Undo));
 			}

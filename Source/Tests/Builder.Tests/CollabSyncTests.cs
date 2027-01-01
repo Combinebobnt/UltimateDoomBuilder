@@ -587,7 +587,7 @@ namespace Builder.Tests
 			Assert.True(index < rig[1].Map.Things.Count - 1);
 
 			// The wire never sees the removal and the new object reads the same, so nothing is sent and no answer comes.
-			// The session still holds the element: the object takes its place in the order when the map is next sorted.
+			// The session still holds the element: the object takes its place in the order at the next drain, even an empty one.
 			rig.Edit(1, map =>
 			{
 				first.Dispose();
@@ -595,10 +595,9 @@ namespace Builder.Tests
 			});
 			Assert.NotEqual(index, rig[1].Find<Thing>(id).Index);
 			Assert.Null(rig.Flush(1));
-			Sector room = rig[2].Map.Sectors.First();
-			rig.Edit(2, map => room.FloorHeight += 8);
-			rig.Settle();
+			rig.Drain(1);
 			Assert.Equal(index, rig[1].Find<Thing>(id).Index);
+			rig.Settle();
 			Assert.Equal(index, rig[2].Find<Thing>(id).Index);
 			rig.AssertConverged();
 		}

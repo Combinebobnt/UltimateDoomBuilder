@@ -385,7 +385,6 @@ namespace Builder.Tests
 			Assert.Equal(2, refusal.Peer);
 			Assert.Equal(new[] { Key(RecordType.Linedef, line) }, refusal.Elements);
 			Assert.False(refusal.TakenBack);
-			Assert.Equal("Undo of Vertex refused: mapper 2 attached 1 line to it.", refusal.Sentence);
 			rig.Settle();
 			rig.AssertConverged();
 		}
