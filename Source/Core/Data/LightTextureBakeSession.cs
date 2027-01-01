@@ -70,13 +70,34 @@ namespace CodeImp.DoomBuilder.Data
 
 		// The selection as sector and linedef indexes: selected sectors cover their planes and walls, selected lines their
 		// sides. Sectors mode also selects a selected sector's boundary lines; those don't pull in the neighbour's sides.
-		internal static void Selection(MapSet map, out HashSet<int> sectors, out HashSet<int> linedefs)
+		// With sector levels (rules), a selection touching a 3D floor unit takes all of it: its viewer sectors and control
+		// lines, so a bake or restore never splits a darkened side from its viewers' levels. Returns the sectors it added.
+		// lightbaked: whether a texture name is light-baked, so a baked control middle forms a unit whatever its shape.
+		internal static int Selection(MapSet map, LightBakeMapRules rules, Func<string, bool> lightbaked, out HashSet<int> sectors, out HashSet<int> linedefs)
 		{
 			HashSet<int> s = new HashSet<int>(map.GetSelectedSectors(true).Select(x => x.Index));
+			List<Linedef> lines = map.GetSelectedLinedefs(true).ToList();
+			int added = 0;
+			if(rules != null && rules.SectorLevels && s.Count + lines.Count > 0)
+			{
+				HashSet<Linedef> selectedlines = new HashSet<Linedef>(lines);
+				foreach(ThreeDFloorUnit unit in LightTexturePlanner.ThreeDFloorUnits(map, rules, lightbaked))
+				{
+					if(!unit.Viewers.Any(v => s.Contains(v.Index)) && !unit.Controls.Any(selectedlines.Contains) && !unit.ViewerLines.Any(selectedlines.Contains)) continue;
+					foreach(Sector v in unit.Viewers) if(s.Add(v.Index)) added++;
+					foreach(Linedef c in unit.Controls) if(selectedlines.Add(c)) lines.Add(c);
+				}
+			}
 			sectors = s;
-			linedefs = new HashSet<int>(map.GetSelectedLinedefs(true)
+			linedefs = new HashSet<int>(lines
 				.Where(l => !(l.Front != null && s.Contains(l.Front.Sector.Index)) && !(l.Back != null && s.Contains(l.Back.Sector.Index)))
 				.Select(l => l.Index));
+			return added;
+		}
+
+		internal static string SelectionExtended(int added)
+		{
+			return "Selection extended to " + added + " sector(s) beside 3D floors.";
 		}
 
 		// A surface the restore left on a light-baked name has no record for this map, so its base is unknown

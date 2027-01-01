@@ -4387,7 +4387,9 @@ namespace CodeImp.DoomBuilder.Windows
 			}
 
 			HashSet<int> sectors, lines;
-			LightTextureBakeSession.Selection(General.Map.Map, out sectors, out lines);
+			GeneratedManifest manifest = pack.Manifest;
+			int extended = LightTextureBakeSession.Selection(General.Map.Map, LightBakeMapRules.FromMap(General.Map),
+				n => { GeneratedEntry e = manifest.Find(n); return e != null && e.Light != null; }, out sectors, out lines);
 			LightBakeScope scope = LightTextureBakeSession.Scope(new LightTextureBakeOptions { SelectionOnly = sectors.Count + lines.Count > 0 }, sectors, lines);
 			General.Map.UndoRedo.CreateUndo("Restore baked textures");
 			LightBakeRestoreResult result = LightBakeRestore.Restore(General.Map.Map, pack.Manifest, AlignedFlatBaker.OpenMapUser, General.Map.Config.SkyFlatName, scope);
@@ -4402,7 +4404,8 @@ namespace CodeImp.DoomBuilder.Windows
 			}
 
 			string message = "Restored " + result.Planes + " plane(s) and " + result.Sidedefs + " sidedef(s)"
-				+ (result.Sectors > 0 ? ", put back the light level of " + result.Sectors + " sector(s)" : "");
+				+ (result.Sectors > 0 ? ", put back the light level of " + result.Sectors + " sector(s)" : "")
+				+ (extended > 0 ? ". " + LightTextureBakeSession.SelectionExtended(extended).TrimEnd('.') : "");
 			if(result.Unmatched.Count == 0)
 			{
 				DisplayStatus(StatusType.Info, message + ".");

@@ -40,6 +40,8 @@ namespace CodeImp.DoomBuilder.Windows
 		private readonly LightmapLightingEdit lighting = new LightmapLightingEdit(LightmapBakePurpose.Textures);
 		private readonly LightmapFeatureProbe probe;
 		private readonly HashSet<int> selectedsectors, selectedlines;
+		// Sectors the selection took in beside 3D floors
+		private readonly int selectionextended;
 		// A Doom- or Hexen-format map bakes for Zandronum's OpenGL renderer only: it raises sector levels, which software light dims with distance
 		private readonly bool glonly = General.Map.LightBakeStore != null;
 
@@ -72,7 +74,10 @@ namespace CodeImp.DoomBuilder.Windows
 			// Sized as the tab page will be before its controls go in, so their anchors keep these margins
 			Panel bakepanel = new Panel { Size = new Size(620, 344) };
 
-			LightTextureBakeSession.Selection(General.Map.Map, out selectedsectors, out selectedlines);
+			GeneratedPack mappack = AlignedFlatBaker.OpenMapPack();
+			selectionextended = LightTextureBakeSession.Selection(General.Map.Map, LightBakeMapRules.FromMap(General.Map),
+				n => { GeneratedEntry e = mappack != null ? mappack.Manifest.Find(n) : null; return e != null && e.Light != null; },
+				out selectedsectors, out selectedlines);
 			bool hasselection = selectedsectors.Count + selectedlines.Count > 0;
 			GroupBox scope = new GroupBox { Text = "Surfaces", Location = new Point(8, 4), Size = new Size(604, 74), Anchor = across };
 			wholemap = new RadioButton { Text = "Whole map", Location = new Point(12, 20), AutoSize = true, Checked = !hasselection };
@@ -248,7 +253,8 @@ namespace CodeImp.DoomBuilder.Windows
 		private void UpdateAvailability()
 		{
 			string unavailable = General.Map.LightmapBakeUnavailable(LightmapBakePurpose.Textures) ?? General.Settings.LightmapBake.BakerProblem();
-			status.Text = unavailable ?? "Choose the surfaces and press Bake. Nothing changes until Apply.";
+			status.Text = unavailable ?? (selection.Checked && selectionextended > 0 ? LightTextureBakeSession.SelectionExtended(selectionextended) + " " : "")
+				+ "Choose the surfaces and press Bake. Nothing changes until Apply.";
 			bake.Enabled = unavailable == null;
 			// A pending write already carries the current sources
 			if(unavailable != null || write != null) return;
@@ -545,6 +551,7 @@ namespace CodeImp.DoomBuilder.Windows
 			if(refusal == null) refusal = plan.Refusal;
 			List<Thing> sources = LightTextureBakeSession.SpawningSources(General.Map.Map, General.Map.Config);
 			string summary = LightTextureBakeSession.Summary(write, sources.Count, refusal, plan.HeldSides);
+			if(options.SelectionOnly && selectionextended > 0) summary = LightTextureBakeSession.SelectionExtended(selectionextended) + Environment.NewLine + summary;
 			if(glonly && General.Map.Map.Things.Any(t => t.Type == 9881))
 				summary += Environment.NewLine + "Hexen-format spotlights carry a one-byte colour: only blue reaches the bake.";
 			output.AppendText(Environment.NewLine + Environment.NewLine + summary);

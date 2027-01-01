@@ -112,6 +112,13 @@ namespace CodeImp.DoomBuilder.Data
 		internal readonly HashSet<Sidedef> TransferredLight = new HashSet<Sidedef>();
 	}
 
+	internal sealed class ThreeDFloorUnit
+	{
+		internal readonly List<Linedef> Controls = new List<Linedef>();
+		internal readonly HashSet<Sector> Viewers = new HashSet<Sector>();
+		internal readonly HashSet<Linedef> ViewerLines = new HashSet<Linedef>();
+	}
+
 	internal sealed class LightBakeMapRules
 	{
 		internal string SkyFlat = "F_SKY1";
@@ -416,6 +423,17 @@ namespace CodeImp.DoomBuilder.Data
 		private static ThreeDFloorKind ThreeDFloorKindOf(Linedef l, int[] a, bool inscope, LightBakeBaseResolver resolve, out LightBakeBase basetex)
 		{
 			basetex = null;
+			ThreeDFloorKind shape = ThreeDFloorShape(l, a);
+			if(shape != ThreeDFloorKind.Darkenable) return shape;
+			if(!inscope) return ThreeDFloorKind.Untouched;
+			string why;
+			basetex = resolve(l.Front.MiddleTexture, false, out why);
+			return basetex != null ? ThreeDFloorKind.Darkenable : ThreeDFloorKind.Fixed;
+		}
+
+		// The kind by flags, texture names and the control sector alone, before scope and base: Darkenable means a darkenable shape
+		private static ThreeDFloorKind ThreeDFloorShape(Linedef l, int[] a)
+		{
 			// p_3dfloors.cpp: type 0 (Vavoom) ignores flags and alpha; type 4 exactly (FF_FIX) draws no sides
 			if(l.Front == null || a[1] == 0) return ThreeDFloorKind.Fixed;
 			if(a[1] == 4) return ThreeDFloorKind.NoConstraint;
@@ -430,11 +448,42 @@ namespace CodeImp.DoomBuilder.Data
 			int type = a[1] & 3;
 			bool shape = (type == 1 || type == 3) && (a[1] & 4) == 0 && (a[2] & (16 | 32 | 512)) == 0
 				&& l.Front.Sector.Sidedefs.All(sd => sd.Other == null);
-			if(!shape) return ThreeDFloorKind.Fixed;
-			if(!inscope) return ThreeDFloorKind.Untouched;
-			string why;
-			basetex = resolve(mid, false, out why);
-			return basetex != null ? ThreeDFloorKind.Darkenable : ThreeDFloorKind.Fixed;
+			return shape ? ThreeDFloorKind.Darkenable : ThreeDFloorKind.Fixed;
+		}
+
+		// 3D floors whose side a bake may darken, with the sectors that view them: a darkenable shape, or a control middle that
+		// already shows a light-baked texture. Grouped into units that share a viewer sector, so a scoped bake or restore takes
+		// a unit whole. viewerlines: the lines a viewer sees a unit's side across.
+		internal static List<ThreeDFloorUnit> ThreeDFloorUnits(MapSet map, LightBakeMapRules rules, Func<string, bool> lightbaked)
+		{
+			List<ThreeDFloorUnit> units = new List<ThreeDFloorUnit>();
+			foreach(Linedef l in map.Linedefs)
+			{
+				int[] a = rules.Args(l);
+				if(rules.Action(l) != 160 || a[0] == 0 || l.Front == null) continue;
+				bool baked = lightbaked != null && !string.IsNullOrEmpty(l.Front.MiddleTexture) && lightbaked(l.Front.MiddleTexture);
+				if(!baked && ThreeDFloorShape(l, a) != ThreeDFloorKind.Darkenable) continue;
+				ThreeDFloorUnit unit = new ThreeDFloorUnit();
+				unit.Controls.Add(l);
+				List<Sector> targets = map.Sectors.Where(s => s.Tags.Contains(a[0])).ToList();
+				foreach(Sector t in targets)
+					foreach(Sidedef sd in t.Sidedefs)
+					{
+						if(sd.Other == null || targets.Contains(sd.Other.Sector) || !OverlapsOpening(l.Front.Sector, sd)) continue;
+						unit.Viewers.Add(sd.Other.Sector);
+						unit.ViewerLines.Add(sd.Line);
+					}
+				// Merge with every unit sharing a viewer sector
+				foreach(ThreeDFloorUnit other in units.Where(u => u.Viewers.Overlaps(unit.Viewers)).ToList())
+				{
+					unit.Controls.AddRange(other.Controls);
+					unit.Viewers.UnionWith(other.Viewers);
+					unit.ViewerLines.UnionWith(other.ViewerLines);
+					units.Remove(other);
+				}
+				units.Add(unit);
+			}
+			return units;
 		}
 
 		// strtol base 10: leading whitespace, a sign, then digits; 0 when there are none

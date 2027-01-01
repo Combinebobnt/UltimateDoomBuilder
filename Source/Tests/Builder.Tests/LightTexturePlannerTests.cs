@@ -622,7 +622,7 @@ namespace Builder.Tests
 			r.A.Selected = true;
 			foreach(Sidedef sd in r.A.Sidedefs) sd.Line.Selected = true;
 			HashSet<int> sectors, lines;
-			LightTextureBakeSession.Selection(r.Map, out sectors, out lines);
+			LightTextureBakeSession.Selection(r.Map, r.Rules, null, out sectors, out lines);
 			Assert.Empty(lines);
 
 			var options = new LightTextureBakeOptions { SelectionOnly = true, Floors = false, Ceilings = false };

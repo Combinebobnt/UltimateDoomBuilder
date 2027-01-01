@@ -447,5 +447,58 @@ namespace Builder.Tests
 				Assert.Equal(flags == 1 ? 0 : 1, plan.Baked.Count(kv => kv.Value != null && kv.Value.ThreeDFloorSide));
 			}
 		}
+
+		[Fact]
+		public void ASelectionTouchingA3DFloorTakesItsWholeUnit()
+		{
+			CloneableMap();
+			foreach(string trigger in new[] { "viewer sector", "control line", "facing line", "baked middle, shape edited" })
+			{
+				// A | B (tag 7) | D, A and D lit: both raised, the bridge's side darkened
+				Rooms r = Bridge();
+				Sector d = RoomEast(r, r.B, 128);
+				r.Source.Square(d, false, 256, 0, 384, 128);
+				Linedef control = Control(r, 7);
+				GeneratedManifest manifest = new GeneratedManifest();
+				GeneratedUser user = new GeneratedUser("/maps/m.wad", "MAP01");
+				SectorLevelBake(r, TempPack("ffunit"), manifest, user, new LightBakeScope());
+				Assert.True(r.A.Brightness > 128 && d.Brightness > 128, trigger);
+				Assert.StartsWith("LB", control.Front.MiddleTexture);
+
+				if(trigger == "control line") control.Selected = true;
+				else if(trigger == "facing line") r.Shared.Selected = true;
+				else
+				{
+					// Sectors mode selects the boundary lines too
+					r.A.Selected = true;
+					foreach(Sidedef sd in r.A.Sidedefs) sd.Line.Selected = true;
+				}
+				if(trigger.StartsWith("baked")) Set(control, "args", new[] { 7, 0, 0, 255, 0 });
+				Func<string, bool> lightbaked = n => manifest.Find(n) != null && manifest.Find(n).Light != null;
+				int added = LightTextureBakeSession.Selection(r.Map, r.Rules, lightbaked, out HashSet<int> sectors, out HashSet<int> lines);
+				Assert.True(sectors.Contains(r.A.Index) && sectors.Contains(d.Index), trigger);
+				Assert.Contains(control.Index, lines);
+				Assert.Equal(trigger == "viewer sector" || trigger.StartsWith("baked") ? 1 : 2, added);
+
+				LightBakeScope scope = LightTextureBakeSession.Scope(new LightTextureBakeOptions { SelectionOnly = true }, sectors, lines);
+				LightBakeRestore.Restore(r.Map, manifest, user, "F_SKY1", scope);
+				Assert.Equal("WALL", control.Front.MiddleTexture);
+				Assert.Equal(128, r.A.Brightness);
+				Assert.Equal(128, d.Brightness);
+				Assert.DoesNotContain(r.Map.Sidedefs, sd => (sd.Sector == r.A || sd.Sector == d) && sd.MiddleTexture.StartsWith("LB"));
+				Assert.Equal("FLOOR", r.A.FloorTexture);
+				Assert.Equal("FLOOR", d.FloorTexture);
+			}
+
+			// Without sector levels (a UDMF map) the selection stays as it is
+			Rooms u = Bridge();
+			RoomEast(u, u.B, 128);
+			Control(u, 7);
+			u.Rules.SectorLevels = false;
+			u.A.Selected = true;
+			Assert.Equal(0, LightTextureBakeSession.Selection(u.Map, u.Rules, null, out HashSet<int> only, out HashSet<int> none));
+			Assert.Equal(new[] { u.A.Index }, only);
+			Assert.Empty(none);
+		}
 	}
 }
