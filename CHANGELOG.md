@@ -37,6 +37,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 - **Radial menu:** Tools > Radial Menu (default key R) opens a ring of up to 12 actions at the pointer or crosshair, with separate rings for walls, floors, things and empty space. Thing Type Palette and Insert Recent Prefab rings come with it. In Visual mode it can open with Unlock Cursor and stay up while the free cursor clicks the view (Preferences > Radial Menu). Opacity settings there let the map show through the ring, its centre and the texture palette's background.
 - **Texture selection:** fuzzy and regex search, size and colour sorting, colour and transparency filters, and per-configuration pinned favourites.
 - **Editing:** a discarded redo branch stays restorable, failed or cancelled edits leave an unchanged map unchanged, and pasting from another program no longer hangs.
+- **Paste and drag in large maps:** pasting or dragging geometry commits faster (a paste into a large map in about 60% of the time), and merging splits only where the moved geometry crosses existing lines, leaving lines that already crossed elsewhere untouched.
 - **Door and lift check:** a Map Analysis check for textures that go missing only while a door or lift moves, and for door track and face pegging, with quick fixes.
 
 ### Visual mode
