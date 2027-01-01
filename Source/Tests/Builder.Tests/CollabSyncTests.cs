@@ -570,6 +570,29 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void AnUnmarkedWriteTheParserRefusesIsTakenBackAndReportedBeforeARemoteChangeLands()
+		{
+			SyncRig rig = new SyncRig(2);
+			Sector room = rig[2].Map.Sectors.First();
+			long id = rig[2].IdOf(room);
+			rig.Edit(2, map => room.Fields["user_count"] = new UniValue(UniversalType.Integer, 1.5));
+			rig.Edit(1, map => rig[1].Find<Sector>(id).FloorHeight = 24);
+			rig.Flush(1);
+			rig.Submit(1);
+			rig.Drain(2);
+
+			// The check before the batch met the write, could not send it, and said so
+			RefusedEdit refused = rig[2].Refused.Single();
+			Assert.Equal(RefusalCause.LocalCheck, refused.Cause);
+			Assert.Contains(new ElementKey(RecordType.Sector, id), refused.Elements);
+			Assert.Empty(rig[2].Outbox);
+			Assert.False(room.Fields.ContainsKey("user_count"));
+			Assert.Equal(24, room.FloorHeight);
+			rig.Settle();
+			rig.AssertConverged();
+		}
+
+		[Fact]
 		public void ARoomDrawnInsideASectorAnotherPeerDeletedIsRejectedOnTheReference()
 		{
 			SyncRig rig = new SyncRig(3);

@@ -74,7 +74,7 @@ namespace CodeImp.DoomBuilder.Collab
 				lastseq++;
 				log.Add(new AcceptedDelta(lastseq, d));
 
-				// Stage 5's journal write goes here, before any answer leaves
+				// A journal write goes here, before any answer leaves
 				Ack ack = new Ack(d.Number, lastseq);
 				answers.Add(name, ack);
 				return new SubmitResult(ack, new Broadcast(lastseq, d));

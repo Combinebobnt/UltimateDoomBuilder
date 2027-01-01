@@ -20,7 +20,10 @@ namespace Builder.Tests
 		};
 
 		public const int Accepts = 0, Rejects = 1, ReadSetRejects = 2, ReferenceRejects = 3, LocalRefusals = 4, SuspendedAccepted = 5, SuspendedRejected = 6,
-			AuditFinds = 7, CancelledDrags = 8, Creates = 8, Removes = 13;
+			AuditFinds = 7, CancelledDrags = 8;
+
+		// Bases for an index by RecordType, which starts at 1
+		public const int Creates = 8, Removes = 13;
 
 		public readonly long[] Values = new long[Names.Length];
 
@@ -296,8 +299,10 @@ namespace Builder.Tests
 			p.Sent.Add(d.Number);
 			foreach(Change c in d.Changes)
 			{
+				// A delta may only carry what this peer's mapper did: anything else would replace an accepted state with a stray one
 				Intent? intent;
-				if(!p.Open.TryGetValue(c.Key, out intent)) continue;
+				if(!p.Open.TryGetValue(c.Key, out intent))
+					throw new SimFailure("action ledger", "peer " + p.Number + " delta " + d.Number + " carries " + c.Key + ", which no edit of this mapper changed");
 				ulong live = PublicState.PrintOf(p.Registry.Find(c.Type, c.Id), p.Registry);
 				if(live != intent.After)
 					throw new SimFailure("action ledger", "peer " + p.Number + " delta " + d.Number + " carries " + c.Key + " in a state that is not what \"" + intent.Edit + "\" left");
@@ -400,17 +405,28 @@ namespace Builder.Tests
 			return state.Broken.Count > 0;
 		}
 
-		// After an edit that was refused where it was made: every element is back where it was, or back at the session's
-		// state when it held an unsent write of its own, which the report then names
-		private static void PutBack(Peer p, Dictionary<ElementKey, ulong> before, HashSet<ElementKey> unsent)
+		// What each element with an unsent write looked like before that write: the session's state for it
+		private static Dictionary<ElementKey, ulong> Unsent(Peer p)
 		{
-			foreach(KeyValuePair<ElementKey, ulong> e in p.Prints)
+			Dictionary<ElementKey, ulong> unsent = new Dictionary<ElementKey, ulong>();
+			foreach(KeyValuePair<ElementKey, Intent> open in p.Open) unsent.Add(open.Key, open.Value.Before);
+			return unsent;
+		}
+
+		// After an edit that was refused where it was made: every element is back where it was. One that held an unsent
+		// write of its own may instead be back at the session's state, and the report then names it.
+		private static void PutBack(Peer p, Dictionary<ElementKey, ulong> before, Dictionary<ElementKey, ulong> unsent)
+		{
+			HashSet<ElementKey> keys = new HashSet<ElementKey>(before.Keys);
+			keys.UnionWith(p.Prints.Keys);
+			foreach(ElementKey key in keys)
 			{
-				ulong was;
-				if((!before.TryGetValue(e.Key, out was) || was != e.Value) && !unsent.Contains(e.Key)) throw new SimFailure("expected refusal", "peer " + p.Number + ": " + e.Key + " was not put back");
+				ulong now, was, session;
+				p.Prints.TryGetValue(key, out now);
+				before.TryGetValue(key, out was);
+				if(now == was || (unsent.TryGetValue(key, out session) && now == session)) continue;
+				throw new SimFailure("expected refusal", "peer " + p.Number + ": " + key + " was not put back");
 			}
-			foreach(ElementKey key in before.Keys)
-				if(!p.Prints.ContainsKey(key) && !unsent.Contains(key)) throw new SimFailure("expected refusal", "peer " + p.Number + ": " + key + " did not come back");
 		}
 
 		private static void Open(Peer p, ElementKey key, ulong before, ulong after, string name)
@@ -565,7 +581,7 @@ namespace Builder.Tests
 		private void Edit(Peer p, string name, Action edit)
 		{
 			Dictionary<ElementKey, ulong> before = p.Prints;
-			HashSet<ElementKey> unsent = new HashSet<ElementKey>(p.Open.Keys);
+			Dictionary<ElementKey, ulong> unsent = Unsent(p);
 			try
 			{
 				edit();
@@ -809,7 +825,7 @@ namespace Builder.Tests
 			// Its intents are not recorded: nothing of it may be left after the flush. An element with an unsent write
 			// of its own goes back to the session's state with it, and the report names it.
 			Dictionary<ElementKey, ulong> before = p.Prints;
-			HashSet<ElementKey> unsent = new HashSet<ElementKey>(p.Open.Keys);
+			Dictionary<ElementKey, ulong> unsent = Unsent(p);
 			Note("peer " + p.Number + " makes an edit that must be refused [" + editnumber + "]");
 			p.Session.EditBoundary();
 			AfterFlush(p, true);

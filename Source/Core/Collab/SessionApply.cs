@@ -5,7 +5,7 @@ using CodeImp.DoomBuilder.Map;
 
 namespace CodeImp.DoomBuilder.Collab
 {
-	// The session cannot go on from here: where a later stage resyncs
+	// The session cannot go on from here; a resync is the only way back
 	internal sealed class SessionFaultException : Exception
 	{
 		public SessionFaultException(string message) : base(message) { }
