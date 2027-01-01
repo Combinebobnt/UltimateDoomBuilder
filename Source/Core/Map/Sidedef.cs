@@ -117,6 +117,7 @@ namespace CodeImp.DoomBuilder.Map
 			
 			if(map == General.Map.Map)
 				General.Map.UndoRedo.RecAddSidedef(this);
+			if(map.Observer != null) map.Observer.Added(this);
 			
 			// We have no destructor
 			GC.SuppressFinalize(this);
@@ -133,6 +134,7 @@ namespace CodeImp.DoomBuilder.Map
 
 				if(map == General.Map.Map)
 					General.Map.UndoRedo.RecRemSidedef(this);
+				if(map.Observer != null) map.Observer.Touched(this);
 
 				// Remove from main list
 				map.RemoveSidedef(listindex);
@@ -166,6 +168,7 @@ namespace CodeImp.DoomBuilder.Map
 		{
 			if(map == General.Map.Map)
 				General.Map.UndoRedo.RecPrpSidedef(this);
+			if(map != null && map.Observer != null) map.Observer.Touched(this);
 		}
 		
 		// Serialize / deserialize (passive: this doesn't record)
@@ -235,6 +238,7 @@ namespace CodeImp.DoomBuilder.Map
 		{
 			if(map == General.Map.Map)
 				General.Map.UndoRedo.RecRefSidedefSector(this);
+			if(map != null && map.Observer != null) map.Observer.Touched(this);
 			
 			// Change sector
 			SetSectorP(newsector);

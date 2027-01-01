@@ -35,6 +35,7 @@ namespace CodeImp.DoomBuilder.Collab
 			{ "MapElement.listindex", X(ORDER) },
 			{ "MapElement.fields", C("Fields") },
 			{ "MapElement.marked", X(TRANSIENT) },
+			{ "MapElement.SessionTouched", X("the session's own touched-list flag") },
 			{ "MapElement.isdisposed", X(OWNER) },
 			{ "MapElement.ignorederrorchecks", X("Map Analysis ignore list, in memory only") },
 			{ "MapElement.hashcode", X(LOCAL) },

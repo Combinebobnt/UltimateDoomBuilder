@@ -169,6 +169,7 @@ namespace CodeImp.DoomBuilder.Map
 
 			if(map == General.Map.Map)
 				General.Map.UndoRedo.RecAddSector(this);
+			if(map.Observer != null) map.Observer.Added(this);
 
 			// We have no destructor
 			GC.SuppressFinalize(this);
@@ -192,6 +193,7 @@ namespace CodeImp.DoomBuilder.Map
 				
 				if(map == General.Map.Map)
 					General.Map.UndoRedo.RecRemSector(this);
+				if(map.Observer != null) map.Observer.Touched(this);
 
 				// Remove from main list
 				map.RemoveSector(listindex);
@@ -223,6 +225,7 @@ namespace CodeImp.DoomBuilder.Map
 		{
 			if(map == General.Map.Map)
 				General.Map.UndoRedo.RecPrpSector(this);
+			if(map != null && map.Observer != null) map.Observer.Touched(this);
 		}
 
 		// Serialize / deserialize (passive: this doesn't record)

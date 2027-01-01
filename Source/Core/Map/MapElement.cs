@@ -50,6 +50,9 @@ namespace CodeImp.DoomBuilder.Map
 		
 		// Marking
 		protected bool marked;
+
+		// On a shared editing session's touched list
+		internal bool SessionTouched;
 		
 		// Disposing
 		protected bool isdisposed;

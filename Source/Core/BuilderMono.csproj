@@ -137,6 +137,8 @@
   </Target>
   -->
   <ItemGroup>
+    <Compile Include="Collab\Authority.cs" />
+    <Compile Include="Collab\Delta.cs" />
     <Compile Include="Collab\ElementId.cs" />
     <Compile Include="Collab\ElementRecord.cs" />
     <Compile Include="Collab\ElementRegistry.cs" />
@@ -146,6 +148,10 @@
     <Compile Include="Collab\ImageLimits.cs" />
     <Compile Include="Collab\ImageParser.cs" />
     <Compile Include="Collab\ImageState.cs" />
+    <Compile Include="Collab\ImageTable.cs" />
+    <Compile Include="Collab\SessionApply.cs" />
+    <Compile Include="Collab\SessionStart.cs" />
+    <Compile Include="Collab\SessionTaps.cs" />
     <Compile Include="Compilers\AccCompiler.cs" />
     <Compile Include="Compilers\GdccAccCompiler.cs" />
     <Compile Include="Compilers\BccCompiler.cs" />
@@ -1385,6 +1391,7 @@
     <Compile Include="IO\DoomColormapReader.cs" />
     <Compile Include="IO\ClipboardStreamWriter.cs" />
     <Compile Include="Map\GroupInfo.cs" />
+    <Compile Include="Map\IMapSetObserver.cs" />
     <Compile Include="Map\ITaggedMapElement.cs" />
     <Compile Include="Map\SelectionType.cs" />
     <Compile Include="Map\MapElementCollection.cs" />

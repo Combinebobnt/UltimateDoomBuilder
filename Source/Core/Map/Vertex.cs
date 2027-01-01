@@ -112,6 +112,7 @@ namespace CodeImp.DoomBuilder.Map
 			
 			if(map == General.Map.Map)
 				General.Map.UndoRedo.RecAddVertex(this);
+			if(map.Observer != null) map.Observer.Added(this);
 			
 			// We have no destructor
 			GC.SuppressFinalize(this);
@@ -140,6 +141,7 @@ namespace CodeImp.DoomBuilder.Map
 				
 				if(map == General.Map.Map)
 					General.Map.UndoRedo.RecRemVertex(this);
+				if(map.Observer != null) map.Observer.Touched(this);
 				
 				// Remove from main list
 				map.RemoveVertex(listindex);
@@ -165,6 +167,7 @@ namespace CodeImp.DoomBuilder.Map
 		{
 			if(map == General.Map.Map)
 				General.Map.UndoRedo.RecPrpVertex(this);
+			if(map != null && map.Observer != null) map.Observer.Touched(this);
 		}
 
 		// This attaches a linedef and returns the listitem

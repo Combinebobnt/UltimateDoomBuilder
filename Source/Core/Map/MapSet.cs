@@ -176,6 +176,9 @@ namespace CodeImp.DoomBuilder.Map
 
 		internal bool AutoRemove { get { return autoremove; } set { autoremove = value; } }
 
+		// Told of every element added, removed or about to change; null outside a shared editing session
+		internal IMapSetObserver Observer;
+
 		internal List<UniversalEntry> UnknownUDMFData { get { return unknownudmfdata; } set { unknownudmfdata = value; } }
 
 		/// <summary>

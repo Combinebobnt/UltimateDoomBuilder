@@ -7,7 +7,7 @@ namespace CodeImp.DoomBuilder.Collab
 	// In-memory side table: element to ID and order key, and ID to element, per element type
 	internal sealed class ElementRegistry
 	{
-		private struct Entry
+		private sealed class Entry
 		{
 			public long Id;
 			public OrderKey Key;
@@ -128,8 +128,18 @@ namespace CodeImp.DoomBuilder.Collab
 			Entry entry;
 			if(!entries[slot].TryGetValue(e, out entry)) throw new InvalidOperationException(e.ElementType + " " + e.Index + " is not bound");
 			entry.Key = key;
-			entries[slot][e] = entry;
 		}
+
+		public bool IsBound(MapElement e) { return entries[SlotOf(e.ElementType)].ContainsKey(e); }
+
+		// The element bound to the ID, or null; it may be disposed
+		public MapElement Find(RecordType type, long id)
+		{
+			MapElement e;
+			return elements[(int)type - 1].TryGetValue(id, out e) ? e : null;
+		}
+
+		public static RecordType RecordTypeOf(MapElementType type) { return (RecordType)(SlotOf(type) + 1); }
 
 		public bool TryGetId(MapElement e, out long id)
 		{

@@ -146,6 +146,7 @@ namespace CodeImp.DoomBuilder.Map
 			
 			if(map == General.Map.Map && recordundo)
 				General.Map.UndoRedo.RecAddThing(this);
+			if(recordundo && map.Observer != null) map.Observer.Added(this);
 			
 			// We have no destructor
 			GC.SuppressFinalize(this);
@@ -159,6 +160,7 @@ namespace CodeImp.DoomBuilder.Map
 			{
 				if(map == General.Map.Map && recordundo)
 					General.Map.UndoRedo.RecRemThing(this);
+				if(recordundo && map.Observer != null) map.Observer.Touched(this);
 
 				// Remove from main list
 				map.RemoveThing(listindex);
@@ -181,6 +183,7 @@ namespace CodeImp.DoomBuilder.Map
 		{
 			if(map == General.Map.Map)
 				General.Map.UndoRedo.RecPrpThing(this);
+			if(map != null && map.Observer != null) map.Observer.Touched(this);
 		}
 
 		// Things outside the edited map (previews, clipboard copies) never mark it unsaved

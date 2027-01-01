@@ -137,6 +137,7 @@ namespace CodeImp.DoomBuilder.Map
 			
 			if(map == General.Map.Map)
 				General.Map.UndoRedo.RecAddLinedef(this);
+			if(map.Observer != null) map.Observer.Added(this);
 			
 			// We have no destructor
 			GC.SuppressFinalize(this);
@@ -157,6 +158,7 @@ namespace CodeImp.DoomBuilder.Map
 				
 				if(map == General.Map.Map)
 					General.Map.UndoRedo.RecRemLinedef(this);
+				if(map.Observer != null) map.Observer.Touched(this);
 
 				// Remove from main list
 				map.RemoveLinedef(listindex);
@@ -193,6 +195,7 @@ namespace CodeImp.DoomBuilder.Map
 		{
 			if(map == General.Map.Map)
 				General.Map.UndoRedo.RecPrpLinedef(this);
+			if(map != null && map.Observer != null) map.Observer.Touched(this);
 		}
 		
 		// Serialize / deserialize (passive: doesn't record)
@@ -260,6 +263,7 @@ namespace CodeImp.DoomBuilder.Map
 		{
 			if(map == General.Map.Map)
 				General.Map.UndoRedo.RecRefLinedefStart(this);
+			if(map != null && map.Observer != null) map.Observer.Touched(this);
 			
 			// Change start
 			if(startvertexlistitem != null) start.DetachLinedefP(startvertexlistitem);
@@ -274,6 +278,7 @@ namespace CodeImp.DoomBuilder.Map
 		{
 			if(map == General.Map.Map)
 				General.Map.UndoRedo.RecRefLinedefEnd(this);
+			if(map != null && map.Observer != null) map.Observer.Touched(this);
 
 			// Change end
 			if(endvertexlistitem != null) end.DetachLinedefP(endvertexlistitem);
@@ -383,6 +388,7 @@ namespace CodeImp.DoomBuilder.Map
 		{
 			if(map == General.Map.Map)
 				General.Map.UndoRedo.RecRefLinedefFront(this);
+			if(map != null && map.Observer != null) map.Observer.Touched(this);
 			
 			// Attach and recalculate
 			AttachFrontP(s);
@@ -402,6 +408,7 @@ namespace CodeImp.DoomBuilder.Map
 		{
 			if(map == General.Map.Map)
 				General.Map.UndoRedo.RecRefLinedefBack(this);
+			if(map != null && map.Observer != null) map.Observer.Touched(this);
 
 			// Attach and recalculate
 			AttachBackP(s);

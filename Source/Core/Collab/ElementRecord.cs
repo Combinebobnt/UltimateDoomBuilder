@@ -4,6 +4,16 @@ using CodeImp.DoomBuilder.Map;
 
 namespace CodeImp.DoomBuilder.Collab
 {
+	// What a record says before its image: 0 for a reference the type does not have
+	internal struct RecordHeader
+	{
+		public RecordType Type;
+		public long Id;
+		public long Start, End, Front, Back;
+		public long Sector;
+		public int ImageLength;
+	}
+
 	// Record type, ID and references around an image
 	internal sealed class ElementRecord
 	{
@@ -144,6 +154,50 @@ namespace CodeImp.DoomBuilder.Collab
 					throw new ImageFormatException("image at offset " + imagestart + ": " + e.Message);
 				}
 				record = r;
+				error = null;
+				return true;
+			}
+			catch(ImageFormatException e)
+			{
+				error = e.Message;
+				return false;
+			}
+			catch(Exception e)
+			{
+				error = "internal parser error: " + e.GetType().Name + ": " + e.Message;
+				return false;
+			}
+		}
+
+		// Never throws: type, ID, references and image length, without parsing the image
+		public static bool TryParseHeader(byte[] bytes, out RecordHeader header, out string error)
+		{
+			header = new RecordHeader();
+			try
+			{
+				string bad = ImageParser.CheckSlice(bytes, 0, bytes == null ? 0 : bytes.Length);
+				if(bad != null) { error = bad; return false; }
+
+				ImageCursor c = new ImageCursor(bytes, 0, bytes.Length);
+				byte type = c.U8("record type");
+				if(type < (byte)RecordType.Vertex || type > (byte)RecordType.Thing) throw ImageCursor.Refuse(0, "unknown record type " + type);
+				header.Type = (RecordType)type;
+				header.Id = ReadId(c, "record ID", false);
+				if(header.Type == RecordType.Linedef)
+				{
+					header.Start = ReadId(c, "linedef start", false);
+					header.End = ReadId(c, "linedef end", false);
+					header.Front = ReadId(c, "linedef front", true);
+					header.Back = ReadId(c, "linedef back", true);
+				}
+				else if(header.Type == RecordType.Sidedef)
+				{
+					header.Sector = ReadId(c, "sidedef sector", true);
+				}
+
+				int imageat = c.Offset;
+				header.ImageLength = c.Count("image length", 1);
+				if(header.ImageLength != c.Remaining) throw ImageCursor.Refuse(imageat, "image length " + header.ImageLength + " leaves " + (c.Remaining - header.ImageLength) + " trailing bytes");
 				error = null;
 				return true;
 			}
