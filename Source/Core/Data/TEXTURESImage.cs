@@ -167,7 +167,8 @@ namespace CodeImp.DoomBuilder.Data
 				for(int index = 0; index < patches.Count; index++)
 				{
 					TexturePatch p = patches[index];
-					var source = FlatteningSources == null ? CompositeLayerSource.Automatic : FlatteningSources[index];
+					// A Graphic or Sprite layer's lookup is fixed, whatever the editor's sources say
+					var source = FlatteningSources == null || p.Kind != TextureLayerKind.Patch ? CompositeLayerSource.Automatic : FlatteningSources[index];
 					//mxd. Some patches (like "TNT1A0") should be skipped
 					if(p.Skip && source != CompositeLayerSource.Wall && source != CompositeLayerSource.Flat) continue;
 						
@@ -236,7 +237,7 @@ namespace CodeImp.DoomBuilder.Data
 			LayerSource layer = null;
 			bool found;
 							
-			if(FlatteningSources != null)
+			if(FlatteningSources != null && p.Kind == TextureLayerKind.Patch)
 			{
 				// The editor's own layer sources pick the lookup
 				bool imageonly = source == CompositeLayerSource.Wall || source == CompositeLayerSource.Flat;
@@ -299,7 +300,7 @@ namespace CodeImp.DoomBuilder.Data
 		private bool TryLump(TexturePatch p, CompositeLayerSource source, List<LogMessage> messages, out LayerSource layer)
 		{
 			layer = null;
-			bool flatfallback = source == CompositeLayerSource.Automatic && (General.Map.Config.MixTexturesFlats || FlatteningSources != null);
+			bool flatfallback = source == CompositeLayerSource.Automatic && (General.Map.Config.MixTexturesFlats || (FlatteningSources != null && p.Kind == TextureLayerKind.Patch));
 			// A name resolves to the same lump for the whole load, so the key needs no location
 			string key = "lump:" + (p.HasLongName ? "L:" : "S:") + (flatfallback ? "F:" : "P:") + p.LumpName;
 			LayerSource result = Cached(key, (out bool cacheable) =>

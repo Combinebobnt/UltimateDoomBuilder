@@ -27,6 +27,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 - **Find and Replace:** a Query tab combines rules on one element kind (types, tags, actions, flags, textures, heights, fields, references) and sets a value on every result in one undo step, retargeting what points at a changed tag.
 - **Generated textures:** Bake Aligned Flat writes shifted or rotated flat copies into a per-map texture pack for Doom and Hexen maps. Bake Light into Textures bakes ZDRay light into texture copies for Zandronum UDMF maps. Tools > Generated Textures manages the pack.
 - **Classic composite textures:** Tools > New Composite Texture flattens layers into palette-matched wall patches and flats for Vanilla and Boom ports.
+- **TEXTURES Graphic layers in composites:** Edit Copy as Composite keeps a texture's `Graphic` layers (a Kind row picks Patch or Graphic), and Bake Light into Textures accepts recolour-style textures built from top-level `graphic` definitions. A pack that stores such a layer is written as UDBGEN version 8, which older builds open read-only.
 - **Array Duplicate:** Edit > Array Duplicate copies the selection up to 128 times in a row or around the 2D cursor, with height steps for stairs and tag renumbering, in one undo step.
 - **Simplify Geometry:** Edit > Simplify Geometry removes vertices in the middle of straight walls and joins identical adjacent sectors, leaving anything with behaviour alone.
 - **Split Linedefs in Middle:** splits the selected or highlighted linedefs at their halfway points, in Linedefs and Visual mode.

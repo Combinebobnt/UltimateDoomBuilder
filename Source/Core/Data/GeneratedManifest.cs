@@ -342,6 +342,9 @@ namespace CodeImp.DoomBuilder.Data
 		// ZDoom definitions are virtual; classic definitions describe a same-named physical lump.
 		private string definition;
 		internal string[] LayerNames { get; private set; }
+		// Distinct name-and-kind pairs; the dependency walk follows each with its own lookup
+		internal Tuple<string, TextureLayerKind>[] LayerUses { get; private set; }
+		internal bool HasGraphicLayer { get { return LayerUses != null && LayerUses.Any(u => u.Item2 == TextureLayerKind.Graphic); } }
 		internal TextureNamespace CompositeNamespace { get; private set; }
 		internal int CompositeWidth { get; private set; }
 		internal int CompositeHeight { get; private set; }
@@ -358,6 +361,7 @@ namespace CodeImp.DoomBuilder.Data
 				if(!string.Equals(texture.Name, Name, StringComparison.OrdinalIgnoreCase) || texture.SkippedKeywords.Count > 0 || !texture.HasPortableScales || texture.Width <= 0 || texture.Height <= 0)
 					throw new FormatException("Expected one supported composite definition named " + Name + ".");
 				LayerNames = texture.Layers.Select(l => l.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+				LayerUses = texture.Layers.GroupBy(l => Tuple.Create(l.Name.ToUpperInvariant(), l.Kind)).Select(g => Tuple.Create(g.First().Name, g.Key.Item2)).ToArray();
 				CompositeNamespace = texture.Namespace;
 				CompositeWidth = texture.Width;
 				CompositeHeight = texture.Height;
@@ -399,12 +403,14 @@ namespace CodeImp.DoomBuilder.Data
 		#region ================== Constants
 
 		internal const string LUMP_NAME = "UDBGEN";
-		internal const int VERSION = 7;
+		internal const int VERSION = 8;
 		internal const int LIGHT_VERSION = 4;
 		internal const int SHADER_VERSION = 5;
 		internal const int TERRAIN_VERSION = 6;
 		// Terrain at entry level, on an aligned flat
 		internal const int FLAT_TERRAIN_VERSION = 7;
+		// A composite definition with a TEXTURES Graphic layer
+		internal const int GRAPHIC_VERSION = 8;
 		internal const string TEXTURES = "TEXTURES";
 		internal const string GLDEFS = "GLDEFS";
 		internal const string TERRAIN = "TERRAIN";
@@ -651,6 +657,8 @@ namespace CodeImp.DoomBuilder.Data
 				entry.Definition = fields["definition"] as string;
 				string refusal = ClassicComposite.OutputRefusal(CompositeTexture.Parse(entry.Definition), entry.Recipe.Format, null);
 				if(refusal != null) throw new FormatException(refusal);
+				if(version < GRAPHIC_VERSION && entry.HasGraphicLayer)
+					throw new FormatException("Manifest entry " + name + " has a Graphic layer, which needs version " + GRAPHIC_VERSION + ".");
 			}
 			if(kind == GeneratedEntryKind.LightPatch && (version < LIGHT_VERSION || entry.Recipe.Format != GeneratedOutputFormat.ZDoom))
 				throw new FormatException("Manifest entry " + name + " is a light patch, which needs version " + LIGHT_VERSION + " and ZDoom output.");
@@ -835,7 +843,7 @@ namespace CodeImp.DoomBuilder.Data
 		{
 			Configuration cfg = new Configuration(true);
 			string shared = string.Join(" ", SharedLumps);
-			cfg.WriteSetting("version", TerrainEntries.Any(e => e.Light == null) ? FLAT_TERRAIN_VERSION : TerrainEntries.Any() ? TERRAIN_VERSION : ShaderEntries.Any() ? SHADER_VERSION : HasLight ? LIGHT_VERSION : Entries.Any(e => e.IsClassicComposite) || ClassicTables.Count > 0 ? 3 : shared.Length > 0 ? 2 : 1);
+			cfg.WriteSetting("version", Entries.Any(e => e.Definition != null && e.HasGraphicLayer) ? GRAPHIC_VERSION : TerrainEntries.Any(e => e.Light == null) ? FLAT_TERRAIN_VERSION : TerrainEntries.Any() ? TERRAIN_VERSION : ShaderEntries.Any() ? SHADER_VERSION : HasLight ? LIGHT_VERSION : Entries.Any(e => e.IsClassicComposite) || ClassicTables.Count > 0 ? 3 : shared.Length > 0 ? 2 : 1);
 			if(shared.Length > 0) cfg.WriteSetting("ownedlumps", shared);
 			if(ClassicTables.Count > 0)
 			{

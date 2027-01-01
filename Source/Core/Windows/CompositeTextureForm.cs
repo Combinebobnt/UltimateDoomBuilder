@@ -162,7 +162,10 @@ namespace CodeImp.DoomBuilder.Windows
 			get { int i = layers.SelectedIndex; return i < 0 || i >= model.Layers.Count ? null : model.Layers[i]; }
 		}
 
-		private static string LayerCaption(CompositeLayer layer) { return layer.Name + (layer.Hidden ? " (hidden)" : ""); }
+		private static string LayerCaption(CompositeLayer layer)
+		{
+			return layer.Name + (layer.Kind == TextureLayerKind.Graphic ? " (graphic)" : "") + (layer.Hidden ? " (hidden)" : "");
+		}
 
 		protected override void WndProc(ref Message m)
 		{

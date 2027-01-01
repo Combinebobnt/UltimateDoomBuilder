@@ -460,13 +460,14 @@ namespace CodeImp.DoomBuilder.Windows
 			DataManager data = General.Map.Data;
 			HashSet<string> taken = data.LoadedLumpNames(pack.Path);
 			string refusal;
+			var definitions = new ZDoom.CompositeTexture.CompositeDefinitionCache(); // Each TEXTURES lump parses once across the checks
 			try
 			{
 				// Prepare edits its manifest, so each try parses this text again
 				write = LightTextureBakeSession.PrepareChecked(manifest.ToText(), plan.Baked,
 					m => LightBakeWriter.Prepare(pack, m, General.Map.Map, plan.Planned, plan.Baked, AlignedFlatBaker.OpenMapUser, bakeid,
 						options.CurveName, rules, n => taken.Contains(n) || data.GetTextureExists(n) || data.GetFlatExists(n), sourcehash),
-					(m, name, patches) => ZDoom.CompositeTexture.DependencyRefusal(m, name, pack.Path, patches), out refusal);
+					(m, name, patches) => ZDoom.CompositeTexture.DependencyRefusal(m, name, pack.Path, patches, definitions), out refusal);
 			}
 			catch(InvalidOperationException e)
 			{

@@ -116,8 +116,8 @@ namespace Builder.Tests
 			Assert.Equal(TexturePathBlendStyle.BLEND, s.BlendStyle);
 			Assert.Equal(19660, s.AlphaFixed); // 19660.8 truncated
 			Assert.False(s.ZandronumRefused);
-			// The composite editor still lists both as dropped
-			Assert.Contains("graphic", t.SkippedKeywords);
+			// The composite editor keeps Graphic layers and lists Sprite ones as dropped
+			Assert.DoesNotContain("graphic", t.SkippedKeywords);
 			Assert.Contains("sprite", t.SkippedKeywords);
 		}
 
