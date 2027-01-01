@@ -1994,6 +1994,8 @@ namespace CodeImp.DoomBuilder.Windows
 		// The release of a key pressed here that an owned form received instead
 		internal void ForwardHeldKeyRelease(KeyEventArgs e)
 		{
+			// A popup's still-held key left pressedkeys at the popup's ReleaseAllKeys
+			if(popupheldkey != Keys.None && e.KeyCode == popupheldkey) popupheldkey = Keys.None;
 			OwnedFormKeyRelease.Forward(e, General.Actions.IsKeyHeld, copy => HandleEditorKeyUp(copy, true));
 		}
 

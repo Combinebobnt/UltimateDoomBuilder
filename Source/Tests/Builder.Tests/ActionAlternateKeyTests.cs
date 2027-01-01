@@ -293,8 +293,12 @@ namespace Builder.Tests
 			{
 				int forwarded = 0;
 				Assert.False(OwnedFormKeyRelease.Forward(new KeyEventArgs((Keys)X), manager.IsKeyHeld, copy => forwarded++));
+				// Typed in the form while another key from the main window is still held
+				manager.KeyPressed(X);
 				Assert.False(OwnedFormKeyRelease.Forward(new KeyEventArgs((Keys)(Shift | Y)), manager.IsKeyHeld, copy => forwarded++));
 				Assert.Equal(0, forwarded);
+				Assert.True(OwnedFormKeyRelease.Forward(new KeyEventArgs((Keys)X), manager.IsKeyHeld, copy => forwarded++));
+				Assert.Equal(1, forwarded);
 			});
 		}
 
