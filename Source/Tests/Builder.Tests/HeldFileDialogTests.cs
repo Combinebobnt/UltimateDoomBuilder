@@ -17,7 +17,7 @@ namespace Builder.Tests
 		public void HoldsNoFileDialog(Type type)
 		{
 			FieldInfo[] held = type.GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)
-				.Where(f => typeof(CommonDialog).IsAssignableFrom(f.FieldType) && f.FieldType != typeof(FolderBrowserDialog)).ToArray();
+				.Where(f => typeof(CommonDialog).IsAssignableFrom(f.FieldType)).ToArray();
 			Assert.Empty(held.Select(f => f.Name));
 		}
 	}

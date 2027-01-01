@@ -3143,9 +3143,19 @@ namespace CodeImp.DoomBuilder.Windows
 					}
 
 					// Recursively apply shortcut keys to child menu items as well
-					ApplyShortcutKeys(menuitem.DropDownItems);
+					if(HasSubItems(menuitem)) ApplyShortcutKeys(menuitem.DropDownItems);
 				}
 			}
+		}
+
+		// Mono gives a leaf item a drop-down window as soon as DropDownItems is read, and disposing the item keeps it
+		private static bool HasSubItems(ToolStripMenuItem item)
+		{
+#if MONO_WINFORMS
+			return item.HasDropDownItems;
+#else
+			return item.DropDownItems.Count > 0; // HasDropDownItems skips a submenu whose items are all hidden
+#endif
 		}
 
 		// This fixes short action names to fully qualified
@@ -3173,7 +3183,7 @@ namespace CodeImp.DoomBuilder.Windows
 					ToolStripMenuItem menuitem = (item as ToolStripMenuItem);
 					
 					// Recursively perform operation on child menu items
-					RenameTagsToFullActions(menuitem.DropDownItems, plugin);
+					if(HasSubItems(menuitem)) RenameTagsToFullActions(menuitem.DropDownItems, plugin);
 				}
 			}
 		}

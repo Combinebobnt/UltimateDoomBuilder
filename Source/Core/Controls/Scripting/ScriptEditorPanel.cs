@@ -50,6 +50,9 @@ namespace CodeImp.DoomBuilder.Controls
 		private ScriptFindReplaceForm findreplaceform;
 		private FindReplaceOptions findoptions;
 
+		// Where the last Save As went, so the next starts there
+		private string lastsavedir;
+
 		// Quick search bar settings (mxd)
 		private static bool matchwholeword;
 		private static bool matchcase;
@@ -1196,7 +1199,11 @@ namespace CodeImp.DoomBuilder.Controls
 			using(SaveFileDialog dialog = new SaveFileDialog { Title = "Save Script As", Filter = filter })
 			{
 				if(filename != null) dialog.FileName = filename;
-				return NativeFileDialogs.Show(dialog, ParentForm) == DialogResult.OK ? dialog.FileName : null;
+				if(lastsavedir != null) dialog.InitialDirectory = lastsavedir;
+				if(NativeFileDialogs.Show(dialog, ParentForm) != DialogResult.OK) return null;
+				try { lastsavedir = Path.GetDirectoryName(dialog.FileName); }
+				catch(ArgumentException) { }
+				return dialog.FileName;
 			}
 		}
 
