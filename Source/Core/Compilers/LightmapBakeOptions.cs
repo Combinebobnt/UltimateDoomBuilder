@@ -367,6 +367,8 @@ namespace CodeImp.DoomBuilder.Compilers
 		private const string DEV_VERSION = "dev"; // a build made outside the fork's release workflow
 
 		public static readonly LightmapBakerFeatures None = new LightmapBakerFeatures(new string[0], null);
+		// A probe that timed out or could not start: no features, like None, but not known to be stock
+		public static readonly LightmapBakerFeatures Unanswered = new LightmapBakerFeatures(new string[0], null);
 
 		private static readonly Dictionary<string, LightmapBakerFeatures> cache = new Dictionary<string, LightmapBakerFeatures>();
 		private static readonly object cachelock = new object();
@@ -394,6 +396,7 @@ namespace CodeImp.DoomBuilder.Compilers
 		// Which build this is, for the baker list: "stock ZDRay", "fork.57", "fork, 19 features"
 		public string Describe()
 		{
+			if(ReferenceEquals(this, Unanswered)) return "did not answer";
 			if(tokens.Count == 0) return "stock ZDRay";
 			if(Version != null && Version != DEV_VERSION) return Version;
 			return "fork, " + tokens.Count + (tokens.Count == 1 ? " feature" : " features");
@@ -450,7 +453,7 @@ namespace CodeImp.DoomBuilder.Compilers
 						{
 							try { p.Kill(); } catch(InvalidOperationException) { }
 							General.WriteLogLine("Lightmap baker features: probe timed out, treating as none (stock ZDRay)");
-							return None;
+							return Unanswered;
 						}
 						// A grandchild holding stdout open (a wrapper script) only gets this long to let go
 						eof.WaitOne(PROBE_TIMEOUT_MS);
@@ -461,7 +464,7 @@ namespace CodeImp.DoomBuilder.Compilers
 			catch(Exception e)
 			{
 				General.WriteLogLine("Lightmap baker features: probe failed (" + e.GetType().Name + ": " + e.Message + ")");
-				return None;
+				return Unanswered;
 			}
 
 			General.WriteLogLine("Lightmap baker features: " + result);
@@ -477,8 +480,8 @@ namespace CodeImp.DoomBuilder.Compilers
 		private const int POINT_LIGHT = 9876, SPOT_LIGHT = 9881; // ZDRay's static lights
 
 		// Empty when the baker bakes everything the map uses. lighting is the map's bake lighting, emissiveused
-		// the number of EMITDEFS entries its textures use.
-		public static List<string> Ignored(LightmapBakerFeatures features, LightmapLighting lighting, Map.MapSet map, int emissiveused)
+		// the number of EMITDEFS entries its textures use, cpuonly whether the bake runs with -C.
+		public static List<string> Ignored(LightmapBakerFeatures features, LightmapLighting lighting, Map.MapSet map, int emissiveused, bool cpuonly)
 		{
 			List<string> ignored = new List<string>();
 			if(!features.Has(LightmapBakeOptions.FEATURE_SUNINTENSITY))
@@ -487,7 +490,14 @@ namespace CodeImp.DoomBuilder.Compilers
 				else if(Convert.ToDouble(lighting["sunintensity"], CultureInfo.InvariantCulture) != 1.0) ignored.Add("the sun intensity");
 			}
 			if(!features.Has("bounce") && Convert.ToInt32(lighting["bounce"], CultureInfo.InvariantCulture) > 0) ignored.Add("light bounces");
-			if(!features.Has("ao") && (bool)lighting["ao"]) ignored.Add("ambient occlusion");
+			if(!features.Has("ao"))
+			{
+				// Stock ZDRay has no lm_ao: its GPU tracer always bakes ambient occlusion, its CPU tracer never
+				bool ao = (bool)lighting["ao"];
+				if(ao && cpuonly) ignored.Add("ambient occlusion");
+				else if(ao) ignored.Add("ambient occlusion unless it traces on the GPU");
+				else if(!cpuonly) ignored.Add("ambient occlusion turned off, if it traces on the GPU");
+			}
 			if(!features.Has("skylight") && Convert.ToDouble(lighting["skyintensity"], CultureInfo.InvariantCulture) > 0) ignored.Add("sky light");
 
 			if(!features.Has("surfacelights"))
@@ -536,7 +546,7 @@ namespace CodeImp.DoomBuilder.Compilers
 			if(!fields.TryGetValue("lm_lightcolor" + suffix, out colour)) return true;
 			string hex = colour.Value as string;
 			int rgb;
-			if(hex != null) return !int.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out rgb) || (rgb & 0xFFFFFF) != 0;
+			if(hex != null) return int.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out rgb) && (rgb & 0xFFFFFF) != 0;
 			return ((int)Number(fields, "lm_lightcolor" + suffix, 0xFFFFFF) & 0xFFFFFF) != 0;
 		}
 

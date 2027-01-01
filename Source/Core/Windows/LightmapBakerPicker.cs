@@ -39,11 +39,11 @@ namespace CodeImp.DoomBuilder.Windows
 
 		#region ================== Variables
 
-		private readonly ComboBox combo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 300, Margin = new Padding(3, 4, 3, 3) };
+		private readonly ComboBox combo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 250, Margin = new Padding(3, 4, 3, 3) };
 		private readonly Button add = new Button { Text = "Add...", AutoSize = true };
 		private readonly Button remove = new Button { Text = "Remove", AutoSize = true };
 		private readonly Label notice = new Label { AutoSize = true, MaximumSize = new Size(NOTICE_WIDTH, 0), Margin = new Padding(3, 3, 3, 0), Visible = false };
-		private readonly LinkLabel link = new LinkLabel { Text = "Get the fork build...", AutoSize = true, Margin = new Padding(3, 3, 3, 0), Visible = false };
+		private readonly LinkLabel link = new LinkLabel { Text = "Get the fork build...", AutoSize = true, Margin = new Padding(6, 8, 3, 3), Visible = false };
 		private readonly ToolTip tips;
 		// Each build's answer by path, so a reload relabels at once and only new builds are asked
 		private readonly Dictionary<string, LightmapBakerFeatures> probed = new Dictionary<string, LightmapBakerFeatures>(StringComparer.Ordinal);
@@ -77,12 +77,9 @@ namespace CodeImp.DoomBuilder.Windows
 			list.Controls.Add(combo);
 			list.Controls.Add(add);
 			list.Controls.Add(remove);
+			list.Controls.Add(link); // beside the buttons: under the notice it would be cut off where the height is fixed
 			Controls.Add(list, 0, 0);
-
-			FlowLayoutPanel below = new FlowLayoutPanel { AutoSize = true, Margin = Padding.Empty };
-			below.Controls.Add(notice);
-			below.Controls.Add(link);
-			Controls.Add(below, 0, 1);
+			Controls.Add(notice, 0, 1);
 
 			combo.SelectedIndexChanged += delegate { Picked(); };
 			add.Click += delegate { Add(); };

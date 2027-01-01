@@ -224,6 +224,7 @@ namespace Builder.Tests
 			Assert.Equal("/opt/stock/zdray", s.BakerPath);
 			Assert.Equal("/opt/fork/zdray", job.BakerPath);
 			Assert.Equal("zdray 2", s.ActiveLabel);
+			s.RemoveBaker("zdray");
 			Assert.Equal("zdray", job.ActiveLabel);
 		}
 
@@ -389,6 +390,9 @@ namespace Builder.Tests
 			Assert.Equal("my build", LightmapBakeSettings.ChoiceLabel("my build", true, null));
 			Assert.Equal("my build (not found)", LightmapBakeSettings.ChoiceLabel("my build", false, release));
 			Assert.Equal("zdray-upstream (stock ZDRay)", LightmapBakeSettings.ChoiceLabel("zdray-upstream", true, LightmapBakerFeatures.None));
+			// A build that timed out is not called stock
+			Assert.Equal("slow (did not answer)", LightmapBakeSettings.ChoiceLabel("slow", true, LightmapBakerFeatures.Unanswered));
+			Assert.True(LightmapBakerFeatures.Unanswered.IsEmpty);
 			Assert.Equal("my build (fork, 3 features)", LightmapBakeSettings.ChoiceLabel("my build", true, LightmapBakerFeatures.Parse(FORK)));
 			Assert.Equal("my build (fork, 3 features)", LightmapBakeSettings.ChoiceLabel("my build", true, dev));
 			Assert.Equal("one (fork, 1 feature)", LightmapBakeSettings.ChoiceLabel("one", true, LightmapBakerFeatures.Parse("zdray-features 1\nao\n")));

@@ -121,7 +121,7 @@ namespace CodeImp.DoomBuilder.Compilers
 				return (name == BUNDLED ? BundledBaker() : Bakers.Find(b => b.Name == name).Path) ?? string.Empty;
 			}
 			// Replaces the active entry, or adds one while the bundled baker is active. The entry is
-			// renamed after the new file (a path box calls this per keystroke); an empty path removes it.
+			// renamed after the new file; an empty path removes it.
 			set
 			{
 				string path = value ?? string.Empty;

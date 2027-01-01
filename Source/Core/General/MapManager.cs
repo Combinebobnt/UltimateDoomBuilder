@@ -3040,7 +3040,7 @@ namespace CodeImp.DoomBuilder
 			job.Threads = settings.EffectiveThreads(Environment.ProcessorCount);
 			job.EstimatedTexels = EstimateLightmapTexels(job.Quality);
 			int infocount;
-			string ignored = LightmapBakeCompat.Line(LightmapBakeCompat.Ignored(settings.Features, ReadLightmapLighting(out infocount), map, used));
+			string ignored = LightmapBakeCompat.Line(LightmapBakeCompat.Ignored(settings.Features, ReadLightmapLighting(out infocount), map, used, settings.CpuOnly));
 			General.WriteLogLine("Lightmap baker: " + job.BakerLabel + (ignored != null ? ". " + ignored : ""));
 			if(ignored != null) job.Baker.Note(ignored);
 			try { job.Baker.Start(settings, input, output, emissivepath); }

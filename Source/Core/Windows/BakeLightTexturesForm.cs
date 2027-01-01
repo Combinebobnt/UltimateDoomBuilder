@@ -29,7 +29,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 		// The quality list's entries; null is Quick. Bake Lightmaps can't run on the maps this form serves, so its settings can't be edited here
 		private static readonly LightmapQualityPreset?[] QUALITY_PRESETS = { null, LightmapQualityPreset.Draft, LightmapQualityPreset.Normal, LightmapQualityPreset.Final };
-		private const int PICKER_HEIGHT = 62; // the baker list and two lines of its notice
+		private const int PICKER_HEIGHT = 62; // the baker list and two lines of its notice, taken from the log box
 		private readonly Label packlabel, status;
 		private readonly Button packbutton, bake, apply, close;
 		private readonly LightmapBakerPicker picker;
@@ -71,8 +71,8 @@ namespace CodeImp.DoomBuilder.Windows
 			MinimizeBox = false;
 			MaximizeBox = false;
 			StartPosition = FormStartPosition.CenterParent;
-			ClientSize = new Size(640, 688 + PICKER_HEIGHT);
-			MinimumSize = new Size(560, 608 + PICKER_HEIGHT);
+			ClientSize = new Size(640, 688);
+			MinimumSize = new Size(560, 608);
 			AnchorStyles across = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
 			// Sized as the tab page will be before its controls go in, so their anchors keep these margins
 			Panel bakepanel = new Panel { Size = new Size(620, 344) };
@@ -130,13 +130,13 @@ namespace CodeImp.DoomBuilder.Windows
 			progress = new ProgressBar { Location = new Point(12, 410 + below), Size = new Size(616, 16), Anchor = across };
 			output = new CodeImp.DoomBuilder.Controls.MenuSafeTextBox
 			{
-				Location = new Point(12, 434 + below), Size = new Size(616, 206), Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
+				Location = new Point(12, 434 + below), Size = new Size(616, 206 - below), Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
 				WordWrap = false, Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
 			};
 
-			bake = new Button { Text = "Bake", Location = new Point(12, 650 + below), Width = 90, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
-			apply = new Button { Text = "Apply", Location = new Point(108, 650 + below), Width = 90, Enabled = false, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
-			close = new Button { Text = "Close", Location = new Point(538, 650 + below), Width = 90, Anchor = AnchorStyles.Bottom | AnchorStyles.Right };
+			bake = new Button { Text = "Bake", Location = new Point(12, 650), Width = 90, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+			apply = new Button { Text = "Apply", Location = new Point(108, 650), Width = 90, Enabled = false, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+			close = new Button { Text = "Close", Location = new Point(538, 650), Width = 90, Anchor = AnchorStyles.Bottom | AnchorStyles.Right };
 			CancelButton = close;
 
 			bakepanel.Controls.AddRange(new Control[] { scope, curvelabel, curve, qualitylabel, qualitybox, lightspecials, glowingplanes, stretchedshaders, unlitsurfaces,
@@ -251,7 +251,7 @@ namespace CodeImp.DoomBuilder.Windows
 			if(!nobaker && !probe.Probing)
 			{
 				if(emissiveused < 0) emissiveused = General.Map.EmissiveEntriesUsed().Count;
-				ignored = LightmapBakeCompat.Line(LightmapBakeCompat.Ignored(features, lighting.Edited, General.Map.Map, emissiveused));
+				ignored = LightmapBakeCompat.Line(LightmapBakeCompat.Ignored(features, lighting.Edited, General.Map.Map, emissiveused, settings.CpuOnly));
 			}
 			picker.SetNotice(ignored, nobaker || ignored != null);
 		}

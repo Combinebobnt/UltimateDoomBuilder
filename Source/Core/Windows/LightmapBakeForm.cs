@@ -304,6 +304,7 @@ namespace CodeImp.DoomBuilder.Windows
 				case LightmapOptionKind.ProgramSetting:
 					if(o.Id == "threads") Settings.Threads = (int)value;
 					else Settings.CpuOnly = (bool)value;
+					UpdateNotice();
 					break;
 			}
 			if(o.Id == "sun") UpdateAvailability();
@@ -347,7 +348,7 @@ namespace CodeImp.DoomBuilder.Windows
 			if(!nobaker && !probe.Probing)
 			{
 				if(emissiveused < 0) emissiveused = General.Map.EmissiveEntriesUsed().Count;
-				ignored = LightmapBakeCompat.Line(LightmapBakeCompat.Ignored(features, lighting.Edited, General.Map.Map, emissiveused));
+				ignored = LightmapBakeCompat.Line(LightmapBakeCompat.Ignored(features, lighting.Edited, General.Map.Map, emissiveused, Settings.CpuOnly));
 			}
 			picker.SetNotice(ignored, nobaker || ignored != null);
 		}

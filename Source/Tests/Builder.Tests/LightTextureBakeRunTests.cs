@@ -249,13 +249,20 @@ namespace Builder.Tests
 			var (set, west, east, point, spot, info, plain) = LitRooms(false);
 			LightmapBakerFeatures fork = LightmapBakerFeatures.Parse("zdray-features 1\nsunintensity\nbounce\nao\nsurfacelights\nemissive-table\nskylight\nsoftshadow\nfalloff\n");
 			LightmapLighting lighting = LightmapLighting.Read(null, 0, 0);
-			Func<LightmapBakerFeatures, int, string> line = (f, emissive) => LightmapBakeCompat.Line(LightmapBakeCompat.Ignored(f, lighting, set, emissive));
+			bool cpuonly = true;
+			Func<LightmapBakerFeatures, int, string> line = (f, emissive) => LightmapBakeCompat.Line(LightmapBakeCompat.Ignored(f, lighting, set, emissive, cpuonly));
 
 			// Defaults: ambient occlusion is on, and LitRooms' falloff of 1.5 is no mode the baker takes
 			Assert.Equal("This baker ignores on this map: ambient occlusion.", line(LightmapBakerFeatures.None, 0));
 			Assert.Null(line(fork, 4));
 
+			// Stock ZDRay's GPU tracer always bakes ambient occlusion, its CPU tracer never does
+			cpuonly = false;
+			Assert.Equal("This baker ignores on this map: ambient occlusion unless it traces on the GPU.", line(LightmapBakerFeatures.None, 0));
 			lighting["ao"] = false;
+			Assert.Equal("This baker ignores on this map: ambient occlusion turned off, if it traces on the GPU.", line(LightmapBakerFeatures.None, 0));
+			Assert.Null(line(fork, 0));
+			cpuonly = true;
 			Assert.Null(line(LightmapBakerFeatures.None, 0));
 
 			lighting["sunintensity"] = 2.0;
@@ -269,6 +276,8 @@ namespace Builder.Tests
 			Field(east, "lm_lightdistanceceiling", UniversalType.Float, 64.0);
 			Field(east, "lm_lightintensityceiling", UniversalType.Float, 0.0);
 			Field(east, "lm_lightcolorfloor", UniversalType.Integer, 0xffffff);
+			Field(east.Sidedefs.First(), "lm_lightdistance", UniversalType.Float, 64.0);
+			Field(east.Sidedefs.First(), "lm_lightcolor", UniversalType.String, "#ff0000");
 			Field(point, "lm_falloff", UniversalType.Integer, 2);
 			Field(point, "light_softshadowradius", UniversalType.Float, 4.0);
 			Field(spot, "light_softshadowradius", UniversalType.Float, 0.0);
