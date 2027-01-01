@@ -63,11 +63,6 @@ namespace CodeImp.DoomBuilder.Windows
 			warningresize = new ResourceWarningResize(this, tabs, configdata, apply);
 			General.ApplyMonoListViewFix(listtextures);
 
-			#if NO_WIN32
-			// Linux doesn't require .exe or .bat file extensions
-			testprogramdialog.Filter = "All files|*";
-			#endif
-
 			// Make list column header full width
 			columnname.Width = listconfigs.ClientRectangle.Width - SystemInformation.VerticalScrollBarWidth - 2;
 			
@@ -542,18 +537,41 @@ namespace CodeImp.DoomBuilder.Windows
 		// Browse test program
 		private void browsetestprogram_Click(object sender, EventArgs e)
 		{
-			// Set initial directory
-			if(testapplication.Text.Length > 0)
+			string file = BrowseTestProgram();
+			if(file != null) testapplication.Text = file;
+		}
+
+		// The chosen test program, or null. File dialogs are made per use: Mono's builds its windows when
+		// constructed and never frees them, so one held by the form leaked them on every open.
+		private string BrowseTestProgram()
+		{
+			using(OpenFileDialog dialog = new OpenFileDialog { Title = "Browse Test Program" })
 			{
-				try { testprogramdialog.InitialDirectory = Path.GetDirectoryName(testapplication.Text); }
-				catch(Exception) { }
+				#if NO_WIN32
+				// Linux doesn't require .exe or .bat file extensions
+				dialog.Filter = "All files|*";
+				#else
+				dialog.Filter = "Executable Files (*.exe)|*.exe|Batch Files (*.bat)|*.bat";
+				#endif
+
+				if(testapplication.Text.Length > 0)
+				{
+					try { dialog.InitialDirectory = Path.GetDirectoryName(testapplication.Text); }
+					catch(Exception) { }
+				}
+
+				return NativeFileDialogs.Show(dialog) == DialogResult.OK ? dialog.FileName : null;
 			}
-			
-			// Browse for test program
-			if(NativeFileDialogs.Show(testprogramdialog) == DialogResult.OK)
+		}
+
+		// The chosen texture set file, or null
+		private static string BrowseTextureSetFile(FileDialog dialog)
+		{
+			using(dialog)
 			{
-				// Apply
-				testapplication.Text = testprogramdialog.FileName;
+				dialog.Filter = "Texture Set Configuration File|*.cfg|All files|*.*";
+				dialog.RestoreDirectory = true;
+				return NativeFileDialogs.Show(dialog) == DialogResult.OK ? dialog.FileName : null;
 			}
 		}
 
@@ -841,17 +859,11 @@ namespace CodeImp.DoomBuilder.Windows
 		}
 
 		//mxd
-		private void btnNewEngine_Click(object sender, EventArgs e) 
+		private void btnNewEngine_Click(object sender, EventArgs e)
 		{
-			// Set initial directory?
-			if(testapplication.Text.Length > 0)
-			{
-				try { testprogramdialog.InitialDirectory = Path.GetDirectoryName(testapplication.Text); }
-				catch(Exception) { }
-			}
-
 			// Browse for test program
-			if(NativeFileDialogs.Show(testprogramdialog) == DialogResult.OK)
+			string file = BrowseTestProgram();
+			if(file != null)
 			{
 				// Keep a name typed into the engine box before the list is rebuilt
 				ApplyTestEngineNameChange();
@@ -877,7 +889,7 @@ namespace CodeImp.DoomBuilder.Windows
 				preventchanges = false;
 
 				// Set engine path (will also update current engine name)
-				testapplication.Text = testprogramdialog.FileName;
+				testapplication.Text = file;
 			}
 		}
 
@@ -962,7 +974,8 @@ namespace CodeImp.DoomBuilder.Windows
 		/// <param name="e">The event arguments</param>
 		private void importtexturesets_Click(object sender, EventArgs e)
 		{
-			if (NativeFileDialogs.Show(importtexturesetdialog) != DialogResult.OK)
+			string file = BrowseTextureSetFile(new OpenFileDialog());
+			if (file == null)
 				return;
 
 			int numnewsets = 0;
@@ -973,7 +986,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 			try
 			{
-				cfg = new Configuration(importtexturesetdialog.FileName, true);
+				cfg = new Configuration(file, true);
 			}
 			catch (FileNotFoundException ex)
 			{
@@ -1109,7 +1122,8 @@ namespace CodeImp.DoomBuilder.Windows
 				return;
 			}
 
-			if (NativeFileDialogs.Show(exporttexturesetdialog) != DialogResult.OK)
+			string file = BrowseTextureSetFile(new SaveFileDialog { DefaultExt = "cfg", FileName = "ExportedTextureSets.cfg" });
+			if (file == null)
 				return;
 
 			Configuration cfg = new Configuration(true);
@@ -1128,7 +1142,7 @@ namespace CodeImp.DoomBuilder.Windows
 				}
 			}
 
-			if (cfg.SaveConfiguration(exporttexturesetdialog.FileName))
+			if (cfg.SaveConfiguration(file))
 			{
 				MessageBox.Show($"Exported {numexportedsets} texture set{(numexportedsets != 0 ? "s" : "")} with {numexportedfilters} filter{(numexportedfilters != 0 ? "s" : "")}", "Export successful", MessageBoxButtons.OK, MessageBoxIcon.Information);
 			}

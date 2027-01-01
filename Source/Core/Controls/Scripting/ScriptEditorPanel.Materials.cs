@@ -392,11 +392,9 @@ namespace CodeImp.DoomBuilder.Controls
 			string file = forcepicker ? null : tab.State.SaveTarget(General.Map.Options.MaterialEdits);
 			if(file == null)
 			{
-				savefile.Filter = (tab.State.Kind == MaterialSourceKind.Shader ? "Hardware shaders|*.fp;*.glsl;*.txt" : "GLDEFS|*.txt;*.gl;*.gld;*.lmp")
-					+ "|All files|*.*";
-				savefile.FileName = Path.GetFileName(id.Path);
-				if(NativeFileDialogs.Show(savefile, ParentForm) != DialogResult.OK) return false;
-				file = savefile.FileName;
+				file = AskSaveFile((tab.State.Kind == MaterialSourceKind.Shader ? "Hardware shaders|*.fp;*.glsl;*.txt" : "GLDEFS|*.txt;*.gl;*.gld;*.lmp")
+					+ "|All files|*.*", Path.GetFileName(id.Path));
+				if(file == null) return false;
 			}
 
 			var resources = General.Map.Data.Containers.Select(reader => reader.Location).ToList();

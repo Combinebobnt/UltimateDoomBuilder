@@ -220,7 +220,12 @@ namespace CodeImp.DoomBuilder.Controls
 
 		protected override void Dispose(bool disposing)
 		{
-			if(disposing) Clear();
+			if(disposing)
+			{
+				Clear();
+				// Not in a container, so nothing else frees its window
+				tooltip.Dispose();
+			}
 			base.Dispose(disposing);
 		}
 

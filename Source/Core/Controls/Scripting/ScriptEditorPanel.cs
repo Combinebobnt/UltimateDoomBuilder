@@ -1189,6 +1189,17 @@ namespace CodeImp.DoomBuilder.Controls
 			UpdateInterface(true);
 		}
 
+		// A file to save as, null when cancelled. Made per use: Mono's file dialog builds its windows when
+		// constructed and never frees them, so one held by the panel leaked them with every editor
+		private string AskSaveFile(string filter, string filename)
+		{
+			using(SaveFileDialog dialog = new SaveFileDialog { Title = "Save Script As", Filter = filter })
+			{
+				if(filename != null) dialog.FileName = filename;
+				return NativeFileDialogs.Show(dialog, ParentForm) == DialogResult.OK ? dialog.FileName : null;
+			}
+		}
+
 		// This is called by Save and Save All to save a script
 		// Returns false when cancelled by the user
 		private bool SaveScript(ScriptDocumentTab t)
@@ -1198,11 +1209,11 @@ namespace CodeImp.DoomBuilder.Controls
 			{
 				// Setup save dialog
 				string scriptfilter = t.Config.Description + "|*." + string.Join(";*.", t.Config.Extensions);
-				savefile.Filter = scriptfilter + "|All files|*.*";
-				if(NativeFileDialogs.Show(savefile, this.ParentForm) == DialogResult.OK)
+				string file = AskSaveFile(scriptfilter + "|All files|*.*", null);
+				if(file != null)
 				{
 					// Save to new filename
-					t.SaveAs(savefile.FileName);
+					t.SaveAs(file);
 
 					//mxd. Also compile if needed
 					if(t.Config.Compiler != null) t.Compile();

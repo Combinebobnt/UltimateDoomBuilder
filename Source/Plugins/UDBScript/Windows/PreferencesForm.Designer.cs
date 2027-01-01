@@ -33,7 +33,6 @@
 			this.exepath = new System.Windows.Forms.TextBox();
 			this.label1 = new System.Windows.Forms.Label();
 			this.tabs = new System.Windows.Forms.TabControl();
-			this.filedialog = new System.Windows.Forms.OpenFileDialog();
 			this.tabPage1.SuspendLayout();
 			this.tabs.SuspendLayout();
 			this.SuspendLayout();
@@ -89,10 +88,6 @@
 			this.tabs.Size = new System.Drawing.Size(670, 372);
 			this.tabs.TabIndex = 0;
 			// 
-			// filedialog
-			// 
-			this.filedialog.Filter = "Executables (*.exe, *.cmd, *.bat)|*.exe;*.cmd;*.bat|All files (*.*)|*.*";
-			// 
 			// PreferencesForm
 			// 
 			this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
@@ -115,6 +110,5 @@
 		private System.Windows.Forms.TextBox exepath;
 		private System.Windows.Forms.Label label1;
 		private System.Windows.Forms.Button btnSelectExe;
-		private System.Windows.Forms.OpenFileDialog filedialog;
 	}
 }

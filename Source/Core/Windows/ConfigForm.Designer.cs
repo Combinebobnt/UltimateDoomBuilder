@@ -93,12 +93,9 @@ namespace CodeImp.DoomBuilder.Windows
             this.pasteresources = new System.Windows.Forms.ToolStripMenuItem();
             this.pasteengines = new System.Windows.Forms.ToolStripMenuItem();
             this.pastecolorpresets = new System.Windows.Forms.ToolStripMenuItem();
-            this.testprogramdialog = new System.Windows.Forms.OpenFileDialog();
             this.hintlabel = new System.Windows.Forms.Label();
             this.hint = new System.Windows.Forms.PictureBox();
             this.tooltip = new System.Windows.Forms.ToolTip(this.components);
-            this.importtexturesetdialog = new System.Windows.Forms.OpenFileDialog();
-            this.exporttexturesetdialog = new System.Windows.Forms.SaveFileDialog();
             label5 = new System.Windows.Forms.Label();
             label6 = new System.Windows.Forms.Label();
             label3 = new System.Windows.Forms.Label();
@@ -849,11 +846,6 @@ namespace CodeImp.DoomBuilder.Windows
             this.pastecolorpresets.Text = "Paste Color Presets";
             this.pastecolorpresets.Click += new System.EventHandler(this.pastecolorpresets_Click);
             // 
-            // testprogramdialog
-            // 
-            this.testprogramdialog.Filter = "Executable Files (*.exe)|*.exe|Batch Files (*.bat)|*.bat";
-            this.testprogramdialog.Title = "Browse Test Program";
-            // 
             // hintlabel
             // 
             this.hintlabel.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
@@ -883,18 +875,6 @@ namespace CodeImp.DoomBuilder.Windows
             this.tooltip.ToolTipTitle = "Supported Placeholders:";
             this.tooltip.UseAnimation = false;
             this.tooltip.UseFading = false;
-            // 
-            // importtexturesetdialog
-            // 
-            this.importtexturesetdialog.Filter = "Texture Set Configuration File|*.cfg|All files|*.*";
-            this.importtexturesetdialog.RestoreDirectory = true;
-            // 
-            // exporttexturesetdialog
-            // 
-            this.exporttexturesetdialog.DefaultExt = "cfg";
-            this.exporttexturesetdialog.FileName = "ExportedTextureSets.cfg";
-            this.exporttexturesetdialog.Filter = "Texture Set Configuration File|*.cfg|All files|*.*";
-            this.exporttexturesetdialog.RestoreDirectory = true;
             // 
             // ConfigForm
             // 
@@ -958,7 +938,6 @@ namespace CodeImp.DoomBuilder.Windows
 		private System.Windows.Forms.ColumnHeader columnname;
 		private System.Windows.Forms.Label noresultlabel;
 		private System.Windows.Forms.Button browsetestprogram;
-		private System.Windows.Forms.OpenFileDialog testprogramdialog;
 		private System.Windows.Forms.CheckBox customparameters;
 		private CodeImp.DoomBuilder.Controls.ActionSelectorControl skill;
 		private System.Windows.Forms.Label labelparameters;
@@ -994,8 +973,6 @@ namespace CodeImp.DoomBuilder.Windows
 		private System.Windows.Forms.ToolTip tooltip;
         private System.Windows.Forms.CheckBox linuxpaths;
 		private System.Windows.Forms.Button importtexturesets;
-		private System.Windows.Forms.OpenFileDialog importtexturesetdialog;
 		private System.Windows.Forms.Button exporttexturesets;
-		private System.Windows.Forms.SaveFileDialog exporttexturesetdialog;
 	}
 }

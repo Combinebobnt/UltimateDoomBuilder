@@ -17,6 +17,12 @@
 			{
 				components.Dispose();
 			}
+			if(disposing)
+			{
+				// Pages that Shown took off the tab control are no longer its children, so nothing else frees them
+				foreach(System.Windows.Forms.TabPage p in new[] { tabPage2, tabPage3 })
+					if(p.Parent == null) p.Dispose();
+			}
 			base.Dispose(disposing);
 		}
 

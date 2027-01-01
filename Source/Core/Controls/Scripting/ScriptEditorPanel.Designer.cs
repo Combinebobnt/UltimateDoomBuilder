@@ -58,8 +58,6 @@ namespace CodeImp.DoomBuilder.Controls
 			this.searchnext = new System.Windows.Forms.ToolStripButton();
 			this.searchmatchcase = new System.Windows.Forms.ToolStripButton();
 			this.searchwholeword = new System.Windows.Forms.ToolStripButton();
-			this.openfile = new System.Windows.Forms.OpenFileDialog();
-			this.savefile = new System.Windows.Forms.SaveFileDialog();
 			this.errorimages = new System.Windows.Forms.ImageList(this.components);
 			this.statusbar = new System.Windows.Forms.StatusStrip();
 			this.statuslabel = new System.Windows.Forms.ToolStripStatusLabel();
@@ -414,15 +412,6 @@ namespace CodeImp.DoomBuilder.Controls
 			this.searchwholeword.Size = new System.Drawing.Size(23, 22);
 			this.searchwholeword.ToolTipText = "Match Whole Word";
 			this.searchwholeword.Click += new System.EventHandler(this.searchbox_TextChanged);
-			// 
-			// openfile
-			// 
-			this.openfile.Multiselect = true;
-			this.openfile.Title = "Open Script";
-			// 
-			// savefile
-			// 
-			this.savefile.Title = "Save Script As";
 			// 
 			// errorimages
 			// 
@@ -1005,8 +994,6 @@ namespace CodeImp.DoomBuilder.Controls
 
 #endregion
 		private System.Windows.Forms.ToolStrip toolbar;
-		private System.Windows.Forms.OpenFileDialog openfile;
-		private System.Windows.Forms.SaveFileDialog savefile;
 		private System.Windows.Forms.ToolStripButton buttonsave;
 		private System.Windows.Forms.ToolStripButton buttonsaveall;
 		private System.Windows.Forms.ToolStripSeparator toolStripSeparator1;

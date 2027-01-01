@@ -80,9 +80,11 @@ namespace CodeImp.DoomBuilder.UDBScript
 
 		private void btnSelectExe_Click(object sender, EventArgs e)
 		{
-			if(NativeFileDialogs.Show(filedialog) == DialogResult.OK)
+			// Made per click: Mono's file dialog builds its windows when constructed and never frees them
+			using(OpenFileDialog filedialog = new OpenFileDialog { Filter = "Executables (*.exe, *.cmd, *.bat)|*.exe;*.cmd;*.bat|All files (*.*)|*.*" })
 			{
-				exepath.Text = filedialog.FileName;
+				if(NativeFileDialogs.Show(filedialog) == DialogResult.OK)
+					exepath.Text = filedialog.FileName;
 			}
 		}
 
