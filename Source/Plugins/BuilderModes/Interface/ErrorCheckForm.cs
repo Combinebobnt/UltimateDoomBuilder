@@ -48,6 +48,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		#region ================== Variables
 		
 		private volatile bool running;
+		private bool abortsent;
 		private Thread checksthread;
 		private BlockMap<BlockEntry> blockmap;
 		private Size initialsize; //mxd
@@ -63,6 +64,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		private int progressvalue;
 		private System.Windows.Forms.Timer flushtimer;
 		private Stopwatch stoppedwatch;
+		private Point requestedlocation;
 #if MONO_WINFORMS
 		private readonly Dictionary<ErrorResult, string> resultkeys = new Dictionary<ErrorResult, string>();
 		private int widestresult;
@@ -164,7 +166,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			this.Text = "Map Analysis"; //mxd
 
 			// Position at left-top of owner
-			this.Location = new Point(owner.Location.X + 20, owner.Location.Y + 90);
+			requestedlocation = new Point(owner.Location.X + 20, owner.Location.Y + 90);
+			this.Location = requestedlocation;
 			
 			// Close results part
 			resultspanel.Visible = false;
@@ -187,6 +190,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			base.Show(owner);
 		}
 		
+		// The first show's load restores a saved spot or centres on the main window; keep the one Show asked for
+		protected override void OnLoad(EventArgs e)
+		{
+			base.OnLoad(e);
+			this.StartPosition = FormStartPosition.Manual;
+			this.Location = requestedlocation;
+		}
+
 		#endregion
 		
 		#region ================== Thread Calls
@@ -407,6 +418,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			
 			// Start checking
 			running = true;
+			abortsent = false;
 			checksthread = new Thread(RunChecks);
 			checksthread.Name = "Error Checking Management";
 			checksthread.Priority = ThreadPriority.Normal;
@@ -428,7 +440,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			{
 				Cursor.Current = Cursors.WaitCursor;
 				Thread owner = checksthread;
-				owner.Interrupt();
+				AbortChecks();
 
 				// Wait so no checker still reads the map once the mode lets editing resume
 				if(owner.Join(5000)) StopChecking(owner);
@@ -454,6 +466,24 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 
 			this.Hide();
+		}
+
+		// Map teardown: unlike CloseWindow, no timeout, since no checker may outlive the map it reads
+		public void StopAndWait()
+		{
+			if(!running) return;
+			Thread owner = checksthread;
+			AbortChecks();
+			owner.Join();
+			StopChecking(owner);
+		}
+
+		// Once per run: a second interrupt could land in the management thread's closing BeginInvoke
+		private void AbortChecks()
+		{
+			if(abortsent) return;
+			abortsent = true;
+			checksthread.Interrupt();
 		}
 
 		// This clears the selected result
@@ -651,7 +681,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			if(running)
 			{
 				Cursor.Current = Cursors.WaitCursor;
-				checksthread.Interrupt();
+				AbortChecks();
 			}
 			else
 			{

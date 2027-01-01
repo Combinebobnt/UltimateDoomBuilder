@@ -325,12 +325,8 @@ namespace CodeImp.DoomBuilder.BuilderModes
 					findreplaceform.Dispose();
 					findreplaceform = null;
 				}
-				if(errorcheckform != null)
-				{
-					errorcheckform.Dispose();
-					errorcheckform = null;
-				}
-				
+				ReleaseErrorCheckForm();
+
 				// Done
 				me = null;
 				base.Dispose();
@@ -340,6 +336,15 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		#endregion
 
 		#region ================== Methods
+
+		// Checkers submit through the lazy getter, so stop them before the field is cleared
+		private void ReleaseErrorCheckForm()
+		{
+			if(errorcheckform == null) return;
+			errorcheckform.StopAndWait();
+			errorcheckform.Dispose();
+			errorcheckform = null;
+		}
 
 		// This loads the plugin settings
 		private void LoadSettings()
@@ -631,6 +636,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			RemovePortalsDocker();
 			General.Interface.RemoveDocker(drawingOverridesDocker);
 			if(comments != null) { comments.Dispose(); comments = null; }
+
+			// No analysis may still read the map once its teardown starts
+			if(errorcheckform != null) errorcheckform.StopAndWait();
 		}
 
         // Map closed
@@ -638,7 +646,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		{
 			base.OnMapCloseEnd();
 			undoredopanel.UpdateList();
-			errorcheckform = null; //mxd. Error checks may need to be reinitialized
+			ReleaseErrorCheckForm(); //mxd. Error checks may need to be reinitialized
 
 			//mxd. Save settings
 			SaveUISettings();
@@ -656,7 +664,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		//mxd. Error checks may need to be reinitialized
 		public override void OnMapReconfigure()
 		{
-			errorcheckform = null;
+			ReleaseErrorCheckForm();
 
 			// The map's args are translated after this call, so the portal capability check waits a UI turn
 			Control window = General.Interface as Control;
