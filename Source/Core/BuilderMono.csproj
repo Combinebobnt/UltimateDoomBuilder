@@ -154,6 +154,7 @@
     <Compile Include="Collab\ImageTable.cs" />
     <Compile Include="Collab\Net\FrameBuffers.cs" />
     <Compile Include="Collab\Net\FrameCipher.cs" />
+    <Compile Include="Collab\Net\Handshake.cs" />
     <Compile Include="Collab\Net\MessageChunker.cs" />
     <Compile Include="Collab\Net\RoomCode.cs" />
     <Compile Include="Collab\Net\TransportLimits.cs" />

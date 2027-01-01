@@ -147,6 +147,9 @@ namespace CodeImp.DoomBuilder.Collab
 		public bool Assembling { get { return assembling; } }
 		public MessageType AssemblingType { get { return inner; } }
 
+		// The payload length of the last whole message read
+		public long LastLength { get; private set; }
+
 		// One frame plaintext; throws ProtocolViolation
 		public ReceiveStatus Read(byte[] frame, int offset, int length, out NetMessage message)
 		{
@@ -159,6 +162,7 @@ namespace CodeImp.DoomBuilder.Collab
 				if(assembling) throw new ProtocolViolation("a " + (MessageType)type + " message arrived inside a chunked " + inner + " message");
 				if(length - 1 > tl.CapOf((MessageType)type)) throw new ProtocolViolation((MessageType)type + " message of " + (length - 1) + " bytes is over its cap");
 				message = Decode((MessageType)type, frame, offset + 1, length - 1);
+				LastLength = length - 1;
 				return ReceiveStatus.Message;
 			}
 
@@ -229,6 +233,7 @@ namespace CodeImp.DoomBuilder.Collab
 			byte[] whole = buffer;
 			buffer = null;
 			message = Decode(inner, whole, 0, (int)total);
+			LastLength = total;
 			return ReceiveStatus.Message;
 		}
 
