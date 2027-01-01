@@ -232,16 +232,12 @@ namespace CodeImp.DoomBuilder.Actions
             else
                 General.WriteLogLine("Binding action methods for " + type.Name + " object...");
 
-            // Go for all methods on obj
-            MethodInfo[] methods = type.GetMethods(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static);
-            //foreach(MethodInfo m in methods)
-            int methodsCount = methods.Length;
-            for (int i = 0; i < methodsCount; i++)
+            foreach (ActionMethod am in GetActionMethods(type))
             {
-                MethodInfo m = methods[i];
+                MethodInfo m = am.Method;
 
                 // Go for all action names this method begins
-                foreach (string actionname in GetActionNames(m, typeof(BeginActionAttribute), type.Assembly))
+                foreach (string actionname in am.Begin)
                 {
                     // Create a delegate for this method
                     ActionDelegate del = (ActionDelegate)Delegate.CreateDelegate(typeof(ActionDelegate), obj, m);
@@ -254,7 +250,7 @@ namespace CodeImp.DoomBuilder.Actions
                 }
 
                 // Go for all action names this method ends
-                foreach (string actionname in GetActionNames(m, typeof(EndActionAttribute), type.Assembly))
+                foreach (string actionname in am.End)
                 {
                     // Create a delegate for this method
                     ActionDelegate del = (ActionDelegate)Delegate.CreateDelegate(typeof(ActionDelegate), obj, m);
@@ -316,33 +312,59 @@ namespace CodeImp.DoomBuilder.Actions
             else
                 General.WriteLogLine("Unbinding action methods for " + type.Name + " object...");
 
-            // Go for all methods on obj
-            MethodInfo[] methods = type.GetMethods(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static);
-            //foreach (MethodInfo m in methods)
-            int methodsCount = methods.Length;
-            for(int i = 0; i < methodsCount; i++)
+            foreach (ActionMethod am in GetActionMethods(type))
             {
-                MethodInfo m = methods[i];
-
                 // Go for all action names this method begins
-                foreach (string actionname in GetActionNames(m, typeof(BeginActionAttribute), type.Assembly))
+                foreach (string actionname in am.Begin)
                 {
                     // Create a delegate for this method
-                    ActionDelegate del = (ActionDelegate)Delegate.CreateDelegate(typeof(ActionDelegate), obj, m);
+                    ActionDelegate del = (ActionDelegate)Delegate.CreateDelegate(typeof(ActionDelegate), obj, am.Method);
 
                     // Unbind method from action
                     actions[actionname].UnbindBegin(del);
                 }
 
                 // Go for all action names this method ends
-                foreach (string actionname in GetActionNames(m, typeof(EndActionAttribute), type.Assembly))
+                foreach (string actionname in am.End)
                 {
                     // Create a delegate for this method
-                    ActionDelegate del = (ActionDelegate)Delegate.CreateDelegate(typeof(ActionDelegate), obj, m);
+                    ActionDelegate del = (ActionDelegate)Delegate.CreateDelegate(typeof(ActionDelegate), obj, am.Method);
 
                     // Unbind method from action
                     actions[actionname].UnbindEnd(del);
                 }
+            }
+        }
+
+        // A method with action attributes and the full action names it begins and ends
+        private sealed class ActionMethod
+        {
+            public MethodInfo Method;
+            public List<string> Begin;
+            public List<string> End;
+        }
+
+        // Per type, its methods that have action names. Attributes are fixed once a type is loaded, and walking
+        // every method's override chain costs tens of ms for a form, so binding and unbinding share one walk per type.
+        private static readonly Dictionary<Type, ActionMethod[]> actionmethods = new Dictionary<Type, ActionMethod[]>();
+
+        private static ActionMethod[] GetActionMethods(Type type)
+        {
+            lock (actionmethods)
+            {
+                ActionMethod[] result;
+                if (actionmethods.TryGetValue(type, out result)) return result;
+
+                List<ActionMethod> found = new List<ActionMethod>();
+                foreach (MethodInfo m in type.GetMethods(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static))
+                {
+                    List<string> begin = GetActionNames(m, typeof(BeginActionAttribute), type.Assembly);
+                    List<string> end = GetActionNames(m, typeof(EndActionAttribute), type.Assembly);
+                    if (begin.Count > 0 || end.Count > 0) found.Add(new ActionMethod { Method = m, Begin = begin, End = end });
+                }
+                result = found.ToArray();
+                actionmethods.Add(type, result);
+                return result;
             }
         }
 

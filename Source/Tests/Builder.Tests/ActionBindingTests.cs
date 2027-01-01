@@ -1,7 +1,10 @@
 using System.Collections.Generic;
 using System.Reflection;
+using System.Runtime.Serialization;
 using CodeImp.DoomBuilder.Actions;
+using CodeImp.DoomBuilder.IO;
 using Xunit;
+using UdbAction = CodeImp.DoomBuilder.Actions.Action;
 
 namespace Builder.Tests
 {
@@ -38,6 +41,51 @@ namespace Builder.Tests
 		{
 			[BeginAction("zoomout")]
 			public override void ZoomIn() { }
+		}
+
+		private class NoActions
+		{
+			public void ZoomIn() { }
+		}
+
+		private static int Delegates(UdbAction action, string field)
+		{
+			return ((List<ActionDelegate>)typeof(UdbAction).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(action)).Count;
+		}
+
+		// Binding and unbinding share a per-type method list: a later cycle must bind and unbind exactly what the first did
+		[Fact]
+		public void RepeatedBindAndUnbindReturnEachActionToItsStart()
+		{
+			ActionManager manager = (ActionManager)FormatterServices.GetUninitializedObject(typeof(ActionManager));
+			Dictionary<string, UdbAction> actions = new Dictionary<string, UdbAction>();
+			foreach(string name in new[] { "zoomin", "zoomout" })
+			{
+				Configuration cfg = new Configuration();
+				cfg.InputConfiguration("test { }");
+				actions.Add(Full(name), new UdbAction(cfg, Full(name), "test", 0, 0));
+			}
+			typeof(ActionManager).GetField("actions", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(manager, actions);
+			UdbAction zoomin = actions[Full("zoomin")], zoomout = actions[Full("zoomout")];
+
+			for(int cycle = 0; cycle < 2; cycle++)
+			{
+				ModeOverrideOwn a = new ModeOverrideOwn(), b = new ModeOverrideOwn();
+				NoActions none = new NoActions();
+				manager.BindMethods(a); manager.BindMethods(b); manager.BindMethods(none);
+				Assert.Equal(2, Delegates(zoomin, "begindelegates"));
+				Assert.Equal(2, Delegates(zoomin, "enddelegates"));
+				Assert.Equal(2, Delegates(zoomout, "begindelegates"));
+				Assert.Equal(0, Delegates(zoomout, "enddelegates"));
+				manager.UnbindMethods(a); manager.UnbindMethods(none);
+				Assert.True(zoomin.IsBeginBoundTo(b) && !zoomin.IsBeginBoundTo(a));
+				manager.UnbindMethods(b);
+				foreach(UdbAction action in actions.Values)
+				{
+					Assert.Equal(0, Delegates(action, "begindelegates"));
+					Assert.Equal(0, Delegates(action, "enddelegates"));
+				}
+			}
 		}
 
 		private static List<string> Names(System.Type type, System.Type attributetype)
