@@ -3948,8 +3948,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		// Escape takes a freed cursor back into mouse look
 		public override void OnCancel()
 		{
-			// A tool goes off first; the next Escape takes the cursor back
-			if(activetool != null) EndActiveTool(activetool.Name + " is off.");
+			// A pending 2D cursor placement or a tool goes off first; the next Escape takes the cursor back
+			if(placecursorarmed)
+			{
+				placecursorarmed = false;
+				General.Interface.DisplayStatus(StatusType.Action, "2D cursor placement cancelled.");
+			}
+			else if(activetool != null) EndActiveTool(activetool.Name + " is off.");
 			else if(General.Interface.VisualCursorFree) General.Actions.InvokeAction("builder_unlockcursor");
 			else base.OnCancel();
 		}
@@ -4381,6 +4386,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		// Another shape takes over from the one drawing, dropping its draft, as the draw and move tools take over from each other
 		private void StartVisualDraw(VisualDrawShapeKind kind)
 		{
+			placecursorarmed = false;
 			VisualDrawSession draw = activetool as VisualDrawSession;
 			if(draw == null || draw.Shape.Kind != kind)
 			{
@@ -4658,6 +4664,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		[BeginAction("visualmovegeometry")]
 		public void StartVisualMove()
 		{
+			placecursorarmed = false;
 			VisualMoveSession move = new VisualMoveSession(this);
 			SetActiveTool(move, null);
 			if(!cursorunlocked && move.Grab(false)) return;

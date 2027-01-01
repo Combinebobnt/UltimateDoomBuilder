@@ -35,7 +35,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			return DrawPointResult.Add;
 		}
 
-		private static bool SamePoint(Vector2D a, Vector2D b)
+		internal static bool SamePoint(Vector2D a, Vector2D b)
 		{
 			Vector2D delta = a - b;
 			return (Math.Abs(delta.x) <= SAME_POINT) && (Math.Abs(delta.y) <= SAME_POINT);

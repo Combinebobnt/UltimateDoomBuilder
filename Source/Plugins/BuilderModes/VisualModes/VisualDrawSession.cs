@@ -222,7 +222,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 
 			// 2D finishes with nothing here; in Visual mode a lost click is worse than a warning
-			if(shape.TwoCorners && points.Count == 1 && cursor.pos == points[0].pos)
+			if(shape.TwoCorners && points.Count == 1 && DrawPointRules.SamePoint(cursor.pos, points[0].pos))
 			{
 				General.Interface.DisplayStatus(StatusType.Warning, "The corners are the same point.");
 				return false;

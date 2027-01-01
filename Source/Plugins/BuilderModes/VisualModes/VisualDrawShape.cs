@@ -99,7 +99,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				case VisualDrawShapeKind.Grid:
 					int sh, sv;
 					Build(first, second, out sh, out sv);
-					return "H: " + sh + "; V: " + sv;
+					return (sh > 1 || sv > 1) ? "H: " + (sh - 1) + "; V: " + (sv - 1) : "";
 				default:
 					return "";
 			}
