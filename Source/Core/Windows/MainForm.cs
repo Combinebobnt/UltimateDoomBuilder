@@ -3305,18 +3305,12 @@ namespace CodeImp.DoomBuilder.Windows
 		// Removes a menu
 		public void RemoveMenu(ToolStripItem menu)
 		{
-			// We actually have no idea in which menu this item is,
-			// so try removing from all menus and the top strip
 			MenuOverflowGuard.RestoreAll();
 			if(menu is ToolStripMenuItem topmenu) MenuOverflowGuard.Detach(topmenu);
-			menufile.DropDownItems.Remove(menu);
-			menuedit.DropDownItems.Remove(menu);
-			menumode.DropDownItems.Remove(menu); //mxd
-			menuview.DropDownItems.Remove(menu);
-			menuprefabs.DropDownItems.Remove(menu);
-			menutools.DropDownItems.Remove(menu);
-			menuhelp.DropDownItems.Remove(menu);
-			menumain.Items.Remove(menu);
+
+			// On .NET Framework, removing from an unrelated strip can clear Owner while the
+			// original dropdown still contains the item and will try to lay it out.
+			if(menu.Owner != null) menu.Owner.Items.Remove(menu);
 		}
 		
 		// Public method to apply shortcut keys
