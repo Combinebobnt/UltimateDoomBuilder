@@ -1844,9 +1844,10 @@ namespace CodeImp.DoomBuilder
 			// Logged last, so a save's stage lines start with the map save's own
 			if(beforesave >= 0)
 			{
+				double aftersave = savewatch.Elapsed.TotalMilliseconds - beforesave - savecall;
 				WriteLogLine(StageTimer.FormatLine("Save", "before map save", beforesave));
 				WriteLogLine(StageTimer.FormatLine("Save", "map save call", savecall));
-				WriteLogLine(StageTimer.FormatLine("Save", "after map save", savewatch.Elapsed.TotalMilliseconds - beforesave - savecall));
+				WriteLogLine(StageTimer.FormatLine("Save", "after map save", aftersave));
 			}
 
 			return result;
