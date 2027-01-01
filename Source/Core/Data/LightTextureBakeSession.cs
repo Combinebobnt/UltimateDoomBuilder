@@ -117,18 +117,28 @@ namespace CodeImp.DoomBuilder.Data
 		internal static LightTextureBakePlan Plan(MapSet map, ILightBakeSource source, GeneratedManifest manifest, GeneratedUser user,
 			LightBakeScope scope, LightBakeBaseResolver resolve, LightBakeMapRules rules)
 		{
-			MapSet copy = map.Clone();
-			LightBakeRestore.Restore(copy, manifest, user, rules.SkyFlat, scope);
-			// A sector an out-of-scope bake still holds raised keeps showing that level; its surfaces' ambient is the old one
+			// The copy's sidedef and sector setters set the open map's changed flag; the copy is no edit
+			bool waschanged = General.Map.MapDataChanged;
+			MapSet copy;
 			Dictionary<int, int> shown = new Dictionary<int, int>();
-			if(rules.SectorLevels)
-				foreach(Sector s in copy.Sectors)
-				{
-					int from = LightBakeRestore.RaisedFrom(manifest, user, s, rules.SkyFlat);
-					if(from < 0) continue;
-					shown[s.Index] = s.Brightness;
-					s.Brightness = from;
-				}
+			try
+			{
+				copy = map.Clone();
+				LightBakeRestore.Restore(copy, manifest, user, rules.SkyFlat, scope);
+				// A sector an out-of-scope bake still holds raised keeps showing that level; its surfaces' ambient is the old one
+				if(rules.SectorLevels)
+					foreach(Sector s in copy.Sectors)
+					{
+						int from = LightBakeRestore.RaisedFrom(manifest, user, s, rules.SkyFlat);
+						if(from < 0) continue;
+						shown[s.Index] = s.Brightness;
+						s.Brightness = from;
+					}
+			}
+			finally
+			{
+				if(!waschanged && General.Map.MapDataChanged) General.Map.ForceMapIsChangedFalse();
+			}
 			ILightBakeSource cloned = new ClonedMapBakeSource(source, copy, map);
 			HashSet<string> baked = new HashSet<string>(LightBakeBases.BaseNames(manifest).Keys, StringComparer.OrdinalIgnoreCase);
 			LightBakeBaseResolver refusing = RefuseBakedNames(resolve, baked);

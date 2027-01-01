@@ -5399,7 +5399,7 @@ namespace CodeImp.DoomBuilder
 		internal void ForceMapIsChangedFalse()
 		{
 			changed = false;
-			General.MainWindow.UpdateMapChangedStatus();
+			if(General.MainWindow != null) General.MainWindow.UpdateMapChangedStatus();
 		}
 
 		#endregion

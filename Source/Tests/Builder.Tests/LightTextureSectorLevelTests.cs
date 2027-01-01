@@ -168,6 +168,30 @@ namespace Builder.Tests
 		}
 
 		[Fact]
+		public void PlanningAndPreparingABakeLeaveTheChangedFlagAlone()
+		{
+			CloneableMap();
+			Rooms r = SectorLevelRooms();
+			GeneratedPack pack = TempPack("bakeunchanged");
+			GeneratedManifest manifest = new GeneratedManifest();
+			GeneratedUser user = new GeneratedUser("/maps/m.wad", "MAP01");
+			LightBakeScope all = new LightBakeScope();
+			var changed =typeof(MapManager).GetField("changed", Instance)!;
+			// An applied bake first, so the next plan restores it on its copy
+			SectorLevelBake(r, pack, manifest, user, all);
+			Assert.StartsWith("LB", r.A.FloorTexture);
+
+			foreach(bool before in new[] { false, true })
+			{
+				changed.SetValue(General.Map, before);
+				LightTextureBakePlan plan = SectorLevelBake(r, pack, manifest, user, all, false);
+				LightBakeWriter.Prepare(pack, GeneratedManifest.Parse(manifest.ToText()), r.Map, plan.Planned, plan.Baked, user, "bake", "zandronum-gl", r.Rules,
+					n => false, "", plan.Levels);
+				Assert.Equal(before, General.Map.MapDataChanged);
+			}
+		}
+
+		[Fact]
 		public void SectorsThatCantTakeEveryPatchKeepTheirLevel()
 		{
 			CloneableMap();
