@@ -30,6 +30,29 @@ namespace CodeImp.DoomBuilder.Editing
 {
 	public sealed class EditingManager
 	{
+		// The survey enables collection on the UI thread only, including nested calls.
+		[ThreadStatic] internal static Dictionary<string, double> SwitchPhaseMs;
+
+		internal static long SwitchStart()
+		{
+			return SwitchPhaseMs == null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
+		}
+
+		internal static void SwitchPhase(string name, ref long start, string counter = null)
+		{
+			if(SwitchPhaseMs == null) return;
+			long now = System.Diagnostics.Stopwatch.GetTimestamp();
+			double previous;
+			SwitchPhaseMs.TryGetValue(name, out previous);
+			SwitchPhaseMs[name] = previous + (now - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+			if(counter != null)
+			{
+				SwitchPhaseMs.TryGetValue(counter, out previous);
+				SwitchPhaseMs[counter] = previous + 1;
+			}
+			start = now;
+		}
+
 		#region ================== Constants
 		
 		#endregion
@@ -370,10 +393,13 @@ namespace CodeImp.DoomBuilder.Editing
 			{
 				// Disenagage old mode
 				disengaging = true;
+				long phase = SwitchStart();
 				if(oldmode != null)
 				{
 					General.Plugins.OnEditDisengage(oldmode, newmode);
+					SwitchPhase("plugins.disengage", ref phase);
 					oldmode.OnDisengage();
+					SwitchPhase("disengage", ref phase);
 				}
 				
 				// Reset cursor
@@ -391,26 +417,35 @@ namespace CodeImp.DoomBuilder.Editing
 					if (newmode.Attributes.IsDeprecated)
 						General.ErrorLogger.Add(ErrorType.Warning, "The editing mode \"" + newmode.Attributes.DisplayName + "\" is deprecated and will be removed in the future. " + newmode.Attributes.DeprecationMessage);
 
+					phase = SwitchStart();
 					newmode.OnEngage();
+					SwitchPhase("engage", ref phase);
 					General.Plugins.OnEditEngage(oldmode, newmode);
+					SwitchPhase("plugins.engage", ref phase);
 				}
 				
 				// Bind new switch actions
+				phase = SwitchStart();
 				UnbindSwitchActions();
 				BindAvailableSwitchActions();
+				SwitchPhase("switchactions", ref phase);
 				
 				// Update the interface
 				General.MainWindow.EditModeChanged();
+				SwitchPhase("editmodechanged", ref phase);
 				
 				// Dispose old mode
 				if(oldmode != null) oldmode.Dispose();
+				SwitchPhase("dispose", ref phase);
 				
 				// Done switching
 				General.WriteLogLine("Editing mode change complete.");
 				newmode = null;
 				
 				// Redraw the display
+				phase = SwitchStart();
 				General.MainWindow.RedrawDisplay();
+				SwitchPhase("redraw", ref phase);
 				if(InteractionLog.Enabled) InteractionLog.ModeChanged(oldmode, nextmode, ilogstart, true);
 				return true;
 			}

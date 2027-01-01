@@ -186,8 +186,10 @@ namespace CodeImp.DoomBuilder.Controls
 		{
 			Docker d = (tabs.SelectedTab != null ? tabs.SelectedTab.Tag as Docker : null);
 			if(d == null || d.Control == null || d.Control.Width < 2) return;
+			long start = Editing.EditingManager.SwitchStart();
 			d.Control.Width -= 1;
 			d.Control.Width += 1;
+			Editing.EditingManager.SwitchPhase("docker.nudgems", ref start, "count.docker.nudges");
 		}
 
 		// Looks up the Mono hwnd members once; false when this Mono lacks them

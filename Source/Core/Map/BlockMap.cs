@@ -90,7 +90,9 @@ namespace CodeImp.DoomBuilder.Map
 			Point rightbottom = new Point(right >> blocksizeshift, bottom >> blocksizeshift);
 			size = new Size((rightbottom.X - lefttop.X) + 1, (rightbottom.Y - lefttop.Y) + 1);
 			blockmap = new BE[size.Width, size.Height];
+			long start = Editing.EditingManager.SwitchStart();
 			Clear();
+			Editing.EditingManager.SwitchPhase("blockmap.clear", ref start);
 		}
 		
 		// Disposer

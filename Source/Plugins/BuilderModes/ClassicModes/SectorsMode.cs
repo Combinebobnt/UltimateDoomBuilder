@@ -396,6 +396,15 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			UpdateToRenderLabels(renderer.Scale);
 		}
 
+		private float MeasureEffect(string text, TextLabel label)
+		{
+			long start = BuilderPlug.SwitchStart();
+			float width = General.Interface.MeasureString(text, label.Font).Width;
+			BuilderPlug.SwitchPhase("sectors.engage.selectedlabels.measure", ref start);
+			if(BuilderPlug.ModeSwitchPhaseMs != null) BuilderPlug.ModeSwitchPhaseMs["count.sectors.engage.selectedlabels.measure"]++;
+			return width;
+		}
+
 		private void UpdateToRenderLabels(float scale)
 		{
 			torenderlabels = new List<ITextLabel>();
@@ -420,14 +429,14 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 						// Render only when enough space for the label to see
 						if (!textlabelsizecache.ContainsKey(group.Value[0]))
-							textlabelsizecache[group.Value[0]] = General.Interface.MeasureString(group.Value[0], l.Font).Width;
+							textlabelsizecache[group.Value[0]] = MeasureEffect(group.Value[0], l);
 
 						float requiredsize = textlabelsizecache[group.Value[0]] / 2 / scale;
 
 						if (requiredsize > group.Key.Labels[i].radius)
 						{
 							if (!textlabelsizecache.ContainsKey(group.Value[1]))
-								textlabelsizecache[group.Value[1]] = General.Interface.MeasureString(group.Value[1], l.Font).Width;
+								textlabelsizecache[group.Value[1]] = MeasureEffect(group.Value[1], l);
 
 							requiredsize = textlabelsizecache[group.Value[1]] / 2 / scale;
 
@@ -902,7 +911,9 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		// Mode engages
 		public override void OnEngage()
 		{
+			long phase = BuilderPlug.SwitchStart();
 			base.OnEngage();
+			BuilderPlug.SwitchPhase("sectors.engage.base", ref phase);
 			renderer.SetPresentation(Presentation.Standard);
 
 			// Add toolbar buttons
@@ -933,13 +944,19 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Interface.EndToolbarUpdate(); //mxd
 			
 			// Convert geometry selection to sectors only
+			BuilderPlug.SwitchPhase("sectors.engage.toolbar", ref phase);
 			General.Map.Map.ConvertSelection(SelectionType.Sectors);
 
 			//mxd. Update the tooltip
 			BuilderPlug.Me.MenusForm.SyncronizeThingEditButton.ToolTipText = "Synchronized Things Editing" + Environment.NewLine + BuilderPlug.Me.MenusForm.SyncronizeThingEditSectorsItem.ToolTipText;
 
 			// Create the blockmap
+			double cleared = 0;
+			if(BuilderPlug.ModeSwitchPhaseMs != null) BuilderPlug.ModeSwitchPhaseMs.TryGetValue("blockmap.clear", out cleared);
+			phase = BuilderPlug.SwitchStart();
 			CreateBlockmap();
+			BuilderPlug.SwitchPhase("sectors.engage.blockmap", ref phase);
+			if(BuilderPlug.ModeSwitchPhaseMs != null) BuilderPlug.ModeSwitchPhaseMs["sectors.engage.blockmap.clear"] = BuilderPlug.ModeSwitchPhaseMs["blockmap.clear"] - cleared;
 
 			// Select things in the selected sectors if synchronized thing editing is enabled
 			if(BuilderPlug.Me.SyncronizeThingEdit)
@@ -964,14 +981,18 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			}
 
 			determinedsectorthings = new ConcurrentDictionary<Thing, bool>();
+			BuilderPlug.SwitchPhase("sectors.engage.syncthings", ref phase);
 
 			// Make text labels for sectors
 			SetupLabels();
+			BuilderPlug.SwitchPhase("sectors.engage.labels", ref phase);
 			
 			// Update
 			UpdateSelectedLabels();
+			BuilderPlug.SwitchPhase("sectors.engage.selectedlabels", ref phase);
 			UpdateOverlaySurfaces();//mxd
 			UpdateSelectionInfo(); //mxd
+			BuilderPlug.SwitchPhase("sectors.engage.overlay", ref phase);
 
 			// By default we allow autosave
 			allowautosave = true;

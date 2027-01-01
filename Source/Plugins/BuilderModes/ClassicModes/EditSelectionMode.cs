@@ -2009,6 +2009,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 		public override void OnDisengage()
 		{
 			base.OnDisengage();
+			long phase = BuilderPlug.SwitchStart();
 
 			// Remove toolbar buttons
 			General.Interface.BeginToolbarUpdate(); //mxd
@@ -2017,6 +2018,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Interface.RemoveButton(BuilderPlug.Me.MenusForm.RotateSelectionCCW);
 			General.Interface.RemoveButton(BuilderPlug.Me.MenusForm.RotateSelectionCW);
 			General.Interface.EndToolbarUpdate(); //mxd
+			BuilderPlug.SwitchPhase("esm.disengage.toolbar", ref phase);
 
 			//mxd. Save EditPanel-related settings 
 			General.Settings.WritePluginSetting("editselectionmode.usepreciseposition", usepreciseposition);
@@ -2024,9 +2026,11 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			General.Settings.WritePluginSetting("editselectionmode.pivotat2dcursor", pivotat2dcursor);
 
 			// Remove docker
+			phase = BuilderPlug.SwitchStart();
 			General.Interface.RemoveDocker(docker);
 			panel.Dispose();
 			panel = null;
+			BuilderPlug.SwitchPhase("esm.disengage.docker", ref phase);
 			
 			// When not cancelled manually, we assume it is accepted
 			if(!cancelled)
@@ -2035,10 +2039,13 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				//this.OnAccept();	// BAD! Any other plugins won't know this mode was accepted
 				General.Editing.AcceptMode();
 			}
+			BuilderPlug.SwitchPhase("esm.disengage.reaccept", ref phase);
 
 			// Update
 			General.Map.ThingsFilter.Update();
+			phase = BuilderPlug.SwitchStart();
 			General.Interface.RedrawDisplay();
+			BuilderPlug.SwitchPhase("esm.disengage.redraw", ref phase);
 			
 			// Hide highlight info
 			General.Interface.HideInfo();

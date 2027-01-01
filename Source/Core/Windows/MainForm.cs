@@ -2755,6 +2755,7 @@ namespace CodeImp.DoomBuilder.Windows
 		// This enables or disables all editing mode items and toolbar buttons
 		private void UpdateToolbar()
 		{
+			long start = Editing.EditingManager.SwitchStart();
 			preventupdateseperators = true;
 			
 			// Show/hide items based on preferences
@@ -2861,6 +2862,7 @@ namespace CodeImp.DoomBuilder.Windows
 			preventupdateseperators = false;
 
 			UpdateSeparators();
+			Editing.EditingManager.SwitchPhase("toolbar.updatems", ref start, "count.toolbar.updates");
 		}
 
 		// This checks one of the edit mode items (and unchecks all others)

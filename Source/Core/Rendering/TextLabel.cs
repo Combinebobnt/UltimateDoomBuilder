@@ -65,6 +65,7 @@ namespace CodeImp.DoomBuilder.Rendering
 		private VertexBuffer textbuffer;
 		private Texture texture;
 		private Font font; //mxd
+		internal bool fontused;
 		private TextLabelKind kind;
 		
 		// Text settings
@@ -113,7 +114,7 @@ namespace CodeImp.DoomBuilder.Rendering
 		// Properties
 		public Vector2D Location { get { return location; } set { location = value; updateneeded = true; } } //mxd
 		public string Text { get { return text; } set { if(text != value) { text = value; textsize = Size.Empty; textureupdateneeded = true; } } }
-		public Font Font { get { return font; } set { font.Dispose(); font = value; textsize = Size.Empty; textureupdateneeded = true; } } //mxd
+		public Font Font { get { fontused = true; return font; } set { font.Dispose(); font = value; textsize = Size.Empty; textureupdateneeded = true; } } //mxd
 		public TextLabelKind Kind { get { return kind; } set { if(kind != value) { bool resize = General.Settings.GetTextLabelFontSize(kind) != General.Settings.GetTextLabelFontSize(value); kind = value; if(resize) RefreshFont(); } } }
 		public bool TransformCoords { get { return transformcoords; } set { transformcoords = value; updateneeded = true; } }
 		public SizeF TextSize { get { if(textureupdateneeded) Update(General.Map.Graphics, General.Map.Renderer2D.TranslateX, General.Map.Renderer2D.TranslateY, General.Map.Renderer2D.Scale, -General.Map.Renderer2D.Scale); return textsize; } }
@@ -171,7 +172,10 @@ namespace CodeImp.DoomBuilder.Rendering
 		// The font for labels of this kind, from the current settings
 		public static Font CreateFont(TextLabelKind kind)
 		{
-			return new Font(GetFontFamily(), General.Settings.GetTextLabelFontSize(kind), (General.Settings.TextLabelFontBold ? FontStyle.Bold : FontStyle.Regular));
+			long start = Editing.EditingManager.SwitchStart();
+			Font result = new Font(GetFontFamily(), General.Settings.GetTextLabelFontSize(kind), (General.Settings.TextLabelFontBold ? FontStyle.Bold : FontStyle.Regular));
+			if(kind == TextLabelKind.SectorLabel) Editing.EditingManager.SwitchPhase("sectors.engage.labels.fontms", ref start, "count.sectors.engage.labels.fonts");
+			return result;
 		}
 
 		// Constructor
@@ -304,7 +308,7 @@ namespace CodeImp.DoomBuilder.Rendering
 					if(textsize.IsEmpty || texturesize.IsEmpty)
 					{
 						textorigin = new PointF(4, 3);
-						textrect = new RectangleF(textorigin, General.Interface.MeasureString(text, font));
+						textrect = new RectangleF(textorigin, General.Interface.MeasureString(text, Font));
 						textrect.Width = (float)Math.Round(textrect.Width);
 						textrect.Height = (float)Math.Round(textrect.Height);
 						bgrect = new RectangleF(0, 0, textrect.Width + textorigin.X * 2, textrect.Height + textorigin.Y * 2);

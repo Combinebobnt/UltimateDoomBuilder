@@ -50,6 +50,23 @@ namespace CodeImp.DoomBuilder.BuilderModes
 
 	public class BuilderPlug : Plug
 	{
+		internal static Dictionary<string, double> ModeSwitchPhaseMs = null;
+
+		internal static long SwitchStart()
+		{
+			return ModeSwitchPhaseMs == null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
+		}
+
+		internal static void SwitchPhase(string key, ref long start)
+		{
+			if(ModeSwitchPhaseMs == null) return;
+			long now = SwitchStart();
+			double previous;
+			ModeSwitchPhaseMs.TryGetValue(key, out previous);
+			ModeSwitchPhaseMs[key] = previous + (now - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+			start = now;
+		}
+
 		#region ================== API Declarations
 
 		[DllImport("user32.dll")]
