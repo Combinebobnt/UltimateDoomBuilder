@@ -115,6 +115,7 @@ namespace Builder.Tests
 				Linedef wall = CollabToolSpikeTests.Between(rig.Map, 128, 0, 128, 128);
 				Thing thing = rig.Map.Things.ElementAt(1);
 				long wallid = rig.IdOf(wall), frontid = rig.IdOf(wall.Front), thingid = rig.IdOf(thing);
+				int wallindex = wall.Index, thingindex = thing.Index;
 				Dictionary<ElementKey, ulong> start = rig.Prints();
 
 				rig.Edit("Delete", () => { wall.Dispose(); thing.Dispose(); });
@@ -122,16 +123,20 @@ namespace Builder.Tests
 				Assert.False(deleted.ContainsKey(new ElementKey(RecordType.Linedef, wallid)));
 				Assert.False(deleted.ContainsKey(new ElementKey(RecordType.Sidedef, frontid)));
 				Assert.False(deleted.ContainsKey(new ElementKey(RecordType.Thing, thingid)));
-				long stamp = rig.Undo.NextUndo.Session.Stamp;
+				UndoSnapshot level = rig.Undo.NextUndo;
+				long stamp = level.Session.Stamp;
 
 				rig.UndoLevels(1);
 				rig.Same(start, "undo of the delete");
 				Assert.NotSame(wall, rig.Find<Linedef>(wallid));
-				Assert.False(rig.Find<Thing>(thingid).IsDisposed);
+
+				// Both came back at the end of their arrays, so a record that named them by index would miss them now
+				Assert.NotEqual(wallindex, rig.Find<Linedef>(wallid).Index);
+				Assert.NotEqual(thingindex, rig.Find<Thing>(thingid).Index);
 
 				// The redo level takes the stamp of the level it came from
 				Assert.Equal(stamp, rig.Undo.NextRedo.Session.Stamp);
-				Assert.NotNull(rig.Undo.NextRedo.Session.Origin);
+				Assert.Same(level, rig.Undo.NextRedo.Session.Origin);
 
 				rig.RedoLevels(1);
 				rig.Same(deleted, "redo of the delete");
@@ -147,7 +152,7 @@ namespace Builder.Tests
 		[Theory]
 		[InlineData(true)]
 		[InlineData(false)]
-		public void DrawnRoomsAndMovedVerticesUndoAndRedoByIdWhileIndicesMove(bool udmf)
+		public void DrawnRoomsAndMovedVerticesUndoAndRedoById(bool udmf)
 		{
 			using(UndoSessionRig rig = new UndoSessionRig(UndoTest.Format(udmf)))
 			{

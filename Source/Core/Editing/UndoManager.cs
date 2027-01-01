@@ -742,9 +742,6 @@ namespace CodeImp.DoomBuilder.Editing
 			host.UpdateInterface();
 		}
 
-		// True while the levels name elements by shared-session ID
-		internal bool InSession { get { return session != null; } }
-
 		// Levels made so far name elements by index and levels made from here by ID, so the history starts empty
 		internal void BeginSession(UndoSessionGuard guard)
 		{
@@ -1626,7 +1623,7 @@ namespace CodeImp.DoomBuilder.Editing
 			Vector2D pos; ds.rVector2D(out pos);
 			Vertex v;
 			if(session == null) v = General.Map.Map.CreateVertex(index, pos);
-			else { session.Reviving(RecordType.Vertex, id); v = session.Revived(General.Map.Map.CreateVertex(pos), id); }
+			else v = session.Revive(RecordType.Vertex, id, () => General.Map.Map.CreateVertex(pos));
 			v.ReadWrite(ds);
 			v.Marked = true;
 			geometrychanged = true;
@@ -1692,7 +1689,7 @@ namespace CodeImp.DoomBuilder.Editing
 			Vertex ve = ReadVertex(ds);
 			Linedef l;
 			if(session == null) l = General.Map.Map.CreateLinedef(index, vs, ve);
-			else { session.Reviving(RecordType.Linedef, id); l = session.Revived(General.Map.Map.CreateLinedef(vs, ve), id); }
+			else l = session.Revive(RecordType.Linedef, id, () => General.Map.Map.CreateLinedef(vs, ve));
 			l.ReadWrite(ds);
 			l.Marked = true;
 			geometrychanged = true;
@@ -1850,7 +1847,7 @@ namespace CodeImp.DoomBuilder.Editing
 			Sector s = ReadSector(ds);
 			Sidedef sd;
 			if(session == null) sd = General.Map.Map.CreateSidedef(index, l, front, s);
-			else { session.Reviving(RecordType.Sidedef, id); sd = session.Revived(General.Map.Map.CreateSidedef(l, front, s), id); }
+			else sd = session.Revive(RecordType.Sidedef, id, () => General.Map.Map.CreateSidedef(l, front, s));
 			sd.ReadWrite(ds);
 			sd.Marked = true;
 			geometrychanged = true;
@@ -1930,7 +1927,7 @@ namespace CodeImp.DoomBuilder.Editing
 			int index; long id; ReadPlace(ds, out index, out id);
 			Sector s;
 			if(session == null) s = General.Map.Map.CreateSector(index);
-			else { session.Reviving(RecordType.Sector, id); s = session.Revived(General.Map.Map.CreateSector(), id); }
+			else s = session.Revive(RecordType.Sector, id, () => General.Map.Map.CreateSector());
 			s.ReadWrite(ds);
 			s.Marked = true;
 			geometrychanged = true;
@@ -1989,7 +1986,7 @@ namespace CodeImp.DoomBuilder.Editing
 			int index; long id; ReadPlace(ds, out index, out id);
 			Thing t;
 			if(session == null) t = General.Map.Map.CreateThing(index);
-			else { session.Reviving(RecordType.Thing, id); t = session.Revived(General.Map.Map.CreateThing(), id); }
+			else t = session.Revive(RecordType.Thing, id, () => General.Map.Map.CreateThing());
 			t.ReadWrite(ds);
 			t.Marked = true;
 			populationchanged = true;

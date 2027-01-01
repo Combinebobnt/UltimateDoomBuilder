@@ -11,6 +11,7 @@ namespace CodeImp.DoomBuilder.Collab
 		private readonly UndoManager undo;
 		private readonly ElementRegistry registry;
 		private long nextstamp = 1;
+		private bool left;
 
 		public PeerSession Session { get; private set; }
 		public ElementRegistry Registry { get { return registry; } }
@@ -44,10 +45,12 @@ namespace CodeImp.DoomBuilder.Collab
 		{
 			Session.Close();
 			undo.EndSession();
+			left = true;
 		}
 
-		public void BeginWrite() { undo.BeginSessionWrite(); }
-		public void EndWrite() { undo.EndSessionWrite(); }
+		// After leaving, the history is the mapper's alone again and a late write of the session must not silence it
+		public void BeginWrite() { if(!left) undo.BeginSessionWrite(); }
+		public void EndWrite() { if(!left) undo.EndSessionWrite(); }
 
 		// An edit takes the next stamp; a level recorded during playback takes the stamp of the level played
 		internal UndoLevelInfo NewLevel(UndoSnapshot origin)
@@ -79,21 +82,29 @@ namespace CodeImp.DoomBuilder.Collab
 			return id == ElementId.None ? null : Need<T>(id);
 		}
 
-		// The next element of the type the map creates is this one coming back
-		internal void Reviving(RecordType type, long id)
+		// Creates an element an undo brings back: the one element the call makes takes the old ID instead of a new one
+		internal T Revive<T>(RecordType type, long id, Func<T> create) where T : MapElement
 		{
 			MapElement holder = registry.Find(type, id);
 			if(!ElementId.IsWellFormed(id) || (holder != null && !holder.IsDisposed))
 				throw new InvalidOperationException("An undo record brings back " + new ElementKey(type, id) + ", which " + (holder == null ? "is no ID" : "is in the map"));
-			Session.Taps.ReviveNext(type, id);
-		}
 
-		internal T Revived<T>(T e, long id) where T : MapElement
-		{
+			T e;
+			bool taken;
+			Session.Taps.ReviveNext(type, id);
+			try
+			{
+				e = create();
+			}
+			finally
+			{
+				// Never left waiting for an element a later edit makes
+				taken = Session.Taps.EndRevive();
+			}
+
 			long bound;
-			bool taken = Session.Taps.EndRevive();
 			if(e == null || !taken || !registry.TryGetId(e, out bound) || bound != id)
-				throw new InvalidOperationException("An undo record could not bring back " + typeof(T).Name + " " + ElementId.PeerOf(id) + ":" + ElementId.CounterOf(id));
+				throw new InvalidOperationException("An undo record could not bring back " + new ElementKey(type, id));
 			return e;
 		}
 	}
