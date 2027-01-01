@@ -52,7 +52,6 @@ namespace CodeImp.DoomBuilder.Windows
 			this.backgroundimage = new CodeImp.DoomBuilder.Controls.ConfigurablePictureBox();
 			this.cancel = new System.Windows.Forms.Button();
 			this.apply = new System.Windows.Forms.Button();
-			this.browsefile = new System.Windows.Forms.OpenFileDialog();
 			groupBox1 = new System.Windows.Forms.GroupBox();
 			label1 = new System.Windows.Forms.Label();
 			groupBox2 = new System.Windows.Forms.GroupBox();
@@ -397,12 +396,6 @@ namespace CodeImp.DoomBuilder.Windows
 			this.apply.UseVisualStyleBackColor = true;
 			this.apply.Click += new System.EventHandler(this.apply_Click);
 			// 
-			// browsefile
-			// 
-			this.browsefile.Filter = "All supported images|*.bmp;*.gif;*.png|All Files|*.*";
-			this.browsefile.RestoreDirectory = true;
-			this.browsefile.Title = "Select Background Image File";
-			// 
 			// GridSetupForm
 			// 
 			this.AcceptButton = this.apply;
@@ -445,7 +438,6 @@ namespace CodeImp.DoomBuilder.Windows
 		private System.Windows.Forms.Label backoffset;
 		private System.Windows.Forms.Button selectfile;
 		private System.Windows.Forms.Label backscale;
-		private System.Windows.Forms.OpenFileDialog browsefile;
 		private CodeImp.DoomBuilder.Controls.ButtonsNumericTextbox gridsize;
 		private CodeImp.DoomBuilder.Controls.ButtonsNumericTextbox gridsizey;
 		private System.Windows.Forms.CheckBox gridsizeydiff;

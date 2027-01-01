@@ -344,13 +344,13 @@ namespace CodeImp.DoomBuilder.Windows
 
 		private void BrowseBaker(TextBox path)
 		{
-			using(OpenFileDialog dialog = new OpenFileDialog())
+			string chosen = NativeFileDialogs.Open(dialog =>
 			{
 				dialog.Title = "Select the ZDRay executable";
 				dialog.Filter = (Environment.OSVersion.Platform == PlatformID.Win32NT ? "Programs (*.exe)|*.exe|All files|*.*" : "All files|*");
 				if(File.Exists(path.Text)) dialog.InitialDirectory = Path.GetDirectoryName(path.Text);
-				if(NativeFileDialogs.Show(dialog) == DialogResult.OK) path.Text = dialog.FileName;
-			}
+			});
+			if(chosen != null) path.Text = chosen;
 		}
 
 		private void PickColour(TextBox text)

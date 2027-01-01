@@ -31,7 +31,6 @@
 			this.cbFixScale = new System.Windows.Forms.CheckBox();
 			this.export = new System.Windows.Forms.Button();
 			this.cancel = new System.Windows.Forms.Button();
-			this.saveFileDialog = new System.Windows.Forms.SaveFileDialog();
 			this.cbExportTextures = new System.Windows.Forms.CheckBox();
 			this.SuspendLayout();
 			// 
@@ -92,12 +91,6 @@
 			this.cancel.UseVisualStyleBackColor = true;
 			this.cancel.Click += new System.EventHandler(this.cancel_Click);
 			// 
-			// saveFileDialog
-			// 
-			this.saveFileDialog.DefaultExt = "obj";
-			this.saveFileDialog.Filter = "Wavefront obj files|*.obj";
-			this.saveFileDialog.Title = "Select save location:";
-			// 
 			// cbExportTextures
 			// 
 			this.cbExportTextures.AutoSize = true;
@@ -139,7 +132,6 @@
 		private System.Windows.Forms.CheckBox cbFixScale;
 		private System.Windows.Forms.Button export;
 		private System.Windows.Forms.Button cancel;
-		private System.Windows.Forms.SaveFileDialog saveFileDialog;
 		private System.Windows.Forms.CheckBox cbExportTextures;
 	}
 }

@@ -70,6 +70,11 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 		bool exporting;
 		bool cancelexport;
 
+		// Where Browse starts: the constructor's suggestion, then the last accepted file and filter
+		string browsedir;
+		string browsename;
+		int browsefilter = 1;
+
 		#endregion
 
 		#region ================== Constructor
@@ -87,13 +92,13 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 
 			if (string.IsNullOrEmpty(General.Map.FilePathName))
 			{
-				saveFileDialog.FileName = name;
+				browsename = name;
 			}
 			else
 			{
-				saveFileDialog.InitialDirectory = General.Map.SourceDirectory;
-				saveFileDialog.FileName = General.Map.SourceDirectory + Path.DirectorySeparatorChar + name + ".png";
-				tbExportPath.Text = saveFileDialog.FileName;
+				browsedir = General.Map.SourceDirectory;
+				browsename = General.Map.SourceDirectory + Path.DirectorySeparatorChar + name + ".png";
+				tbExportPath.Text = browsename;
 			}
 
 			cbFullbright.Checked = General.Settings.ReadPluginSetting("imageexportfullbright", true);
@@ -297,11 +302,21 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 
 		private void browse_Click(object sender, EventArgs e)
 		{
-			if (CodeImp.DoomBuilder.Windows.NativeFileDialogs.Show(saveFileDialog) == DialogResult.OK)
+			int filterindex;
+			string path = CodeImp.DoomBuilder.Windows.NativeFileDialogs.Save(dialog =>
 			{
-				tbExportPath.Text = saveFileDialog.FileName;
+				dialog.Filter = "PNG (*.png)|*.png|JPEG (*.jpg)|*.jpg|All files (*.*)|*.*";
+				dialog.FilterIndex = browsefilter;
+				if (browsedir != null) dialog.InitialDirectory = browsedir;
+				if (browsename != null) dialog.FileName = browsename;
+			}, null, out filterindex);
+			if (path != null)
+			{
+				browsename = path;
+				browsefilter = filterindex;
+				tbExportPath.Text = path;
 
-				string extension = Path.GetExtension(saveFileDialog.FileName);
+				string extension = Path.GetExtension(path);
 				
 				switch(extension)
 				{

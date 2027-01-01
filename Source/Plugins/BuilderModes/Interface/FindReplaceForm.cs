@@ -373,7 +373,7 @@ namespace CodeImp.DoomBuilder.BuilderModes
 			FindReplaceObject[] items = GetChecked();
 			if(items.Length == 0) return;
 
-			using(SaveFileDialog dialog = new SaveFileDialog())
+			string path = NativeFileDialogs.Save(dialog =>
 			{
 				dialog.Title = "Export find results";
 				dialog.Filter = "CSV files (*.csv)|*.csv|All files (*.*)|*.*";
@@ -381,21 +381,21 @@ namespace CodeImp.DoomBuilder.BuilderModes
 				dialog.AddExtension = true;
 				dialog.OverwritePrompt = true;
 				dialog.FileName = "find-results.csv";
-				if(NativeFileDialogs.Show(dialog, this) != DialogResult.OK) return;
+			}, this);
+			if(path == null) return;
 
-				List<FindResultRow> rows = new List<FindResultRow>(items.Length);
-				foreach(FindReplaceObject o in items)
-					if(o.Object is MapElement) rows.Add(FindResultRow.FromElement((MapElement)o.Object, o.Summary));
+			List<FindResultRow> rows = new List<FindResultRow>(items.Length);
+			foreach(FindReplaceObject o in items)
+				if(o.Object is MapElement) rows.Add(FindResultRow.FromElement((MapElement)o.Object, o.Summary));
 
-				try
-				{
-					FindResultCsv.WriteFile(rows, dialog.FileName);
-					General.Interface.DisplayStatus(StatusType.Info, "Exported " + rows.Count + " find results to " + Path.GetFileName(dialog.FileName));
-				}
-				catch(Exception ex)
-				{
-					General.ShowErrorMessage("Could not export the results to \"" + dialog.FileName + "\":\n" + ex.Message, MessageBoxButtons.OK);
-				}
+			try
+			{
+				FindResultCsv.WriteFile(rows, path);
+				General.Interface.DisplayStatus(StatusType.Info, "Exported " + rows.Count + " find results to " + Path.GetFileName(path));
+			}
+			catch(Exception ex)
+			{
+				General.ShowErrorMessage("Could not export the results to \"" + path + "\":\n" + ex.Message, MessageBoxButtons.OK);
 			}
 		}
 

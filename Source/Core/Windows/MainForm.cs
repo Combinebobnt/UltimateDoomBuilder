@@ -4638,7 +4638,7 @@ namespace CodeImp.DoomBuilder.Windows
 				groups = form.SelectedGroups;
 			}
 
-			using(SaveFileDialog dialog = new SaveFileDialog())
+			string path = NativeFileDialogs.Save(dialog =>
 			{
 				dialog.Title = "Export Settings";
 				dialog.Filter = "Ultimate Doom Builder settings (*." + SettingsTransfer.FILE_EXTENSION + ")|*." + SettingsTransfer.FILE_EXTENSION + "|All files (*.*)|*.*";
@@ -4646,20 +4646,20 @@ namespace CodeImp.DoomBuilder.Windows
 				dialog.AddExtension = true;
 				dialog.OverwritePrompt = true;
 				dialog.FileName = "UDBuilder-settings." + SettingsTransfer.FILE_EXTENSION;
-				if(NativeFileDialogs.Show(dialog, owner) != DialogResult.OK) return;
+			}, owner);
+			if(path == null) return;
 
-				try
-				{
-					Configuration export = SettingsTransfer.BuildExport(General.Settings.Config, groups, General.VersionLabel,
-						SettingsTransfer.LocalPlatform, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), General.AppPath);
-					SettingsTransfer.WriteFile(export, dialog.FileName);
-					General.WriteLogLine("Settings exported to \"" + dialog.FileName + "\"");
-					DisplayStatus(StatusType.Info, "Settings exported to \"" + dialog.FileName + "\".");
-				}
-				catch(Exception e) when (e is IOException || e is UnauthorizedAccessException || e is InvalidDataException)
-				{
-					General.ShowErrorMessage("Could not export the settings to \"" + dialog.FileName + "\":\n" + e.Message, MessageBoxButtons.OK);
-				}
+			try
+			{
+				Configuration export = SettingsTransfer.BuildExport(General.Settings.Config, groups, General.VersionLabel,
+					SettingsTransfer.LocalPlatform, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), General.AppPath);
+				SettingsTransfer.WriteFile(export, path);
+				General.WriteLogLine("Settings exported to \"" + path + "\"");
+				DisplayStatus(StatusType.Info, "Settings exported to \"" + path + "\".");
+			}
+			catch(Exception e) when (e is IOException || e is UnauthorizedAccessException || e is InvalidDataException)
+			{
+				General.ShowErrorMessage("Could not export the settings to \"" + path + "\":\n" + e.Message, MessageBoxButtons.OK);
 			}
 		}
 
@@ -4674,14 +4674,12 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			if(General.NoSettings) return false;
 
-			string path;
-			using(OpenFileDialog dialog = new OpenFileDialog())
+			string path = NativeFileDialogs.Open(dialog =>
 			{
 				dialog.Title = "Import Settings";
 				dialog.Filter = "Settings files (*." + SettingsTransfer.FILE_EXTENSION + ";*.cfg)|*." + SettingsTransfer.FILE_EXTENSION + ";*.cfg|All files (*.*)|*.*";
-				if(NativeFileDialogs.Show(dialog, owner) != DialogResult.OK) return false;
-				path = dialog.FileName;
-			}
+			}, owner);
+			if(path == null) return false;
 
 			Configuration source = new Configuration(true);
 			try

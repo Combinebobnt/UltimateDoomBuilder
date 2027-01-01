@@ -541,12 +541,13 @@ namespace CodeImp.DoomBuilder.Windows
 			if(file != null) testapplication.Text = file;
 		}
 
-		// The chosen test program, or null. File dialogs are made per use: Mono's builds its windows when
-		// constructed and never frees them, so one held by the form leaked them on every open.
+		// The chosen test program, or null. The form holds no file dialog: Mono's builds its windows when
+		// constructed and never frees them, so NativeFileDialogs shares one per kind.
 		private string BrowseTestProgram()
 		{
-			using(OpenFileDialog dialog = new OpenFileDialog { Title = "Browse Test Program" })
+			return NativeFileDialogs.Open(dialog =>
 			{
+				dialog.Title = "Browse Test Program";
 				#if NO_WIN32
 				// Linux doesn't require .exe or .bat file extensions
 				dialog.Filter = "All files|*";
@@ -559,20 +560,24 @@ namespace CodeImp.DoomBuilder.Windows
 					try { dialog.InitialDirectory = Path.GetDirectoryName(testapplication.Text); }
 					catch(Exception) { }
 				}
-
-				return NativeFileDialogs.Show(dialog) == DialogResult.OK ? dialog.FileName : null;
-			}
+			});
 		}
 
-		// The chosen texture set file, or null
-		private static string BrowseTextureSetFile(FileDialog dialog)
+		// Folders of this form's last accepted texture set import and export
+		private string lasttexturesetimportdir;
+		private string lasttexturesetexportdir;
+
+		private static void SetupTextureSetDialog(FileDialog dialog, string initialdir)
 		{
-			using(dialog)
-			{
-				dialog.Filter = "Texture Set Configuration File|*.cfg|All files|*.*";
-				dialog.RestoreDirectory = true;
-				return NativeFileDialogs.Show(dialog) == DialogResult.OK ? dialog.FileName : null;
-			}
+			dialog.Filter = "Texture Set Configuration File|*.cfg|All files|*.*";
+			dialog.RestoreDirectory = true;
+			if(!string.IsNullOrEmpty(initialdir)) dialog.InitialDirectory = initialdir;
+		}
+
+		private static string FolderOf(string file)
+		{
+			try { return Path.GetDirectoryName(file); }
+			catch(Exception) { return null; }
 		}
 
 		// Customize parameters (un)checked
@@ -974,9 +979,10 @@ namespace CodeImp.DoomBuilder.Windows
 		/// <param name="e">The event arguments</param>
 		private void importtexturesets_Click(object sender, EventArgs e)
 		{
-			string file = BrowseTextureSetFile(new OpenFileDialog());
+			string file = NativeFileDialogs.Open(dialog => SetupTextureSetDialog(dialog, lasttexturesetimportdir));
 			if (file == null)
 				return;
+			lasttexturesetimportdir = FolderOf(file);
 
 			int numnewsets = 0;
 			int numupdatedsets = 0;
@@ -1122,9 +1128,15 @@ namespace CodeImp.DoomBuilder.Windows
 				return;
 			}
 
-			string file = BrowseTextureSetFile(new SaveFileDialog { DefaultExt = "cfg", FileName = "ExportedTextureSets.cfg" });
+			string file = NativeFileDialogs.Save(dialog =>
+			{
+				dialog.DefaultExt = "cfg";
+				dialog.FileName = "ExportedTextureSets.cfg";
+				SetupTextureSetDialog(dialog, lasttexturesetexportdir);
+			});
 			if (file == null)
 				return;
+			lasttexturesetexportdir = FolderOf(file);
 
 			Configuration cfg = new Configuration(true);
 			int count = 1;

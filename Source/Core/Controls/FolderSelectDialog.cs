@@ -198,6 +198,16 @@ namespace CodeImp.DoomBuilder.Controls
 
     public class FolderSelectDialog
     {
+#if MONO_WINFORMS
+        // Plain values: Mono never takes the Vista branch, and its OpenFileDialog constructor leaks live windows
+        private sealed class DialogState
+        {
+            public string InitialDirectory = "";
+            public string Title = "";
+            public string FileName = "";
+        }
+        DialogState ofd = new DialogState();
+#else
         // Wrapped dialog
         System.Windows.Forms.OpenFileDialog ofd = null;
 
@@ -214,6 +224,7 @@ namespace CodeImp.DoomBuilder.Controls
             ofd.DereferenceLinks = true;
             ofd.Multiselect = false;
         }
+#endif
 
         #region Properties
 

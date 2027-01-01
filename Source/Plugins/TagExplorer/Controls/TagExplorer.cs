@@ -1115,10 +1115,14 @@ namespace CodeImp.DoomBuilder.TagExplorer
 			if(treeView.Nodes == null || treeView.Nodes.Count == 0) return;
 
 			// Show save dialog
-			string path = General.Map.SourceDirectory;
-			saveFileDialog.InitialDirectory = path;
-			saveFileDialog.FileName = Path.GetFileNameWithoutExtension(General.Map.FileTitle) + "_info.txt";
-			if(NativeFileDialogs.Show(saveFileDialog, this) == DialogResult.Cancel) return;
+			string savepath = NativeFileDialogs.Save(dialog =>
+			{
+				dialog.Filter = "Text files|*.txt";
+				dialog.Title = "Choose save location:";
+				dialog.InitialDirectory = General.Map.SourceDirectory;
+				dialog.FileName = Path.GetFileNameWithoutExtension(General.Map.FileTitle) + "_info.txt";
+			}, this);
+			if(savepath == null) return;
 
 			// Generate stuff
 			StringBuilder sb = new StringBuilder();
@@ -1150,7 +1154,7 @@ namespace CodeImp.DoomBuilder.TagExplorer
 			// Save to file
 			try
 			{
-				using(StreamWriter sw = File.CreateText(saveFileDialog.FileName)) sw.Write(sb.ToString());
+				using(StreamWriter sw = File.CreateText(savepath)) sw.Write(sb.ToString());
 				General.Interface.DisplayStatus(StatusType.Info, "Tag info successfully saved.");
 			}
 			catch(Exception ex)

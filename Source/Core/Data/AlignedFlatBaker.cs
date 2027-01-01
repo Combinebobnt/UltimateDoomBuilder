@@ -114,7 +114,7 @@ namespace CodeImp.DoomBuilder.Data
 		// Save picker for the pack, starting at path; null when cancelled
 		public static string ChoosePack(IWin32Window owner, string path)
 		{
-			using(SaveFileDialog dialog = new SaveFileDialog())
+			return NativeFileDialogs.Save(dialog =>
 			{
 				dialog.Title = "Generated texture pack";
 				dialog.Filter = "Doom WAD files (*.wad)|*.wad";
@@ -125,8 +125,7 @@ namespace CodeImp.DoomBuilder.Data
 					dialog.InitialDirectory = Path.GetDirectoryName(Path.GetFullPath(path));
 					dialog.FileName = Path.GetFileName(path);
 				}
-				return NativeFileDialogs.Show(dialog, owner) == DialogResult.OK ? dialog.FileName : null;
-			}
+			}, owner);
 		}
 
 		// Why a file can't be the map's pack, or null

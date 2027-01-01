@@ -36,7 +36,6 @@
 			this.axisy = new System.Windows.Forms.RadioButton();
 			this.axisz = new System.Windows.Forms.RadioButton();
 			this.panel1 = new System.Windows.Forms.Panel();
-			this.openFileDialog = new System.Windows.Forms.OpenFileDialog();
 			this.cbusevertexheight = new System.Windows.Forms.CheckBox();
 			this.browse = new System.Windows.Forms.Button();
 			((System.ComponentModel.ISupportInitialize)(this.nudScale)).BeginInit();
@@ -166,13 +165,6 @@
 			this.panel1.Size = new System.Drawing.Size(133, 24);
 			this.panel1.TabIndex = 21;
 			// 
-			// openFileDialog
-			// 
-			this.openFileDialog.DefaultExt = "obj";
-			this.openFileDialog.FileName = "openFileDialog1";
-			this.openFileDialog.Filter = "Wavefront obj files|*.obj";
-			this.openFileDialog.Title = "Choose .obj file to import:";
-			// 
 			// cbusevertexheight
 			// 
 			this.cbusevertexheight.AutoSize = true;
@@ -240,7 +232,6 @@
 		private System.Windows.Forms.RadioButton axisy;
 		private System.Windows.Forms.RadioButton axisz;
 		private System.Windows.Forms.Panel panel1;
-		private System.Windows.Forms.OpenFileDialog openFileDialog;
 		private System.Windows.Forms.CheckBox cbusevertexheight;
 	}
 }

@@ -703,21 +703,23 @@ namespace CodeImp.DoomBuilder.Editing
 				{
 					Cursor.Current = oldcursor;
 					
-					SaveFileDialog savefile = new SaveFileDialog();
-					savefile.Filter = "Doom Builder Prefabs (*.dbprefab)|*.dbprefab";
-					savefile.Title = "Save Prefab As";
-					savefile.AddExtension = true;
-					savefile.CheckPathExists = true;
-					savefile.OverwritePrompt = true;
-					savefile.ValidateNames = true;
-					if(NativeFileDialogs.Show(savefile, General.MainWindow) == DialogResult.OK)
+					string savepath = NativeFileDialogs.Save(savefile =>
+					{
+						savefile.Filter = "Doom Builder Prefabs (*.dbprefab)|*.dbprefab";
+						savefile.Title = "Save Prefab As";
+						savefile.AddExtension = true;
+						savefile.CheckPathExists = true;
+						savefile.OverwritePrompt = true;
+						savefile.ValidateNames = true;
+					}, General.MainWindow);
+					if(savepath != null)
 					{
 						try
 						{
 							Cursor.Current = Cursors.WaitCursor;
-							if(File.Exists(savefile.FileName)) File.Delete(savefile.FileName);
-							File.WriteAllBytes(savefile.FileName, data.ToArray());
-							General.Settings.RecentPrefabs.Add(savefile.FileName);
+							if(File.Exists(savepath)) File.Delete(savepath);
+							File.WriteAllBytes(savepath, data.ToArray());
+							General.Settings.RecentPrefabs.Add(savepath);
 						}
 						catch(Exception e)
 						{
@@ -766,21 +768,23 @@ namespace CodeImp.DoomBuilder.Editing
 					{
 						Cursor oldcursor = Cursor.Current;
 
-						OpenFileDialog openfile = new OpenFileDialog();
-						openfile.Filter = "Doom Builder Prefabs (*.dbprefab)|*.dbprefab";
-						openfile.Title = "Open Prefab";
-						openfile.AddExtension = false;
-						openfile.CheckFileExists = true;
-						openfile.Multiselect = false;
-						openfile.ValidateNames = true;
-						if(NativeFileDialogs.Show(openfile, General.MainWindow) == DialogResult.OK)
+						string openpath = NativeFileDialogs.Open(openfile =>
+						{
+							openfile.Filter = "Doom Builder Prefabs (*.dbprefab)|*.dbprefab";
+							openfile.Title = "Open Prefab";
+							openfile.AddExtension = false;
+							openfile.CheckFileExists = true;
+							openfile.Multiselect = false;
+							openfile.ValidateNames = true;
+						}, General.MainWindow);
+						if(openpath != null)
 						{
 							FileStream stream = null;
 
 							try
 							{
 								Cursor.Current = Cursors.WaitCursor;
-								stream = File.OpenRead(openfile.FileName);
+								stream = File.OpenRead(openpath);
 							}
 							catch(Exception e)
 							{
@@ -793,7 +797,7 @@ namespace CodeImp.DoomBuilder.Editing
 							if(stream != null)
 							{
 								PastePrefab(stream, options);
-								General.Settings.RecentPrefabs.Add(openfile.FileName);
+								General.Settings.RecentPrefabs.Add(openpath);
 								stream.Dispose();
 							}
 							General.MainWindow.UpdateInterface();

@@ -1444,6 +1444,13 @@ namespace CodeImp.DoomBuilder
 			}
 		}
 
+#if NO_WIN32
+		// No easy way to have case-insesitivity for non-Windows platforms
+		private const string SaveMapFilter = "Doom WAD Files (*.wad)|*.wad;*.Wad;*.wAd;*.WAd;*.waD;*.WaD;*.wAD;*.WAD";
+#else
+		private const string SaveMapFilter = "Doom WAD Files (*.wad)|*.wad";
+#endif
+
 		// File dialog patterns for an extension; non-Windows matching is case-sensitive, so every letter case is listed
 		internal static string FilterPatterns(string extension)
 		{
@@ -1480,30 +1487,30 @@ namespace CodeImp.DoomBuilder
 			editing.DisengageVolatileMode();
 
 			// Open map file dialog
-			OpenFileDialog openfile = new OpenFileDialog();
-			openfile.Title = "Open Map";
-			string wads = FilterPatterns("wad"), archives = FilterPatterns("pk3") + ";" + FilterPatterns("zip");
-			openfile.Filter = "All supported (*.wad;*.pk3;*.zip)|" + wads + ";" + archives + "|Doom WAD Files (*.wad)|" + wads + "|PK3/ZIP Archives (*.pk3;*.zip)|" + archives;
-
-			if (!string.IsNullOrEmpty(settings.LastUsedMapFolder) && Directory.Exists(settings.LastUsedMapFolder)) //mxd
+			string path = NativeFileDialogs.Open(openfile =>
 			{
-				openfile.RestoreDirectory = true;
-				openfile.InitialDirectory = settings.LastUsedMapFolder;
-			} 
-			openfile.AddExtension = false;
-			openfile.CheckFileExists = true;
-			openfile.Multiselect = false;
-			openfile.ValidateNames = true;
-			if(NativeFileDialogs.Show(openfile, mainwindow) == DialogResult.OK)
+				openfile.Title = "Open Map";
+				string wads = FilterPatterns("wad"), archives = FilterPatterns("pk3") + ";" + FilterPatterns("zip");
+				openfile.Filter = "All supported (*.wad;*.pk3;*.zip)|" + wads + ";" + archives + "|Doom WAD Files (*.wad)|" + wads + "|PK3/ZIP Archives (*.pk3;*.zip)|" + archives;
+
+				if (!string.IsNullOrEmpty(settings.LastUsedMapFolder) && Directory.Exists(settings.LastUsedMapFolder)) //mxd
+				{
+					openfile.RestoreDirectory = true;
+					openfile.InitialDirectory = settings.LastUsedMapFolder;
+				}
+				openfile.AddExtension = false;
+				openfile.CheckFileExists = true;
+				openfile.Multiselect = false;
+				openfile.ValidateNames = true;
+			}, mainwindow);
+			if(path != null)
 			{
 				// Update main window
 				mainwindow.Update();
 
 				// Open map file
-				OpenMapFile(openfile.FileName, null);
+				OpenMapFile(path, null);
 			}
-
-			openfile.Dispose();
 		}
 
 		//mxd. This loads a different map from same wad file without reloading resources
@@ -1867,31 +1874,28 @@ namespace CodeImp.DoomBuilder
 			editing.DisengageVolatileMode();
 
 			// Show save as dialog
-			SaveFileDialog savefile = new SaveFileDialog();
-#if NO_WIN32
-			// No easy way to have case-insesitivity for non-Windows platforms
-			savefile.Filter = "Doom WAD Files (*.wad)|*.wad;*.Wad;*.wAd;*.WAd;*.waD;*.WaD;*.wAD;*.WAD";
-#else
-			savefile.Filter = "Doom WAD Files (*.wad)|*.wad";
-#endif
-			savefile.Title = "Save Map As";
-			savefile.AddExtension = true;
-			savefile.CheckPathExists = true;
-			savefile.OverwritePrompt = true;
-			savefile.ValidateNames = true;
-			savefile.FileName = map.FileTitle; //mxd
-			if(map.FilePathName.Length > 0) //mxd
+			string savepath = NativeFileDialogs.Save(savefile =>
 			{
-				savefile.RestoreDirectory = true;
-				savefile.InitialDirectory = map.SourceDirectory;
-			}
+				savefile.Filter = SaveMapFilter;
+				savefile.Title = "Save Map As";
+				savefile.AddExtension = true;
+				savefile.CheckPathExists = true;
+				savefile.OverwritePrompt = true;
+				savefile.ValidateNames = true;
+				savefile.FileName = map.FileTitle; //mxd
+				if(map.FilePathName.Length > 0) //mxd
+				{
+					savefile.RestoreDirectory = true;
+					savefile.InitialDirectory = map.SourceDirectory;
+				}
+			}, mainwindow);
 
-			if(NativeFileDialogs.Show(savefile, mainwindow) == DialogResult.OK && !IsSourceArchive(savefile.FileName))
+			if(savepath != null && !IsSourceArchive(savepath))
 			{
 				// Check if we're saving to the same file as the original.
 				// Because some muppets use Save As even when saving to the same file.
 				string currentfilename = (map.FilePathName.Length > 0) ? Path.GetFullPath(map.FilePathName).ToLowerInvariant() : "";
-				string savefilename = Path.GetFullPath(savefile.FileName).ToLowerInvariant();
+				string savefilename = Path.GetFullPath(savepath).ToLowerInvariant();
 				if(currentfilename == savefilename)
 				{
 					SaveMap();
@@ -1907,7 +1911,7 @@ namespace CodeImp.DoomBuilder
 					
 					// Save the map
 					plugins.OnMapSaveBegin(SavePurpose.AsNewFile);
-					if(map.SaveMap(savefile.FileName, SavePurpose.AsNewFile))
+					if(map.SaveMap(savepath, SavePurpose.AsNewFile))
 					{
 						// Add recent file
 						mainwindow.AddRecentFile(map.SourcePathName);
@@ -1937,8 +1941,6 @@ namespace CodeImp.DoomBuilder
 					Cursor.Current = Cursors.Default;
 				}
 			}
-			
-			savefile.Dispose();
 
 			//mxd. Also reset the clock...
 			MainWindow.ResetClock();
@@ -1964,32 +1966,29 @@ namespace CodeImp.DoomBuilder
 			editing.DisengageVolatileMode();
 
 			// Show save as dialog
-			SaveFileDialog savefile = new SaveFileDialog();
-#if NO_WIN32
-			// No easy way to have case-insesitivity for non-Windows platforms
-			savefile.Filter = "Doom WAD Files (*.wad)|*.wad;*.Wad;*.wAd;*.WAd;*.waD;*.WaD;*.wAD;*.WAD";
-#else
-			savefile.Filter = "Doom WAD Files (*.wad)|*.wad";
-#endif
-			savefile.Title = "Save Map Into";
-			savefile.AddExtension = true;
-			savefile.CheckPathExists = true;
-			savefile.OverwritePrompt = false;
-			savefile.ValidateNames = true;
-			if(map.ArchiveSource != null)
+			string savepath = NativeFileDialogs.Save(savefile =>
 			{
-				// Not the working copy's temp folder
-				savefile.RestoreDirectory = true;
-				savefile.InitialDirectory = map.SourceDirectory;
-			}
+				savefile.Filter = SaveMapFilter;
+				savefile.Title = "Save Map Into";
+				savefile.AddExtension = true;
+				savefile.CheckPathExists = true;
+				savefile.OverwritePrompt = false;
+				savefile.ValidateNames = true;
+				if(map.ArchiveSource != null)
+				{
+					// Not the working copy's temp folder
+					savefile.RestoreDirectory = true;
+					savefile.InitialDirectory = map.SourceDirectory;
+				}
+			}, mainwindow);
 
-			bool picked = NativeFileDialogs.Show(savefile, mainwindow) == DialogResult.OK;
-			if(picked && map.ArchiveSource != null && ArchiveMapStore.NormalizePath(savefile.FileName) == ArchiveMapStore.NormalizePath(map.FilePathName))
+			bool picked = (savepath != null);
+			if(picked && map.ArchiveSource != null && ArchiveMapStore.NormalizePath(savepath) == ArchiveMapStore.NormalizePath(map.FilePathName))
 			{
 				// The working copy itself: a plain Save, which runs the archive checks
 				result = SaveMap();
 			}
-			else if(picked && !IsSourceArchive(savefile.FileName))
+			else if(picked && !IsSourceArchive(savepath))
 			{
 				// Display status
 				mainwindow.DisplayStatus(StatusType.Busy, "Saving map file...");
@@ -2000,7 +1999,7 @@ namespace CodeImp.DoomBuilder
 
 				// Save the map
 				plugins.OnMapSaveBegin(SavePurpose.IntoFile);
-				if(map.SaveMap(savefile.FileName, SavePurpose.IntoFile))
+				if(map.SaveMap(savepath, SavePurpose.IntoFile))
 				{
 					// Add recent file
 					mainwindow.AddRecentFile(map.SourcePathName);
@@ -2028,8 +2027,6 @@ namespace CodeImp.DoomBuilder
 
 				Cursor.Current = Cursors.Default;
 			}
-
-			savefile.Dispose();
 
 			//mxd. Also reset the clock...
 			MainWindow.ResetClock();

@@ -285,15 +285,15 @@ namespace CodeImp.DoomBuilder.Windows
 		// The same ZDRay setting Bake Lightmaps uses, which Zandronum configurations don't show
 		private void BrowseBaker()
 		{
-			using(OpenFileDialog dialog = new OpenFileDialog())
+			string path = NativeFileDialogs.Open(dialog =>
 			{
 				string current = General.Settings.LightmapBake.BakerPath;
 				dialog.Title = "Select the ZDRay executable";
 				dialog.Filter = (Environment.OSVersion.Platform == PlatformID.Win32NT ? "Programs (*.exe)|*.exe|All files|*.*" : "All files|*");
 				if(System.IO.File.Exists(current)) dialog.InitialDirectory = System.IO.Path.GetDirectoryName(current);
-				if(NativeFileDialogs.Show(dialog) != DialogResult.OK) return;
-				General.Settings.LightmapBake.BakerPath = dialog.FileName;
-			}
+			});
+			if(path == null) return;
+			General.Settings.LightmapBake.BakerPath = path;
 			UpdateAvailability();
 			UpdateLightingRows();
 		}

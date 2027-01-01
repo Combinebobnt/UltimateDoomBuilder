@@ -40,7 +40,11 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 
 		#endregion
 
-		public WavefrontSettingsForm(int sectorsCount) 
+		// Where Browse starts, then the last accepted file
+		private string browsedir;
+		private string browsename;
+
+		public WavefrontSettingsForm(int sectorsCount)
 		{
 			InitializeComponent();
 
@@ -48,15 +52,15 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 			if(string.IsNullOrEmpty(General.Map.FilePathName)) 
 			{
 				string tmpPath = Path.GetTempPath();
-				saveFileDialog.InitialDirectory = tmpPath;
-				saveFileDialog.FileName = Path.GetDirectoryName(tmpPath) + Path.DirectorySeparatorChar + name;
-				tbExportPath.Text = saveFileDialog.FileName;
-			} 
-			else 
+				browsedir = tmpPath;
+				browsename = Path.GetDirectoryName(tmpPath) + Path.DirectorySeparatorChar + name;
+				tbExportPath.Text = browsename;
+			}
+			else
 			{
-				saveFileDialog.InitialDirectory = General.Map.SourcePathName;
-				saveFileDialog.FileName = General.Map.SourceDirectory + Path.DirectorySeparatorChar + name;
-				tbExportPath.Text = saveFileDialog.FileName;
+				browsedir = General.Map.SourcePathName;
+				browsename = General.Map.SourceDirectory + Path.DirectorySeparatorChar + name;
+				tbExportPath.Text = browsename;
 			}
 
 			//restore settings
@@ -126,8 +130,19 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 
 		private void browse_Click(object sender, EventArgs e) 
 		{
-			if(NativeFileDialogs.Show(saveFileDialog) == DialogResult.OK) 
-				tbExportPath.Text = saveFileDialog.FileName;
+			string path = NativeFileDialogs.Save(dialog =>
+			{
+				dialog.DefaultExt = "obj";
+				dialog.Filter = "Wavefront obj files|*.obj";
+				dialog.Title = "Select save location:";
+				dialog.InitialDirectory = browsedir;
+				dialog.FileName = browsename;
+			});
+			if(path != null)
+			{
+				browsename = path;
+				tbExportPath.Text = path;
+			}
 		}
 
 		private void export_Click(object sender, EventArgs e) 

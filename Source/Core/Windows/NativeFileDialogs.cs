@@ -17,6 +17,85 @@ namespace CodeImp.DoomBuilder.Windows
 	// Shows file and folder pickers through zenity's GTK chooser on Mono when installed, else the stock dialog.
 	public static class NativeFileDialogs
 	{
+		#region ================== Shared dialogs
+
+		// Mono's file dialog constructor makes 4 live Hwnd records that Dispose never frees, so Mono reuses one per kind
+#if MONO_WINFORMS
+		internal static bool ReuseInstances = true;
+#else
+		internal static bool ReuseInstances = false;
+#endif
+		// Test hook replacing the Show call
+		internal static Func<FileDialog, IWin32Window, DialogResult> ShowHook;
+
+		private static OpenFileDialog sharedopen;
+		private static SaveFileDialog sharedsave;
+		private static bool busy;
+
+		// Path chosen with an Open dialog set up by the callback, or null on cancel or while another file dialog runs
+		public static string Open(Action<OpenFileDialog> setup, IWin32Window owner = null)
+		{
+			int filterindex;
+			return Open(setup, owner, out filterindex);
+		}
+
+		public static string Open(Action<OpenFileDialog> setup, IWin32Window owner, out int filterindex)
+		{
+			return Run(setup, owner, out filterindex, ref sharedopen);
+		}
+
+		public static string Save(Action<SaveFileDialog> setup, IWin32Window owner = null)
+		{
+			int filterindex;
+			return Save(setup, owner, out filterindex);
+		}
+
+		public static string Save(Action<SaveFileDialog> setup, IWin32Window owner, out int filterindex)
+		{
+			return Run(setup, owner, out filterindex, ref sharedsave);
+		}
+
+		private static string Run<T>(Action<T> setup, IWin32Window owner, out int filterindex, ref T shared) where T : FileDialog, new()
+		{
+			filterindex = 0;
+			if(General.MainWindow != null && General.MainWindow.IsHandleCreated && General.MainWindow.InvokeRequired)
+				throw new InvalidOperationException("File dialogs must be shown from the UI thread.");
+
+			// Modal loops still run timers, so a nested request is refused rather than reconfiguring the open dialog
+			if(busy) return null;
+			busy = true;
+			T dialog = null;
+			bool fresh = !ReuseInstances;
+			try
+			{
+				if(fresh)
+				{
+					dialog = new T();
+				}
+				else
+				{
+					if(shared == null) shared = new T();
+					dialog = shared;
+					dialog.Reset();
+				}
+
+				if(setup != null) setup(dialog);
+				DialogResult result = (ShowHook != null ? ShowHook(dialog, owner) : Show(dialog, owner));
+				if(result != DialogResult.OK || string.IsNullOrEmpty(dialog.FileName)) return null;
+				filterindex = dialog.FilterIndex;
+				return dialog.FileName;
+			}
+			finally
+			{
+				// Released first, so a failing cleanup can't lock out later dialogs. Reset drops the chosen name now
+				busy = false;
+				if(fresh && dialog != null) dialog.Dispose();
+				else if(dialog != null) dialog.Reset();
+			}
+		}
+
+		#endregion
+
 		public static DialogResult Show(FileDialog dialog, IWin32Window owner = null)
 		{
 #if MONO_WINFORMS

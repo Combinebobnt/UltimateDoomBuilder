@@ -507,17 +507,17 @@ namespace CodeImp.DoomBuilder.Windows
 
 		private void SaveLog()
 		{
-			using(SaveFileDialog dialog = new SaveFileDialog())
+			string path = NativeFileDialogs.Save(dialog =>
 			{
 				dialog.Title = "Save the baker log";
 				dialog.Filter = "Text files (*.txt)|*.txt|All files|*.*";
 				dialog.FileName = General.Map.Options.LevelName + "_lightmap_log.txt";
-				if(NativeFileDialogs.Show(dialog) != DialogResult.OK) return;
-				try { File.WriteAllText(dialog.FileName, output.Text); }
-				catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
-				{
-					General.ShowErrorMessage("The log could not be saved: " + ex.Message, MessageBoxButtons.OK);
-				}
+			});
+			if(path == null) return;
+			try { File.WriteAllText(path, output.Text); }
+			catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
+			{
+				General.ShowErrorMessage("The log could not be saved: " + ex.Message, MessageBoxButtons.OK);
 			}
 		}
 
@@ -531,21 +531,21 @@ namespace CodeImp.DoomBuilder.Windows
 				General.ShowErrorMessage("The atlas can't be exported: " + error + ".", MessageBoxButtons.OK);
 				return;
 			}
-			using(SaveFileDialog dialog = new SaveFileDialog())
+			string path = NativeFileDialogs.Save(dialog =>
 			{
 				dialog.Title = "Export the lightmap atlas";
 				dialog.Filter = "PNG images (*.png)|*.png";
 				dialog.FileName = General.Map.Options.LevelName + "_lightmap.png";
-				if(NativeFileDialogs.Show(dialog) != DialogResult.OK) return;
-				Cursor = Cursors.WaitCursor;
-				List<string> files;
-				try { files = LightmapAtlasExport.Export(lump, dialog.FileName, out error); }
-				finally { Cursor = Cursors.Default; }
-				string written = (files.Count == 1 ? Path.GetFileName(files[0]) : files.Count + " pages, " + string.Join(", ", files.ConvertAll(Path.GetFileName)));
-				General.WriteLogLine("Lightmap atlas export: " + (files.Count > 0 ? written : "nothing") + (error != null ? ", failed: " + error : ""));
-				if(error != null) General.ShowErrorMessage("The atlas export failed: " + error + "." + (files.Count > 0 ? " Written before it: " + written + "." : ""), MessageBoxButtons.OK);
-				else SetResult("Exported the lightmap atlas: " + written + ".");
-			}
+			});
+			if(path == null) return;
+			Cursor = Cursors.WaitCursor;
+			List<string> files;
+			try { files = LightmapAtlasExport.Export(lump, path, out error); }
+			finally { Cursor = Cursors.Default; }
+			string written = (files.Count == 1 ? Path.GetFileName(files[0]) : files.Count + " pages, " + string.Join(", ", files.ConvertAll(Path.GetFileName)));
+			General.WriteLogLine("Lightmap atlas export: " + (files.Count > 0 ? written : "nothing") + (error != null ? ", failed: " + error : ""));
+			if(error != null) General.ShowErrorMessage("The atlas export failed: " + error + "." + (files.Count > 0 ? " Written before it: " + written + "." : ""), MessageBoxButtons.OK);
+			else SetResult("Exported the lightmap atlas: " + written + ".");
 		}
 
 		private void CloseClick(object sender, EventArgs e)

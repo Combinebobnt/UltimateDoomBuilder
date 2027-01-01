@@ -52,8 +52,6 @@ namespace CodeImp.DoomBuilder.Windows
 			this.pk3location = new System.Windows.Forms.TextBox();
 			this.cancel = new System.Windows.Forms.Button();
 			this.apply = new System.Windows.Forms.Button();
-			this.wadfiledialog = new System.Windows.Forms.OpenFileDialog();
-			this.pk3filedialog = new System.Windows.Forms.OpenFileDialog();
 			this.notfortesting = new System.Windows.Forms.CheckBox();
 			this.checkingloader = new System.Windows.Forms.Panel();
 			this.pictureBox1 = new System.Windows.Forms.PictureBox();
@@ -341,17 +339,6 @@ namespace CodeImp.DoomBuilder.Windows
 			this.apply.UseVisualStyleBackColor = true;
 			this.apply.Click += new System.EventHandler(this.apply_Click);
 			// 
-			// wadfiledialog
-			// 
-			this.wadfiledialog.Filter = "Doom WAD Files (*.wad;*.iwad)|*.wad;*.iwad";
-			this.wadfiledialog.Title = "Browse WAD File";
-			// 
-			// pk3filedialog
-			// 
-			this.pk3filedialog.Filter = "Doom PK3/PKE/PK7 Files (*.pk3;*.pke;*.pk7;*.ipk3;*.ipk7)|*.pk3;*.pke;*.pk7;*.ipk3" +
-    ";*.ipk7";
-			this.pk3filedialog.Title = "Browse PK3, PKE, or PK7 File";
-			// 
 			// notfortesting
 			// 
 			this.notfortesting.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
@@ -448,11 +435,9 @@ namespace CodeImp.DoomBuilder.Windows
 		private System.Windows.Forms.TextBox dirlocation;
 		private System.Windows.Forms.CheckBox dir_flats;
 		private System.Windows.Forms.CheckBox dir_textures;
-		private System.Windows.Forms.OpenFileDialog wadfiledialog;
 		private System.Windows.Forms.TabPage pk3filetab;
 		private System.Windows.Forms.Button browsepk3;
 		private System.Windows.Forms.TextBox pk3location;
-		private System.Windows.Forms.OpenFileDialog pk3filedialog;
 		private System.Windows.Forms.LinkLabel pk3link;
 		private System.Windows.Forms.LinkLabel pk3_directorylink;
 		private System.Windows.Forms.CheckBox strictpatches;

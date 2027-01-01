@@ -237,7 +237,7 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			CompilerRow row = SelectedCompilerRow();
 			if(row == null) return;
-			using(OpenFileDialog dialog = new OpenFileDialog())
+			string path = NativeFileDialogs.Open(dialog =>
 			{
 				dialog.Title = "Program for " + row.Info.Name;
 				dialog.Filter = "All files|*.*";
@@ -248,8 +248,8 @@ namespace CodeImp.DoomBuilder.Windows
 					if(!string.IsNullOrEmpty(dir) && Directory.Exists(dir)) dialog.InitialDirectory = dir;
 				}
 				catch(Exception) { } // a typed path .NET can't parse just opens the default folder
-				if(NativeFileDialogs.Show(dialog, this) == DialogResult.OK) compileroverride.Text = dialog.FileName;
-			}
+			}, this);
+			if(path != null) compileroverride.Text = path;
 		}
 
 		// Only overrides edited in this session are checked, so a vanished file never blocks OK

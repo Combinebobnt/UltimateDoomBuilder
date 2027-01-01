@@ -21,15 +21,27 @@ namespace CodeImp.DoomBuilder.BuilderModes.Interface
 		public string FilePath { get { return filePath; } }
 		private string filePath;
 		
+		// Where Browse starts, then the last accepted file
+		private string browsedir;
+		private string browsename;
+
 		public ObjExporterSettingsForm() {
 			InitializeComponent();
-			saveFileDialog.InitialDirectory = General.Map.SourcePathName;
-			saveFileDialog.FileName = General.Map.FileTitle + "_" + General.Map.Options.LevelName;
+			browsedir = General.Map.SourcePathName;
+			browsename = General.Map.FileTitle + "_" + General.Map.Options.LevelName;
 		}
 
 		private void browse_Click(object sender, EventArgs e) {
-			if(CodeImp.DoomBuilder.Windows.NativeFileDialogs.Show(saveFileDialog) == DialogResult.OK) {
-				tbExportPath.Text = saveFileDialog.FileName;
+			string path = CodeImp.DoomBuilder.Windows.NativeFileDialogs.Save(dialog => {
+				dialog.DefaultExt = "obj";
+				dialog.Filter = "Wavefront obj files|*.obj";
+				dialog.Title = "Select save location:";
+				dialog.InitialDirectory = browsedir;
+				dialog.FileName = browsename;
+			});
+			if(path != null) {
+				browsename = path;
+				tbExportPath.Text = path;
 			}
 		}
 

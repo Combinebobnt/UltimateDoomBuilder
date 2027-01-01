@@ -15,6 +15,7 @@ namespace CodeImp.DoomBuilder.BuilderEffects
 
 		private ImportObjAsTerrainMode.UpAxis axis;
 		private bool slopessupported;
+		private string browsename = "openFileDialog1"; // the designer's first name, then the last accepted file
 
 		#endregion
 
@@ -55,7 +56,18 @@ namespace CodeImp.DoomBuilder.BuilderEffects
 
 		private void browse_Click(object sender, EventArgs e) 
 		{
-			if(NativeFileDialogs.Show(openFileDialog) == DialogResult.OK) tbImportPath.Text = openFileDialog.FileName;
+			string path = NativeFileDialogs.Open(dialog =>
+			{
+				dialog.DefaultExt = "obj";
+				dialog.FileName = browsename;
+				dialog.Filter = "Wavefront obj files|*.obj";
+				dialog.Title = "Choose .obj file to import:";
+			});
+			if(path != null)
+			{
+				browsename = path;
+				tbImportPath.Text = path;
+			}
 		}
 
 		private void import_Click(object sender, EventArgs e) 

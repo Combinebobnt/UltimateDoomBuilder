@@ -200,7 +200,7 @@ namespace CodeImp.DoomBuilder.Windows
 
 		private void programbrowse_Click(object sender, EventArgs e)
 		{
-			using(OpenFileDialog dialog = new OpenFileDialog())
+			string path = NativeFileDialogs.Open(dialog =>
 			{
 				dialog.Title = "Compiler program";
 				dialog.Filter = "All files|*.*";
@@ -210,8 +210,8 @@ namespace CodeImp.DoomBuilder.Windows
 					if(!string.IsNullOrEmpty(dir) && Directory.Exists(dir)) dialog.InitialDirectory = dir;
 				}
 				catch(Exception) { } // a typed path .NET can't parse just opens the default folder
-				if(NativeFileDialogs.Show(dialog, this) == DialogResult.OK) program.Text = dialog.FileName;
-			}
+			}, this);
+			if(path != null) program.Text = path;
 		}
 
 		private void includebrowse_Click(object sender, EventArgs e)

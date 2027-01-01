@@ -32,7 +32,6 @@
 			this.toolTip1 = new System.Windows.Forms.ToolTip(this.components);
 			this.bExportToFile = new System.Windows.Forms.Button();
 			this.updatetimer = new GuardedTimer(this.components);
-			this.saveFileDialog = new System.Windows.Forms.SaveFileDialog();
 			this.groupBox1.SuspendLayout();
 			this.SuspendLayout();
 			// 
@@ -221,11 +220,6 @@
 			this.updatetimer.Interval = 750;
 			this.updatetimer.Tick += new System.EventHandler(this.updatetimer_Tick);
 			// 
-			// saveFileDialog
-			// 
-			this.saveFileDialog.Filter = "Text files|*.txt";
-			this.saveFileDialog.Title = "Choose save location:";
-			// 
 			// TagExplorer
 			// 
 			this.AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
@@ -260,6 +254,5 @@
 		private System.Windows.Forms.CheckBox cbCommentsOnly;
 		private System.Windows.Forms.Timer updatetimer;
 		private System.Windows.Forms.Button bExportToFile;
-		private System.Windows.Forms.SaveFileDialog saveFileDialog;
 	}
 }

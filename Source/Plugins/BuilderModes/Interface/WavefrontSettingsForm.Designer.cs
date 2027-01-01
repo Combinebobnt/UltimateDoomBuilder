@@ -34,7 +34,6 @@
 			this.cbExportForGZDoom = new System.Windows.Forms.CheckBox();
 			this.export = new System.Windows.Forms.Button();
 			this.cancel = new System.Windows.Forms.Button();
-			this.saveFileDialog = new System.Windows.Forms.SaveFileDialog();
 			this.cbExportTextures = new System.Windows.Forms.CheckBox();
 			this.nudScale = new System.Windows.Forms.NumericUpDown();
 			this.label2 = new System.Windows.Forms.Label();
@@ -133,12 +132,6 @@
 			this.cancel.Text = "Cancel";
 			this.cancel.UseVisualStyleBackColor = true;
 			this.cancel.Click += new System.EventHandler(this.cancel_Click);
-			// 
-			// saveFileDialog
-			// 
-			this.saveFileDialog.DefaultExt = "obj";
-			this.saveFileDialog.Filter = "Wavefront obj files|*.obj";
-			this.saveFileDialog.Title = "Select save location:";
 			// 
 			// cbExportTextures
 			// 
@@ -602,7 +595,6 @@
 		private System.Windows.Forms.CheckBox cbExportForGZDoom;
 		private System.Windows.Forms.Button export;
 		private System.Windows.Forms.Button cancel;
-		private System.Windows.Forms.SaveFileDialog saveFileDialog;
 		private System.Windows.Forms.CheckBox cbExportTextures;
 		private System.Windows.Forms.NumericUpDown nudScale;
 		private System.Windows.Forms.Label label2;

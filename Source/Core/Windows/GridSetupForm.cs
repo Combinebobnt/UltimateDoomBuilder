@@ -32,7 +32,9 @@ namespace CodeImp.DoomBuilder.Windows
 		// Variables
 		private string backgroundname;
 		private int backgroundsource;
-		
+		private string lastbrowsefile;
+		private int lastbrowsefilter;
+
 		// Constructor
 		public GridSetupForm()
 		{
@@ -134,11 +136,22 @@ namespace CodeImp.DoomBuilder.Windows
 		// Browse file
 		private void selectfile_Click(object sender, EventArgs e)
 		{
-			// Browse for file
-			if(NativeFileDialogs.Show(browsefile, this) == DialogResult.OK)
+			// Browse for file, from this form's last accepted file and filter
+			int filterindex;
+			string path = NativeFileDialogs.Open(dialog =>
 			{
+				dialog.Title = "Select Background Image File";
+				dialog.Filter = "All supported images|*.bmp;*.gif;*.png|All Files|*.*";
+				dialog.RestoreDirectory = true;
+				if(lastbrowsefile != null) { dialog.FileName = lastbrowsefile; dialog.FilterIndex = lastbrowsefilter; }
+			}, this, out filterindex);
+			if(path != null)
+			{
+				lastbrowsefile = path;
+				lastbrowsefilter = filterindex;
+
 				// Set this file as background
-				backgroundname = browsefile.FileName;
+				backgroundname = path;
 				backgroundsource = GridSetup.SOURCE_FILE;
 				ImageData img = new FileImage(Path.GetFileNameWithoutExtension(backgroundname), backgroundname, false, 1.0f, 1.0f);
 				backgroundimage.Image = new Bitmap(img.GetBackgroundBitmap());

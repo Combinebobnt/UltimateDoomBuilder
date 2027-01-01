@@ -34,7 +34,6 @@
 			this.label1 = new System.Windows.Forms.Label();
 			this.close = new System.Windows.Forms.Button();
 			this.export = new System.Windows.Forms.Button();
-			this.saveFileDialog = new System.Windows.Forms.SaveFileDialog();
 			this.cbImageFormat = new System.Windows.Forms.ComboBox();
 			this.cbPixelFormat = new System.Windows.Forms.ComboBox();
 			this.label2 = new System.Windows.Forms.Label();
@@ -101,10 +100,6 @@
 			this.export.Text = "Export";
 			this.export.UseVisualStyleBackColor = true;
 			this.export.Click += new System.EventHandler(this.export_Click);
-			// 
-			// saveFileDialog
-			// 
-			this.saveFileDialog.Filter = "PNG (*.png)|*.png|JPEG (*.jpg)|*.jpg|All files (*.*)|*.*";
 			// 
 			// cbImageFormat
 			// 
@@ -318,7 +313,6 @@
 		private System.Windows.Forms.Label label1;
 		private System.Windows.Forms.Button close;
 		private System.Windows.Forms.Button export;
-		private System.Windows.Forms.SaveFileDialog saveFileDialog;
 		private System.Windows.Forms.ComboBox cbImageFormat;
 		private System.Windows.Forms.ComboBox cbPixelFormat;
 		private System.Windows.Forms.Label label2;

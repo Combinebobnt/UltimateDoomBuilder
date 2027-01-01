@@ -39,6 +39,24 @@ namespace CodeImp.DoomBuilder.Windows
         private Controls.FolderSelectDialog dirdialog;
 		private List<string> requiredarchives;
 
+		// Last accepted file per kind; the browse starts there
+		private string lastwadfile;
+		private string lastpk3file;
+
+#if NO_WIN32
+		// No easy way to have case-insesitivity for non-Windows platforms
+		private const string WAD_FILTER = "Doom WAD Files (*.wad)|*.wad;*.Wad;*.wAd;*.WAd;*.waD;*.WaD;*.wAD;*.WAD";
+		private const string PK3_FILTER = "Doom PK3/PKE/PK7 Files (*.pk3;*.pke;*.pk7;*.ipk3;*.ipk7)|" +
+			"*.pk3;*.Pk3;*.pK3;*.PK3;" +
+			"*.pke;*.Pke;*.pKe;*.PKe;*.pkE;*.PkE;*.pKE;*.PKE;" +
+			"*.pk7;*.Pk7;*.pK7;*.PK7;" +
+			"*.ipk3;*.iPk3;*.ipK3;*.iPK3;*.Ipk3;*.IPk3;*.IpK3;*.IPK3;" +
+			"*.ipk7;*.iPk7;*.ipK7;*.iPK7;*.Ipk7;*.IPk7;*.IpK7;*.IPK7";
+#else
+		private const string WAD_FILTER = "Doom WAD Files (*.wad;*.iwad)|*.wad;*.iwad";
+		private const string PK3_FILTER = "Doom PK3/PKE/PK7 Files (*.pk3;*.pke;*.pk7;*.ipk3;*.ipk7)|*.pk3;*.pke;*.pk7;*.ipk3;*.ipk7";
+#endif
+
         // Properties
         public DataLocation ResourceLocation { get { return res; } }
 		public GameConfiguration GameConfiguration { get; set; }
@@ -82,17 +100,6 @@ namespace CodeImp.DoomBuilder.Windows
 		{
 			// Initialize
 			InitializeComponent();
-
-#if NO_WIN32
-			// No easy way to have case-insesitivity for non-Windows platforms
-			wadfiledialog.Filter = "Doom WAD Files (*.wad)|*.wad;*.Wad;*.wAd;*.WAd;*.waD;*.WaD;*.wAD;*.WAD";
-			pk3filedialog.Filter = "Doom PK3/PKE/PK7 Files (*.pk3;*.pke;*.pk7;*.ipk3;*.ipk7)|" +
-				"*.pk3;*.Pk3;*.pK3;*.PK3;" +
-				"*.pke;*.Pke;*.pKe;*.PKe;*.pkE;*.PkE;*.pKE;*.PKE;" +
-				"*.pk7;*.Pk7;*.pK7;*.PK7;" +
-				"*.ipk3;*.iPk3;*.ipK3;*.iPK3;*.Ipk3;*.IPk3;*.IpK3;*.IPK3;" +
-				"*.ipk7;*.iPk7;*.ipK7;*.iPK7;*.Ipk7;*.IPk7;*.IpK7;*.IPK7";
-#endif
 
 			// Set caption
 			this.Text = caption;
@@ -451,10 +458,17 @@ namespace CodeImp.DoomBuilder.Windows
 		private void browsewad_Click(object sender, EventArgs e)
 		{
 			// Browse for WAD File
-			if(NativeFileDialogs.Show(wadfiledialog, this) == DialogResult.OK)
+			string path = NativeFileDialogs.Open(dialog =>
+			{
+				dialog.Title = "Browse WAD File";
+				dialog.Filter = WAD_FILTER;
+				if(lastwadfile != null) dialog.FileName = lastwadfile;
+			}, this);
+			if(path != null)
 			{
 				// Use this file
-				wadlocation.Text = wadfiledialog.FileName;
+				lastwadfile = path;
+				wadlocation.Text = path;
 				StartRequiredArchivesCheck();
 			}
 		}
@@ -493,10 +507,17 @@ namespace CodeImp.DoomBuilder.Windows
 		private void browsepk3_Click(object sender, EventArgs e)
 		{
 			// Browse for PK3 File
-			if(NativeFileDialogs.Show(pk3filedialog, this) == DialogResult.OK)
+			string path = NativeFileDialogs.Open(dialog =>
+			{
+				dialog.Title = "Browse PK3, PKE, or PK7 File";
+				dialog.Filter = PK3_FILTER;
+				if(lastpk3file != null) dialog.FileName = lastpk3file;
+			}, this);
+			if(path != null)
 			{
 				// Use this file
-				pk3location.Text = pk3filedialog.FileName;
+				lastpk3file = path;
+				pk3location.Text = path;
 				StartRequiredArchivesCheck();
 			}
 		}
