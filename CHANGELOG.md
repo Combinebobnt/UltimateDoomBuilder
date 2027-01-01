@@ -55,6 +55,7 @@ Changes this fork makes on top of upstream [UltimateDoomBuilder/UltimateDoomBuil
 - **Visual grid:** the snap grid drawn on floors and ceilings, following grid size, rotation, the polar grid and slopes.
 - **Minimap:** a small map in the corner of the 3D view with the camera's position and facing (View > Visual Mode Rendering).
 - **Terrain sculpting:** Visual > Sculpt Terrain raises, lowers, smooths or flattens triangle terrain with a brush, writing UDMF vertex heights or Hexen vertex height things, one undo step per stroke.
+- **Drawing lines:** Visual > Draw > Draw Lines draws lines and sectors on the floor or ceiling aimed at, slopes and 3D floor tops included, with the grid and geometry snapping, sector splitting and single undo step of 2D Draw Lines.
 
 ### Lightmaps
 
