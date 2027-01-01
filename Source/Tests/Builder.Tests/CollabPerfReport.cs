@@ -259,12 +259,34 @@ namespace Builder.Tests
 			}
 		}
 
+		// What a session's start map costs on the wire: the upload's payload, then its frames as the chunker deflates them
+		public static void Upload(TextWriter o, string name, SimStandIn peer)
+		{
+			using(peer.Enter())
+			{
+				ImageLimits limits = ImageLimits.ForFormat(peer.IO);
+				ElementRegistry registry = ElementRegistry.FromMap(peer.Map, 1);
+				SessionStartResult start = SessionStart.Capture(peer.Map, registry, limits);
+				if(!start.Ok) throw new InvalidOperationException("the map does not start a session: " + string.Join("; ", start.Refusals.Take(5)));
+				MapPayload payload = new MapPayload(false, limits, new byte[0], 0, MapPayload.FromTable(start.Entries));
+				TransportLimits tl = TransportLimits.Default;
+				long wire = 0, frames = 0;
+				Stopwatch sw = Stopwatch.StartNew();
+				foreach(byte[] frame in MessageChunker.Frames(payload, tl, 1, new FrameBuffers())) { wire += frame.Length; frames++; }
+				sw.Stop();
+				o.WriteLine("collab perf upload " + name + ": " + start.Entries.Count + " elements, payload " + payload.Length + " bytes (" + (payload.Length >> 20) + " MiB), "
+					+ frames + " frames " + wire + " bytes deflated in " + sw.Elapsed.TotalMilliseconds.ToString("F0") + " ms; MaxMap " + (tl.MaxMap >> 20) + " MiB is "
+					+ ((double)tl.MaxMap / payload.Length).ToString("F1") + "x the payload, load " + Load());
+			}
+		}
+
 		public static void AuditGate(TextWriter o)
 		{
 			// 105 by 105 rooms: about 100,000 short records
 			SimStandIn grid = new SimStandIn();
 			using(grid.Enter()) SimMaps.Grid(grid, 105, 105, 11000);
 			Audit(o, "grid", grid);
+			Upload(o, "grid", grid);
 
 			string? textmap = Environment.GetEnvironmentVariable("UDB_COLLAB_TEXTMAP");
 			if(string.IsNullOrEmpty(textmap))
@@ -275,6 +297,7 @@ namespace Builder.Tests
 			SimStandIn real = new SimStandIn();
 			using(real.Enter()) SimMaps.FromTextmap(real, File.ReadAllBytes(textmap));
 			Audit(o, Path.GetFileName(textmap), real);
+			Upload(o, Path.GetFileName(textmap), real);
 		}
 
 		private static string Ms(double ms) { return ms.ToString("F2") + " ms (x4 " + (ms * 4).ToString("F2") + ")"; }
