@@ -589,6 +589,7 @@
     </Compile>
     <Compile Include="Windows\MessageBeepType.cs" />
     <Compile Include="Windows\MonoHelpKey.cs" />
+    <Compile Include="Windows\MonoHwndSweep.cs" />
     <Compile Include="Windows\MonoWheelRouter.cs" />
     <Compile Include="Windows\X11Stacking.cs" />
     <Compile Include="Windows\MonoPointerGrab.cs" />
